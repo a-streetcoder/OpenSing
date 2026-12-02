@@ -1,0 +1,130 @@
+"""The music folder: finds songs by the audio files' own tags (title, artist, album), wherever they are in the folder.
+
+Each file's tags are read once with ffprobe and kept in a cache file, so later searches are instant. Only new or
+changed files are read again. A file with no tags falls back to its name ("Artist - Title" or "01 - Title").
+Check:  python library.py --check
+"""
+import base64
+import hashlib
+import json
+import re
+import subprocess
+import sys
+import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+from make import WORK, norm
+
+AUDIO = {".mp3", ".m4a", ".flac", ".wav", ".ogg", ".opus", ".aac", ".wma", ".aiff", ".alac"}
+CACHE = WORK / "library.json"
+FRESH = 30  # seconds before the folder is listed again
+_lock = threading.Lock()
+_index = {"folder": None, "listed": 0, "songs": []}
+
+
+def song_id(path):
+    """11 characters, like the other song IDs. It starts with f, so it's clearly a file."""
+    return "f" + base64.urlsafe_b64encode(hashlib.sha1(str(path).lower().encode()).digest()).decode()[:10]
+
+
+def read_tags(path):
+    try:
+        out = subprocess.run(["ffprobe", "-v", "quiet", "-print_format", "json", "-show_format", str(path)],
+                             capture_output=True, text=True, encoding="utf-8", timeout=20).stdout
+        fmt = json.loads(out)["format"]
+    except (OSError, ValueError, KeyError, subprocess.TimeoutExpired):
+        return None  # not audio ffprobe can read
+    tags = {k.lower(): str(v).strip() for k, v in fmt.get("tags", {}).items()}
+    name = re.sub(r"^\d+\s*[-._]\s*", "", path.stem).strip()
+    title, artist = tags.get("title", ""), tags.get("artist") or tags.get("album_artist", "")
+    if not title:  # no tags: the file's name
+        artist_part, sep, title_part = name.partition(" - ")
+        title, artist = (title_part, artist or artist_part) if sep else (name, artist)
+    return {"title": title, "artist": artist, "album": tags.get("album", ""),
+            "duration": round(float(fmt.get("duration") or 0), 1)}
+
+
+def songs(folder):
+    """Every song in the folder, with its tags. Lists the folder at most every FRESH seconds."""
+    with _lock:
+        if _index["folder"] == folder and time.time() - _index["listed"] < FRESH:
+            return _index["songs"]
+        try:
+            cache = json.loads(CACHE.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            cache = {}
+        if not Path(folder).is_dir():  # unplugged, moved, or from another computer: not the same as no songs
+            raise FileNotFoundError(f"No such folder: {folder}")
+        files = [p for p in Path(folder).rglob("*") if p.suffix.lower() in AUDIO and p.is_file()]
+        stamp = {str(p): f"{p.stat().st_mtime_ns}:{p.stat().st_size}" for p in files}
+        new = [p for p in files if cache.get(str(p), {}).get("stamp") != stamp[str(p)]]
+        with ThreadPoolExecutor(8) as pool:
+            for p, tags in zip(new, pool.map(read_tags, new)):
+                cache[str(p)] = {"stamp": stamp[str(p)], "tags": tags}
+        found = []
+        for p in sorted(files):
+            tags = cache[str(p)]["tags"]
+            if tags:
+                found.append({"id": song_id(p), "path": str(p), **tags,
+                              "words": norm(" ".join((tags["title"], tags["artist"], tags["album"])))})
+        if new:
+            CACHE.parent.mkdir(parents=True, exist_ok=True)
+            CACHE.write_text(json.dumps({k: v for k, v in cache.items() if k in stamp}, ensure_ascii=False), encoding="utf-8")
+        _index.update(folder=folder, listed=time.time(), songs=found)
+        return found
+
+
+def search(folder, query, limit=20):
+    """Songs whose title, artist or album has every word of the query. Title matches first."""
+    words = norm(query).split()
+    if not words or not folder:
+        return []
+    hits = [s for s in songs(folder) if all(w in s["words"].split() or any(x.startswith(w) for x in s["words"].split()) for w in words)]
+    hits.sort(key=lambda s: (not all(w in norm(s["title"]) for w in words), norm(s["artist"]), norm(s["title"])))
+    return [{k: s[k] for k in ("id", "title", "artist", "duration")} for s in hits[:limit]]
+
+
+def path_of(folder, song):
+    """The file for a song ID from search, or None."""
+    return next((Path(s["path"]) for s in songs(folder) if s["id"] == song), None) if folder else None
+
+
+def check():
+    import shutil
+    import tempfile
+    from make import ffmpeg
+    global CACHE
+    tmp = Path(tempfile.mkdtemp())
+    try:
+        CACHE = tmp / "cache.json"
+        music = tmp / "music"
+        (music / "Some Folder").mkdir(parents=True)
+        tagged = music / "Some Folder" / "track1.mp3"
+        ffmpeg("-f", "lavfi", "-i", "anullsrc=r=44100:cl=mono", "-t", 2, "-metadata", "title=Enter Sandman",
+               "-metadata", "artist=Metallica", "-metadata", "album=Metallica", tagged)
+        ffmpeg("-f", "lavfi", "-i", "anullsrc=r=44100:cl=mono", "-t", 1, music / "03 - Zombie.mp3")
+        (music / "notes.txt").write_text("not audio")
+        # Found by its tags, not by its folder or file name.
+        assert [s["title"] for s in search(str(music), "metallica")] == ["Enter Sandman"]
+        assert search(str(music), "sandm")[0]["artist"] == "Metallica", "a word can be typed in part"
+        assert search(str(music), "some folder") == [] and search(str(music), "track1") == [], "names don't count when there are tags"
+        # No tags: the file's name, without the track number.
+        assert search(str(music), "zombie")[0]["title"] == "Zombie"
+        hit = search(str(music), "enter sandman")[0]
+        assert len(hit["id"]) == 11 and path_of(str(music), hit["id"]) == tagged
+        assert json.loads(CACHE.read_text(encoding="utf-8")), "tags are cached"
+        try:
+            search(str(tmp / "gone"), "zombie")
+            raise AssertionError("a missing folder must not look like an empty one")
+        except FileNotFoundError:
+            pass
+        print("All library checks passed")
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
+if __name__ == "__main__" and "--check" in sys.argv:
+    sys.stdout.reconfigure(encoding="utf-8")
+    check()

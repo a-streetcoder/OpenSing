@@ -1,0 +1,131 @@
+// npm start              phones on the same Wi-Fi can join
+// npm start -- --local   this PC only
+import { spawn, execFileSync } from 'node:child_process';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { randomBytes } from 'node:crypto';
+import { networkInterfaces } from 'node:os';
+import path from 'node:path';
+import { relay } from './relay.mjs';
+import { data, python } from './runtime-paths.mjs';
+
+const root = import.meta.dirname;
+const lan = !process.argv.includes('--local');
+const PORT = Number(process.env.OPENSING_PORT) || 8787; // another port lets a second copy run, for testing
+const local = `http://127.0.0.1:${PORT}`;
+// Wrangler only listens on this computer, on another port. Phones reach it through the relay (relay.mjs), which
+// tells it each device's real address, so only this computer can use the host key.
+const INNER = PORT + 10000;
+const wrangler = path.join(root, 'node_modules/wrangler/bin/wrangler.js');
+const tmp = path.join(data, 'helper/.tmp');
+const state = ['--persist-to', path.join(data, '.wrangler/state')]; // the songs and the party
+
+if (!existsSync(wrangler) || !existsSync(python)) {
+  console.error('OpenSing isn’t installed yet. Follow the install steps in README.md.');
+  process.exit(1);
+}
+mkdirSync(tmp, { recursive: true }); // big temporary files stay with the data, not in the system's temp folder on C
+const vars = path.join(data, '.dev.vars');
+if (!existsSync(vars)) writeFileSync(vars, `HOST_KEY=${randomBytes(24).toString('hex')}\n`);
+const key = readFileSync(vars, 'utf8').match(/^HOST_KEY=(.+)$/m)?.[1].trim();
+if (!key) {
+  console.error('.dev.vars has no HOST_KEY. Delete the file and start again to make a new one.');
+  process.exit(1);
+}
+for (const p of [PORT, INNER]) {
+  try {
+    await fetch(`http://127.0.0.1:${p}`);
+    console.error(`Something is already running on port ${p}. Stop it first.`);
+    process.exit(1);
+  } catch {
+    // the port is free
+  }
+}
+
+const base = { cwd: root, env: { ...process.env, TMP: tmp, TEMP: tmp, PYTHONUTF8: '1', OPENSING_URL: local } };
+execFileSync(process.execPath, [wrangler, 'd1', 'migrations', 'apply', 'opensing', '--local', ...state], {
+  ...base, stdio: ['ignore', 'ignore', 'inherit'], env: { ...base.env, CI: '1' },
+});
+
+const running = [];
+let stopping = false;
+function stop(code = 0) {
+  if (stopping) return;
+  stopping = true;
+  for (const p of running) {
+    if (p.exitCode !== null) continue;
+    if (process.platform === 'win32') {
+      // Wrangler starts other processes, so stop the whole tree.
+      try { execFileSync('taskkill', ['/PID', String(p.pid), '/T', '/F'], { stdio: 'ignore' }); } catch { /* already gone */ }
+    } else p.kill();
+  }
+  process.exit(code);
+}
+for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => stop());
+
+const worker = spawn(process.execPath,
+  [wrangler, 'dev', '--ip', '127.0.0.1', '--port', String(INNER), '--show-interactive-dev-session=false', '--log-level', 'warn', ...state,
+    ...(vars === path.join(root, '.dev.vars') ? [] : ['--env-file', vars])],
+  { ...base, stdio: ['ignore', 'inherit', 'inherit'] });
+running.push(worker);
+worker.on('exit', (code) => { if (!stopping) { console.error('The Worker stopped.'); stop(code || 1); } });
+try {
+  await relay({ host: lan ? '0.0.0.0' : '127.0.0.1', port: PORT, inner: INNER });
+} catch (e) {
+  console.error(`Couldn’t open port ${PORT}: ${e.message}`);
+  stop(1);
+}
+
+for (let i = 0; ; i++) {
+  try {
+    if ((await fetch(`${local}/api/songs`, { headers: { Authorization: `Bearer ${key}` } })).ok) break;
+  } catch {
+    // still starting
+  }
+  if (i > 80) { console.error('The Worker didn’t start.'); stop(1); }
+  await new Promise((r) => setTimeout(r, 500));
+}
+
+// If the helper stops, start it again, unless it keeps stopping: then something needs fixing, and admin says it's off.
+const helperStops = [];
+function startHelper() {
+  const helper = spawn(python, ['-u', path.join(root, 'helper/helper.py')], { ...base, stdio: ['ignore', 'inherit', 'inherit'] });
+  running.push(helper);
+  helper.on('exit', () => {
+    if (stopping) return;
+    helperStops.push(Date.now());
+    if (helperStops.filter((t) => Date.now() - t < 60_000).length >= 3) {
+      console.error('The helper keeps stopping. Saved songs still play. Restart OpenSing to make new ones.');
+    } else {
+      console.error('The helper stopped. Starting it again.');
+      setTimeout(startHelper, 2000);
+    }
+  });
+}
+startHelper();
+
+// Private addresses only. Virtual adapters such as Docker's can show up here too.
+const ips = Object.entries(networkInterfaces())
+  .filter(([name]) => !/vEthernet|WSL|Docker|Tailscale|VirtualBox|VMware/i.test(name))
+  .flatMap(([, list]) => list)
+  .filter((a) => a.family === 'IPv4' && !a.internal && /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(a.address))
+  .map((a) => `${a.address}:${PORT}`);
+const join = lan && ips.length ? ips[0] : `127.0.0.1:${PORT}`;
+
+// Open admin, which opens the TV window. If Chrome isn't there, use the link below.
+const chrome = process.platform === 'darwin' ? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
+  : 'C:/Program Files/Google/Chrome/Application/chrome.exe';
+if (existsSync(chrome) && !process.argv.includes('--no-open')) {
+  spawn(chrome, ['--new-window', `${local}/admin#key=${key}&join=${join}`], { detached: true, stdio: 'ignore' })
+    .on('error', () => {})
+    .unref();
+}
+
+console.log(`
+Admin (keep this link private, it controls the party). Open the TV window from there:
+  ${local}/admin#key=${key}&join=${join}
+
+Guests:
+  ${(lan && ips.length ? ips : [join]).map((a) => `http://${a}`).join('\n  ')}
+
+Press Ctrl+C to stop.
+`);

@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; script-src 'unsafe-inline'">
+<title>OpenSing</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anybody:wdth,wght@75..125,400..900&family=Instrument+Sans:wght@400..700&display=swap">
+<style>
+  /* The app's first screen, in admin's look: deep green, a gel block with a pale shadow, black borders. */
+  :root { --deep:#142520; --ground:#0d1714; --pale:#eef5f2; --gel:#f5b82e; --muted:#b4c6bf; --warn:#ffb199; --display: "Anybody", "Arial Narrow", sans-serif; color-scheme: dark; }
+  html, body { height: 100%; margin: 0; }
+  body { background: var(--deep); color: var(--pale); font: 17px/1.45 "Instrument Sans", "Segoe UI", sans-serif; display: grid; grid-template-rows: 40px 1fr; -webkit-app-region: drag; user-select: none; }
+  .bar { background: var(--ground); }
+  main { align-self: center; justify-self: center; width: min(560px, 100% - 64px); display: grid; gap: 28px; }
+  h1 { margin: 0; justify-self: start; padding: .06em .32em .1em; background: var(--gel); color: #000; border: 4px solid #000; box-shadow: 8px 8px 0 var(--pale); font: 900 clamp(3rem, 9vw, 5.2rem)/1 var(--display); font-stretch: 88%; letter-spacing: -.01em; }
+  p { margin: 0; }
+  #step { font: 750 1.35rem/1.2 var(--display); }
+  .note { color: var(--muted); }
+  /* Something is happening: a gel block runs along a bordered track. */
+  .track { position: relative; height: 18px; border: 3px solid #000; background: color-mix(in srgb, var(--pale) 18%, transparent); overflow: hidden; }
+  .track::after { content: ""; position: absolute; inset: 0 auto 0 0; width: 30%; background: var(--gel); border-right: 3px solid #000; animation: run 1.4s cubic-bezier(.65, 0, .35, 1) infinite alternate; }
+  @keyframes run { to { translate: 233% 0; } }
+  @media (prefers-reduced-motion: reduce) { .track::after { animation: none; width: 100%; opacity: .5; } }
+  /* First run: a real progress bar, filled as far as the download has got. */
+  #fill { position: absolute; inset: 0 auto 0 0; width: 0; background: var(--gel); border-right: 3px solid #000; transition: width .3s; }
+  .known .track::after { display: none; }
+  #amount { font-variant-numeric: tabular-nums; }
+  .failed .track, .failed #amount { display: none; }
+  .failed #step { color: var(--warn); }
+  pre { margin: 0; max-height: 40vh; overflow: auto; padding: 14px 16px; background: var(--ground); border: 3px solid #000; box-shadow: 4px 4px 0 var(--pale); font: 13px/1.5 Consolas, "Cascadia Mono", monospace; white-space: pre-wrap; user-select: text; -webkit-app-region: no-drag; }
+  button { justify-self: start; padding: 10px 22px; background: var(--gel); color: #000; border: 3px solid #000; box-shadow: 4px 4px 0 var(--pale); font: 800 1.05rem/1.2 var(--display); cursor: pointer; -webkit-app-region: no-drag; }
+  button:active { translate: 2px 2px; box-shadow: 2px 2px 0 var(--pale); }
+  button:focus-visible { outline: 3px solid var(--pale); outline-offset: 3px; }
+  ::selection { background: var(--gel); color: #000; }
+  [hidden] { display: none !important; }
+  .ask .track { display: none; }
+  .choices { display: flex; gap: 16px; }
+  button.quiet { background: transparent; color: var(--pale); border-color: var(--pale); box-shadow: none; }
+</style>
+</head>
+<body>
+<div class="bar"></div>
+<main>
+  <h1>OpenSing</h1>
+  <p id="step" role="status">Starting the party…</p>
+  <div class="track" aria-hidden="true"><span id="fill" hidden></span></div>
+  <p class="note" id="amount" hidden></p>
+  <pre id="log" hidden></pre>
+  <p class="note" id="note">Your songs and queue are where you left them.</p>
+  <button type="button" id="again" hidden onclick="window.opensing.restart()">Start again</button>
+  <div class="choices" id="choices" hidden>
+    <button type="button" id="yes" onclick="answer(true)"></button>
+    <button type="button" id="no" class="quiet" onclick="answer(false)"></button>
+  </div>
+</main>
+<script>
+  // The app calls these while it starts.
+  function step(text) { document.getElementById('step').textContent = text; }
+  // First run: what's being installed or downloaded, and how far it's got.
+  function setup() {
+    step('Setting up OpenSing');
+    document.getElementById('note').textContent = 'This happens once. It downloads several GB for making songs on this computer, so it can take a while. If it stops, it carries on where it was.';
+  }
+  function progress({ text, done, total }) {
+    step(text);
+    const known = total > 0, fill = document.getElementById('fill'), amount = document.getElementById('amount');
+    document.body.classList.toggle('known', known);
+    fill.hidden = amount.hidden = !known;
+    if (!known) return;
+    fill.style.width = `${Math.min(100, (100 * done) / total)}%`;
+    const mb = (n) => (n / 1e6 >= 1000 ? `${(n / 1e9).toFixed(1)} GB` : `${Math.round(n / 1e6)} MB`);
+    amount.textContent = `${mb(done)} of ${mb(total)}`;
+  }
+  // A question before the party starts, such as letting phones connect (main.mjs firewall()).
+  function ask(title, text, yes, no) {
+    document.body.classList.add('ask');
+    document.body.classList.remove('known');
+    document.getElementById('fill').hidden = document.getElementById('amount').hidden = true; // a download's, now done
+    step(title);
+    document.getElementById('note').textContent = text;
+    document.getElementById('yes').textContent = yes;
+    document.getElementById('no').textContent = no;
+    document.getElementById('choices').hidden = false;
+    document.getElementById('yes').focus();
+  }
+  function answer(choice) {
+    document.getElementById('choices').hidden = true;
+    document.body.classList.remove('ask');
+    document.getElementById('note').textContent = '';
+    window.opensing.answer(choice);
+  }
+  function failed(text, log, where, title = 'OpenSing couldn’t start') {
+    document.body.classList.add('failed');
+    step(title);
+    const pre = document.getElementById('log');
+    pre.textContent = log || text;
+    pre.hidden = false;
+    document.getElementById('note').textContent = `${text} The full log is in ${where}.`;
+    document.getElementById('again').hidden = !window.opensing;
+  }
+</script>
+</body>
+</html>

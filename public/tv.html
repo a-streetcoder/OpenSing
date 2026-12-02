@@ -1,0 +1,417 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>OpenSing TV</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anybody:wdth,wght@75..125,400..900&family=Instrument+Sans:wght@400..700&display=swap">
+<style>
+  :root { --both:#99ffeb; --gel:#f5b82e; --deep:#142520; --pale:#eef5f2; color-scheme: dark; }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html, body { height: 100%; margin: 0; }
+  body { background: var(--deep); color: var(--pale); font: 18px/1.4 "Instrument Sans", "Segoe UI", sans-serif; display: grid; grid-template-rows: auto minmax(0, 1fr) auto auto auto; grid-template-columns: minmax(0, 1fr); overflow: hidden; transition: background-color .5s; }
+  body.idle { cursor: none; }
+  h1, h2, p, ul { margin: 0; }
+  button, input { font: inherit; color: inherit; }
+  button { min-height: 44px; border: 1px solid currentColor; background: transparent; border-radius: 4px; padding: 8px 14px; font-weight: 600; cursor: pointer; display: inline-block; }
+  button:hover { background: var(--pale); color: #101b17; }
+  button.primary { background: var(--gel); border-color: var(--gel); color: #101b17; }
+  :focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+  /* The height is fixed, so the lyrics don't move when the countdown appears. */
+  header { height: max(52px, 5.2vw); }
+  /* Between songs, the QR code is big and nearer the middle. During one, it's small and in the corner, and only the
+     first lyric line makes room for it, so the others keep their full width. */
+  #join { --u: min(1vw, 1.78vh); position: absolute; top: 45vh; left: 76vw; width: calc(30 * var(--u)); translate: -50% -50%; display: flex; flex-wrap: wrap; justify-content: center; gap: calc(1.2 * var(--u)) .5em; font: 850 calc(2 * var(--u))/1.2 "Anybody", "Arial Narrow", sans-serif; }
+  #join strong { order: 1; color: var(--gel); font-weight: inherit; }
+  #joinAt { order: 2; }
+  /* The code gets its own line, in the gel colour, for guests who type the address instead of scanning. */
+  #joinCode { order: 3; flex-basis: 100%; text-align: center; color: var(--gel); letter-spacing: .06em; }
+  #qr { flex: none; width: calc(24 * var(--u)); padding: 0; margin: 0 calc(3 * var(--u)) .5vw; } /* fills the first row */
+  #qr svg { display: block; }
+  body:has(.singing) #join { top: 1.5vw; left: auto; right: 3.5vw; width: auto; translate: none; display: grid; justify-items: center; gap: calc(.6 * var(--u)); }
+  body:has(.singing) #join strong { order: -1; font-size: calc(1.8 * var(--u)); line-height: 1; }
+  /* While singing, the corner has only Join and the QR code. The address and code come back between songs. */
+  body:has(.singing) :is(#joinAt, #joinCode) { display: none; }
+  body:has(.singing) #qr { width: calc(9 * var(--u)); margin: 0 0 .5vw; }
+  #stage:not(.singing) { align-content: safe center; gap: 2vw; padding-top: 2.2vw; padding-right: 40vw; overflow-wrap: anywhere; }
+  /* Two lines at most, so long names and titles don't push the countdown into Warm up. */
+  #stage:not(.singing) :is(#now, #after) { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+  .singing #lyrics > :first-child { padding-right: 13vw; }
+
+  #stage { display: grid; align-content: center; gap: 3vw; padding: 0 3vw; min-height: 0; font-family: "Anybody", "Arial Narrow", sans-serif; }
+  #now { font-size: min(5.6vw, 11vh); line-height: 1.2; font-weight: 750; font-stretch: 88%; }
+  #after { font-size: min(3vw, 6vh); line-height: 1.25; opacity: .82; }
+  #label, #clock { font-size: min(3vw, 6vh); line-height: 1.2; font-weight: 650; font-stretch: 88%; color: var(--gel); font-variant-numeric: tabular-nums; }
+  #label:empty, #clock:empty { display: none; }
+  /* Four fixed places. A line never moves while it's on screen: movement made the word highlight look out of time. */
+  #stage.singing { grid-template-rows: minmax(0, 1fr); align-content: stretch; padding-block: 1vh; }
+  #lyrics { display: none; font-size: min(4vw, 6.4vh); line-height: 1.2; font-weight: 750; font-stretch: 88%; }
+  .singing #lyrics { display: grid; grid-template-rows: repeat(4, minmax(0, 1fr)); min-height: 0; }
+  #lyrics > div { opacity: .78; min-height: 0; align-content: safe center; }
+  #lyrics > .current { opacity: 1; }
+  #lyrics > .past { opacity: .5; }
+  /* Backing vocals: smaller and italic, with their own highlight colour. */
+  .w.bg { font-size: .74em; font-style: italic; font-weight: 500; --fill: var(--pale); }
+  /* Duets: each singer has a colour. Mint always means together. It stands out from every pair, including for colour-blind guests. */
+  .duet #lyrics > [data-part] { color: var(--part); --fill: var(--part); }
+  .duet #lyrics .w.bg { color: var(--pale); --fill: var(--pale); }
+  .w { position: relative; display: inline-block; padding: .02em .09em; white-space: pre; }
+  .current .w { isolation: isolate; }
+  .w .fill { position: absolute; z-index: -1; inset: 0; background: var(--fill, var(--gel)); transform: scaleX(0); transform-origin: left; }
+  .w .lit { position: absolute; inset: 0; padding: inherit; color: #140d09; clip-path: inset(0 100% 0 0); }
+
+  footer { display: grid; grid-template-columns: auto minmax(0, 1fr); justify-items: end; column-gap: 3vw; row-gap: 1.1vw; padding: 0 3vw 1vw; font-size: max(16px, 1.5vw); }
+  #singer, #song { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .box { display: inline-block; margin-right: .5vw; padding: .1em .45em; background: var(--gel); color: #000; border: max(3px, .3vw) solid #000; box-shadow: .5vw .5vw 0 var(--pale); font: 850 max(24px, 2.6vw)/1.2 "Anybody", "Arial Narrow", sans-serif; }
+  .box:empty { display: none; }
+  #logo { position: absolute; top: 2.2vw; left: 3vw; }
+  body:has(.singing) #logo { position: static; grid-row: 1 / span 2; align-self: end; border-width: max(2px, .2vw); box-shadow: .3vw .3vw 0 var(--pale); font-size: max(14px, 1.3vw); }
+  #singer, #song { grid-column: 2; }
+  /* The countdown and Paused: one box, which empties until the next line. */
+  #count { position: absolute; top: 2.2vw; left: 50%; translate: -50% 0; box-sizing: border-box; width: 22vw; overflow: hidden; text-align: center; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  #count i { position: absolute; inset: 0; background: var(--c); transform-origin: left; }
+  #countText { position: relative; }
+  /* Which colour is whose, for the whole duet. */
+  #guide { display: none; position: absolute; top: 2.2vw; left: 3vw; gap: 1vw; }
+  body:has(.singing.duet) #guide { display: flex; }
+  #guide .box, #count { margin: 0; background: var(--c); border-width: max(2px, .2vw); box-shadow: .3vw .3vw 0 var(--pale); font-size: max(14px, 1.5vw); }
+  #count { background: var(--pale); }
+  #warm { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); color: #101b17; font-size: max(17px, 1.8vw); line-height: 1.3; }
+  #warm > div { background: var(--c); padding: max(12px, 1.4vw) 3vw; min-width: 0; }
+  #warm b, #warm span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #warm b { font-size: 1.3em; line-height: 1.2; }
+
+  #bar { height: 6px; background: var(--gel); transform: scaleX(0); transform-origin: left; }
+  #status { position: fixed; top: 0; left: 50%; translate: -50% 0; padding: 8px 16px; background: #0d1714; color: #eef5f2; font-weight: 600; max-width: 90vw; }
+  #status:empty { display: none; }
+  #full { position: fixed; right: 3vw; bottom: 9vw; background: #0d1714; color: #eef5f2; }
+  #full:hover { background: #eef5f2; color: #101b17; }
+  body.idle #full, :fullscreen #full { display: none; }
+  #unlock { position: fixed; inset: 0; z-index: 2; background: #142520; display: grid; place-content: center; gap: 12px; padding: 24px; }
+  #unlock input { min-height: 46px; padding: 8px 12px; border: 1px solid; border-radius: 4px; background: #fff; color: #142520; }
+  @media (prefers-reduced-motion: reduce) { body { transition: none; } }
+  /* Admin's preview can't be clicked. */
+  .preview #full, .cast #full { display: none; }
+  #soundOn { position: fixed; left: 50%; bottom: 6vw; translate: -50% 0; font-size: max(22px, 2.2vw); padding: .6em 1.2em; }
+</style>
+</head>
+<body>
+<header>
+  <div id="count" class="box" hidden><i></i><span id="countText"></span></div>
+  <div id="guide" role="group" aria-label="Duet colours">
+    <span class="box" style="--c: var(--gel)">1</span><span class="box" style="--c: var(--gel2)">2</span><span class="box" style="--c: var(--both)">Together</span>
+  </div>
+</header>
+<div id="join"><strong>Join</strong><div id="qr" class="box" role="img" aria-label="QR code for guests to join"></div><span id="joinAt"></span><span id="joinCode"></span></div>
+<main id="stage"><div id="label"></div><div id="now"></div><div id="after"></div><div id="clock"></div><div id="lyrics"></div></main>
+<footer><strong id="logo" class="box">OpenSing</strong><strong id="singer" class="box"></strong><span id="song"></span></footer>
+<div id="bar"></div>
+<div id="warm" hidden></div>
+<button type="button" id="full">Full screen</button>
+<button type="button" id="soundOn" class="primary" hidden>Turn on the sound</button>
+<p id="status" role="status"></p>
+<form id="unlock" hidden>
+  <label for="key"><b>Host key</b></label>
+  <p>Open this page from admin, or paste the key here.</p>
+  <input id="key" type="password" autocomplete="off" required>
+  <button class="primary">Open the TV</button>
+</form>
+
+<script type="module">
+import { renderSVG } from '/uqr.js';
+import { $, el, connect, status, mins, hostLink, unlock, second, GELS } from '/party.js';
+import { soundPlayer } from '/player.js';
+
+const { key, joinAt } = hostLink();
+// This page only shows the words. The sound plays in admin, on the host's computer, and this page follows its reports
+// of where the song is. In admin's preview, it connects as admin instead of as a screen, so it isn't counted as a TV.
+const preview = new URLSearchParams(location.search).has('preview');
+document.documentElement.classList.toggle('preview', preview);
+let party, refused, state = { queue: [], current: null, helper: false, playing: false, take: 0, rest: null, set: { sync: 0, screenDelay: 0 } };
+let length = 0, lines = [], shown = -2, loading = 0;
+let phase = 'idle'; // idle, loading, playing, paused or error: what the player in admin is doing
+let myTake = null; // the take whose words this page has loaded
+let link = '';
+const on = () => phase === 'playing' || phase === 'paused';
+const say = () => { $('status').textContent = link; };
+// A TV that shows the picture late, like a Chromecast, shows the words that much earlier. The preview is never late.
+// When this TV plays the sound too, picture and sound are late together.
+const position = () => (on() ? playerTime() + (preview || state.set.out === 'tv' ? 0 : state.set.screenDelay / 1000) : 0);
+
+async function getFile(song, name) {
+  const r = await fetch(`/api/files/${song}/${name}`, { headers: { Authorization: `Bearer ${key}` } });
+  if (!r.ok) throw new Error(`${name} (${r.status})`);
+  return r;
+}
+
+/* ---- following the player in admin ---- */
+let heard = null; // { pos, at, running }: where the player's song was, and when we heard
+const playerTime = () => (heard ? heard.pos + (heard.running ? (performance.now() - heard.at) / 1000 : 0) : 0);
+function follow() {
+  const p = state.player, cur = state.current;
+  if (!cur || p?.take !== state.take || !['loading', 'playing', 'paused'].includes(p.phase)) {
+    loading++;
+    myTake = null;
+    lines = [];
+    length = 0;
+    heard = null;
+    $('bar').style.transform = '';
+    phase = 'idle';
+    return;
+  }
+  heard = { pos: p.pos, at: performance.now(), running: p.phase === 'playing' };
+  length = p.dur;
+  if (myTake !== state.take) {
+    myTake = state.take;
+    lines = [];
+    duet = false;
+    shown = -2;
+    message(cur.singer, [cur.title, cur.artist].filter(Boolean).join(', '));
+    const mine = ++loading;
+    getFile(cur.song, 'lyrics.json').then((r) => r.json()).then((words) => {
+      if (mine !== loading) return;
+      lines = words.lines;
+      duet = lines.some((l) => l.who !== undefined);
+      shown = -2;
+      if (!lines.length) message('No lyrics found', cur.title);
+    }).catch(() => {});
+  }
+  const was = on();
+  phase = p.phase;
+  if (on() && !was) {
+    cancelAnimationFrame(frame);
+    frame = requestAnimationFrame(draw);
+  }
+}
+
+/* ---- lyrics ---- */
+let active = []; // the words being sung, with the two layers that fill them
+let frame = 0;
+let refreshAt = Infinity; // when a line that overlaps the next one finishes
+let duet = false;
+const PART = ['var(--gel)', 'var(--gel2)', 'var(--both)']; // singer 1, singer 2, together
+
+// Adds the fill layers. Only the line being sung has them.
+function light(row, line) {
+  return [...row.children].map((n, k) => {
+    const fill = el('span', null, 'fill');
+    const lit = el('span', line.words[k].w, 'lit');
+    lit.setAttribute('aria-hidden', 'true');
+    n.append(fill, lit);
+    return { w: line.words[k], fill, lit, p: 0 };
+  });
+}
+
+// Text on the stage when there are no lyrics to show.
+function message(title, detail, label = '') {
+  $('stage').classList.remove('singing');
+  $('lyrics').replaceChildren();
+  $('count').hidden = true;
+  active = [];
+  $('now').hidden = $('after').hidden = false;
+  $('label').textContent = label;
+  $('clock').textContent = '';
+  $('now').textContent = title;
+  $('after').textContent = detail;
+}
+
+// Four fixed places, used as two pairs: lines 1-2 on top, 3-4 below. When line 3 starts, 5-6 replace the top pair,
+// then 7-8 replace the bottom pair, and so on. So only lines that have been sung are ever replaced.
+function showLines(i, pos) {
+  const box = $('lyrics');
+  $('stage').classList.add('singing');
+  $('stage').classList.toggle('duet', duet);
+  $('now').hidden = $('after').hidden = true;
+  $('label').textContent = $('clock').textContent = '';
+  if (!box.children.length) box.append(...Array.from({ length: 4 }, () => el('div')));
+  active = [];
+  refreshAt = Infinity;
+  const first = Math.max(0, i) & ~1; // the first line of the pair being sung
+  // Backing vocals can run past the next line's start. Keep their line lit and in place until they finish.
+  const live = (n) => n === i || (n >= 0 && n < i && lines[n].e > pos);
+  for (let k = first; k < first + 4; k++) {
+    const row = box.children[k % 4];
+    const old = Number(row.dataset.n ?? -1);
+    const n = old >= 0 && old < first && live(old) ? old : k;
+    if (n < i && live(n)) refreshAt = Math.min(refreshAt, lines[n].e);
+    if (row.dataset.n !== String(n)) {
+      row.dataset.n = n;
+      row.replaceChildren(...(lines[n]?.words ?? []).flatMap((w) => [el('span', w.w, w.bg ? 'w bg' : 'w'), ' ']));
+      const who = duet ? lines[n]?.who : undefined;
+      if (who === undefined) delete row.dataset.part;
+      else {
+        row.dataset.part = who;
+        row.style.setProperty('--part', PART[who]);
+      }
+      // Only shrink a line that's too long for its place.
+      row.style.fontSize = '';
+      for (let size = 0.9; size >= 0.5 && row.scrollHeight > row.clientHeight; size -= 0.1) row.style.fontSize = `${size}em`;
+    } else {
+      for (const layer of row.querySelectorAll('.fill, .lit')) layer.remove();
+    }
+    row.className = live(n) ? 'current' : n < i ? 'past' : 'next';
+    if (live(n)) active.push(...light(row, lines[n]));
+  }
+}
+
+addEventListener('resize', () => {
+  if (!on() || !lines.length || shown < -1) return;
+  $('lyrics').replaceChildren(); // work out the sizes again
+  showLines(shown, position() + state.set.sync / 1000);
+});
+
+// Runs on every frame, so it only changes the text when it's different.
+function countdown(c) {
+  $('count').hidden = !c;
+  if (!c) return;
+  if ($('countText').textContent !== c.text) $('countText').textContent = c.text;
+  $('count').style.setProperty('--c', PART[c.who]);
+  $('count').firstElementChild.style.transform = `scaleX(${c.full})`;
+}
+
+let barAt = 0;
+function draw() {
+  if (!on()) return;
+  const at = position();
+  const done = Math.max(0, Math.min(1, at / length));
+  if (Math.abs(done - barAt) > 0.001) {
+    barAt = done;
+    $('bar').style.transform = `scaleX(${done})`;
+  }
+  const wait = lines.length ? sing(at + state.set.sync / 1000) : null;
+  countdown(phase === 'paused' ? { text: 'Paused', full: 1, who: 0 } : wait);
+  frame = requestAnimationFrame(draw);
+}
+
+// Lights up the words for this moment. Returns a countdown to the next words, if there's a wait.
+function sing(pos) {
+  // Show a line up to 2 seconds early, but not while the line before it is still being sung.
+  let i = -1;
+  for (let n = 0; n < lines.length; n++) {
+    const show = Math.max(lines[n].t - 2, Math.min(lines[n - 1]?.e ?? 0, lines[n].t));
+    if (pos >= show) i = n; else break;
+  }
+  if (i !== shown || pos >= refreshAt) {
+    shown = i;
+    showLines(i, pos);
+  }
+  for (const a of i >= 0 ? active : []) {
+    const p = a.w.all ? Number(pos >= a.w.t) : Math.max(0, Math.min(1, (pos - a.w.t) / Math.max(0.05, a.w.e - a.w.t)));
+    if (p === a.p) continue;
+    a.p = p;
+    a.fill.style.transform = `scaleX(${p})`;
+    a.lit.style.clipPath = `inset(0 ${100 - p * 100}% 0 0)`;
+  }
+  const n = lines.findIndex((l) => l.t > pos); // the next line to sing
+  if (n < 0) return null;
+  // Count down to the first line, and after breaks of more than 8 seconds.
+  const from = Math.max(0, ...lines.slice(0, n).map((l) => l.e)), left = lines[n].t - pos;
+  if (n > 0 && (pos <= from || lines[n].t - from <= 8)) return null;
+  // In a duet, the bar has the colour of whoever sings next.
+  return { text: `Sing in ${Math.ceil(left)}`, full: Math.min(1, left / (lines[n].t - from)), who: (duet && lines[n].who) || 0 };
+}
+
+/* ---- screen ---- */
+function show() {
+  const { current: cur, queue } = state, gel = cur && GELS[cur.colour], root = document.documentElement.style;
+  root.setProperty('--gel', gel?.c ?? '#f5b82e');
+  root.setProperty('--gel2', second(cur?.colour ?? 2));
+  root.setProperty('--deep', gel?.deep ?? '#142520');
+  root.setProperty('--pale', gel?.pale ?? '#eef5f2');
+  const full = (q) => [q.title, q.artist].filter(Boolean).join(', ');
+  const quiet = !on() && phase !== 'loading'; // between songs
+  const next = cur ? null : queue.find((q) => !q.job);
+  $('singer').textContent = quiet ? '' : cur.singer;
+  $('song').textContent = quiet ? '' : full(cur);
+  if (!cur) {
+    if (next) message(next.singer, full(next), 'Up next');
+    else if (queue.length) message('Making the first song', status(queue[0]));
+    else message('Who’s singing first?', state.requests === 'closed' ? 'Requests open soon' : 'Scan the code to add a song');
+  } else if (!on() && phase !== 'loading') {
+    message(cur.singer, full(cur), state.rest ? 'Up next' : '');
+  }
+  // Who's after that, so they can warm up.
+  const soon = quiet && (cur || next) ? queue.filter((q) => q !== next).slice(0, 2) : [];
+  $('warm').hidden = !soon.length;
+  $('warm').replaceChildren(...soon.map((q) => {
+    const d = el('div');
+    d.style.setProperty('--c', GELS[q.colour].c);
+    d.append(el('span', 'Warm up'), el('b', q.singer), el('span', q.job ? `${q.title}: ${status(q)}` : q.title));
+    return d;
+  }));
+  showClock();
+}
+
+let restEnd = null; // when the next song starts by itself
+function showClock() {
+  if (on() || phase === 'loading') return;
+  const text = restEnd === null ? '' : `Starts in ${mins(Math.max(0, Math.ceil((restEnd - performance.now()) / 1000)))}`;
+  if ($('clock').textContent !== text) $('clock').textContent = text;
+}
+setInterval(showClock, 250);
+
+function receive(m) {
+  if (m.type === 'denied') return refused();
+  if (m.type === 'uncast') {
+    // Admin asked to stop casting. Ending the presentation from here works even when the page that cast it is gone.
+    navigator.presentation?.receiver?.connectionList
+      .then((l) => { for (const c of l.connections) c.terminate(); })
+      .finally(() => window.close());
+    return;
+  }
+  if (m.type !== 'state') return;
+  state = m;
+  showJoin(m.session, m.set.requests === 'closed');
+  restEnd = m.rest?.left == null ? null : performance.now() + m.rest.left * 1000;
+  // The host may choose to play the sound on the TV. Every TV page offers; the newest one plays it.
+  if (!preview) {
+    if (m.set.out !== 'tv') sound.stop();
+    else if (sound.phase === 'off') sound.start();
+  }
+  follow();
+  show();
+}
+
+function linked(up) {
+  link = up ? '' : 'Reconnecting…';
+  say();
+}
+
+function fullScreen() { document.documentElement.requestFullscreen().catch(() => {}); }
+function stayAwake() { navigator.wakeLock?.request('screen').catch(() => {}); }
+$('full').onclick = () => { fullScreen(); stayAwake(); };
+addEventListener('visibilitychange', () => { if (!document.hidden) stayAwake(); });
+stayAwake();
+// Guests need the session's code. The QR code carries it, so scanning fills it in. Closed requests hide it all.
+$('join').hidden = true;
+let shownCode = '';
+function showJoin({ code }, closed) {
+  $('join').hidden = closed;
+  if (code === shownCode) return;
+  shownCode = code;
+  $('joinAt').textContent = joinAt;
+  $('joinCode').textContent = `Code ${code}`;
+  $('qr').innerHTML = renderSVG(`${location.protocol}//${joinAt}/#code=${code}`, { border: 4, whiteColor: 'none' }); // scanners need the empty border
+}
+
+// Hide the pointer and the full screen button when nobody touches anything.
+let quietTimer;
+function wake() {
+  document.body.classList.remove('idle');
+  clearTimeout(quietTimer);
+  quietTimer = setTimeout(() => document.body.classList.add('idle'), 3000);
+}
+for (const e of ['pointermove', 'pointerdown', 'keydown', 'focusin']) addEventListener(e, wake);
+
+const sound = soundPlayer(key, () => { $('soundOn').hidden = sound.phase !== 'waiting'; });
+for (const e of ['pointerdown', 'keydown']) addEventListener(e, () => { if (sound.phase === 'waiting') sound.start(); });
+// A page cast to a Chromecast has no pointer, so it hides the full screen button.
+document.documentElement.classList.toggle('cast', !!navigator.presentation?.receiver);
+refused = unlock($('unlock'), key, () => { party = connect(() => ({ role: preview ? 'admin' : 'screen', key, cast: !!navigator.presentation?.receiver }), receive, linked); });
+show();
+</script>
+</body>
+</html>

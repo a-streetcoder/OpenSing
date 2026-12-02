@@ -1,0 +1,8 @@
+# torch 2.8 for CUDA 12.6 still supports older cards such as the GTX 1060.
+--extra-index-url https://download.pytorch.org/whl/cu126
+torch==2.8.0+cu126
+torchaudio==2.8.0+cu126
+audio-separator[cpu]==0.49.0
+audioread==3.1.0  # audio-separator needs it but doesn't list it
+websockets==17.4
+requests==2.34.2

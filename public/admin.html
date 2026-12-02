@@ -1,0 +1,1438 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>OpenSing admin</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anybody:wdth,wght@75..125,400..900&family=Instrument+Sans:wght@400..700&display=swap">
+<style>
+  /* The TV's look: deep green, gels, black borders and pale block shadows. Dark, because the host sits in a dim room. */
+  :root { --deep:#142520; --ground:#0d1714; --pale:#eef5f2; --gel:#f5b82e; --ink:#101b17; --muted:#b4c6bf; --warn:#ffb199; --ok:#7bcb5b; --red:#ff5a4a;
+    --line: color-mix(in srgb, var(--pale) 22%, transparent); --display: "Anybody", "Arial Narrow", sans-serif; color-scheme: dark;
+    /* The expanded preview: as big as fits, leaving room for its button underneath. */
+    --zw: min(92vw, calc((100vh - 130px) * 16 / 9)); --zh: calc(var(--zw) * 9 / 16); }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  ::selection { background: var(--gel); color: #000; }
+  html { scrollbar-color: var(--line) transparent; }
+  body { margin: 0; min-height: 100vh; background: var(--deep); color: var(--pale); font: 16px/1.45 "Instrument Sans", "Segoe UI", sans-serif; }
+  h1, h2, p, ul, figure { margin: 0; }
+  h2 { color: var(--gel); font: 800 1.35rem/1.15 var(--display); font-stretch: 92%; }
+  ul { list-style: none; padding: 0; }
+  button, input { font: inherit; color: inherit; }
+  :focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+
+  /* Buttons: outlined by default. The main action in each part of the page is a gel block with a shadow. */
+  button { min-height: 40px; padding: 6px 12px; background: transparent; color: var(--pale); border: 2px solid var(--pale); border-radius: 0; font: 750 .95rem/1.15 var(--display); cursor: pointer; transition: background-color .12s, color .12s, translate .1s, box-shadow .1s; }
+  @media (hover: hover) { button:hover:not(:disabled) { background: var(--pale); color: var(--ink); } }
+  button:disabled { opacity: .4; cursor: default; }
+  button.primary, button[aria-pressed="true"] { background: var(--gel); color: #000; border: 3px solid #000; }
+  button.primary { box-shadow: 4px 4px 0 var(--pale); }
+  button.primary:active:not(:disabled) { translate: 4px 4px; box-shadow: 0 0 0 var(--pale); }
+  @media (hover: hover) { button.primary:hover:not(:disabled), button[aria-pressed="true"]:hover:not(:disabled) { background: var(--pale); color: #000; } }
+  button.primary:disabled { opacity: .55; }
+  :is(button.primary, button[aria-pressed="true"]):focus-visible { outline-color: #000; outline-offset: -7px; }
+  kbd { margin-left: 8px; font: 600 .8rem/1 "Instrument Sans", "Segoe UI", sans-serif; opacity: .75; }
+
+  input:not([type=range], [type=checkbox]) { width: 100%; min-height: 46px; padding: 8px 12px; background: var(--pale); color: var(--ink); border: 3px solid #000; border-radius: 0; font: 600 1rem/1.2 "Instrument Sans", "Segoe UI", sans-serif; caret-color: #000; }
+  input::placeholder { color: #45504c; opacity: 1; }
+  /* Sliders: a bordered track that fills with gel up to the value (or from the middle, for timing), and a square handle. */
+  input[type=range] { --fill: var(--gel); width: 100%; height: 30px; margin: 0; background: transparent; appearance: none; cursor: pointer; }
+  input[type=range]::-webkit-slider-runnable-track { height: 14px; border: 2px solid #000; background: linear-gradient(90deg, var(--line) var(--a, 0%), var(--fill) var(--a, 0%) var(--b, 0%), var(--line) var(--b, 0%)); }
+  input[type=range]::-moz-range-track { height: 10px; border: 2px solid #000; background: linear-gradient(90deg, var(--line) var(--a, 0%), var(--fill) var(--a, 0%) var(--b, 0%), var(--line) var(--b, 0%)); }
+  input[type=range]::-webkit-slider-thumb { appearance: none; width: 18px; height: 28px; margin-top: -9px; background: var(--pale); border: 3px solid #000; box-shadow: 3px 3px 0 #000; }
+  input[type=range]::-moz-range-thumb { width: 12px; height: 22px; border-radius: 0; background: var(--pale); border: 3px solid #000; box-shadow: 3px 3px 0 #000; }
+  input[type=range]:active::-webkit-slider-thumb { background: var(--gel); }
+  input[type=range]:active::-moz-range-thumb { background: var(--gel); }
+  /* On and off switches, made to look physical: a sunken track printed ON and OFF, and a raised handle with grip lines that slides across. */
+  input[type=checkbox].switch { appearance: none; position: relative; width: 68px; height: 36px; margin: 0; flex: none; background: #0a120f; border: 3px solid #000; box-shadow: inset 0 3px 0 rgb(0 0 0 / .55), 3px 3px 0 var(--pale); cursor: pointer; transition: background-color .18s; }
+  input.switch::after { content: "OFF"; position: absolute; top: 50%; right: 6px; translate: 0 -50%; font: 800 .62rem/1 var(--display); letter-spacing: .04em; color: var(--muted); }
+  input.switch:checked::after { content: "ON"; right: auto; left: 8px; color: #000; }
+  input.switch::before { content: ""; position: absolute; z-index: 1; top: 2px; left: 2px; width: 28px; height: 26px; background: var(--pale) linear-gradient(90deg, #000 0 2px, transparent 2px 5px, #000 5px 7px, transparent 7px 10px, #000 10px 12px) center / 12px 10px no-repeat; border: 2px solid #000; box-shadow: 2px 2px 0 #000; transition: translate .22s cubic-bezier(.3, 1.5, .5, 1), width .1s; }
+  input.switch:checked { background: var(--gel); box-shadow: inset 0 3px 0 rgb(0 0 0 / .25), 3px 3px 0 var(--pale); }
+  input.switch:checked::before { translate: 30px 0; }
+  /* Pressing squashes the handle a little, like a real switch. */
+  input.switch:active::before { width: 32px; }
+  input.switch:checked:active::before { translate: 26px 0; }
+  input[type=checkbox] { width: 22px; height: 22px; margin: 0; accent-color: var(--gel); flex: none; }
+  .check { display: flex; align-items: center; gap: 10px; min-height: 36px; font-weight: 600; cursor: pointer; white-space: nowrap; }
+  .note { color: var(--muted); }
+  .bad { color: var(--warn); }
+  .box { display: inline-block; padding: .08em .4em; background: var(--gel); color: #000; border: 3px solid #000; box-shadow: 4px 4px 0 var(--pale); font: 850 1.2rem/1.2 var(--display); }
+
+  /* ---- top bar: the party, and whether the TV and helper are there ---- */
+  /* Two rows: the party and its status lights, then the host's controls. Each row wraps on its own, buttons keep their
+     labels on one line, and the lights and actions stay at the right edge. */
+  header { display: grid; gap: 12px; padding: 14px 24px; background: var(--ground); }
+  header .topline, header .controls, header .lights, header .acts { display: flex; flex-wrap: wrap; align-items: center; }
+  /* Logo and Settings on the left, the join info in the middle of the window, how things are on the right. */
+  header .topline { display: grid; grid-template-columns: 1fr auto 1fr; gap: 8px 22px; min-height: 40px; }
+  header .lights { flex-wrap: nowrap; gap: 10px; justify-self: end; white-space: nowrap; }
+  .brand { display: flex; align-items: center; gap: 14px; }
+  /* The same height as the logo next to it. */
+  /* Just the icons next to the logo, no box. */
+  #gear, .brand .icon { display: grid; place-items: center; width: 32px; height: 32px; min-height: 0; padding: 0; background: none; border: 0; box-shadow: none; color: var(--pale); }
+  #gear svg, .brand .icon svg { width: 22px; height: 22px; }
+  @media (hover: hover) { :is(#gear, .brand .icon):hover:not(:disabled) { background: none; color: var(--gel); } }
+  .brand { gap: 10px; }
+  #gear[aria-expanded="true"], #gear[aria-expanded="true"]:hover { background: none; color: var(--gel); }
+  header .controls { gap: 12px; }
+  header .acts { gap: 12px; margin-left: auto; justify-content: flex-end; }
+  header button { white-space: nowrap; }
+  h1 { display: flex; align-items: center; gap: 12px; font: 750 1.05rem/1 var(--display); color: var(--muted); }
+  #party { font-weight: 600; }
+  #joinAt { font: 800 1.05rem/1 var(--display); color: var(--pale); }
+  /* The lights: an icon each, green when all is well and red when not. Hover for the sentence. */
+  .state { display: inline-grid; place-items: center; width: 28px; height: 28px; color: var(--ok); cursor: help; }
+  .state.bad { color: var(--red); }
+  .state svg { width: 22px; height: 22px; }
+  [data-tip] { position: relative; }
+  [data-tip]::after { content: attr(data-tip); position: absolute; top: calc(100% + 10px); z-index: 20; padding: 5px 10px; background: var(--pale); color: #000; border: 3px solid #000; box-shadow: 3px 3px 0 #000; font: 700 .85rem/1.2 "Instrument Sans", "Segoe UI", sans-serif; white-space: nowrap; pointer-events: none; opacity: 0; transition: opacity .12s; }
+  .brand [data-tip]::after { left: 0; }
+  .state[data-tip]::after { right: 0; background: var(--ok); }
+  .state.bad[data-tip]::after { background: var(--red); }
+  [data-tip]:is(:hover, :focus-visible)::after { opacity: 1; }
+  .mini { min-height: 30px; padding: 3px 10px; font-size: .85rem; }
+  #code { font: 800 1.05rem/1 var(--display); color: var(--gel); letter-spacing: .06em; }
+  #carry { display: grid; gap: 10px; padding-bottom: 16px; border-bottom: 2px solid var(--line); }
+  #carry button { justify-self: start; }
+  #newCode { text-transform: uppercase; letter-spacing: .08em; font: 800 1.3rem/1.2 var(--display); }
+
+  /* ---- tabs: the page scrolls as one, and the tabs stay at the top ---- */
+  [role=tablist] { position: sticky; top: 0; z-index: 2; display: flex; padding: 0 24px; background: var(--ground); border-block: 3px solid #000; }
+  [role=tab] { min-height: 54px; padding: 8px 24px; border: 0; border-right: 2px solid #000; font-size: 1.15rem; display: inline-flex; align-items: center; gap: 10px; white-space: nowrap; }
+  [role=tab]:first-child { border-left: 2px solid #000; }
+  [role=tab][aria-selected="true"], [role=tab][aria-selected="true"]:hover:not(:disabled) { background: var(--gel); color: #000; }
+  [role=tab]:focus-visible { outline-offset: -6px; }
+  [role=tab][aria-selected="true"]:focus-visible { outline-color: #000; }
+  .count { min-width: 26px; padding: 2px 6px; background: var(--pale); color: #000; font: 800 .85rem/1.1 var(--display); text-align: center; }
+  .count.hot { background: var(--warn); }
+  .count:empty { display: none; }
+  [role=tabpanel], #settingsPanel { display: grid; gap: 28px; align-content: start; padding: 22px 24px 40px; }
+  /* Room under the last row for the Making box. */
+  body.making [role=tabpanel] { padding-bottom: 170px; }
+  .group { display: grid; gap: 12px; min-width: 0; }
+  .head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; }
+  .head h2 { margin-right: auto; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+
+  /* ---- Live: what the TV shows, the controls for the song, then requests and the queue ---- */
+  #stage { display: grid; grid-template-columns: minmax(300px, 38%) minmax(0, 1fr); gap: 24px; padding-bottom: 26px; border-bottom: 2px solid var(--line); }
+  figure { display: grid; gap: 8px; align-content: start; }
+  /* The TV page is drawn at 1920x1080, then scaled to fit, so it looks exactly like the real one. */
+  #screen { position: relative; aspect-ratio: 16 / 9; overflow: hidden; background: #000; border: 3px solid #000; box-shadow: 6px 6px 0 var(--pale); cursor: zoom-in; }
+  #screen iframe { position: absolute; top: 0; left: 0; width: 1920px; height: 1080px; border: 0; transform-origin: 0 0; pointer-events: none; }
+  figcaption { display: flex; justify-content: space-between; align-items: center; gap: 12px; color: var(--muted); font-size: .9rem; }
+  figcaption button { min-height: 34px; padding: 4px 10px; font-size: .85rem; }
+  body.zoom #screen { position: fixed; z-index: 4; top: calc((100vh - var(--zh) - 60px) / 2); left: 50%; translate: -50% 0; width: var(--zw); cursor: zoom-out; }
+  body.zoom::after { content: ""; position: fixed; inset: 0; z-index: 3; background: rgb(0 0 0 / .8); }
+  /* Under the expanded preview, at its bottom right. */
+  body.zoom #zoom { position: fixed; z-index: 5; top: calc((100vh - var(--zh) - 60px) / 2 + var(--zh) + 18px); left: calc(50% + var(--zw) / 2); translate: -100% 0; min-height: 40px; padding: 6px 14px; white-space: nowrap; font-size: .95rem; background: var(--pale); color: var(--ink); }
+  body.zoom #making { display: none; }
+
+  #controls { display: grid; gap: 16px; align-content: start; min-width: 0; }
+  #now { padding: 14px 18px; background: var(--gel); color: #000; border: 3px solid #000; box-shadow: 6px 6px 0 var(--pale); overflow-wrap: anywhere; transition: background-color .3s; }
+  #now b { display: block; font: 850 clamp(1.6rem, 2.6vw, 2.4rem)/1.05 var(--display); font-stretch: 90%; }
+  #now span { display: block; margin-top: 4px; font-weight: 600; }
+  .bar { height: 10px; background: var(--line); overflow: hidden; }
+  .bar i { display: block; height: 100%; background: var(--gel); transform-origin: left; transform: scaleX(0); }
+  #time { display: flex; justify-content: space-between; gap: 12px; margin-top: 6px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  /* Play takes what's left after the other two, which keep their labels on one line. */
+  .play { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 12px; }
+  .play button { min-height: 52px; }
+  .play button:not(#play) { white-space: nowrap; padding-inline: 18px; }
+  @media (max-width: 1179px) { header kbd { display: none; } }
+  #play { font-size: 1.25rem; }
+  /* Starting songs: a switch, and how long the break between songs is. */
+  #autoBox { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 22px; padding: 12px 14px; background: var(--ground); border: 3px solid #000; box-shadow: 4px 4px 0 var(--pale); }
+  #autoBox .check { font: 750 1rem/1.2 var(--display); white-space: normal; }
+  .gap { display: flex; align-items: center; gap: 8px; font-weight: 600; transition: opacity .15s; }
+  .gap button { width: 40px; min-height: 40px; padding: 0; font: 700 1.6rem/1 "Instrument Sans", "Segoe UI", sans-serif; }
+  #gapOut { min-width: 4.6em; padding: 7px 8px; background: var(--pale); color: #000; border: 3px solid #000; font: 800 1rem/1.1 var(--display); text-align: center; font-variant-numeric: tabular-nums; }
+  #autoBox:has(#auto:not(:checked)) .gap { opacity: .45; }
+  #upNext { margin-left: auto; }
+  /* The sliders: a row the host always needs, then a row for the song playing (one lead or two in a duet, and backing
+     vocals if it has them). Both rows share three columns, so the cards line up. */
+  #mix { display: grid; gap: 12px; }
+  .mixrow { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+  #duet { display: contents; }
+  /* Every slider card has the same three rows: the name, the value in big type, then the slider. So the sliders line up
+     across a row however long the names are, and nothing wraps. */
+  .mix { display: grid; gap: 8px; padding: 12px 14px 10px; background: var(--ground); border: 3px solid #000; }
+  .mix label { display: grid; gap: 6px; font-weight: 600; font-size: .88rem; line-height: 1.2; color: var(--muted); white-space: nowrap; min-width: 0; }
+  .mix label > span { overflow: hidden; text-overflow: ellipsis; }
+  .mix output { font: 850 1.6rem/1 var(--display); font-stretch: 92%; font-variant-numeric: tabular-nums; color: var(--pale); }
+  .mix label i, .dot { display: inline-block; width: 12px; height: 12px; margin-right: 8px; background: var(--c); border: 2px solid #000; vertical-align: -1px; }
+
+  /* ---- list rows: text on the left, buttons on the right, or underneath when there isn't room ---- */
+  li { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; padding: 12px 0; border-top: 2px solid var(--line); }
+  li > div:first-child { flex: 1 1 200px; min-width: 0; }
+  li.note { display: block; border: 0; }
+  li b, li span, li small { display: block; overflow-wrap: anywhere; }
+  li b { font: 750 1.1rem/1.2 var(--display); }
+  li small { color: var(--muted); font-size: .9rem; }
+  li small.bad { color: var(--warn); }
+  li .acts { display: flex; flex-wrap: wrap; justify-content: end; gap: 6px; }
+  li .acts button { min-height: 36px; padding: 4px 10px; font-size: .88rem; }
+  li .acts button.primary { box-shadow: 3px 3px 0 var(--pale); }
+  #queue { counter-reset: turn; }
+  #queue li { cursor: grab; user-select: none; }
+  #queue li:focus-visible { outline: 3px solid var(--gel); outline-offset: 2px; }
+  #queue li.dragging { cursor: grabbing; position: relative; z-index: 1; background: var(--ground); outline: 3px solid var(--gel); box-shadow: 6px 6px 0 var(--pale); }
+  #queue li > div:first-child::before { counter-increment: turn; content: counter(turn); float: left; width: 2.4rem; font: 850 1.6rem/1.1 var(--display); color: var(--muted); }
+  /* Requests are full colour blocks, like Warm up on the TV, so they stand out. */
+  #pending { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); gap: 12px; }
+  #pending:empty { display: none; }
+  #pending li { padding: 12px 14px; background: var(--c); color: var(--ink); border: 3px solid #000; }
+  #pending li small { color: var(--ink); }
+  #pending li .dot { display: none; }
+  #pending button:not(.primary) { color: var(--ink); border-color: var(--ink); }
+  #pending button.primary { background: var(--ink); color: var(--pale); box-shadow: none; }
+  #pending :focus-visible { outline-color: #000; }
+  #requests button, #out button, #maker button { min-height: 36px; }
+  #makerRow { margin-top: 12px; }
+  #out { gap: 0; }
+  #out button + button { margin-left: -3px; }
+  #requestsHead h2 { margin-right: 8px; }
+
+  /* ---- Songs: one catalogue. A list is a way of looking at it, chosen with the buttons above it. ---- */
+  .tools { display: grid; grid-template-columns: minmax(0, 460px) auto; gap: 12px; align-items: center; justify-content: start; }
+  .chiprow { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  #chips { display: contents; }
+  .chiprow button { min-height: 38px; }
+  #newListOpen { border-style: dashed; }
+  #newListForm { display: flex; gap: 8px; }
+  #newListForm input { width: 220px; min-height: 38px; padding: 4px 10px; }
+  #listBar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; padding: 12px 14px; background: var(--ground); border: 3px solid #000; box-shadow: 4px 4px 0 var(--pale); }
+  #listBar input#listName { flex: 0 1 300px; width: auto; min-height: 40px; padding: 4px 10px; font: 800 1.1rem/1.2 var(--display); }
+  #listBar button { min-height: 36px; padding: 4px 10px; font-size: .88rem; }
+  #listInfo { margin-left: auto; }
+  #songs { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 460px), 1fr)); column-gap: 40px; }
+
+  /* ---- Making: a box at the bottom right, only while songs are being made ---- */
+  #making { position: fixed; z-index: 5; right: 20px; bottom: 20px; width: min(420px, calc(100vw - 32px)); max-height: calc(100vh - 40px); display: grid; grid-template-rows: auto auto minmax(0, 1fr); gap: 12px; padding: 14px 16px; background: var(--ground); border: 3px solid #000; box-shadow: 5px 5px 0 var(--pale); }
+  #making .head { flex-wrap: nowrap; }
+  #making h2 { font-size: 1.1rem; }
+  #making .head button { min-height: 34px; padding: 4px 10px; font-size: .85rem; }
+  #makingNow li { padding: 0; border: 0; }
+  #makingNow .run { flex: 1 1 100%; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; align-items: center; font-weight: 600; font-variant-numeric: tabular-nums; }
+  /* It moves while the song is being made, so it never looks stuck between steps. */
+  #makingNow .bar i { transform: none; width: 0; transition: width .8s; background-image: repeating-linear-gradient(-45deg, transparent 0 7px, rgb(0 0 0 / .2) 7px 14px); background-size: 19.8px 19.8px; animation: crawl 1s linear infinite; }
+  @keyframes crawl { to { background-position: 19.8px 0; } }
+  #makingAll { display: grid; gap: 6px; align-content: start; overflow: auto; padding-top: 10px; border-top: 2px solid var(--line); }
+  #makingAll li { padding: 8px 0; }
+  /* ---- Setting up Modal: the same kind of box, at the bottom left, while the key is saved and the song maker goes on ---- */
+  #modalSetup { position: fixed; z-index: 5; left: 20px; bottom: 20px; width: min(420px, calc(100vw - 32px)); display: grid; gap: 10px; padding: 14px 16px; background: var(--ground); border: 3px solid #000; box-shadow: 5px 5px 0 var(--pale); }
+  #modalSetup h2 { font-size: 1.1rem; }
+  #modalSetupText { font-weight: 600; }
+  #modalSetupAmount { font-variant-numeric: tabular-nums; }
+  #modalSetup .bar i { transform: none; width: 100%; transition: width .8s; background-image: repeating-linear-gradient(-45deg, transparent 0 7px, rgb(0 0 0 / .2) 7px 14px); background-size: 19.8px 19.8px; animation: crawl 1s linear infinite; }
+  #modalSetup.over .bar i { animation: none; background-image: none; }
+  #modalSetup.over .head button { display: inline-flex; }
+  #modalSetup .head button { display: none; min-height: 34px; padding: 4px 10px; font-size: .85rem; }
+
+  dialog { width: min(460px, calc(100vw - 32px)); max-height: calc(100vh - 32px); padding: 22px; background: var(--deep); color: var(--pale); border: 3px solid #000; box-shadow: 6px 6px 0 var(--pale); overflow: auto; overflow-wrap: anywhere; }
+  dialog::backdrop { background: rgb(0 0 0 / .72); }
+  dialog form { display: grid; gap: 14px; }
+  dialog .row { justify-content: end; }
+  #askTitle, #pickTitle, #quitTitle, #sessionTitle { color: var(--pale); font-size: 1.6rem; }
+  #pickLists li { padding: 6px 0; }
+  .newList { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
+  /* A fixed height, so the search box doesn't move as the results change. */
+  #find { width: min(680px, calc(100vw - 32px)); height: min(720px, calc(100vh - 32px)); overflow: hidden; }
+  #find[open], #search { display: grid; gap: 14px; }
+  #find[open] { grid-template-rows: auto minmax(0, 1fr) auto; }
+  #search { grid-template-columns: minmax(0, 1fr) auto; }
+  #search h2 { align-self: center; color: var(--pale); font-size: 1.6rem; }
+  #search input { grid-column: 1 / -1; }
+  #go { min-width: 0; min-height: 48px; overflow-wrap: anywhere; }
+  #matches { display: grid; align-content: start; gap: 22px; overflow: auto; scrollbar-color: var(--line) transparent; }
+  #status { position: fixed; z-index: 6; left: 50%; bottom: 20px; translate: -50% 0; width: max-content; max-width: min(560px, 90vw); padding: 10px 16px; background: var(--pale); color: var(--ink); border: 3px solid #000; box-shadow: 4px 4px 0 #000; font-weight: 600; }
+  #status:empty { display: none; }
+  #unlock { position: fixed; inset: 0; z-index: 7; background: var(--deep); display: grid; place-content: center; gap: 12px; padding: 24px; }
+
+  @media (max-width: 1079px) {
+    /* The Making box would cover the messages, so they go to the top. */
+    body.making #status { bottom: auto; top: 70px; }
+  }
+  @media (max-width: 899px) {
+    #stage { grid-template-columns: minmax(0, 1fr); }
+    #stage figure { max-width: 560px; }
+    /* Too narrow to centre the join info between the logo and the lights: they wrap instead. */
+    header .topline { display: flex; flex-wrap: wrap; }
+    header .lights { margin-left: auto; }
+  }
+  @media (max-width: 599px) {
+    header, [role=tabpanel], #settingsPanel { padding-inline: 14px; }
+    [role=tablist] { padding: 0; }
+    [role=tab] { flex: 1 1 0; justify-content: center; border-left: 0 !important; }
+    [role=tab]:last-child { border-right: 0; }
+    .play { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+    #play { grid-column: 1 / -1; }
+    .tools { grid-template-columns: minmax(0, 1fr); }
+    .mixrow { grid-template-columns: minmax(0, 1fr); }
+    header .acts { margin-left: 0; justify-content: flex-start; }
+    header .lights { margin-left: 0; }
+    header kbd { display: none; }
+    /* Narrow windows: smaller buttons in an even grid, so none squeezes its label or sits alone. */
+    header .controls { display: grid; gap: 10px; }
+    header #out { display: grid; grid-template-columns: 1fr 1fr; }
+    header .acts { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; }
+    header button { min-height: 36px; padding: 5px 10px; font-size: .88rem; }
+    header .acts .primary { grid-column: 1 / -1; }
+    #making { right: 12px; bottom: 12px; width: calc(100vw - 24px); }
+    #listInfo { margin-left: 0; }
+  }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+
+  /* In the OpenSing app, the top bar is the window's title bar: drag it to move the window. The app draws the window
+     buttons on its right, in the bar's colours, so the bar keeps clear of them. */
+  .app header { -webkit-app-region: drag; padding-top: 0; padding-left: max(24px, calc(env(titlebar-area-x, 0px) + 8px)); }
+  .app header .lights { margin-right: max(0px, calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, calc(100vw - 140px)) - 12px)); }
+  .app header :is(button, a, input, label, #joinAt, #code, .state) { -webkit-app-region: no-drag; }
+  /* ---- Settings: opened with the gear next to the logo, in place of the tabs ---- */
+  #settingsPanel[hidden] { display: none; }
+  .head .version { color: var(--muted); font-weight: 600; cursor: default; user-select: none; }
+  /* The version's secret: tickle it (click it) 16 times. */
+  /* A big speech bubble in the middle of the screen, wobbling each time it speaks. */
+  #tickle { position: fixed; left: 50%; top: 42%; z-index: 40; translate: -50% -50%; max-width: min(90vw, 760px); padding: 26px 38px; background: var(--gel); color: #000; border: 5px solid #000; box-shadow: 10px 10px 0 var(--pale); font: 850 clamp(1.6rem, 4vw, 3rem)/1.1 var(--display); text-align: center; pointer-events: none; }
+  #tickle::after { content: ""; position: absolute; left: 18%; bottom: -34px; border: 17px solid transparent; border-top-color: #000; border-left-color: #000; }
+  #tickle.wobble { animation: wobble .45s cubic-bezier(.3, 1.6, .5, 1); }
+  @keyframes wobble { 0% { scale: .6; rotate: -6deg; } 60% { scale: 1.08; rotate: 3deg; } 100% { scale: 1; rotate: 0deg; } }
+  .head #tickle + * { margin-left: auto; }
+  .head .version:has(+ #tickle[hidden]) { margin-right: auto; }
+  .banana { position: fixed; top: -60px; z-index: 50; font-size: 2.4rem; pointer-events: none; animation: banana-fall linear forwards; }
+  @keyframes banana-fall { to { transform: translateY(calc(100vh + 120px)) rotate(var(--spin)); } }
+  #settingsTitle { margin-right: 0; }
+  /* Three equal columns at any width: Making songs, Music folder, Modal. External search, when shown, goes under Modal. */
+  .cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; }
+  #searchCard { grid-column: 3; align-self: start; }
+  @media (max-width: 999px) { .cards { grid-template-columns: minmax(0, 1fr); } #searchCard { grid-column: auto; } }
+  .card { display: grid; gap: 12px; align-content: start; padding: 16px 18px 18px; background: var(--ground); border: 3px solid #000; box-shadow: 4px 4px 0 var(--pale); min-width: 0; }
+  .card .row { gap: 10px; }
+  #modalForm { display: grid; gap: 12px; }
+  #modalForm label { display: grid; gap: 6px; font-weight: 600; }
+  #modalForm .row { gap: 10px; }
+  #folderText { overflow-wrap: anywhere; }
+  .busy { color: var(--gel); }
+</style>
+<script>if (navigator.userAgent.includes('Electron')) document.documentElement.classList.add('app');</script>
+<script>const KEYS = /Mac/.test(navigator.platform) ? '⌘K' : 'Ctrl+K'; // the shortcut as this computer writes it</script>
+</head>
+<body>
+<header>
+  <!-- The top row is the party and how things are. In the app it's also the window's title bar. -->
+  <div class="topline">
+    <div class="brand">
+      <h1><span class="box">OpenSing</span></h1>
+      <button type="button" id="gear" aria-expanded="false" aria-controls="settingsPanel" aria-label="Settings" data-tip="Settings">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+      </button>
+      <button type="button" id="newSession" class="icon" aria-label="New session" data-tip="New session"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+    </div>
+    <!-- Planned: the party link goes here (PLAN.md step 11). -->
+    <span id="party">Join at <b id="joinAt"></b> code <b id="code"></b></span>
+    <div class="lights">
+      <span id="soundState" class="state" role="img"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16.5 8.5a5 5 0 0 1 0 7M19.3 5.7a9 9 0 0 1 0 12.6"/></svg></span>
+      <span id="tvState" class="state" role="img"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="4.5" width="19" height="13"/><path d="M8 21h8M12 17.5V21"/></svg></span>
+      <span id="castState" class="state" role="img" hidden data-tip="Casting to a TV" aria-label="Casting to a TV"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 9V4.5h19v15h-7"/><path d="M2.5 13a8 8 0 0 1 8 8M2.5 17a4 4 0 0 1 4 4"/><path d="M2.5 21h.01"/></svg></span>
+      <span id="helperState" class="state" role="img"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6.5" y="6.5" width="11" height="11"/><path d="M9.5 2.5v4M14.5 2.5v4M9.5 17.5v4M14.5 17.5v4M2.5 9.5h4M2.5 14.5h4M17.5 9.5h4M17.5 14.5h4"/></svg></span>
+      <!-- In the app only: starts the server and helper again. The queue and songs stay. -->
+      <button type="button" id="restartApp" class="mini" hidden>Restart OpenSing</button>
+    </div>
+  </div>
+  <!-- The second row is what the host can do. -->
+  <div class="controls">
+    <div class="row" id="out" role="group" aria-label="Where the sound plays">
+      <button type="button" data-out="computer">Sound here</button>
+      <button type="button" data-out="tv">Sound on the TV</button>
+    </div>
+    <button type="button" id="soundHere" hidden></button>
+    <div class="acts">
+      <button type="button" id="openTv" hidden>Open the TV window</button>
+      <button type="button" id="castTv" hidden>Cast to a TV</button>
+      <button type="button" id="openChrome" hidden>Open in Chrome</button>
+      <button type="button" id="openFind" class="primary" aria-keyshortcuts="Control+K /">Add a song<kbd>Ctrl+K</kbd></button>
+    </div>
+  </div>
+</header>
+
+<nav role="tablist" aria-label="Admin sections">
+  <button type="button" role="tab" id="tab-live" aria-controls="livePanel">Live <span class="count" id="liveCount"></span></button>
+  <button type="button" role="tab" id="tab-songs" aria-controls="songsPanel">Songs</button>
+</nav>
+
+<section role="tabpanel" id="livePanel" aria-labelledby="tab-live">
+  <div id="stage">
+    <figure>
+      <div id="screen"></div>
+      <figcaption><span>TV preview, silent</span><button type="button" id="zoom" aria-pressed="false">Expand</button></figcaption>
+    </figure>
+    <div id="controls">
+      <div id="now"><b id="singer"></b><span id="song"></span></div>
+      <div>
+        <div id="bar" class="bar"><i></i></div>
+        <div id="time"><span id="phase" role="status"></span><span id="clock"></span></div>
+      </div>
+      <div class="play">
+        <button type="button" class="primary" id="play"></button>
+        <button type="button" id="restart">Start again</button>
+        <button type="button" id="next">Next singer</button>
+      </div>
+      <div id="autoBox">
+        <label class="check"><input type="checkbox" class="switch" id="auto"> Start songs automatically</label>
+        <div class="gap" role="group" aria-label="Break between songs">
+          <button type="button" id="gapDown" aria-label="Shorter break">−</button>
+          <output id="gapOut" aria-live="polite"></output>
+          <button type="button" id="gapUp" aria-label="Longer break">+</button>
+          <span>between songs</span>
+        </div>
+        <p id="upNext" class="note"></p>
+      </div>
+      <div id="mix">
+        <div class="mixrow">
+        <div class="mix"><label for="volume">Volume <output id="volumeOut"></output></label><input id="volume" type="range" min="0" max="100"></div>
+        <div class="mix"><label for="sync">Lyrics timing <output id="syncOut"></output></label><input id="sync" type="range" min="-500" max="500" step="25"></div>
+        <div class="mix" title="For a TV that shows the picture late, like a Chromecast. The words on TVs move earlier by this much."><label for="screenDelay">TV delay <output id="screenDelayOut"></output></label><input id="screenDelay" type="range" min="0" max="3000" step="50"></div>
+        </div>
+        <div class="mixrow" id="songMix" hidden>
+        <div class="mix" id="solo"><label for="lead">Lead vocal <output id="leadOut"></output></label><input id="lead" type="range" min="0" max="100"></div>
+        <div id="duet" hidden>
+          <div class="mix"><label for="lead1"><span><i></i>First voice</span> <output id="lead1Out"></output></label><input id="lead1" type="range" min="0" max="100"></div>
+          <div class="mix"><label for="lead2"><span><i></i>Second voice</span> <output id="lead2Out"></output></label><input id="lead2" type="range" min="0" max="100"></div>
+        </div>
+        <div class="mix" id="bvoxBox" hidden title="Harmonies and choruses behind the lead. Older songs have them in the music."><label for="bvox">Backing vocals <output id="bvoxOut"></output></label><input id="bvox" type="range" min="0" max="100"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="group">
+    <div class="head" id="requestsHead">
+      <h2>Requests</h2>
+      <div class="row" id="requests" role="group" aria-label="When a guest asks for a song"></div>
+      <p id="requestsText" class="note"></p>
+    </div>
+    <ul id="pending"></ul>
+  </div>
+  <div class="group">
+    <h2 id="queueTitle">Queue</h2>
+    <ul id="queue"></ul>
+  </div>
+  <div class="group">
+    <h2>Played and removed</h2>
+    <ul id="history"></ul>
+  </div>
+</section>
+
+<section role="tabpanel" id="songsPanel" aria-labelledby="tab-songs">
+  <div class="group">
+    <h2 id="songsTitle">Songs</h2>
+    <div class="tools">
+      <input id="filter" type="search" maxlength="120" autocomplete="off" placeholder="Filter saved songs" aria-label="Filter saved songs">
+      <button type="button" id="searchMore">Search externally</button>
+    </div>
+    <div class="chiprow">
+      <div id="chips" role="group" aria-label="Song lists"></div>
+      <button type="button" id="newListOpen">New list</button>
+      <form id="newListForm" hidden>
+        <input id="newList" maxlength="40" autocomplete="off" placeholder="List name" aria-label="New list name" required pattern=".*\S.*">
+        <button class="primary">Create</button>
+        <button type="button" id="newListCancel">Cancel</button>
+      </form>
+    </div>
+    <div id="listBar" hidden>
+      <input id="listName" maxlength="40" autocomplete="off" aria-label="List name" required>
+      <label class="check"><input type="checkbox" id="listHidden"> Hide from guests</label>
+      <button type="button" id="listLeft">Move left</button>
+      <button type="button" id="listRight">Move right</button>
+      <button type="button" id="listDelete">Delete list</button>
+      <span id="listInfo" class="note"></span>
+    </div>
+    <ul id="songs"></ul>
+  </div>
+</section>
+
+<section id="settingsPanel" hidden aria-labelledby="settingsTitle">
+  <div class="head"><h2 id="settingsTitle">Settings</h2><span class="version" id="version"></span><span id="tickle" aria-live="polite" hidden></span><button type="button" id="settingsDone" class="primary">Done</button></div>
+  <div class="cards">
+
+  <div class="card">
+    <h2>Making songs</h2>
+    <div class="row" id="makerRow">
+      <span>Make new songs using</span>
+      <div class="row" id="maker" role="group" aria-label="Where new songs are made"></div>
+    </div>
+    <p id="makerText" class="note"></p>
+  </div>
+
+  <div class="card">
+    <h2>Music folder</h2>
+    <p class="note">Where your songs come from. OpenSing makes songs from the audio files in this folder, on the helper’s computer.</p>
+    <p id="folderText"></p>
+    <div class="row app-only"><button type="button" id="folderChoose">Choose a folder</button><button type="button" id="folderClear">Don’t use a folder</button></div>
+  </div>
+
+  <div class="card" id="modalBox">
+    <h2>Modal</h2>
+    <p class="note">Modal makes songs on its graphics cards, about 2.5 times faster than a home computer, for about 5 cents a song. Get a token at modal.com under Settings, API tokens. The key is encrypted on this computer and only the helper uses it. Saving it puts the song maker on your Modal account, which takes a few minutes the first time. Set a monthly budget on modal.com (Settings, Usage &amp; Billing) so nothing beyond it is charged.</p>
+    <p id="modalText"></p>
+    <form id="modalForm" hidden autocomplete="off">
+      <label>Token ID <input id="modalId" spellcheck="false" placeholder="ak-…" required></label>
+      <label>Token secret <input id="modalSecret" type="password" spellcheck="false" placeholder="as-…" required></label>
+      <div class="row"><button class="primary" id="modalSave">Save the key</button><button type="button" id="modalRemove">Remove the key</button></div>
+    </form>
+    <p id="modalNote" class="note" aria-live="polite"></p>
+  </div>
+
+  <!-- The secret: clicking the version 16 times shows it, for the whole party, until Hide it again. -->
+  <div class="card" id="searchCard" hidden>
+    <h2>External search</h2>
+    <p class="note">An add-on that finds songs online, using yt-dlp. Without it, songs come from audio files. The sites it searches change often, so update it if searches stop working.</p>
+    <p id="searchText"></p>
+    <div class="row"><button type="button" id="searchInstall" class="app-only"></button><button type="button" id="searchHide">Hide it again</button></div>
+    <p id="searchNote" class="note" aria-live="polite"></p>
+  </div>
+  </div>
+
+</section>
+
+<aside id="modalSetup" hidden aria-labelledby="modalSetupTitle" aria-live="polite">
+  <div class="head"><h2 id="modalSetupTitle">Setting up Modal</h2><button type="button" id="modalSetupClose">Close</button></div>
+  <p id="modalSetupText"></p>
+  <div class="bar"><i id="modalSetupFill"></i></div>
+  <p id="modalSetupAmount" class="note"></p>
+</aside>
+<aside id="making" hidden aria-labelledby="makingTitle">
+  <div class="head"><h2 id="makingTitle">Making songs</h2><button type="button" id="makingMore" aria-expanded="false" aria-controls="makingAll"></button></div>
+  <ul id="makingNow"></ul>
+  <div id="makingAll" hidden>
+    <label class="check"><input type="checkbox" id="hold"> Pause songs saved for later</label>
+    <ul id="wishes"></ul>
+  </div>
+</aside>
+
+<dialog id="find" aria-labelledby="findTitle" closedby="any">
+  <form id="search">
+    <h2 id="findTitle">Add a song</h2>
+    <button type="button" id="closeFind">Close</button>
+    <input id="q" maxlength="120" autocomplete="off" aria-label="Song or artist" placeholder="Song or artist" autofocus>
+  </form>
+  <div id="matches">
+    <div class="group"><h2>In the database</h2><ul id="hits"></ul></div>
+    <div class="group"><h2>In your music folder</h2><ul id="files"></ul></div>
+    <div class="group" id="found" hidden><h2 id="foundTitle"></h2><ul id="results"></ul></div>
+  </div>
+  <button type="button" id="go"></button>
+</dialog>
+<dialog id="ask" aria-labelledby="askTitle">
+  <form id="askForm">
+    <h2 id="askTitle">Who’s singing?</h2>
+    <p id="askSong" class="note"></p>
+    <input id="askName" maxlength="24" list="singers" autocomplete="off" placeholder="Name" aria-labelledby="askTitle" required pattern=".*\S.*" title="Enter a name" autofocus>
+    <datalist id="singers"></datalist>
+    <div class="row"><button type="button" id="askCancel">Cancel</button><button class="primary">Add</button></div>
+  </form>
+</dialog>
+<dialog id="session" aria-labelledby="sessionTitle">
+  <form id="sessionForm">
+    <h2 id="sessionTitle"></h2>
+    <div id="carry">
+      <p id="carryText" class="note"></p>
+      <button type="button" class="primary" id="carryOn" autofocus>Carry on</button>
+    </div>
+    <label for="newCode">Code for a new session</label>
+    <input id="newCode" maxlength="16" autocomplete="off" spellcheck="false" required pattern="\s*([A-Za-z0-9]\s*){4,12}" title="4 to 12 letters or numbers">
+    <p class="note">Guests type it, or scan the QR code on the TV. A new session clears the queue, singers, requests and played list, disconnects guests’ phones, and opens requests if they’re closed. Your songs, lists and settings stay.</p>
+    <div class="row"><button type="button" id="sessionCancel">Cancel</button><button class="primary">Start a new session</button></div>
+  </form>
+</dialog>
+<!-- In the app: closing the window during a song asks here first. -->
+<dialog id="quit" aria-labelledby="quitTitle" aria-describedby="quitText">
+  <form method="dialog">
+    <h2 id="quitTitle">A song is playing</h2>
+    <p id="quitText" class="note">Closing OpenSing stops the party. Your songs and queue stay.</p>
+    <div class="row"><button type="button" id="quitYes">Close OpenSing</button><button class="primary" autofocus>Keep playing</button></div>
+  </form>
+</dialog>
+<dialog id="pick" aria-labelledby="pickTitle" closedby="any">
+  <form id="pickForm">
+    <h2 id="pickTitle">Lists</h2>
+    <p id="pickSong" class="note"></p>
+    <ul id="pickLists"></ul>
+    <div class="newList"><input id="pickNew" maxlength="40" autocomplete="off" placeholder="New list with this song" aria-label="New list with this song"><button type="submit">Create</button></div>
+    <div class="row"><button type="button" class="primary" id="pickDone">Done</button></div>
+  </form>
+</dialog>
+<p id="status" role="status"></p>
+<form id="unlock" hidden>
+  <label for="key"><b>Host key</b></label>
+  <p>Open the admin link that the start script prints, or paste the key here.</p>
+  <input id="key" type="password" autocomplete="off" required>
+  <button class="primary">Open admin</button>
+</form>
+
+<script type="module">
+import { $, el, button, connect, status, mins, hostLink, unlock, songList, matching, versions, second, store, GELS } from '/party.js';
+import { soundPlayer } from '/player.js';
+
+const { key, joinAt, fresh } = hostLink();
+let sessionAsked = !fresh; // the app has just opened: ask once whether to carry on the last session
+let party, refused, state, heard = 0, searching, sayTimer;
+let ending = null; // the take being faded out, and whether that's taking too long
+
+// An open window covers the page, so messages go in the top one.
+const place = () => ($('ask').open ? $('ask') : $('pick').open ? $('pick') : $('find').open ? $('find') : document.body).append($('status'));
+for (const id of ['ask', 'find', 'pick']) $(id).onclose = place;
+
+function say(text, keep) {
+  place();
+  $('status').textContent = text;
+  clearTimeout(sayTimer);
+  if (!keep) sayTimer = setTimeout(() => { $('status').textContent = ''; }, 5000);
+}
+function send(msg) {
+  const sent = party.send(msg);
+  if (!sent) say('Offline. Try again when reconnected.', true);
+  return sent;
+}
+
+/* ---- tabs: arrow keys move between them, and the last one is remembered ---- */
+const TABS = ['live', 'songs'];
+function tab(name, focus) {
+  for (const t of TABS) {
+    const on = t === name;
+    $(`tab-${t}`).setAttribute('aria-selected', on);
+    $(`tab-${t}`).tabIndex = on ? 0 : -1;
+    $(`${t}Panel`).hidden = !on;
+  }
+  if (focus) $(`tab-${name}`).focus();
+  store.set('adminTab', name);
+}
+for (const t of TABS) {
+  $(`tab-${t}`).onclick = () => tab(t);
+  $(`tab-${t}`).onkeydown = (e) => {
+    const step = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
+    if (step) tab(TABS[(TABS.indexOf(t) + step + TABS.length) % TABS.length], true);
+  };
+}
+const lastTab = () => (TABS.includes(store.get('adminTab')) ? store.get('adminTab') : 'live');
+tab(lastTab());
+
+/* ---- Settings: the gear next to the logo shows them in place of the tabs ---- */
+function settings(open) {
+  $('gear').setAttribute('aria-expanded', open);
+  $('settingsPanel').hidden = !open;
+  document.querySelector('[role=tablist]').hidden = open;
+  if (open) for (const t of TABS) $(`${t}Panel`).hidden = true;
+  else tab(lastTab());
+}
+$('gear').onclick = () => settings($('settingsPanel').hidden);
+$('settingsDone').onclick = () => settings(false);
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('settingsPanel').hidden && !document.querySelector('dialog[open]')) settings(false); });
+
+/* ---- rows ---- */
+// Rebuilds a list only when it changes, and puts keyboard focus back on the same button.
+function fill(id, items, row, empty) {
+  const sig = JSON.stringify([items, items.length ? '' : empty]);
+  if ($(id).dataset.sig === sig) return;
+  $(id).dataset.sig = sig;
+  const here = $(id).contains(document.activeElement) && document.activeElement;
+  const label = here && here.getAttribute('aria-label'), qid = here && here.dataset.qid;
+  $(id).replaceChildren(...(items.length ? items.map(row) : empty ? [el('li', empty, 'note')] : []));
+  if (qid) $(id).querySelector(`li[data-qid="${qid}"]`)?.focus(); // a card moved with the keyboard
+  else if (label) [...$(id).querySelectorAll('button')].find((b) => b.getAttribute('aria-label') === label && !b.disabled)?.focus();
+}
+
+function line({ name, colour, title, detail, bad, acts }) {
+  const li = el('li'), text = el('div'), box = el('div', null, 'acts');
+  if (name) {
+    const who = el('b'), dot = el('i', null, 'dot');
+    dot.style.setProperty('--c', GELS[colour].c);
+    li.style.setProperty('--c', GELS[colour].c);
+    who.append(dot, name);
+    text.append(who, el('span', title));
+  } else text.append(el('b', title));
+  text.append(el('small', detail, bad ? 'bad' : ''));
+  box.append(...acts);
+  li.append(text, box);
+  return li;
+}
+
+const full = (q) => [q.title, q.artist].filter(Boolean).join(', ');
+
+function fixes(q) {
+  if (q.job?.stage !== 'failed') return [];
+  return [
+    button('Try again', () => send({ type: 'retry', id: q.song }), `Try again: ${q.title}`),
+    // Modal is never chosen for the host, but a song this computer couldn't make can be sent there.
+    ...(state.machine?.modal && state.set.maker !== 'modal' ? [button('Try again on Modal', () => send({ type: 'retry', id: q.song, modal: true }), `Try again on Modal: ${q.title}`)] : []),
+    button('Upload audio', () => chooseFile(q.song), `Upload audio: ${q.title}`),
+  ];
+}
+
+function queueRow(q, n, list) {
+  const about = `${q.singer}, ${q.title}`;
+  const top = button('Top', () => send({ type: 'move', qid: q.qid, to: 0 }), `Move to the top: ${about}`);
+  top.disabled = n === 0;
+  const li = line({
+    name: q.singer, colour: q.colour, title: full(q), detail: status(q), bad: q.job?.stage === 'failed',
+    acts: [...fixes(q), top, button('Remove', () => send({ type: 'remove', qid: q.qid }), `Remove: ${about}`)],
+  });
+  li.dataset.qid = q.qid;
+  li.tabIndex = 0;
+  li.title = 'Drag to move. Or press Alt+Up or Alt+Down.';
+  li.setAttribute('aria-label', `${n + 1}. ${about}. Alt+Up or Alt+Down moves it.`);
+  li.onkeydown = (e) => {
+    const to = n + ({ ArrowUp: -1, ArrowDown: 1 }[e.key] ?? 0);
+    if (!e.altKey || e.target !== li || to === n) return;
+    e.preventDefault();
+    if (to < 0 || to >= list.length) return;
+    send({ type: 'move', qid: q.qid, to });
+  };
+  li.onpointerdown = (e) => drag(e, li, n);
+  return li;
+}
+
+// Drag a song to move it. The card swaps places as the pointer passes the middle of another one.
+// ponytail: no scrolling while dragging; a long queue can use Top, or Alt+Up and Alt+Down.
+let dragging = false;
+function drag(e, li, from) {
+  if (e.button !== 0 || e.target.closest('button')) return;
+  const list = li.parentElement, startY = e.clientY, done = new AbortController(), on = { signal: done.signal };
+  addEventListener('pointermove', (m) => {
+    if (!dragging && Math.abs(m.clientY - startY) < 6) return;
+    dragging = true;
+    li.classList.add('dragging');
+    const before = [...list.children].find((r) => r !== li && m.clientY < r.getBoundingClientRect().top + r.offsetHeight / 2);
+    if (before !== li.nextElementSibling) list.insertBefore(li, before ?? null);
+  }, on);
+  const drop = () => {
+    done.abort();
+    if (!dragging) return;
+    dragging = false;
+    li.classList.remove('dragging');
+    const to = [...list.children].indexOf(li);
+    $('queue').dataset.sig = ''; // draw it again from the server's order
+    if (to === from || !send({ type: 'move', qid: Number(li.dataset.qid), to })) show();
+  };
+  addEventListener('pointerup', drop, on);
+  addEventListener('pointercancel', drop, on);
+}
+
+const HOW = { sung: 'Sung', skipped: 'Skipped', removed: 'Removed' };
+function historyRow(h) {
+  const time = new Date(h.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  return line({
+    name: h.singer, colour: h.colour, title: full(h), detail: `${HOW[h.how]} at ${time}`,
+    acts: [button('Put back', () => send({ type: 'again', hid: h.hid }), `Put back in the queue: ${h.singer}, ${h.title}`)],
+  });
+}
+
+function pendingRow(q) {
+  const yes = button('Accept', () => send({ type: 'approve', qid: q.qid }), `Accept: ${q.singer}, ${q.title}`);
+  yes.className = 'primary';
+  return line({
+    name: q.singer, colour: q.colour, title: full(q), detail: 'Wants to sing this',
+    acts: [yes, button('Decline', () => send({ type: 'decline', qid: q.qid }), `Decline: ${q.singer}, ${q.title}`)],
+  });
+}
+
+// Every song asks who's singing it.
+function add(song) {
+  $('askSong').textContent = full(song);
+  $('askForm').reset();
+  $('askForm').onsubmit = (e) => {
+    e.preventDefault();
+    if (!send({ type: 'add', id: song.id, title: song.title, artist: song.artist, name: $('askName').value.trim() })) return;
+    $('ask').close();
+    $('find').close();
+    $('q').value = '';
+    type();
+  };
+  $('ask').showModal();
+}
+$('askCancel').onclick = () => $('ask').close();
+
+/* ---- Songs: the catalogue, and the lists as ways of looking at it ---- */
+const lists = () => state?.lists ?? [];
+const edit = (op, id, more) => send({ type: 'list', op, id, ...more });
+const about = (s) => `${s.artist}, ${mins(s.duration)}${s.lyrics === 'check' ? ', check the timing' : s.lyrics === 'none' ? ', no lyrics' : ''}`;
+const songRow = (s, more = true) => {
+  const go = button('Add', () => add(s), `Add: ${full(s)}`);
+  go.className = 'primary';
+  const acts = [go];
+  const l = more && lists().find((x) => x.id === saved.chosen);
+  if (more) acts.push(button('Lists', () => pick(s), `Lists: ${full(s)}`));
+  if (l && !$('filter').value.trim()) acts.push(button('Remove', () => edit('remove', l.id, { song: s.id }), `Remove from ${l.name}: ${full(s)}`));
+  return line({ title: s.title, detail: about(s), bad: s.lyrics === 'check' || s.lyrics === 'none', acts });
+};
+const saved = songList({ input: $('filter'), chips: $('chips'), list: $('songs'), failed: say, row: (s) => songRow(s), auth: () => ({ Authorization: `Bearer ${key}` }) });
+
+async function loadSongs() {
+  await saved.load();
+  showHits();
+  showListBar();
+  $('songsTitle').textContent = `Songs (${saved.songs.length})`;
+}
+
+// The chosen list's name and settings, above its songs.
+function showListBar() {
+  const l = lists().find((x) => x.id === saved.chosen), n = lists().indexOf(l);
+  if (saved.chosen && !l) saved.choose(''); // it was deleted
+  $('listBar').hidden = !l || !!$('filter').value.trim();
+  if (!l) return;
+  if (document.activeElement !== $('listName')) $('listName').value = l.name;
+  $('listHidden').checked = l.hidden;
+  $('listLeft').disabled = n === 0;
+  $('listRight').disabled = n === lists().length - 1;
+  const ready = l.songs.filter((id) => saved.songs.some((s) => s.id === id)).length;
+  $('listInfo').textContent = !l.songs.length ? 'Empty, so guests don’t see it' : ready === l.songs.length ? `${ready} songs` : `${ready} of ${l.songs.length} songs ready`;
+}
+$('chips').addEventListener('click', () => { showListBar(); deleting = null; $('listDelete').textContent = 'Delete list'; });
+$('filter').addEventListener('input', showListBar);
+
+let made = null; // the name of a list just created, so it's chosen when it arrives
+$('newListOpen').onclick = () => { $('newListOpen').hidden = true; $('newListForm').hidden = false; $('newList').focus(); };
+const closeNew = () => { $('newListForm').reset(); $('newListForm').hidden = true; $('newListOpen').hidden = false; };
+$('newListCancel').onclick = closeNew;
+$('newListForm').onsubmit = (e) => {
+  e.preventDefault();
+  const name = $('newList').value.trim();
+  if (!name || !edit('create', null, { name })) return;
+  made = name;
+  closeNew();
+};
+$('listName').onchange = () => {
+  const name = $('listName').value.trim();
+  if (name) edit('rename', saved.chosen, { name }); else showListBar();
+};
+$('listHidden').onchange = () => edit('hide', saved.chosen, { hidden: $('listHidden').checked });
+const shift = (by) => edit('move', saved.chosen, { to: lists().findIndex((l) => l.id === saved.chosen) + by });
+$('listLeft').onclick = () => shift(-1);
+$('listRight').onclick = () => shift(1);
+// Two clicks, so a list isn't lost by accident.
+let deleting;
+$('listDelete').onclick = () => {
+  if (deleting === saved.chosen) {
+    edit('delete', saved.chosen);
+    deleting = null;
+    $('listDelete').textContent = 'Delete list';
+    return;
+  }
+  deleting = saved.chosen;
+  $('listDelete').textContent = 'Click again to delete';
+  setTimeout(() => { deleting = null; $('listDelete').textContent = 'Delete list'; }, 4000);
+};
+
+// Which lists a song is in. Each tick saves straight away.
+let picking = null;
+function pick(song) {
+  picking = song;
+  $('pickSong').textContent = full(song);
+  $('pickNew').value = '';
+  showPick();
+  $('pick').showModal();
+}
+function showPick() {
+  fill('pickLists', lists().map((l) => ({ id: l.id, name: l.name, on: l.songs.includes(picking.id) })), (l) => {
+    const li = el('li'), label = el('label', null, 'check'), box = el('input');
+    box.type = 'checkbox';
+    box.checked = l.on;
+    box.onchange = () => edit(box.checked ? 'add' : 'remove', l.id, { song: picking.id });
+    label.append(box, l.name);
+    li.append(label);
+    return li;
+  }, 'No lists yet. Create one below.');
+}
+$('pickForm').onsubmit = (e) => {
+  e.preventDefault();
+  const name = $('pickNew').value.trim();
+  if (name && edit('create', null, { name, song: picking.id })) $('pickNew').value = '';
+};
+$('pickDone').onclick = () => $('pick').close();
+
+/* ---- the search window ---- */
+let asked = ''; // the last external search
+function openFind(text) {
+  if (!state || $('ask').open) return;
+  if (!$('find').open) $('find').showModal();
+  if (typeof text === 'string' && text) { $('q').value = text; type(); } else showHits();
+  $('q').select();
+}
+
+function resultRow(s) {
+  const have = saved.songs.some((x) => x.id === s.id);
+  const acts = [button('Add', () => add(s), `Add: ${full(s)}`)];
+  if (!have) {
+    acts.push(button('Save for later', () => {
+      if (send({ type: 'make', items: [{ id: s.id, title: s.title, artist: s.artist }] })) say(`${s.title} will be made and saved.`);
+    }, `Save for later: ${full(s)}`));
+  }
+  return line({ title: s.title, detail: `${s.artist}, ${mins(s.duration)}${have ? ', ready to sing' : ''}`, acts });
+}
+
+// Saved songs and the music folder show as you type. The external search only runs when asked.
+let fileHits = [], fileQ = '', filesTimer, folderReach;
+function showFiles() {
+  const q = $('q').value.trim();
+  if (!state.set.folder) {
+    $('files').dataset.sig = '';
+    const pick = async () => { const folder = await window.opensing.chooseFolder(); if (folder) send({ type: 'set', folder }); };
+    return $('files').replaceChildren(line({ title: 'Choose the folder with your music', detail: inApp ? 'Songs are made from its audio files.' : 'Choose it in the OpenSing app, in Settings.', acts: inApp ? [button('Choose a folder', pick)] : [] }));
+  }
+  if (!state.helper) return fill('files', [], resultRow, 'The helper is off, so the music folder can’t be searched.');
+  if (q.length < 2) return fill('files', [], resultRow, 'Type to search your music folder.');
+  if (fileQ !== q) return; // still waiting for the helper
+  fill('files', fileHits ?? [], resultRow, fileHits ? 'No songs in your music folder match.' : 'Your music folder can’t be found on this computer. Choose it again in Settings.');
+}
+function askFiles() {
+  clearTimeout(filesTimer);
+  const q = $('q').value.trim();
+  if (q.length >= 2 && state.set.folder && state.helper) filesTimer = setTimeout(() => send({ type: 'files', q }), 200);
+  showFiles();
+}
+function showHits() {
+  const q = $('q').value.trim(), hits = q ? matching(saved.songs, q) : [];
+  fill('hits', hits, (s) => songRow(s, false), q ? 'No saved songs match.' : 'Type to search your saved songs.');
+  showFiles();
+  // Search externally is the secret: only once it's unlocked and the add-on is installed.
+  $('go').hidden = !state.external;
+  $('go').className = q && !hits.length && !(fileQ === q && fileHits?.length) ? 'primary' : '';
+  if (searching) return;
+  $('go').disabled = q.length < 2;
+  $('go').textContent = q ? `Search externally for “${q}”` : 'Search externally';
+}
+
+function type() { // the search has changed, so the external results no longer match it
+  askFiles();
+  $('found').hidden = true;
+  $('results').replaceChildren();
+  endSearch();
+}
+
+function searchExternally() {
+  const q = $('q').value.trim();
+  if (q.length < 2 || !send({ type: 'search', q })) return;
+  asked = q;
+  $('go').disabled = true;
+  $('go').textContent = 'Searching externally…';
+  searching = setTimeout(() => { endSearch(); say('The search took too long. Try again.'); }, 30000);
+}
+
+function endSearch() {
+  clearTimeout(searching);
+  searching = null;
+  showHits();
+}
+
+let chooser; // kept, so the browser doesn't drop it while the file window is open
+function chooseFile(song) {
+  chooser = el('input');
+  chooser.type = 'file';
+  chooser.accept = 'audio/*,video/*';
+  chooser.onchange = () => upload(song, chooser.files[0]);
+  chooser.click();
+}
+
+async function upload(song, file) {
+  if (!file) return;
+  if (file.size > 95e6) return say('That file is over 95 MB. Choose a smaller one.');
+  say('Uploading…', true);
+  try {
+    const r = await fetch(`/api/files/${song}/upload`, { method: 'PUT', body: file, headers: { Authorization: `Bearer ${key}` } });
+    if (!r.ok) throw new Error();
+    if (send({ type: 'retry', id: song, upload: true })) say('Uploaded. The helper will make the song from your file.');
+  } catch { say('The upload failed. Try again.'); }
+}
+
+/* ---- Making: the song being made, how far it's got and for how long, and what's waiting ---- */
+// ponytail: the helper only reports which step it's on, so the bar moves by step. Have it send a percentage if this needs to be exact.
+const STEPS = [['Starting', 0], ['Getting the audio', 0.04], ['Sending to Modal', 0.08], ['Separating', 0.12], ['Finding the lyrics', 0.62], ['Timing the words', 0.7], ['Finding who sings', 0.84], ['Saving', 0.95]];
+let makingNow = null, makingOpen = false;
+
+function makingItems() {
+  const seen = new Set(), rank = { working: 0, failed: 1, waiting: 2 };
+  return [...state.queue, ...state.wishes]
+    .filter((x) => x.job && !seen.has(x.song) && seen.add(x.song))
+    .sort((a, b) => rank[a.job.stage] - rank[b.job.stage]);
+}
+function makingDetail(x) {
+  const why = x.job.stage === 'waiting' && (!state.helper ? 'Waiting for the helper' : !x.qid && state.set.hold ? 'Paused' : '');
+  return `${why || status(x)}${x.qid ? `, for ${x.singer}` : ', saved for later'}`;
+}
+function makingRow(x) {
+  const acts = fixes(x);
+  if (!x.qid && x.job.stage !== 'working') acts.push(button('Remove', () => send({ type: 'unmake', id: x.song }), `Don’t make ${x.title}`));
+  return line({ title: full(x), detail: makingDetail(x), bad: x.job.stage === 'failed', acts });
+}
+function showMaking() {
+  const items = makingItems();
+  $('making').hidden = !items.length;
+  document.body.classList.toggle('making', !!items.length);
+  if (!items.length) return;
+  [makingNow] = items;
+  // The time taken changes with every update, so it's left out here and shown by tickMaking.
+  fill('makingNow', [{ ...makingNow, detail: makingDetail(makingNow), job: { ...makingNow.job, took: undefined } }], (x) => {
+    const li = makingRow(x), run = el('div', null, 'run'), bar = el('div', null, 'bar');
+    bar.append(el('i'));
+    run.append(bar, el('span'));
+    li.append(run);
+    return li;
+  });
+  const others = items.length - 1;
+  $('makingTitle').textContent = makingNow.job.stage === 'working' ? 'Making a song' : makingNow.job.stage === 'failed' ? 'A song couldn’t be made' : 'Songs to make';
+  $('makingMore').textContent = makingOpen ? 'Show less' : others ? `${others} more` : 'More';
+  $('makingMore').setAttribute('aria-expanded', makingOpen);
+  $('makingAll').hidden = !makingOpen;
+  fill('wishes', items.slice(1), makingRow, 'Nothing else is waiting.');
+  tickMaking();
+}
+function tickMaking() {
+  const run = $('makingNow').querySelector('.run');
+  if (!run || !makingNow) return;
+  const job = makingNow.job, on = job.stage === 'working';
+  const step = on ? STEPS.findLast(([name]) => (job.step ?? '').startsWith(name))?.[1] ?? 0.3 : 0;
+  run.querySelector('i').style.width = `${Math.max(on ? 2 : 0, step * 100)}%`;
+  run.querySelector('i').style.animationPlayState = on ? 'running' : 'paused';
+  run.querySelector('span').textContent = on && job.took !== undefined ? mins(job.took + (performance.now() - heard) / 1000) : '';
+}
+$('makingMore').onclick = () => { makingOpen = !makingOpen; showMaking(); };
+
+/* ---- the TV preview: the TV page itself, silent, drawn at full size and scaled down ---- */
+function startPreview() {
+  const frame = el('iframe');
+  frame.src = '/tv?preview';
+  frame.title = 'TV preview';
+  frame.inert = true;
+  frame.tabIndex = -1;
+  $('screen').append(frame);
+  new ResizeObserver(() => { frame.style.transform = `scale(${$('screen').clientWidth / 1920})`; }).observe($('screen'));
+}
+function zoom(on) {
+  document.body.classList.toggle('zoom', on);
+  $('zoom').setAttribute('aria-pressed', on);
+  $('zoom').textContent = on ? 'Close preview' : 'Expand';
+}
+$('zoom').onclick = () => zoom(!document.body.classList.contains('zoom'));
+$('screen').onclick = () => zoom(!document.body.classList.contains('zoom'));
+
+/* ---- now singing ---- */
+// The TV's report is only about the song it has loaded.
+const player = () => (state.player && (state.player.take === state.take || state.player.phase === 'locked') ? state.player : null);
+
+function showTime() {
+  const p = state && player();
+  tickMaking();
+  if (state?.rest) {
+    const left = state.rest.left === null ? null : Math.max(0, Math.ceil(state.rest.left - (performance.now() - heard) / 1000));
+    $('clock').textContent = left === null ? '' : `Starts in ${mins(left)}`;
+    $('bar').firstElementChild.style.transform = 'scaleX(0)';
+    return;
+  }
+  const dur = p?.dur || 0;
+  const pos = Math.min(dur, (p?.pos || 0) + (p?.phase === 'playing' ? (performance.now() - heard) / 1000 : 0));
+  $('clock').textContent = dur ? `${mins(pos)} of ${mins(dur)}` : '';
+  $('bar').firstElementChild.style.transform = `scaleX(${dur ? pos / dur : 0})`;
+}
+
+// Where songs are made. The helper reports its graphics card and whether Modal is set up there; each party can send
+// a limited number of songs to Modal, because Modal charges for each one.
+const MAKERS = { computer: 'This computer', modal: 'Modal' };
+// Settings that change files or programs on this computer run in the app (preload.cjs), never through the server.
+// When one works, the helper looks again and tells admin what it has now.
+async function appTask(note, buttons, waiting, run) {
+  for (const b of buttons) b.disabled = true;
+  $(note).textContent = waiting;
+  $(note).className = 'note busy';
+  try {
+    const r = await run();
+    $(note).textContent = r?.ok ? 'Done.' : r?.text || 'That didn’t work. The app’s log has the details.';
+    if (r?.ok) send({ type: 'reloadHelper' });
+    return r?.ok;
+  } finally {
+    $(note).className = 'note';
+    for (const b of buttons) b.disabled = false;
+  }
+}
+function showSettings() {
+  const m = state.machine, used = state.modalUsed;
+  $('modalText').textContent = !m ? 'The helper is off, so this can’t be checked.'
+    : m.modal ? `Set up. ${used} song${used === 1 ? '' : 's'} made on Modal this session.` : 'Not set up.';
+  $('modalForm').hidden = !inApp;
+  $('modalRemove').hidden = !m?.modal;
+  $('modalSave').textContent = m?.modal ? 'Replace the key' : 'Save the key';
+  if (!inApp) $('modalNote').textContent = 'Set up Modal in the OpenSing app.';
+  $('folderText').textContent = state.set.folder ? `Using ${state.set.folder}` : inApp ? 'No folder chosen yet. Choose the folder with your music.' : 'No folder chosen yet. Choose it in the OpenSing app.';
+  $('folderClear').hidden = !state.set.folder;
+  $('folderChoose').textContent = state.set.folder ? 'Choose another folder' : 'Choose a folder';
+  $('searchText').textContent = !m ? 'The helper is off, so this can’t be checked.' : m.search ? `Installed (yt-dlp ${m.search}).` : 'Not installed.';
+  $('searchInstall').textContent = m?.search ? 'Update' : 'Install';
+  if (!inApp) $('searchNote').textContent = 'Install or update it in the OpenSing app.';
+  for (const el of document.querySelectorAll('.app-only')) el.hidden = !inApp;
+  $('searchCard').hidden = !state.set.banana;
+  $('searchMore').hidden = !state.external; // the secret, unlocked, with the add-on installed
+  // A folder chosen, or the helper back, while Add song is open: search the folder again.
+  const reach = `${state.set.folder}|${state.helper}`;
+  if (reach !== folderReach) { folderReach = reach; if ($('find').open) askFiles(); }
+  $('version').textContent = `OpenSing ${state.version ?? ''}`;
+}
+// Saving the key puts the song maker on the host's Modal account, which takes minutes the first time. A box at the
+// bottom left shows each step, with a bar that fills while models download, and stays when Settings is closed.
+function modalSetup(update) {
+  $('modalSetup').hidden = false;
+  $('modalSetup').classList.toggle('over', !!update.over);
+  $('modalSetupTitle').textContent = update.over ? (update.ok ? 'Modal is ready' : 'Modal isn’t set up') : 'Setting up Modal';
+  $('modalSetupText').textContent = update.text;
+  const known = update.total > 0;
+  $('modalSetupFill').style.width = update.over ? (update.ok ? '100%' : '0') : known ? `${Math.min(100, (100 * update.done) / update.total)}%` : '100%';
+  const gb = (n) => (n >= 1e9 ? `${(n / 1e9).toFixed(1)} GB` : `${Math.round(n / 1e6)} MB`);
+  $('modalSetupAmount').textContent = known && !update.over ? `${gb(update.done)} of ${gb(update.total)}` : '';
+}
+window.opensing?.onModalSetup(modalSetup);
+$('modalSetupClose').onclick = () => { $('modalSetup').hidden = true; };
+$('modalForm').onsubmit = async (e) => {
+  e.preventDefault();
+  modalSetup({ text: 'Saving the key' });
+  let answer;
+  const ok = await appTask('modalNote', [$('modalSave'), $('modalRemove')], 'Setting up Modal. The box at the bottom left shows how it’s going.',
+    async () => (answer = await window.opensing.modalKey($('modalId').value, $('modalSecret').value)));
+  modalSetup({ over: true, ok, text: ok ? 'New songs can be made on Modal. Choose it under Making songs.' : answer?.text || 'That didn’t work. The app’s log has the details.' });
+  if (ok) { $('modalForm').reset(); setTimeout(() => { $('modalSetup').hidden = true; }, 8000); }
+};
+$('modalRemove').onclick = () => appTask('modalNote', [$('modalSave'), $('modalRemove')], 'Removing the key…', () => window.opensing.removeModalKey());
+$('folderChoose').onclick = async () => {
+  const folder = await window.opensing.chooseFolder();
+  if (folder) send({ type: 'set', folder });
+};
+$('folderClear').onclick = () => send({ type: 'set', folder: '' });
+// Tickling the version: it tries very hard to keep its secret, then gives in on the 16th click.
+const TICKLES = {
+  2: 'Hey! That tickles.', 4: 'Please stop tickling me.', 6: 'I don’t want to spill it…', 8: 'I’m not allowed, you know.',
+  10: 'When you tickle me I can’t hold myself!', 12: 'Stop it, I’m going to crack…', 14: 'Hahaha, no, no, NO!', 15: 'One more and I’ll tell you everything!',
+};
+let versionClicks = 0, tickleTimer;
+$('searchHide').onclick = () => { send({ type: 'set', banana: false }); settings(true); };
+function tickle(text) {
+  $('tickle').textContent = text;
+  $('tickle').hidden = false;
+  $('tickle').classList.remove('wobble');
+  void $('tickle').offsetWidth; // starts the wobble again
+  $('tickle').classList.add('wobble');
+  clearTimeout(tickleTimer);
+  tickleTimer = setTimeout(() => { $('tickle').hidden = true; }, 4000);
+}
+function bananaRain() {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  for (let i = 0; i < 60; i++) {
+    const b = document.createElement('span');
+    b.className = 'banana';
+    b.textContent = '🍌';
+    b.setAttribute('aria-hidden', 'true');
+    b.style.left = `${Math.random() * 100}vw`;
+    b.style.animationDuration = `${1.8 + Math.random() * 2}s`;
+    b.style.animationDelay = `${Math.random() * 1.5}s`;
+    b.style.setProperty('--spin', `${(Math.random() - 0.5) * 1080}deg`);
+    b.onanimationend = () => b.remove();
+    document.body.append(b);
+  }
+}
+$('version').onclick = () => {
+  if (state.set.banana) return tickle('You already know my secret.');
+  versionClicks++;
+  if (versionClicks < 16) return TICKLES[versionClicks] && tickle(TICKLES[versionClicks]);
+  versionClicks = 0;
+  send({ type: 'set', banana: true });
+  tickle('Fine, fine! Here’s my secret setting.');
+  bananaRain();
+  setTimeout(() => $('searchCard').scrollIntoView({ block: 'nearest' }), 300);
+};
+$('searchInstall').onclick = () => appTask('searchNote', [$('searchInstall')], 'Installing. This takes a minute…', () => window.opensing.installSearch());
+
+function showMaker() {
+  const m = state.machine;
+  for (const b of $('maker').children) {
+    b.setAttribute('aria-pressed', b.dataset.where === state.set.maker);
+    b.disabled = b.dataset.where === 'modal' && !state.machine?.modal;
+  }
+  $('makerText').textContent = !m ? 'The helper is off.'
+    : `This computer: ${m.gpu || 'graphics card unknown'}. ${!m.modal ? 'Modal isn’t set up on the helper’s computer.'
+      : 'A change applies from the next song.'}`;
+}
+
+// The lights in the top bar: the sentence is the icon's tooltip and what screen readers say.
+function light(id, text) {
+  $(id).dataset.tip = text;
+  $(id).setAttribute('aria-label', text);
+}
+
+const REQUESTS = {
+  open: ['Open', 'Songs go straight into the queue.'],
+  ask: ['Ask me first', 'You accept or decline each song. New songs are only made after you accept.'],
+  closed: ['Closed', 'No one new can join, and guests can’t add songs. You still can.'],
+};
+
+function show() {
+  // The app may always play sound; Chrome may once the page has had a click (such as the one on "Sound here").
+  if (inApp || navigator.userActivation?.hasBeenActive) wake();
+  const { current: cur, queue, pending, set, playing, rest } = state;
+  const p = player(), ready = queue.find((q) => !q.job), gel = cur && GELS[cur.colour];
+  $('now').style.background = gel?.c ?? '';
+  $('singer').textContent = cur?.singer ?? 'Nobody is singing';
+  $('song').textContent = cur ? full(cur) : ready ? 'Ready to start' : queue.length ? 'The first song is still being made' : 'The queue is empty';
+  const failed = cur && p?.phase === 'error', onTv = set.out === 'tv';
+  $('phase').textContent = !cur ? '' : failed ? p.error : !state.player ? (onTv ? (state.screens ? 'Waiting for a click on the TV' : 'Open a TV to hear the sound') : sound.phase === 'moved' ? 'The sound is playing in another admin window' : 'The sound is off. Click anywhere on this page')
+    : rest ? (rest.left === null ? 'Up next. Start when they’re ready' : 'Up next')
+    : { loading: 'Getting ready', playing: 'Playing', paused: 'Paused' }[p?.phase] ?? (playing ? 'Starting' : 'Ready to play');
+  $('phase').className = failed ? 'bad' : '';
+  $('play').textContent = !cur ? 'Start the next song' : rest ? 'Start now' : failed ? 'Try again' : playing ? 'Pause' : 'Play';
+  $('play').disabled = !cur && !ready;
+  $('restart').disabled = !cur || !!rest;
+  // While a song is up, this fades it out. If the TV hasn't done that after 6 seconds, it can be ended without the TV.
+  if (ending && (ending.take !== state.take || rest || !cur)) ending = null;
+  $('next').disabled = !cur || (!!ending && !ending.late);
+  $('next').textContent = cur && !rest ? (!ending ? 'End song early' : ending.late ? 'End song now' : 'Fading out')
+    : cur && !ready ? 'Skip song' : 'Next singer';
+  $('upNext').textContent = ready ? `Next: ${ready.singer}, ${ready.title}` : 'Nobody is ready to sing next.';
+  showTime();
+  // Known once the song has loaded on the TV.
+  $('duet').hidden = !p?.duet;
+  $('solo').hidden = !!p?.duet;
+  $('bvoxBox').hidden = !p?.bvox;
+  $('songMix').hidden = !['playing', 'paused'].includes(p?.phase); // duet and bvox are known once it plays
+  if (cur) [gel.c, second(cur.colour)].forEach((c, n) => {
+    $('duet').querySelectorAll('i')[n].style.setProperty('--c', c);
+    $(`lead${n + 1}`).style.setProperty('--fill', c);
+  });
+  $('gapOut').textContent = breakText(set.gap);
+  $('gapDown').disabled = set.gap <= 0;
+  $('gapUp').disabled = set.gap >= 600;
+
+  // The sound plays from this page. TVs only show the words.
+  const here = !['off', 'moved', 'waiting'].includes(sound.phase);
+  for (const b of $('out').children) b.setAttribute('aria-pressed', b.dataset.out === state.set.out);
+  light('soundState', onTv ? (state.player ? 'The TV is playing it' : state.screens ? 'Click the TV to turn it on' : 'Sound on the TV, but no TV is open')
+    : here ? 'Sound on, from this computer' : sound.phase === 'moved' ? 'Sound is in another admin window' : 'Sound off');
+  $('soundState').classList.toggle('bad', onTv ? !state.player : !here);
+  $('soundHere').hidden = here || onTv;
+  $('soundHere').textContent = sound.phase === 'moved' ? 'Play the sound here' : 'Turn on the sound';
+  $('soundHere').className = here ? '' : 'primary';
+  light('tvState', !state.screens ? 'No TV open' : state.screens === 1 ? 'TV open' : `${state.screens} TVs open`);
+  $('tvState').classList.toggle('bad', !state.screens);
+  $('openTv').hidden = !!state.screens;
+  $('castTv').hidden = inApp ? !window.opensing.chrome : !('PresentationRequest' in window); // the app casts through Chrome
+  $('openChrome').hidden = !inApp || !window.opensing.chrome;
+  $('castTv').textContent = state.casts ? 'Stop casting' : 'Cast to a TV';
+  $('castState').hidden = !state.casts;
+  light('helperState', state.helper ? 'Helper on' : 'Helper off: saved songs still play, new ones wait');
+  $('helperState').classList.toggle('bad', !state.helper);
+  $('restartApp').hidden = state.helper || !window.opensing;
+  $('code').textContent = state.session.code;
+  // The app asks before closing during a song.
+  if ((!!cur && playing) !== appPlaying) window.opensing?.playing(appPlaying = !!cur && playing);
+
+  for (const id of ['auto', 'hold']) $(id).checked = set[id];
+  for (const id of Object.keys(UNITS)) if (performance.now() - (moved[id] ?? -1e4) > 1000) $(id).value = set[id];
+  showMix();
+  for (const b of $('requests').children) b.setAttribute('aria-pressed', b.dataset.mode === set.requests);
+  $('requestsText').textContent = REQUESTS[set.requests][1];
+  showMaker();
+  showSettings();
+
+  fill('pending', pending, pendingRow);
+  if (!dragging) fill('queue', queue, queueRow, `The queue is empty. Add a song with ${KEYS}, or ask guests to join.`);
+  $('queueTitle').textContent = queue.length ? `Queue (${queue.length})` : 'Queue';
+  fill('history', state.history, historyRow, 'Songs that are sung, skipped or removed show here, so you can put one back.');
+  // Requests waiting for an answer show in warm red on the tab, so they're seen from the Songs tab too.
+  $('liveCount').textContent = pending.length || queue.length || '';
+  $('liveCount').classList.toggle('hot', !!pending.length);
+  $('liveCount').title = pending.length ? `${pending.length} to answer` : '';
+  if ($('singers').childElementCount !== state.singers.length || [...$('singers').children].some((o, n) => o.value !== state.singers[n])) {
+    $('singers').replaceChildren(...state.singers.map((name) => Object.assign(el('option'), { value: name })));
+  }
+  saved.setLists(lists());
+  if (made) {
+    const l = lists().findLast((x) => x.name === made);
+    if (l) { made = null; saved.choose(l.id); }
+  }
+  showListBar();
+  if ($('pick').open) showPick();
+  showMaking();
+}
+
+/* ---- sound and timing: sent at most 10 times a second while you drag ---- */
+const UNITS = { volume: (v) => `${v}%`, lead: (v) => `${v}%`, lead1: (v) => `${v}%`, lead2: (v) => `${v}%`, bvox: (v) => `${v}%`, sync: (v) => `${v > 0 ? '+' : ''}${v} ms`, screenDelay: (v) => `${v} ms` };
+const moved = {};
+let mixTimer, mixing = {};
+function showMix() {
+  for (const [id, text] of Object.entries(UNITS)) {
+    const r = $(id), at = ((r.value - r.min) / (r.max - r.min)) * 100, from = r.min < 0 ? 50 : 0;
+    $(`${id}Out`).textContent = text(r.value);
+    r.style.setProperty('--a', `${Math.min(from, at)}%`);
+    r.style.setProperty('--b', `${Math.max(from, at)}%`);
+  }
+}
+// The break between songs, in 30 second steps up to 10 minutes.
+const breakText = (g) => (!g ? 'No wait' : g < 60 ? `${g} sec` : `${Math.floor(g / 60)}${g % 60 ? '½' : ''} min`);
+const setGap = (by) => send({ type: 'set', gap: Math.max(0, Math.min(600, state.set.gap + by)) });
+$('gapDown').onclick = () => setGap(-30);
+$('gapUp').onclick = () => setGap(30);
+for (const id of Object.keys(UNITS)) {
+  $(id).oninput = () => {
+    moved[id] = performance.now();
+    mixing[id] = +$(id).value;
+    showMix();
+    mixTimer ??= setTimeout(() => {
+      send({ type: 'set', ...mixing });
+      mixTimer = undefined;
+      mixing = {};
+    }, 100);
+  };
+}
+
+function receive(m) {
+  if (m.type === 'denied') return refused();
+  if (m.type === 'state') {
+    state = m;
+    heard = performance.now();
+    if (state.set.out === 'tv') sound.stop();
+    show();
+    // Only when there's something to carry on: a first party has nothing to choose between.
+    if (!sessionAsked) { sessionAsked = true; if (state.queue.length || state.current || state.singers.length || state.history.length || state.pending.length || state.wishes.length) openSession(true); }
+  }
+  else if (m.type === 'catalogue') loadSongs();
+  else if (m.type === 'added') {
+    say(`${m.title} is in the queue for ${m.name}.`);
+  } else if (m.type === 'files') {
+    fileQ = m.q;
+    fileHits = m.items;
+    if ($('find').open) showHits();
+  } else if (m.type === 'results') {
+    if (!searching || $('q').value.trim() !== asked) return; // the search has changed since
+    endSearch();
+    const { title, none, items } = versions(saved.songs, asked, m.items);
+    $('found').hidden = !items.length;
+    $('foundTitle').textContent = title;
+    $('results').replaceChildren(...items.map(resultRow));
+    $('found').scrollIntoView({ block: 'nearest' });
+    if (m.error || !items.length) say(m.error || none);
+  }
+}
+
+$('play').onclick = () => {
+  const cur = state.current;
+  if (!cur) send({ type: 'next', from: null });
+  else if (player()?.phase === 'error') send({ type: 'restart', qid: cur.qid });
+  else send({ type: 'play', qid: cur.qid, on: !state.playing });
+};
+$('restart').onclick = () => send({ type: 'restart', qid: state.current.qid });
+$('next').onclick = () => {
+  const from = state.current.qid;
+  if (state.rest || ending) return send({ type: 'next', from });
+  if (!send({ type: 'next', from, fade: true })) return;
+  const mine = ending = { take: state.take, late: false };
+  setTimeout(() => { mine.late = true; show(); }, 6000);
+  show();
+};
+for (const id of ['auto', 'hold']) $(id).onchange = () => send({ type: 'set', [id]: $(id).checked });
+$('maker').append(...Object.entries(MAKERS).map(([where, text]) => {
+  const b = button(text, () => send({ type: 'set', maker: where }));
+  b.dataset.where = where;
+  return b;
+}));
+$('requests').append(...Object.entries(REQUESTS).map(([mode, [text]]) => {
+  const b = button(text, () => send({ type: 'set', requests: mode }));
+  b.dataset.mode = mode;
+  return b;
+}));
+// Casting shows a TV page on a Chromecast. Chrome draws the page out of sight on this computer and sends its picture
+// and sound, and keeps it going after the page that started it closes. The cast TV page tells the server, so every
+// admin shows Casting to a TV, and Stop casting asks that page to end itself.
+// In the OpenSing app, new windows open in Chrome. Chrome doesn't know the key yet, so it goes in the address. The app
+// can't cast (Electron has no Cast support), so it opens a small cast page in Chrome.
+const inApp = navigator.userAgent.includes('Electron');
+document.querySelector('#openFind kbd').textContent = KEYS;
+const withKey = (page) => `${page}#key=${encodeURIComponent(key)}&join=${encodeURIComponent(joinAt)}`;
+$('openChrome').onclick = () => open(withKey('/admin'));
+$('castTv').onclick = async () => {
+  if (state.casts) return send({ type: 'uncast' });
+  if (inApp) { open(withKey('/cast')); return say('Choose Cast to a TV in Chrome. You can close Chrome’s tab once the TV shows the party.'); }
+  try {
+    await new PresentationRequest([withKey('/tv')]).start();
+  } catch (e) {
+    if (e.name !== 'AbortError') say('Couldn’t cast. Check the TV is on and on the same Wi-Fi, then try again.');
+  }
+};
+$('soundHere').onclick = () => sound.start();
+$('restartApp').onclick = () => window.opensing.restart();
+let appPlaying = false;
+
+/* ---- sessions: each has its own code. A new one starts the queue, singers and requests afresh. ---- */
+const suggest = () => [...crypto.getRandomValues(new Uint8Array(6))].map((b) => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[b % 32]).join('');
+const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+// start: the app has just opened, so carrying on is offered first.
+function openSession(start) {
+  const { code, started } = state.session, songs = state.queue.length + (state.current ? 1 : 0), people = state.singers.length;
+  const when = new Date(started).toLocaleString([], { weekday: 'long', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  $('sessionTitle').textContent = start ? 'Carry on, or start a new session?' : 'Start a new session?';
+  $('carry').hidden = !start;
+  $('carryText').textContent = `The last session has code ${code} and started ${when}. ${songs || people ? `It has ${[songs && plural(songs, 'song'), people && plural(people, 'singer')].filter(Boolean).join(' and ')}.` : 'Nothing has happened in it yet.'}`;
+  $('sessionCancel').hidden = start;
+  $('newCode').value = suggest();
+  $('session').showModal();
+  (start ? $('carryOn') : $('newCode')).focus();
+}
+$('newSession').onclick = () => openSession(false);
+$('carryOn').onclick = $('sessionCancel').onclick = () => $('session').close();
+$('sessionForm').onsubmit = (e) => {
+  e.preventDefault();
+  if (send({ type: 'newSession', code: $('newCode').value.toUpperCase().replace(/[^A-Z0-9]/g, '') })) $('session').close();
+};
+window.opensing?.onClose(() => { if (!$('quit').open) $('quit').showModal(); });
+$('quitYes').onclick = () => window.opensing.close();
+for (const b of $('out').children) b.onclick = () => send({ type: 'set', out: b.dataset.out });
+// The browser remembers the key, so it isn't in the new window's address.
+$('openTv').onclick = () => { if (inApp) return open(withKey('/tv')); if (!open('/tv', 'opensing-tv', 'popup,width=1280,height=720')) say('Chrome blocked the TV window. Allow pop-ups for this page, then try again.'); };
+$('openFind').onclick = openFind;
+$('searchMore').onclick = () => openFind($('filter').value.trim());
+$('closeFind').onclick = () => $('find').close();
+$('q').oninput = type;
+$('go').onclick = searchExternally;
+// Enter adds the first song, or searches externally if there isn't one.
+$('search').onsubmit = (e) => {
+  e.preventDefault();
+  const first = document.querySelector('#hits button, #files button, #results button');
+  if (first) first.click(); else if (!searching) searchExternally();
+};
+addEventListener('keydown', (e) => {
+  const typing = e.target.tagName === 'INPUT' && !/^(range|checkbox)$/.test(e.target.type);
+  if (e.key === 'Escape' && document.body.classList.contains('zoom')) return zoom(false);
+  if (((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') || (e.key === '/' && !typing)) {
+    e.preventDefault();
+    return openFind();
+  }
+  if (e.code !== 'Space' || !state || $('ask').open || $('find').open || $('pick').open || /^(BUTTON|INPUT)$/.test(e.target.tagName)) return;
+  e.preventDefault();
+  if (!$('play').disabled) $('play').click();
+});
+$('joinAt').textContent = joinAt;
+setInterval(showTime, 500);
+
+// Chrome only allows sound after a click or key press on the page, so the first one turns it on. show() also
+// tries, for when the click came before the server said the sound plays here.
+const sound = soundPlayer(key, () => state && show());
+const wake = () => { if (party && state?.set.out === 'computer' && sound.phase === 'off') sound.start(); };
+addEventListener('pointerdown', wake);
+addEventListener('keydown', wake);
+
+refused = unlock($('unlock'), key, () => {
+  startPreview();
+  party = connect(() => ({ role: 'admin', key }), receive, (up) => {
+    say(up ? '' : 'Reconnecting…', true);
+    if (up) loadSongs(); else endSearch();
+  });
+});
+</script>
+</body>
+</html>

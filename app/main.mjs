@@ -1,0 +1,361 @@
+// The OpenSing app: starts the server and helper (start.mjs), shows admin, and stops everything when it closes.
+// Admin is an ordinary web page with no access to files or programs. It can ask the app for a new window, which opens
+// in Chrome (the TV window, and the cast page, since Electron can't cast), a restart, to say whether a song is playing,
+// and to close once the host has said yes (preload.cjs).
+//   npm run app              phones on the same Wi-Fi can join
+//   npm run app -- --local   this PC only
+import { app, BrowserWindow, dialog, ipcMain, powerSaveBlocker, shell } from 'electron';
+import { spawn, execFileSync } from 'node:child_process';
+import { appendFileSync, createWriteStream, existsSync, mkdirSync, renameSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import path from 'node:path';
+import { Readable, Transform } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
+import { basePython, data, installed, node, python } from '../runtime-paths.mjs';
+
+const root = path.join(import.meta.dirname, '..');
+// Chrome is optional: without it, pages open in the default browser and admin has no Cast to a TV.
+const CHROME = (process.platform === 'darwin' ? ['/Applications/Google Chrome.app/Contents/MacOS/Google Chrome']
+  : [process.env.PROGRAMFILES, process.env['PROGRAMFILES(X86)'], process.env.LOCALAPPDATA]
+    .filter(Boolean).map((dir) => path.join(dir, 'Google/Chrome/Application/chrome.exe'))).find((p) => existsSync(p));
+const log = path.join(data, 'helper/.tmp/app.log');
+// The log is only for finding problems: a line that can't be written (the file is locked by a virus scanner or
+// a backup) is skipped, rather than stopping the app.
+const note = (text) => { try { appendFileSync(log, text); } catch { /* skipped */ } };
+const icon = (ext) => path.join(import.meta.dirname, `icon.${ext}`);
+const loading = path.join(import.meta.dirname, 'loading.html');
+// Two versions share this code: the public one (github.com/a-streetcoder/OpenSing) and the full one, which also has
+// helper/banana.py, in the install folder or added later to the data folder (ADDON). Each updates from its own repo.
+const ADDON = path.join(data, 'helper/addon');
+const ADDON_URL = 'https://github.com/almoretti/robinsing-builds/releases/download/addon-1/banana.py';
+const ADDON_SHA256 = '6c37c5c369c0ed01f04213c455ccff1c53d38e5c61e225b9c7e4fa1e73483af8';
+let FULL = existsSync(path.join(root, 'helper/banana.py')) || existsSync(path.join(ADDON, 'banana.py'));
+const FULL_FEED = 'almoretti/robinsing-builds';
+const FEED = FULL ? FULL_FEED : 'a-streetcoder/OpenSing';
+const latest = async (repo) => {
+  const r = await fetch(`https://api.github.com/repos/${repo}/releases/latest`, { headers: { 'User-Agent': 'OpenSing' } });
+  if (!r.ok) throw new Error('Couldn’t reach GitHub. Check the internet connection and try again.');
+  return r.json();
+};
+// Whether version a (v1.2.3) is newer than b.
+const newer = (a, b) => {
+  const [x, y] = [a, b].map((v) => v.replace(/^v/, '').split('.').map(Number));
+  for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0);
+  return false;
+};
+
+// Runs the helper's Python for Settings and answers with whether it worked and its last line. onLine gets each line
+// as it comes, for progress.
+function runPython(args, input, onLine) {
+  return new Promise((done) => {
+    const p = spawn(python, args, { cwd: root, windowsHide: true, env: { ...process.env, PYTHONIOENCODING: 'utf-8' } });
+    let out = '', rest = '';
+    for (const s of [p.stdout, p.stderr]) s.on('data', (d) => { out += d; });
+    if (onLine) p.stdout.on('data', (d) => { const lines = (rest + d).split('\n'); rest = lines.pop(); lines.forEach(onLine); });
+    p.on('error', () => done({ ok: false, text: 'The helper’s Python isn’t installed.' }));
+    p.on('exit', (code) => {
+      note(`\n${args.join(' ')}: exit ${code}\n${out.replace(/\b(ak|as)-[A-Za-z0-9]+/g, '$1-HIDDEN')}\n`);
+      done({ ok: code === 0, text: out.trim().split('\n').filter(Boolean).at(-1) ?? '' });
+    });
+    p.stdin.end(input ?? '');
+  });
+}
+app.setAppUserModelId('OpenSing'); // its own taskbar button and icon, not Electron's
+// A test copy on another port (OPENSING_PORT) keeps its own settings, so it can run next to the real one.
+if (process.env.OPENSING_PORT) app.setPath('userData', `${app.getPath('userData')}-${process.env.OPENSING_PORT}`);
+
+// Sound here starts without waiting for a click.
+app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
+
+if (process.argv.includes('--make-shortcut') && process.platform === 'darwin') {
+  // A Mac has no shortcuts: make a small OpenSing app on the desktop that starts this one, with Node and ffmpeg
+  // from wherever they are now on the PATH.
+  const out = path.join(app.getPath('desktop'), 'OpenSing.app'), q = (s) => s.replaceAll('\\', '\\\\').replaceAll('"', '\\"');
+  const sh = `export PATH='${process.env.PATH}'; cd '${root}' && nohup '${process.execPath}' . > /dev/null 2>&1 &`;
+  execFileSync('osacompile', ['-o', out, '-e', `do shell script "${q(sh)}"`]);
+  const set = path.join(root, 'helper/.tmp/icon.iconset');
+  mkdirSync(set, { recursive: true });
+  for (const n of [16, 32, 128, 256, 512]) {
+    execFileSync('sips', ['-z', String(n), String(n), icon('png'), '--out', path.join(set, `icon_${n}x${n}.png`)], { stdio: 'ignore' });
+    execFileSync('sips', ['-z', String(n * 2), String(n * 2), icon('png'), '--out', path.join(set, `icon_${n}x${n}@2x.png`)], { stdio: 'ignore' });
+  }
+  execFileSync('iconutil', ['-c', 'icns', set, '-o', path.join(out, 'Contents/Resources/applet.icns')]);
+  execFileSync('touch', [out]); // Finder shows the new icon
+  console.log('The OpenSing app is on the desktop.');
+  process.exit(0);
+} else if (process.argv.includes('--make-shortcut')) {
+  app.whenReady().then(() => {
+    const ok = shell.writeShortcutLink(path.join(app.getPath('desktop'), 'OpenSing.lnk'), {
+      target: process.execPath, args: `"${root}"`, cwd: root, description: 'Start an OpenSing party',
+      icon: icon('ico'), iconIndex: 0, appUserModelId: 'OpenSing',
+    });
+    console.log(ok ? 'The OpenSing shortcut is on the desktop.' : 'Couldn’t make the shortcut.');
+    app.quit();
+  });
+} else run();
+
+function openInChrome(url) {
+  if (!CHROME) return shell.openExternal(url);
+  spawn(CHROME, ['--new-window', url], { detached: true, stdio: 'ignore' }).on('error', () => shell.openExternal(url)).unref();
+}
+
+function run() {
+  // One copy at a time: opening OpenSing again shows the open window instead of starting a second server.
+  if (!app.requestSingleInstanceLock()) return app.quit();
+  let server, win, playing = false, closing = false, opened = false;
+  app.on('second-instance', () => { if (win && !win.isDestroyed()) { if (win.isMinimized()) win.restore(); win.focus(); } });
+  // start.mjs starts Wrangler and the helper, so stop the whole tree.
+  const stop = () => {
+    const p = server;
+    if (!p || p.exitCode !== null) return;
+    p.stopped = true;
+    if (process.platform === 'win32') {
+      try { execFileSync('taskkill', ['/PID', String(p.pid), '/T', '/F'], { stdio: 'ignore' }); } catch { /* gone */ }
+    } else p.kill();
+  };
+  app.on('before-quit', stop);
+  app.on('window-all-closed', () => app.quit());
+
+  app.whenReady().then(() => {
+    win = new BrowserWindow({
+      width: 1280, height: 860, minWidth: 420, minHeight: 360, autoHideMenuBar: true, backgroundColor: '#142520', title: 'OpenSing',
+      icon: icon('png'),
+      // No Windows frame: admin's top bar is the title bar, with the window buttons drawn in its colours on the right.
+      titleBarStyle: 'hidden', titleBarOverlay: { color: '#0d1714', symbolColor: '#eef5f2', height: 40 },
+      // Keep the sound and its timers running when the window is hidden or behind others.
+      webPreferences: { backgroundThrottling: false, preload: path.join(import.meta.dirname, 'preload.cjs'),
+        additionalArguments: CHROME ? ['--opensing-chrome'] : [] },
+    });
+    // Parties are long: keep the computer and screen awake while the app is open.
+    powerSaveBlocker.start('prevent-display-sleep');
+    // Closing during a song asks first, in admin's own style.
+    // ponytail: if admin hangs mid-song, the window won't close; end OpenSing in Task Manager. A timeout if that happens.
+    ipcMain.on('playing', (e, on) => { if (e.sender === win.webContents) playing = on; });
+    ipcMain.on('close', (e) => { if (e.sender === win.webContents) { closing = true; win.close(); } });
+    win.on('close', (e) => {
+      if (!playing || closing) return;
+      e.preventDefault();
+      win.webContents.send('ask-close');
+    });
+    const call = (fn, ...args) => win.isDestroyed() || win.webContents.executeJavaScript(`${fn}(...${JSON.stringify(args)})`).catch(() => {});
+    const fail = async (text, details = '', title) => {
+      if (win.isDestroyed()) return;
+      await (win.webContents.getURL().startsWith('http') ? win.loadFile(loading) : first).catch(() => {});
+      call('failed', text, details, log, ...(title ? [title] : []));
+    };
+    const first = win.loadFile(loading);
+    win.webContents.setWindowOpenHandler(({ url }) => { openInChrome(url); return { action: 'deny' }; });
+    win.webContents.on('will-navigate', (e, url) => { if (!url.startsWith('http://127.0.0.1:')) { e.preventDefault(); openInChrome(url); } });
+
+    mkdirSync(path.dirname(log), { recursive: true });
+    // The last run's log is kept, since reopening the app is the usual fix and would lose what went wrong.
+    try { renameSync(log, log.replace(/\.log$/, '.previous.log')); } catch { /* the first run */ }
+    writeFileSync(log, `OpenSing app started ${new Date().toISOString()}\n`);
+    const hide = (text) => text.replace(/key=[0-9a-f]+/g, 'key=HIDDEN');
+    begin();
+    // Settings. Only this window may ask. A Modal key is the token pair from modal.com (ak-..., as-...).
+    const mine = (e) => e.sender === win.webContents;
+    ipcMain.handle('modal-key', (e, id, secret) => {
+      if (!mine(e)) return { ok: false };
+      if (!/^ak-[A-Za-z0-9]+$/.test(id.trim()) || !/^as-[A-Za-z0-9]+$/.test(secret.trim())) {
+        return { ok: false, text: 'That doesn’t look like a Modal token. The ID starts with ak- and the secret with as-.' };
+      }
+      // Each step goes to admin as it happens (preload.cjs onModalSetup), for its progress box.
+      return runPython([path.join(root, 'helper/helper.py'), '--modal-key', '--stdin'], `${id.trim()}\n${secret.trim()}\n`, (line) => {
+        try { if (!win.isDestroyed()) win.webContents.send('modal-setup', JSON.parse(line)); } catch { /* not progress */ }
+      });
+    });
+    ipcMain.handle('modal-key-remove', (e) => mine(e) && runPython([path.join(root, 'helper/helper.py'), '--modal-key-remove']));
+    // Installs the add-on, or updates yt-dlp to the newest version, since YouTube changes often. Without banana.py,
+    // this is the public version: it adds banana.py to the data folder first, after a warning.
+    ipcMain.handle('install-search', async (e) => {
+      if (!mine(e)) return false;
+      if (!FULL) {
+        if (!(await unofficial())) return { ok: false, text: 'Nothing was changed.' };
+        try { await addAddon(); } catch (err) { note(`\nAdd-on: ${err.message}\n`); return { ok: false, text: err.message }; }
+      }
+      return runPython(['-m', 'pip', 'install', '--upgrade', 'yt-dlp[default]']);
+    });
+    // It turns this into a personal version, so it says so plainly first.
+    const unofficial = async () => (await dialog.showMessageBox(win, { type: 'warning', buttons: ['Cancel', 'Install it anyway'],
+      defaultId: 0, cancelId: 0, message: 'This isn’t the official OpenSing',
+      detail: 'This turns OpenSing into a personal version that one person made for their own parties. We’re not sure how you got '
+        + 'here. It isn’t the official app, it isn’t supported, and it isn’t meant to be used by anyone else. From then on, '
+        + 'OpenSing updates to that personal version. You use it at your own risk.' })).response === 1;
+    // One file, checked against its known SHA-256, so nothing else can be slipped in.
+    async function addAddon() {
+      const r = await fetch(ADDON_URL);
+      if (!r.ok) throw new Error('Couldn’t download it. Check the internet connection and try again.');
+      const bytes = Buffer.from(await r.arrayBuffer());
+      if (createHash('sha256').update(bytes).digest('hex') !== ADDON_SHA256) throw new Error('The download didn’t match, so it wasn’t added.');
+      mkdirSync(ADDON, { recursive: true });
+      writeFileSync(path.join(ADDON, 'banana.py'), bytes);
+      FULL = true;
+    }
+    ipcMain.handle('choose-folder', async (e) => {
+      if (!mine(e)) return null;
+      const r = await dialog.showOpenDialog(win, { title: 'Choose your music folder', properties: ['openDirectory'] });
+      return r.canceled ? null : r.filePaths[0];
+    });
+    // Admin's Restart button and the error screen's Start again. Only this window may ask.
+    ipcMain.on('restart', async (e) => {
+      if (e.sender !== win.webContents) return;
+      stop();
+      playing = false;
+      note(`\nRestarted ${new Date().toISOString()}\n`);
+      await win.loadFile(loading).catch(() => {});
+      call('step', 'Starting again…');
+      begin();
+    });
+
+    // First run: install what makes songs here and download the models (helper/firstrun.py), with progress, before
+    // anything starts. Later runs only ask whether anything is missing, which takes a moment.
+    async function begin() {
+      // Installed, the packages go in a Python of their own in the data folder, made once from the bundled one.
+      if (installed && !existsSync(python)) {
+        call('step', 'Getting ready…');
+        await new Promise((done) => spawn(basePython, ['-m', 'venv', path.dirname(path.dirname(python))], { windowsHide: true })
+          .on('exit', done).on('error', done));
+      }
+      const status = await runPython([path.join(root, 'helper/firstrun.py'), '--status']);
+      if (status.ok && JSON.parse(status.text).ready) return start();
+      if (!status.ok && !existsSync(python)) return fail('The helper’s Python isn’t installed. Install OpenSing again.');
+      call('setup');
+      const p = spawn(python, [path.join(root, 'helper/firstrun.py')], { cwd: root, windowsHide: true, env: { ...process.env, PYTHONIOENCODING: 'utf-8' } });
+      server = p; // so closing the app stops it too
+      let last = {}, output = '';
+      p.stderr.on('data', (d) => { output += d; });
+      let rest = '';
+      p.stdout.on('data', (d) => {
+        const lines = (rest + d).split('\n');
+        rest = lines.pop();
+        for (const line of lines) {
+          note(`${line}\n`);
+          try { last = JSON.parse(line); } catch { continue; }
+          if (last.text) call('progress', last);
+        }
+      });
+      p.on('error', () => fail('The helper’s Python isn’t installed. Install OpenSing again.'));
+      p.on('exit', (code) => {
+        if (p.stopped) return;
+        note(output);
+        if (code === 0) return start();
+        fail(`${last.error ?? 'Setting up stopped.'} Check the internet connection, then choose Start again: it carries on from where it was.`,
+          output.trim().split('\n').slice(-8).join('\n'), 'Setting up didn’t finish');
+      });
+    }
+
+    // A question on the setup screen, answered with one of two buttons: true for the first.
+    const ask = (title, text, yes, no) => new Promise((done) => {
+      const answer = (e, choice) => { if (mine(e)) { ipcMain.off('answer', answer); done(choice); } };
+      ipcMain.on('answer', answer);
+      call('ask', title, text, yes, no);
+    });
+    const powershell = (command) => new Promise((done) => {
+      let out = '';
+      const p = spawn('powershell', ['-NoProfile', '-Command', command], { windowsHide: true });
+      p.stdout.on('data', (d) => { out += d; });
+      p.on('exit', () => done(out)).on('error', () => done(out));
+    });
+
+    // Windows: phones reach the party through the bundled node.exe, so it needs a firewall rule. OpenSing asks the host,
+    // in its own words, and adds the rule itself before anything listens, so Windows' own "allow this app" dialog,
+    // which names Node.js, doesn't show. The rule covers every kind of network, public too (the owner's choice,
+    // 2026-12-02): Windows calls a new Wi-Fi public until someone changes it, which many home networks are. Guests
+    // still need the session's code, and admin only works from this computer. Returns true if the party should stay on
+    // this computer: the host chose Not now, or Windows' admin prompt was declined.
+    async function firewall() {
+      if (!installed || process.platform !== 'win32' || process.argv.includes('--local')) return false;
+      const has = () => new Promise((done) => spawn('netsh', ['advfirewall', 'firewall', 'show', 'rule', 'name=OpenSing'], { windowsHide: true })
+        .on('exit', (code) => done(code === 0)).on('error', () => done(false)));
+      if (await has()) return false;
+      if (!(await ask('Let phones join the party', 'Guests join from their phones over the same Wi-Fi as this computer, so Windows needs '
+        + 'to let OpenSing accept connections from it. Choose Allow, then Yes if Windows asks. This happens once. With Not now, the party '
+        + 'runs on this computer only, and OpenSing asks again next time.', 'Allow', 'Not now'))) return true;
+      call('step', 'Choose Yes if Windows asks…');
+      return !(await addRule()) || !(await has());
+    }
+
+    async function addRule() {
+      // Any earlier rules for this node.exe go first, including the Block rule Windows saves when its dialog is cancelled.
+      const script = path.join(data, 'helper/.tmp/firewall.cmd');
+      writeFileSync(script, ['@chcp 65001 >nul',
+        `netsh advfirewall firewall delete rule name=all program="${node}"`,
+        `netsh advfirewall firewall add rule name="OpenSing" description="Lets phones on the same Wi-Fi join the party" dir=in action=allow program="${node}" profile=any enable=yes`,
+      ].join('\r\n'));
+      // Declining Windows' prompt makes Start-Process fail, so 'ok' isn't printed.
+      return (await powershell(`Start-Process -FilePath '${script.replaceAll("'", "''")}' -Verb RunAs -Wait -WindowStyle Hidden; 'ok'`)).includes('ok');
+    }
+
+    // Updates come from the newest GitHub release of this version's repo. Windows downloads the installer, checks it is
+    // signed by StreetCoding, and runs it silently; it restarts OpenSing when done. A Mac opens the release page,
+    // since macOS only updates apps in place when they're signed by an Apple Developer ID.
+    async function checkForUpdate() {
+      try {
+        const release = await latest(FEED);
+        if (!newer(release.tag_name, app.getVersion())) return;
+        const { response } = await dialog.showMessageBox(win, { type: 'info', buttons: ['Update now', 'Later'], defaultId: 0, cancelId: 1,
+          message: `OpenSing ${release.tag_name.replace(/^v/, '')} is out`,
+          detail: process.platform === 'win32' ? 'It downloads now and OpenSing starts again by itself. Your songs and settings stay.'
+            : 'Download it from the page that opens and drag it to Applications. Your songs and settings stay.' });
+        if (response === 0) { const r = await install(release); if (!r.ok) dialog.showMessageBox(win, { type: 'warning', message: r.text }); }
+      } catch (err) { note(`\nUpdate check: ${err.message}\n`); }
+    }
+
+    async function install(release) {
+      if (process.platform !== 'win32') {
+        shell.openExternal(release.html_url);
+        return { ok: false, text: 'Download it from the page that opened, then drag it to Applications.' };
+      }
+      const asset = release.assets.find((a) => /^OpenSing-Setup-.*\.exe$/.test(a.name));
+      if (!asset) return { ok: false, text: 'That release has no Windows installer yet. Try again later.' };
+      const file = path.join(app.getPath('temp'), asset.name);
+      const r = await fetch(asset.browser_download_url);
+      if (!r.ok) return { ok: false, text: 'The download didn’t work. Check the internet connection and try again.' };
+      let got = 0;
+      const progress = new Transform({ transform(chunk, _, next) { got += chunk.length; win.isDestroyed() || win.setProgressBar(got / asset.size); next(null, chunk); } });
+      await pipeline(Readable.fromWeb(r.body), progress, createWriteStream(file));
+      if (!win.isDestroyed()) win.setProgressBar(-1);
+      const q = file.replaceAll("'", "''");
+      const sig = await powershell(`$s = Get-AuthenticodeSignature -LiteralPath '${q}'; "$($s.Status) $($s.SignerCertificate.Subject)"`);
+      if (!/^Valid .*CN=STREETCODING LTD/m.test(sig)) {
+        note(`\nUpdate refused, signature: ${sig}\n`);
+        return { ok: false, text: 'The download isn’t signed by StreetCoding, so it wasn’t installed.' };
+      }
+      stop(); // the installer replaces node.exe and the rest, so nothing may be running from the install folder
+      spawn(file, ['/S', '--force-run'], { detached: true, stdio: 'ignore' }).unref();
+      app.quit();
+      return { ok: true };
+    }
+
+    async function start() {
+    const local = await firewall();
+    call('step', local ? 'Starting the party on this computer only…' : 'Starting the party…');
+    // The installed Node runs start.mjs. Electron's own Node breaks Wrangler, which starts Node again with its arguments.
+    const p = server = spawn('node', [path.join(root, 'start.mjs'), '--no-open', ...(local || process.argv.includes('--local') ? ['--local'] : [])],
+      { cwd: root, windowsHide: true });
+    p.on('error', () => fail('Node.js isn’t installed. Install it from nodejs.org.'));
+    let output = '';
+    for (const stream of [p.stdout, p.stderr]) {
+      stream.on('data', (d) => {
+        const text = String(d);
+        output += text;
+        note(hide(text));
+        const admin = !win.isDestroyed() && output.match(/http:\/\/127\.0\.0\.1:\d+\/admin#\S+/)?.[0];
+        if (admin && !win.webContents.getURL().startsWith('http')) {
+          call('step', 'Opening admin…');
+          // The first time, admin asks whether to carry on the last session. A restart goes straight back into it.
+          win.loadURL(opened ? admin : `${admin}&fresh=1`);
+          if (!opened && installed) checkForUpdate();
+          opened = true;
+        }
+      });
+    }
+    p.on('exit', (code) => {
+      if (p.stopped) return;
+      // Stay open with the reason, so it can be read, and a button to start again. Closing the window quits.
+      fail(`It stopped with code ${code}. Your songs and queue are safe.`, hide(output).trim().split('\n').slice(-12).join('\n'));
+    });
+    }
+  });
+}

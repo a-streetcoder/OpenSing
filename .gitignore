@@ -1,0 +1,15 @@
+node_modules/
+.wrangler/
+.dev.vars
+.npm-cache/
+helper/.venv/
+helper/.tmp/
+helper/models/
+helper/work/
+
+installer/.cache/
+dist/
+__pycache__/
+.impeccable/hook.cache.json
+.impeccable/questions/
+.electron-cache/

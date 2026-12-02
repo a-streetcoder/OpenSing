@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Cast OpenSing to a TV</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anybody:wdth,wght@75..125,400..900&family=Instrument+Sans:wght@400..700&display=swap">
+<style>
+  :root { --gel:#f5b82e; --deep:#142520; --pale:#eef5f2; color-scheme: dark; }
+  html, body { height: 100%; margin: 0; }
+  body { background: var(--deep); color: var(--pale); font: 18px/1.4 "Instrument Sans", "Segoe UI", sans-serif; display: grid; place-content: center; padding: 24px; }
+  main { max-width: 34rem; display: grid; gap: 20px; justify-items: start; }
+  h1 { margin: 0; font: 850 clamp(2rem, 6vw, 3.4rem)/1 "Anybody", "Arial Narrow", sans-serif; }
+  p { margin: 0; }
+  button { font: inherit; min-height: 52px; padding: 10px 22px; border: 1px solid var(--gel); border-radius: 4px; background: var(--gel); color: #101b17; font-weight: 700; cursor: pointer; }
+  button:hover { background: var(--pale); border-color: var(--pale); }
+  :focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Cast to a TV</h1>
+  <p id="status" role="status">Looking for TVs on your Wi-Fi…</p>
+  <button type="button" id="go">Cast to a TV</button>
+</main>
+<script type="module">
+// The OpenSing app can't cast, so it opens this page in Chrome. Chrome keeps the cast going after this tab closes,
+// and admin shows it and stops it.
+import { $, hostLink, connect } from '/party.js';
+
+const { key, joinAt } = hostLink();
+const say = (text) => { $('status').textContent = text; };
+if (!('PresentationRequest' in window)) {
+  say('This browser can’t cast. Open this page in Chrome.');
+  $('go').hidden = true;
+} else if (!key) {
+  say('Open this page from admin, with Cast to a TV.');
+  $('go').hidden = true;
+} else {
+  const request = new PresentationRequest([`/tv#key=${encodeURIComponent(key)}&join=${encodeURIComponent(joinAt)}`]);
+  // Chrome takes a moment to find TVs. Casting before then fails, so say when one is there.
+  request.getAvailability().then((a) => {
+    const update = () => say(a.value ? 'A TV is ready.' : 'Looking for TVs on your Wi-Fi…');
+    a.onchange = update;
+    update();
+  }).catch(() => say('Choose Cast to a TV, then pick your TV.'));
+  // Chrome says the cast started once its hidden page exists, before the TV shows anything. The cast TV page tells the
+  // server when it's running, so wait for that, or for Chrome to say why the cast ended.
+  let casts = 0, shown = null, live = false;
+  const SHOWING = 'The TV is showing the party. You can close this tab: the TV keeps going. Stop it from admin with Stop casting.';
+  // Follow what the TV is really doing, so an old error doesn't stay up after a retry from another tab works.
+  const reflect = () => {
+    if (shown || live === casts > 0) return;
+    live = casts > 0;
+    $('go').hidden = live;
+    say(live ? SHOWING : 'The cast stopped. Choose Cast to a TV to start it again.');
+  };
+  connect(() => ({ role: 'admin', key }), (m) => {
+    if (m.type !== 'state') return;
+    casts = m.casts;
+    if (shown) shown(); else reflect();
+  }, () => {});
+  $('go').onclick = async () => {
+    try {
+      const before = casts;
+      say('Starting the cast…');
+      const c = await request.start();
+      const problem = await new Promise((done) => {
+        shown = () => { if (casts > before) done(''); };
+        c.onclose = (e) => done(`Chrome closed the cast (${e.reason}${e.message ? `: ${e.message}` : ''}).`);
+        c.onterminate = () => done('The cast ended.');
+        setTimeout(() => done('The TV page didn’t start within 30 seconds.'), 30000);
+      });
+      shown = null;
+      if (problem) return say(`${problem} Try again.`);
+      live = true;
+      say(SHOWING);
+      $('go').hidden = true;
+    } catch (e) {
+      if (e.name === 'AbortError') return;
+      shown = null;
+      // A TV that's off or asleep often takes too long to wake for the first cast. The second one works.
+      if (/launch session/i.test(e.message)) return say('The TV didn’t start the cast in time. If it was off or asleep, it’s waking up now: try again.');
+      say(e.name === 'NotFoundError' ? 'No TV found yet. Check it’s on and on the same Wi-Fi, wait a moment, then try again.' : `Couldn’t cast: ${e.message}`);
+    }
+  };
+}
+</script>
+</body>
+</html>

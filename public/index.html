@@ -1,0 +1,425 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#4b3300">
+<title>OpenSing</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anybody:wdth,wght@75..125,400..900&family=Instrument+Sans:wght@400..700&display=swap">
+<style>
+  /* The same look as the TV. --gel, --deep and --pale come from the guest's colour. */
+  :root { --gel:#f5b82e; --deep:#4b3300; --pale:#fff0c9; --ink:#101b17; --nav: calc(64px + env(safe-area-inset-bottom)); --display: "Anybody", "Arial Narrow", sans-serif; color-scheme: dark; }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  ::selection { background: var(--gel); color: #000; }
+  body { margin: 0; background: var(--deep); color: var(--pale); font: 16px/1.45 "Instrument Sans", "Segoe UI", sans-serif; transition: background-color .3s; }
+  main { max-width: 560px; margin-inline: auto; display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) calc(var(--nav) + 88px) max(16px, env(safe-area-inset-left)); }
+  h1, h2, p, ul { margin: 0; }
+  h2 { color: var(--gel); font: 800 1.3rem/1.2 var(--display); }
+  ul { list-style: none; padding: 0; }
+  form, section, #app { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  #app { gap: 20px; }
+
+  .box, button { background: var(--gel); color: #000; border: 3px solid #000; border-radius: 0; box-shadow: 4px 4px 0 var(--pale); font: 800 1rem/1.2 var(--display); }
+  button { min-height: 46px; padding: 8px 14px; cursor: pointer; touch-action: manipulation; transition: translate .1s, box-shadow .1s; }
+  button:active:not(:disabled) { translate: 4px 4px; box-shadow: 0 0 0 var(--pale); }
+  button:disabled { opacity: .6; cursor: default; }
+  button.plain { background: transparent; color: var(--pale); border-color: var(--pale); box-shadow: none; }
+  button.plain:active { translate: none; }
+  .big { min-height: 56px; font-size: 1.2rem; }
+  :focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
+  @media (hover: hover) { button:hover:not(:disabled) { background: var(--pale); color: #000; } }
+
+  label, legend { font: 800 1.3rem/1.2 var(--display); color: var(--gel); }
+  input:not([type="radio"]) { width: 100%; min-height: 54px; padding: 8px 14px; background: var(--pale); color: var(--ink); border: 3px solid #000; border-radius: 0; font: 600 1.1rem/1.2 "Instrument Sans", "Segoe UI", sans-serif; caret-color: #000; }
+  input::placeholder { color: #45504c; opacity: 1; }
+  fieldset { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; margin: 0; padding: 0; border: 0; min-width: 0; }
+  legend { padding: 0; margin-bottom: 12px; }
+  @media (max-width: 359px) { fieldset { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+  input[type="radio"] { appearance: none; width: 100%; height: 52px; margin: 0; background: var(--c) center / 26px no-repeat; border: 3px solid #000; border-radius: 0; cursor: pointer; }
+  input[type="radio"]:checked { box-shadow: 4px 4px 0 var(--pale); background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='5'%3E%3Cpath d='M3 12l6 7L21 5'/%3E%3C/svg%3E"); }
+
+  header { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding-right: 4px; }
+  h1 { flex: none; padding: 4px 10px; font-size: 1.25rem; }
+  #me { display: flex; align-items: center; gap: 10px; min-width: 0; }
+  #me b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: inherit; }
+  #me span { font: 600 .9rem/1.2 "Instrument Sans", "Segoe UI", sans-serif; text-decoration: underline; text-underline-offset: 3px; }
+  #join { gap: 32px; }
+  main:has(#join:not([hidden])) { gap: 48px; padding-top: max(48px, 9dvh); }
+  main:has(#join:not([hidden])) h1 { padding: 6px 16px; font-size: min(3rem, 13vw); box-shadow: 6px 6px 0 var(--pale); }
+  #join > div { display: grid; gap: 12px; }
+  #join button, #askForm button { margin-right: 4px; }
+
+  /* Whose turn it is stays in view while you scroll. */
+  #turn { position: sticky; top: 0; z-index: 1; margin-inline: -16px; padding: 12px 16px; background: var(--deep); transition: background-color .3s; overflow-wrap: anywhere; }
+  #turn b, #turn span { display: block; }
+  #turn b { font: 800 1.7rem/1.1 var(--display); }
+  #turn span { margin-top: 4px; }
+  #turn.on { background: var(--c); color: var(--ink); border-block: 3px solid #000; }
+
+  #viewAdd { gap: 32px; }
+  #go { margin-right: 4px; }
+  #found { scroll-margin-top: 130px; } /* clear of whose turn it is */
+  #chips { display: flex; flex-wrap: wrap; gap: 8px; }
+  #chips button { min-height: 44px; padding: 6px 11px; background: transparent; color: var(--pale); border-color: var(--pale); box-shadow: none; font-size: .95rem; }
+  #chips button:active { translate: none; }
+  #chips button[aria-pressed="true"] { background: var(--gel); color: #000; border-color: #000; }
+
+  li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 16px; align-items: center; }
+  li div { min-width: 0; }
+  li b, li span, li small { display: block; overflow-wrap: anywhere; }
+  li b { font: 750 1.15rem/1.2 var(--display); }
+  li span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; } /* some songs credit a whole cast */
+  li small { font-size: .9rem; }
+  #songs li:not(.note), #results li, #files li { padding: 14px 4px 14px 0; border-top: 2px solid color-mix(in srgb, var(--pale) 28%, transparent); }
+  .note { display: block; }
+
+  /* Full colour blocks, like Warm up on the TV. Your own songs have a border and a shadow. */
+  #queue { display: grid; gap: 10px; }
+  #queue li:not(.note) { padding: 12px 14px; background: var(--c); color: var(--ink); border: 3px solid var(--c); }
+  #queue li.mine { margin-right: 4px; border-color: #000; box-shadow: 4px 4px 0 var(--pale); }
+  #queue b { font-size: 1.35rem; }
+  #queue .now b { font-size: 2rem; }
+  #queue small { font-weight: 600; }
+  #queue button { background: transparent; box-shadow: none; }
+  #queue button:active { translate: none; background: #000; color: #fff; }
+  #queue :focus-visible { outline-color: #000; }
+
+  nav { position: fixed; inset: auto 0 0; z-index: 2; display: grid; grid-template-columns: 1fr 1fr; background: #0d1714; border-top: 3px solid #000; }
+  nav button { min-height: var(--nav); padding-bottom: calc(8px + env(safe-area-inset-bottom)); background: transparent; color: var(--pale); border: 0; box-shadow: none; font-size: 1.1rem; }
+  nav button:active:not(:disabled) { translate: none; box-shadow: none; }
+  nav button[aria-pressed="true"] { background: var(--gel); color: #000; }
+  nav :focus-visible { outline-offset: -6px; }
+  nav button[aria-pressed="true"]:focus-visible { outline-color: #000; }
+
+  /* Near the top, so the phone's keyboard doesn't cover it. */
+  dialog { width: min(528px, calc(100vw - 32px)); --top: max(16px, 7dvh); max-height: calc(100dvh - var(--top) - 16px); margin: var(--top) auto auto; padding: 20px 16px; background: var(--deep); color: var(--pale); border: 3px solid #000; box-shadow: 6px 6px 0 var(--pale); overflow: auto; overflow-wrap: anywhere; }
+  dialog::backdrop { background: rgb(0 0 0 / .72); }
+  #askForm { gap: 20px; }
+  #askForm > div { display: grid; gap: 10px; }
+  #askTitle { color: inherit; font-size: 1.6rem; }
+  #askForm .acts { grid-template-columns: auto minmax(0, 1fr); gap: 12px; }
+  @media (max-width: 359px), (max-height: 600px) {
+    dialog { --top: 16px; padding-block: 14px; }
+    #askForm { gap: 14px; }
+    #askTitle { font-size: 1.3rem; }
+    dialog input[type="radio"] { height: 46px; }
+  }
+
+  #status { position: fixed; z-index: 3; bottom: calc(var(--nav) + 16px); left: 50%; translate: -50% 0; width: max-content; max-width: min(528px, calc(100vw - 40px)); padding: 10px 14px; background: var(--pale); color: var(--ink); border: 3px solid #000; font-weight: 600; pointer-events: none; }
+  #status:empty { border: 0; padding: 0; }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1 class="box">OpenSing</h1>
+    <button type="button" id="me" hidden><b></b><span>Edit</span></button>
+  </header>
+
+  <form id="join">
+    <div>
+      <label for="name">Your name</label>
+      <input id="name" name="who" maxlength="24" autocomplete="given-name" required pattern=".*\S.*" title="Enter a name">
+    </div>
+    <fieldset class="colours"><legend>Your colour</legend></fieldset>
+    <div id="codeBox">
+      <label for="code">Code from the TV</label>
+      <input id="code" maxlength="16" autocomplete="off" autocapitalize="characters" spellcheck="false" required pattern="\s*([A-Za-z0-9]\s*){4,12}" title="4 to 12 letters or numbers">
+    </div>
+    <button class="big" id="joinGo">Join the party</button>
+    <button type="button" class="plain" id="joinCancel" hidden>Cancel</button>
+  </form>
+
+  <div id="app" hidden>
+    <div id="turn"><b id="turnTitle"></b><span id="turnText"></span></div>
+
+    <section id="viewAdd">
+      <p id="closed" hidden>The host isn’t taking requests right now. You can still look through the songs.</p>
+      <form id="search">
+        <input id="q" type="search" maxlength="120" autocomplete="off" enterkeyhint="search" aria-label="Song or artist" placeholder="Song or artist">
+      </form>
+      <section><h2 id="songsTitle">Ready to sing</h2><div id="chips" role="group" aria-label="Song lists" hidden></div><ul id="songs"></ul></section>
+      <section id="folder" hidden><h2>In the host’s music folder</h2><p>A new song takes a few minutes to make, and keeps its place in the queue.</p><ul id="files"></ul></section>
+      <button form="search" id="go" hidden>Search externally</button>
+      <section id="found" hidden><h2 id="foundTitle"></h2><p>A new song takes a few minutes to make, and keeps its place in the queue.</p><ul id="results"></ul></section>
+    </section>
+
+    <section id="viewQueue" hidden><ul id="queue"></ul></section>
+
+    <nav aria-label="View">
+      <button type="button" id="tabAdd" aria-pressed="true">Add a song</button>
+      <button type="button" id="tabQueue" aria-pressed="false">Queue</button>
+    </nav>
+  </div>
+</main>
+
+<dialog id="ask" aria-labelledby="askTitle" closedby="any">
+  <form id="askForm">
+    <div><h2 id="askTitle"></h2><p id="askArtist"></p></div>
+    <div>
+      <label for="askName">Who’s singing?</label>
+      <input id="askName" name="who" maxlength="24" autocomplete="off" required pattern=".*\S.*" title="Enter a name">
+    </div>
+    <fieldset class="colours"><legend>Colour on the TV</legend></fieldset>
+    <div class="acts">
+      <button type="button" class="plain big" id="askCancel">Cancel</button>
+      <button class="big" id="askGo" autofocus></button>
+    </div>
+  </form>
+</dialog>
+<p id="status" role="status"></p>
+
+<script type="module">
+import { $, el, button, connect, status, store, mins, songList, versions, GELS } from '/party.js';
+
+// getRandomValues also works on a phone using plain http, where randomUUID doesn't.
+const gid = store.get('gid') || [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join('');
+store.set('gid', gid);
+// The session's code. The QR code on the TV carries it, so scanning fills it in.
+const codeOf = (v) => v.toUpperCase().replace(/[^A-Z0-9]/g, '');
+const fromQr = new URLSearchParams(location.hash.slice(1)).get('code');
+if (fromQr) { store.set('code', codeOf(fromQr)); history.replaceState(null, '', location.pathname); }
+
+let letIn = false; // has the server let this connection in yet
+let party, name = store.get('name') || '', state = { queue: [], pending: [], current: null, helper: false }, searching, sayTimer, asked = '';
+// Guests who joined before they could choose a colour keep the one the party gave them.
+let colour = /^[0-5]$/.test(store.get('colour')) ? Number(store.get('colour')) : null;
+
+// Messages go inside the window when it's open, because it covers the page.
+const place = () => ($('ask').open ? $('ask') : document.body).append($('status'));
+$('ask').onclose = place;
+function say(text, keep) {
+  place();
+  $('status').textContent = text;
+  clearTimeout(sayTimer);
+  if (text && !keep) sayTimer = setTimeout(() => say(''), 5000);
+}
+const offline = () => say('You’re offline. Try again when you’ve reconnected.');
+
+/* ---- colours ---- */
+for (const box of document.querySelectorAll('.colours')) {
+  box.append(...GELS.map((g, n) => {
+    const r = Object.assign(el('input'), { type: 'radio', name: 'colour', value: n, required: true });
+    r.setAttribute('aria-label', g.name);
+    r.style.setProperty('--c', g.c);
+    return r;
+  }));
+}
+function paint(node, n) {
+  for (const [k, v] of [['--gel', GELS[n].c], ['--deep', GELS[n].deep], ['--pale', GELS[n].pale]]) node.style.setProperty(k, v);
+  if (node === document.documentElement) document.querySelector('meta[name="theme-color"]').content = GELS[n].deep;
+}
+// Fills in a form, then recolours its part of the page whenever another colour is chosen.
+function fill(form, node, n) {
+  form.elements.who.value = name;
+  form.elements.colour.value = n;
+  paint(node, n);
+  form.onchange = () => paint(node, Number(form.elements.colour.value));
+}
+
+/* ---- joining, and changing your name or colour ---- */
+function profile() {
+  fill($('join'), document.documentElement, colour ?? Math.floor(Math.random() * GELS.length));
+  $('join').hidden = false;
+  $('app').hidden = $('me').hidden = true;
+  $('joinCancel').hidden = !party;
+  $('codeBox').hidden = $('code').disabled = !!party; // only when joining
+  $('code').value = store.get('code') || '';
+  $('joinGo').textContent = party ? 'Save' : 'Join the party';
+  scrollTo(0, 0);
+}
+
+function enter() {
+  $('join').hidden = true;
+  $('app').hidden = $('me').hidden = false;
+  $('me').firstElementChild.textContent = name;
+  $('me').setAttribute('aria-label', `${name}: edit your name or colour`);
+  if (colour !== null) paint(document.documentElement, colour);
+  show();
+  party ??= connect(() => ({ role: 'guest', gid, name, colour, code: store.get('code') || '' }), receive, (up, closed) => {
+    // Not let in (the message says why), or the host started a new session: ask for the code again.
+    if (closed === 4002 || closed === 4003) {
+      party = null;
+      endSearch();
+      if (closed === 4003) { store.set('code', ''); say('The host has started a new session. Enter its code from the TV.', true); }
+      return profile();
+    }
+    say(up ? '' : 'Reconnecting…', true);
+    // The songs load once the server has let this phone in (its first state), not on connecting: with a wrong code
+    // the load would fail and its message would hide the reason.
+    if (up) letIn = false; else endSearch();
+  });
+}
+
+/* ---- adding a song ---- */
+function ask(song) {
+  if (state.requests === 'closed') return say('The host isn’t taking requests right now.');
+  $('askTitle').textContent = song.title;
+  $('askArtist').textContent = song.artist;
+  fill($('askForm'), $('ask'), colour ?? 0);
+  $('askForm').onsubmit = (e) => {
+    e.preventDefault();
+    const { who, colour } = $('askForm').elements;
+    if (!party.send({ type: 'add', id: song.id, title: song.title, artist: song.artist, name: who.value.trim(), colour: Number(colour.value) })) return offline();
+    $('ask').close();
+  };
+  $('ask').showModal();
+}
+$('askCancel').onclick = () => $('ask').close();
+$('askName').onfocus = () => $('askName').select(); // typing replaces the name
+
+function row(song, detail, label) {
+  const li = el('li'), text = el('div');
+  text.append(el('b', song.title), el('span', song.artist), el('small', detail));
+  li.append(text, button(label, () => ask(song), `${label}: ${song.title}`));
+  return li;
+}
+
+const saved = songList({
+  input: $('q'), chips: $('chips'), list: $('songs'), failed: (text) => say(text, true),
+  auth: () => ({ 'X-Session-Code': store.get('code') || '' }),
+  row: (s) => row(s, `${mins(s.duration)}${s.lyrics === 'none' ? ', no lyrics' : ''}`, 'Add'),
+});
+
+function endSearch() {
+  clearTimeout(searching);
+  searching = null;
+  $('go').disabled = false;
+  $('go').textContent = 'Search externally';
+}
+
+function type() { // the search has changed, so the external results no longer match it
+  const q = $('q').value.trim();
+  if (searching) say('');
+  endSearch();
+  $('found').hidden = true;
+  $('results').replaceChildren();
+  $('songsTitle').textContent = q ? 'In the database' : 'Ready to sing';
+  $('go').hidden = q.length < 2 || !state?.external; // searching elsewhere is the host's secret
+  // The host's music folder, searched as they type.
+  clearTimeout(filesTimer);
+  if (q.length < 2 || !state?.folder) return showFiles(null);
+  filesTimer = setTimeout(() => party.send({ type: 'files', q }), 250);
+}
+let filesTimer;
+function showFiles(m) {
+  const q = $('q').value.trim();
+  if (m && m.q !== q) return; // the search has changed since
+  const items = m?.items ?? [], have = new Set(saved.songs.map((s) => s.id));
+  $('folder').hidden = !m;
+  $('files').replaceChildren(...(items.length
+    ? items.map((s) => row(s, have.has(s.id) ? `${mins(s.duration)}, saved` : mins(s.duration), have.has(s.id) ? 'Add' : 'Make it'))
+    : [Object.assign(document.createElement('li'), { className: 'note', textContent: m?.items ? 'No songs in the music folder match.' : 'The host’s music folder can’t be read right now.' })]));
+}
+$('q').addEventListener('input', type);
+
+function receive(m) {
+  if (m.type === 'state') {
+    if (!letIn) { letIn = true; saved.load(); }
+    state = m;
+    if (colour === null) {
+      colour = m.colour;
+      if ($('join').hidden) paint(document.documentElement, colour);
+    }
+    show();
+    saved.setLists(m.lists);
+  }
+  else if (m.type === 'catalogue') saved.load();
+  else if (m.type === 'added') {
+    const who = m.name === name ? '' : ` for ${m.name}`;
+    say(m.ask ? `Asked the host for ${m.title}${who}.` : `${m.title} is in the queue${who}.`);
+    $('q').value = '';
+    type();
+    saved.show();
+    tab('queue');
+  }
+  else if (m.type === 'error') say(m.text);
+  else if (m.type === 'refused') say(m.text, true);
+  else if (m.type === 'files') showFiles(m);
+  else if (m.type === 'results') {
+    if (!searching || $('q').value.trim() !== asked) return; // the search has changed since
+    endSearch();
+    const have = new Set(saved.songs.map((s) => s.id)), { title, none, items } = versions(saved.songs, asked, m.items);
+    $('found').hidden = !items.length;
+    $('foundTitle').textContent = title;
+    $('results').replaceChildren(...items.map((s) => row(s, have.has(s.id) ? `${mins(s.duration)}, saved` : mins(s.duration), have.has(s.id) ? 'Add' : 'Make it')));
+    say(m.error || (items.length ? '' : none));
+    if (items.length) $('found').scrollIntoView();
+  }
+}
+
+function show() {
+  const { queue, current, pending } = state, at = queue.findIndex((q) => q.mine), now = !!current?.mine, mine = now ? current : queue[at];
+  // Your next song, or the next one you added for someone else.
+  const is = mine?.you ? 'You’re' : `${mine?.singer} is`;
+  $('turn').classList.toggle('on', !!mine);
+  if (mine) $('turn').style.setProperty('--c', GELS[mine.colour].c);
+  $('turnTitle').textContent = now ? `${is} ${state.rest ? 'up next' : 'singing now'}`
+    : at < 0 ? (pending.length ? 'Waiting for the host' : `Hi ${name}`)
+    : at === 0 ? `${is} next` : `${at} ${at === 1 ? 'song' : 'songs'} before ${mine.you ? 'yours' : mine.singer}`;
+  $('turnText').textContent = mine ? `${mine.title}${now ? '' : `: ${status(mine)}`}`
+    : pending.length ? `${pending[0].title}: the host needs to say yes` : state.requests === 'closed' ? 'The host isn’t taking requests right now.' : 'Add a song to take a turn.';
+  $('tabQueue').textContent = queue.length ? `Queue (${queue.length})` : 'Queue';
+  $('closed').hidden = state.requests !== 'closed';
+  $('askGo').textContent = state.requests === 'ask' ? 'Ask the host' : 'Add song'; // follows the host while the sheet is open
+  const entry = (q, detail) => {
+    const li = el('li', null, `${q.mine ? 'mine' : ''} ${q === current ? 'now' : ''}`), text = el('div');
+    li.style.setProperty('--c', GELS[q.colour].c);
+    text.append(el('b', q.singer), el('span', q.title), el('small', detail));
+    li.append(text);
+    if (q.mine && q !== current) li.append(button('Remove', () => { if (!party.send({ type: 'remove', qid: q.qid })) offline(); }, `Remove ${q.title}`));
+    return li;
+  };
+  const items = [
+    ...(current ? [entry(current, state.rest ? 'Up next' : 'Singing now')] : []),
+    ...queue.map((q) => entry(q, status(q))),
+    ...pending.map((q) => entry(q, 'Waiting for the host to say yes')),
+  ];
+  if (party && !state.helper) items.unshift(el('li', 'The host’s helper is off. Saved songs still work, and new ones will wait.', 'note'));
+  if (!queue.length && !pending.length) items.push(el('li', 'The queue is empty.', 'note'));
+  $('queue').replaceChildren(...items);
+}
+
+function tab(which) {
+  $('viewAdd').hidden = which !== 'add';
+  $('viewQueue').hidden = which !== 'queue';
+  $('tabAdd').setAttribute('aria-pressed', which === 'add');
+  $('tabQueue').setAttribute('aria-pressed', which === 'queue');
+  scrollTo(0, 0);
+}
+
+$('tabAdd').onclick = () => tab('add');
+$('tabQueue').onclick = () => tab('queue');
+$('search').onsubmit = (e) => {
+  e.preventDefault();
+  const q = $('q').value.trim();
+  if (q.length < 2) return say('Type a song or artist first.');
+  if (!state?.external) return;
+  if (!party.send({ type: 'search', q })) return offline();
+  asked = q;
+  say('Looking for official audio. This takes about 10 seconds.', true);
+  $('found').hidden = true;
+  $('go').disabled = true;
+  $('go').textContent = 'Searching…';
+  clearTimeout(searching);
+  searching = setTimeout(() => { endSearch(); say('The search took too long. Try again.'); }, 30000);
+};
+$('join').onsubmit = (e) => {
+  e.preventDefault();
+  name = $('name').value.trim();
+  colour = Number($('join').elements.colour.value);
+  store.set('name', name);
+  store.set('colour', colour);
+  if (!$('code').disabled) store.set('code', codeOf($('code').value));
+  party?.send({ type: 'hello', name, colour }); // if it's offline, reconnecting sends them
+  enter();
+};
+$('me').onclick = profile;
+$('joinCancel').onclick = enter;
+if (name && store.get('code')) enter(); else profile();
+</script>
+</body>
+</html>

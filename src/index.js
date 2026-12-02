@@ -1,0 +1,705 @@
+import { DurableObject } from 'cloudflare:workers';
+import { roundFor, ordered, nextReady, move } from './turns.js';
+import CHARTS from './lists.json';
+import { version as VERSION } from '../package.json';
+
+const ID = /^[\w-]{11}$/;
+const FILES = {
+  'backing.m4a': 'audio/mp4',
+  'lead.m4a': 'audio/mp4',
+  'bvox.m4a': 'audio/mp4', // backing vocals; older songs and some duets don't have it
+  'lyrics.json': 'application/json',
+  original: 'application/octet-stream',
+  upload: 'application/octet-stream',
+};
+const COLOURS = 6;
+const MAX_WAITING = 5; // per guest
+const MAX_WISHES = 500;
+const MAX_LISTS = 50;
+const MAX_LIST_SONGS = 500;
+const MAX_HISTORY = 50; // songs sung, skipped or removed, newest first
+// What the host can change. Numbers are [lowest, highest], and lists are the allowed choices.
+// lead is for one singer. lead1 and lead2 are for the two singers in a duet.
+// gap is the break between songs in seconds, when they start automatically. screenDelay shows the words on TV pages
+// that much later or earlier, in ms, for a TV that shows the picture late, like a Chromecast.
+const RANGES = { lead: [0, 100], lead1: [0, 100], lead2: [0, 100], bvox: [0, 100], volume: [0, 100], sync: [-500, 500], gap: [0, 600], screenDelay: [0, 3000] };
+const CHOICES = { requests: ['open', 'ask', 'closed'], auto: [true, false], hold: [true, false], out: ['computer', 'tv'], maker: ['computer', 'modal'], banana: [true, false] };
+const DEFAULTS = { lead: 15, lead1: 15, lead2: 15, bvox: 100, volume: 100, sync: 0, gap: 60, screenDelay: 0, requests: 'open', auto: true, hold: false, out: 'computer', maker: 'computer', folder: '', banana: false };
+// OpenSing turns the host's own audio files into karaoke songs. Searching elsewhere (the banana) is a secret: hidden
+// everywhere until the host unlocks it in Settings, and only there if the helper has the add-on.
+const PHASES = ['locked', 'idle', 'loading', 'playing', 'paused', 'error'];
+const clean = (v, n) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, n) : '');
+// A colour someone chose, or undefined.
+const chosen = (v) => (Number.isInteger(v) && v >= 0 && v < COLOURS ? v : undefined);
+// A session's code: what the host chose, as capitals and digits. Guests may type it in any case, with spaces.
+const CODE = /^[A-Z0-9]{4,12}$/;
+const codeOf = (v) => (typeof v === 'string' ? v.toUpperCase().replace(/[^A-Z0-9]/g, '') : '');
+// Suggested codes skip letters and digits that look alike (0 and O, 1 and I).
+const newCode = () => [...crypto.getRandomValues(new Uint8Array(6))].map((b) => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[b % 32]).join('');
+// Guests can see and remove songs they're singing (gid) and songs they added for someone else (by).
+const belongs = (q, gid) => !!gid && (q.gid === gid || q.by === gid);
+
+// Where a request came from. The relay in front (relay.mjs) sets this to the device's real address, so it can be
+// trusted: only this computer may use the host key, even if another device has it.
+const LOOPBACK = new Set(['127.0.0.1', '::1']);
+const fromHere = (request) => LOOPBACK.has(request.headers.get('CF-Connecting-IP'));
+const TRIES = 5; // wrong codes allowed from one device...
+const TRIES_MS = 10 * 60_000; // ...in this long
+const BURST = 30; // messages a guest's page may send...
+const BURST_MS = 10_000; // ...in this long
+
+async function isHost(env, key) {
+  if (!env.HOST_KEY || typeof key !== 'string') return false;
+  const hash = (s) => crypto.subtle.digest('SHA-256', new TextEncoder().encode(s));
+  return crypto.subtle.timingSafeEqual(await hash(key), await hash(env.HOST_KEY));
+}
+
+export default {
+  async fetch(request, env) {
+    const url = new URL(request.url);
+
+    if (url.pathname === '/api/party') {
+      if (request.headers.get('Upgrade') !== 'websocket') return new Response('Expected WebSocket', { status: 426 });
+      // Browsers always send Origin on a WebSocket. Refuse other sites; the helper sends none.
+      const origin = request.headers.get('Origin');
+      if (origin && origin !== url.origin) return new Response('Wrong origin', { status: 403 });
+      // ponytail: one party. Use a room code as the name when several hosts need it.
+      return env.PARTY.getByName('main').fetch(request);
+    }
+
+    if (url.pathname === '/api/songs' && request.method === 'GET') {
+      // For the host, and for guests with this session's code.
+      const key = request.headers.get('Authorization')?.replace(/^Bearer /, '');
+      const host = fromHere(request) && (await isHost(env, key));
+      if (!host && !(await env.PARTY.getByName('main').codeOk(request.headers.get('X-Session-Code'), request.headers.get('CF-Connecting-IP')))) {
+        return new Response('Session code needed', { status: 401 });
+      }
+      const { results } = await env.DB.prepare(
+        'SELECT id, title, artist, duration, lyrics FROM songs ORDER BY artist, title LIMIT 2000',
+      ).all();
+      return Response.json(results);
+    }
+
+    const file = url.pathname.match(/^\/api\/files\/([^/]+)\/([^/]+)$/);
+    if (file) {
+      const [, id, name] = file;
+      if (!ID.test(id) || !Object.hasOwn(FILES, name)) return new Response('Not found', { status: 404 });
+      if (!fromHere(request)) return new Response('Only from the host’s computer', { status: 403 });
+      const key = request.headers.get('Authorization')?.replace(/^Bearer /, '');
+      if (!(await isHost(env, key))) return new Response('Host key needed', { status: 401 });
+      const path = `songs/${id}/${name}`;
+      if (request.method === 'PUT') {
+        if (!request.body) return new Response('Empty file', { status: 400 });
+        await env.AUDIO.put(path, request.body, { httpMetadata: { contentType: FILES[name] } });
+        return new Response(null, { status: 204 });
+      }
+      if (request.method === 'DELETE') {
+        await env.AUDIO.delete(path);
+        return new Response(null, { status: 204 });
+      }
+      if (request.method === 'GET') {
+        const object = await env.AUDIO.get(path);
+        if (!object) return new Response('Not found', { status: 404 });
+        return new Response(object.body, {
+          headers: { 'Content-Type': FILES[name], 'Cache-Control': 'private, no-store' },
+        });
+      }
+      return new Response('Method not allowed', { status: 405 });
+    }
+    return new Response('Not found', { status: 404 });
+  },
+};
+
+// Seconds spent so far, not a time of day, because the pages' clocks can be wrong.
+const jobView = (job) => job && { stage: job.stage, step: job.step, error: job.error, took: job.stage === 'working' && job.started ? (Date.now() - job.started) / 1000 : undefined };
+
+export class Party extends DurableObject {
+  constructor(ctx, env) {
+    super(ctx, env);
+    // jobs holds only songs that aren't ready: { stage: waiting|working|failed, step, error, upload }
+    // pending: requests the host hasn't answered. wishes: songs to make and save without anyone singing them.
+    // take goes up each time a song should start from the beginning, so the TV knows when to load it.
+    // rest: the current song hasn't started yet. It starts at { until }, or when the host says if that's null.
+    this.s = {
+      seq: 0, current: null, queue: [], singers: {}, jobs: {}, pending: [], wishes: [], playing: false, take: 0, rest: null,
+      ...ctx.storage.kv.get('state'),
+    };
+    this.s.set = { ...DEFAULTS, ...this.s.set };
+    this.s.history ??= [];
+    // The session guests join with its code. When requests are closed, only guests who have already joined get back in.
+    this.s.session ??= { code: newCode(), started: Date.now() };
+    // Song lists that admin and guests can filter by. The first ones are the country charts.
+    this.s.lists ??= Object.entries(CHARTS).map(([name, songs], n) => ({ id: `chart${n}`, name, songs, hidden: false }));
+  }
+
+  // For the song list, which guests may only load with the code. Wrong codes count towards the device's limit.
+  codeOk(code, ip) {
+    if (this.blocked(ip)) return false;
+    const ok = codeOf(code) === this.s.session.code;
+    if (!ok) this.wrong(ip);
+    return ok;
+  }
+
+  // Wrong codes from each device in the last TRIES_MS. After TRIES of them, it waits until the oldest is that old.
+  // ponytail: kept in memory, so restarting OpenSing forgets them; store them if that ever matters.
+  wrong(ip) {
+    this.tries ??= new Map();
+    this.tries.set(ip, [...(this.tries.get(ip) ?? []), Date.now()]);
+  }
+  blocked(ip) {
+    const recent = (this.tries?.get(ip) ?? []).filter((t) => Date.now() - t < TRIES_MS);
+    this.tries?.set(ip, recent);
+    return recent.length >= TRIES ? Math.ceil((recent[0] + TRIES_MS - Date.now()) / 60_000) : 0;
+  }
+
+  async fetch(request) {
+    const [client, server] = Object.values(new WebSocketPair());
+    this.ctx.acceptWebSocket(server);
+    // Kept with the connection until it says who it is.
+    server.serializeAttachment({ ip: request.headers.get('CF-Connecting-IP') ?? '', here: fromHere(request) });
+    return new Response(null, { status: 101, webSocket: client });
+  }
+
+  // ---- who is connected ----
+  who(ws) {
+    return ws.deserializeAttachment();
+  }
+
+  byRole(role) {
+    return this.ctx.getWebSockets().filter((w) => w.readyState === WebSocket.OPEN && this.who(w)?.role === role);
+  }
+
+  helper() {
+    return this.byRole('helper')[0];
+  }
+
+  send(ws, msg) {
+    try {
+      ws?.send(JSON.stringify(msg));
+    } catch {
+      // It has just disconnected; its close event updates everyone.
+    }
+  }
+
+  view(q, gid) {
+    const job = this.s.jobs[q.song];
+    const singer = this.s.singers[q.gid];
+    return {
+      qid: q.qid,
+      song: q.song,
+      title: q.title,
+      artist: q.artist,
+      singer: singer.name,
+      colour: q.colour ?? singer.colour,
+      mine: belongs(q, gid),
+      you: !!gid && q.gid === gid,
+      job: jobView(job),
+    };
+  }
+
+  // What the TV is doing. It only reports changes, so work out how far the song has got since then.
+  player() {
+    const tv = this.byRole('tv')[0];
+    if (!tv) return null;
+    const { at, ...p } = this.who(tv).player ?? { phase: 'locked' };
+    return p.phase === 'playing' ? { ...p, pos: p.pos + (Date.now() - at) / 1000 } : p;
+  }
+
+  broadcast() {
+    const { current, pending, wishes, jobs, singers, set, playing, take, rest } = this.s;
+    const list = ordered(this.s.queue);
+    const helper = !!this.helper();
+    const external = set.banana && !!this.helper() && !!this.who(this.helper()).machine?.search;
+    // Seconds left, not a time of day, because the pages' clocks can be wrong.
+    const wait = rest && { left: rest.until && Math.max(0, (rest.until - Date.now()) / 1000) };
+    for (const ws of [...this.byRole('guest'), ...this.byRole('tv'), ...this.byRole('screen'), ...this.byRole('admin')]) {
+      const { role, gid } = this.who(ws);
+      const msg = {
+        type: 'state',
+        helper,
+        requests: set.requests,
+        external,
+        folder: helper && !!set.folder, // the host's music folder can be searched
+        rest: wait,
+        current: current && this.view(current, gid),
+        queue: list.map((q) => this.view(q, gid)),
+      };
+      if (role === 'admin' || role === 'guest') msg.lists = this.s.lists.filter((l) => role === 'admin' || (!l.hidden && l.songs.length));
+      if (role === 'screen') msg.player = this.player();
+      if (role === 'guest') {
+        msg.pending = pending.filter((q) => belongs(q, gid)).map((q) => this.view(q, gid));
+        msg.colour = singers[gid].colour;
+      } else Object.assign(msg, { set, playing, take, session: this.s.session });
+      if (role === 'admin') {
+        msg.pending = pending.map((q) => this.view(q));
+        msg.wishes = wishes.map((w) => ({ ...w, job: jobView(jobs[w.song]) }));
+        msg.singers = [...new Set(Object.values(singers).map((x) => x.name))];
+        msg.player = this.player();
+        msg.screens = this.byRole('screen').length;
+        msg.casts = this.byRole('screen').filter((x) => this.who(x).cast).length;
+        msg.machine = this.helper() && this.who(this.helper()).machine;
+        msg.modalUsed = this.s.session.modal ?? 0; // songs sent to Modal this session
+        msg.version = VERSION;
+        msg.history = this.s.history.map((h) => ({ hid: h.hid, title: h.title, artist: h.artist, how: h.how, at: h.at, singer: singers[h.gid]?.name ?? '', colour: h.colour ?? singers[h.gid]?.colour }));
+      }
+      this.send(ws, msg);
+    }
+  }
+
+  // Save first, then give the helper its next song and tell everyone.
+  commit() {
+    const { jobs, queue, wishes, set } = this.s;
+    const wanted = new Set([...queue, ...wishes].map((q) => q.song));
+    for (const id of Object.keys(jobs)) {
+      if (!wanted.has(id) && jobs[id].stage !== 'working') delete jobs[id];
+    }
+    const helper = this.helper();
+    let next;
+    if (helper && !Object.values(jobs).some((j) => j.stage === 'working')) {
+      // Songs people are waiting to sing come first.
+      const waiting = (q) => jobs[q.song]?.stage === 'waiting';
+      next = ordered(queue).find(waiting) ?? (set.hold ? undefined : wishes.find(waiting));
+      if (next) Object.assign(jobs[next.song], { stage: 'working', step: 'Starting', started: Date.now() });
+    }
+    // Modal only when the host chose it (or Try again on Modal) and the helper can reach it. Modal's own workspace
+    // budget limits the spending.
+    let where = 'computer';
+    if (next && (set.maker === 'modal' || jobs[next.song].modal) && this.who(helper).machine?.modal) {
+      where = 'modal';
+      this.s.session.modal = (this.s.session.modal ?? 0) + 1;
+    }
+    this.ctx.storage.kv.put('state', this.s);
+    if (next) {
+      this.send(helper, {
+        type: 'job',
+        id: next.song,
+        title: next.title,
+        artist: next.artist,
+        upload: !!jobs[next.song].upload,
+        folder: set.folder, // a song from the music folder is made from its file there
+        where,
+      });
+    }
+    this.broadcast();
+  }
+
+  async webSocketMessage(ws, raw) {
+    if (typeof raw !== 'string' || raw.length > 32_000) return;
+    let m;
+    try {
+      m = JSON.parse(raw);
+    } catch {
+      return;
+    }
+    if (!m || typeof m !== 'object') return;
+    const me = this.who(ws);
+    if (!me?.role) {
+      if (m.type === 'hello') await this.hello(ws, m);
+      return;
+    }
+    // A guest's page sends a few messages a minute. Far more means something is wrong, so slow it down.
+    if (me.role === 'guest') {
+      this.burst ??= new WeakMap();
+      const b = this.burst.get(ws);
+      const now = Date.now(), n = b && now - b.start < BURST_MS ? b.n + 1 : 1;
+      this.burst.set(ws, { start: n === 1 ? now : b.start, n });
+      if (n === BURST + 1) this.send(ws, { type: 'error', text: 'You’re going too fast. Wait a few seconds, then try again.' });
+      if (n > BURST) return;
+    }
+    if (me.role === 'guest') await this.guest(ws, me, m);
+    else if (me.role === 'tv') this.tv(ws, me, m);
+    else if (me.role === 'admin') await this.admin(ws, me, m);
+    else if (me.role === 'helper') await this.fromHelper(m);
+  }
+
+  async hello(ws, m) {
+    if (m.role === 'guest') {
+      const gid = clean(m.gid, 64);
+      const name = clean(m.name, 24);
+      if (gid.length < 16 || !name) return this.send(ws, { type: 'error', text: 'Enter a name to join.' });
+      const known = this.s.singers[gid];
+      // 4002 tells the page not to try again by itself: the guest needs to do something first.
+      const refuse = (text) => { this.send(ws, { type: 'refused', text }); ws.close(4002, 'Not let in'); };
+      const { ip } = this.who(ws), wait = this.blocked(ip);
+      if (wait) return refuse(`Too many wrong codes from this phone. Try again in ${wait} minute${wait === 1 ? '' : 's'}.`);
+      const code = codeOf(m.code);
+      if (code !== this.s.session.code) {
+        if (code) this.wrong(ip);
+        return refuse(code ? 'That code isn’t right. Check the code on the TV.' : 'Enter the code from the TV.');
+      }
+      if (this.s.set.requests === 'closed' && !known) return refuse('The host has closed requests, so no one new can join right now.');
+      const colour = chosen(m.colour) ?? known?.colour ?? this.nextColour();
+      this.s.singers[gid] = { last: 0, ...known, colour, name };
+      ws.serializeAttachment({ ...this.who(ws), role: 'guest', gid });
+      return this.commit();
+    }
+    // tv is the page that plays the sound, which is admin. A screen is a TV page, which only shows the words.
+    if (!['tv', 'screen', 'admin', 'helper'].includes(m.role)) return;
+    // Only this computer, with the key. The same answer either way, so a guess learns nothing.
+    if (!this.who(ws).here || !(await isHost(this.env, m.key))) {
+      this.send(ws, { type: 'denied' });
+      ws.close(4001, 'Wrong host key');
+      return;
+    }
+    // Two players would play over each other, and two helpers would make the same song. The newest one wins.
+    if (m.role === 'tv' || m.role === 'helper') {
+      for (const old of this.byRole(m.role)) {
+        old.serializeAttachment({ role: 'replaced' });
+        old.close(4000, 'Replaced by a newer one');
+      }
+    }
+    if (m.role === 'helper') {
+      // Anything the helper isn't still making goes back to waiting.
+      for (const [id, job] of Object.entries(this.s.jobs)) {
+        if (job.stage === 'working' && id !== m.busy) job.stage = 'waiting';
+      }
+    }
+    // A TV page being cast says so, so admin can show it and stop it from anywhere, even after the page that cast it closed.
+    ws.serializeAttachment({ ...this.who(ws), role: m.role, cast: m.role === 'screen' && m.cast === true,
+      // What the helper can make songs with: its graphics card, and whether Modal is set up there.
+      ...(m.role === 'helper' && { machine: { gpu: clean(m.gpu, 80), modal: m.modal === true, search: clean(m.search, 40) } }) });
+    this.commit();
+  }
+
+  search(ws, me, m) {
+    const q = clean(m.q, 120);
+    if (q.length < 2) return;
+    if (Date.now() - (me.searched ?? 0) < 1500) {
+      return this.send(ws, { type: 'results', items: [], error: 'Wait a moment, then search again.' });
+    }
+    const helper = this.helper();
+    if (!this.s.set.banana) return; // the secret is locked, so there's no such search
+    if (!helper) {
+      return this.send(ws, { type: 'results', items: [], error: 'The host’s helper is off, so you can’t search externally. You can still pick a saved song.' });
+    }
+    const rid = crypto.randomUUID();
+    ws.serializeAttachment({ ...me, searched: Date.now(), rid });
+    this.send(helper, { type: 'search', rid, q });
+  }
+
+  // Add song, on admin and phones, searches the music folder as people type. Only each page's newest search is answered.
+  files(ws, me, m) {
+    const q = clean(m.q, 120), helper = this.helper();
+    if (q.length < 2 || !helper || !this.s.set.folder) return;
+    const fid = crypto.randomUUID();
+    ws.serializeAttachment({ ...me, fid });
+    this.send(helper, { type: 'files', rid: fid, q, folder: this.s.set.folder });
+  }
+
+  // The song's saved names if we have it, or the ones sent with the request.
+  async song(id, sent) {
+    if (typeof id !== 'string' || !ID.test(id)) return null;
+    const row = await this.env.DB.prepare('SELECT title, artist FROM songs WHERE id = ?').bind(id).first();
+    const title = row?.title ?? clean(sent.title, 150);
+    return title ? { song: id, title, artist: row?.artist ?? clean(sent.artist, 100), saved: !!row } : null;
+  }
+
+  nextColour() {
+    return Object.keys(this.s.singers).length % COLOURS;
+  }
+
+  // Finds the singer with this name, or adds someone without a phone.
+  // ponytail: singers are matched by name, so two people with the same name can count as one here.
+  singer(name, colour) {
+    const { singers } = this.s;
+    let gid = Object.keys(singers).find((id) => singers[id].name.toLowerCase() === name.toLowerCase());
+    if (!gid) {
+      gid = `host-${crypto.randomUUID()}`;
+      singers[gid] = { last: 0, colour: colour ?? this.nextColour(), name };
+    }
+    return gid;
+  }
+
+  // by is the guest who added the song. colour is only for this song.
+  enqueue(gid, { song, title, artist, saved }, { by, colour } = {}) {
+    const singer = this.s.singers[gid];
+    singer.last = roundFor(this.s.current?.round ?? this.lowestRound(), singer.last);
+    this.s.queue.push({ qid: ++this.s.seq, gid, by, colour, song, title, artist, round: singer.last });
+    if (!saved) this.s.jobs[song] ??= { stage: 'waiting' };
+    this.commit();
+  }
+
+  async guest(ws, me, m) {
+    const { s } = this;
+    if (m.type === 'hello') { // they've changed their name or colour
+      await this.hello(ws, { ...m, role: 'guest', gid: me.gid, code: this.s.session.code }); // they're already in
+    } else if (m.type === 'search') {
+      this.search(ws, me, m);
+    } else if (m.type === 'files') {
+      this.files(ws, me, m);
+    } else if (m.type === 'add') {
+      const found = await this.song(m.id, m);
+      if (!found) return;
+      if (s.set.requests === 'closed') return this.send(ws, { type: 'error', text: 'The host isn’t taking requests right now.' });
+      if ([...s.queue, ...s.pending].filter((q) => (q.by ?? q.gid) === me.gid).length >= MAX_WAITING) {
+        return this.send(ws, { type: 'error', text: `You can have up to ${MAX_WAITING} songs waiting, including songs for other people.` });
+      }
+      // Their own name always means them, even if someone else has the same name.
+      const own = s.singers[me.gid].name, name = clean(m.name, 24) || own, colour = chosen(m.colour);
+      const gid = name.toLowerCase() === own.toLowerCase() ? me.gid : this.singer(name, colour);
+      const ask = s.set.requests === 'ask';
+      this.send(ws, { type: 'added', title: found.title, name: s.singers[gid].name, ask });
+      if (!ask) return this.enqueue(gid, found, { by: me.gid, colour });
+      s.pending.push({ qid: ++s.seq, gid, by: me.gid, colour, song: found.song, title: found.title, artist: found.artist });
+      this.commit();
+    } else if (m.type === 'remove') {
+      const mine = (q) => q.qid === m.qid && belongs(q, me.gid);
+      if (!this.answer(mine)) this.drop(mine);
+    }
+  }
+
+  // Takes a request off the waiting list and returns it.
+  answer(match) {
+    const gone = this.s.pending.find(match);
+    if (gone) {
+      this.s.pending = this.s.pending.filter((q) => q !== gone);
+      this.commit();
+    }
+    return gone;
+  }
+
+  // With nothing playing, a newcomer joins the earliest round still waiting.
+  lowestRound() {
+    return this.s.queue.length ? ordered(this.s.queue)[0].round : 1;
+  }
+
+  // After a removal, the singer's next song can use the freed turn.
+  drop(match) {
+    const gone = this.s.queue.find(match);
+    if (!gone) return;
+    this.remember(gone, 'removed');
+    this.s.queue = this.s.queue.filter((q) => q !== gone);
+    this.settle(gone.gid);
+    this.commit();
+  }
+
+  settle(gid) {
+    const rounds = [...this.s.queue, this.s.current].filter((q) => q?.gid === gid).map((q) => q.round);
+    this.s.singers[gid].last = Math.max(0, ...rounds);
+  }
+
+  // So admin can put a song back after a mistake.
+  remember(q, how) {
+    const { gid, colour, song, title, artist } = q;
+    this.s.history.unshift({ hid: ++this.s.seq, gid, colour, song, title, artist, how, at: Date.now() });
+    this.s.history.length = Math.min(this.s.history.length, MAX_HISTORY);
+  }
+
+  // Moves on to the first song that's ready, and either starts it or shows the holding screen first.
+  advance(start) {
+    // A song that never started (the host chose Next singer during the break) was skipped.
+    if (this.s.current) this.remember(this.s.current, this.s.rest ? 'skipped' : 'sung');
+    const pick = nextReady(this.s.queue, this.s.jobs);
+    this.s.current = pick ?? null;
+    this.s.queue = this.s.queue.filter((q) => q !== pick);
+    this.s.playing = !!pick && start;
+    this.s.take++;
+    this.s.rest = null;
+    if (pick && !start) this.rest();
+    this.commit();
+  }
+
+  rest() {
+    const until = this.s.set.auto ? Date.now() + (Number(this.env.BREAK_SECONDS) || this.s.set.gap) * 1000 : null;
+    this.s.rest = { until };
+    if (until) this.ctx.storage.setAlarm(until);
+  }
+
+  // The break may have been skipped, stopped or started again since this alarm was set.
+  alarm() {
+    const until = this.s.rest?.until;
+    if (!until) return;
+    if (Date.now() < until) this.ctx.storage.setAlarm(until);
+    else this.play({ qid: this.s.current.qid, on: true });
+  }
+
+  play(m) {
+    if (!this.s.current || m.qid !== this.s.current.qid) return;
+    this.s.playing = !!m.on;
+    if (m.on) this.s.rest = null;
+    this.commit();
+  }
+
+  tv(ws, me, m) {
+    if (m.type === 'player' && PHASES.includes(m.phase)) {
+      const time = (v, low = 0) => (Number.isFinite(v) ? Math.max(low, v) : 0);
+      // Just before a song starts, its position is a little below 0.
+      const player = { phase: m.phase, take: m.take, pos: time(m.pos, -5), dur: time(m.dur), duet: m.duet === true, bvox: m.bvox === true, error: clean(m.error, 200), at: Date.now() };
+      ws.serializeAttachment({ ...me, player });
+      this.broadcast();
+    } else if (m.type === 'ended') {
+      // The take stops a repeated message from skipping the next song.
+      if (this.s.current && m.take === this.s.take) this.advance(false);
+    }
+  }
+
+  async admin(ws, me, m) {
+    const { s } = this;
+    if (m.type === 'search') {
+      this.search(ws, me, m);
+    } else if (m.type === 'next') {
+      // "from" stops a double click or a second admin page from skipping two songs.
+      // The first song starts at once. After that, there's a break between songs.
+      if ((s.current?.qid ?? null) !== (m.from ?? null)) return;
+      // The TV fades the song out, then says it has ended. If it isn't playing, there's nothing to fade.
+      const tv = this.byRole('tv')[0], player = tv && this.who(tv).player;
+      if (m.fade && s.playing && player?.phase === 'playing' && player.take === s.take) this.send(tv, { type: 'fade', take: s.take });
+      else this.advance(!s.current);
+    } else if (m.type === 'play') {
+      this.play(m);
+    } else if (m.type === 'newSession') {
+      // A fresh queue, singers, requests and played list, with the host's code. Songs, lists and settings stay.
+      const code = codeOf(m.code);
+      if (!CODE.test(code)) return;
+      // Closed requests would keep everyone out of the new session, so they open again.
+      if (s.set.requests === 'closed') s.set.requests = 'open';
+      Object.assign(s, { session: { code, started: Date.now() }, current: null, queue: [], pending: [], singers: {}, history: [], playing: false, rest: null });
+      s.take++;
+      // Phones from the last session must not add to this one. 4003 tells them to ask for the new code.
+      for (const w of this.byRole('guest')) {
+        w.serializeAttachment({ role: 'ended' });
+        w.close(4003, 'New session');
+      }
+      this.commit();
+    } else if (m.type === 'restart') {
+      if (!s.current || m.qid !== s.current.qid) return;
+      s.playing = true;
+      s.rest = null;
+      s.take++;
+      this.commit();
+    } else if (m.type === 'set') {
+      const { auto, gap } = s.set;
+      for (const [k, [low, high]] of Object.entries(RANGES)) {
+        if (Number.isFinite(m[k])) s.set[k] = Math.max(low, Math.min(high, Math.round(m[k])));
+      }
+      for (const [k, allowed] of Object.entries(CHOICES)) if (allowed.includes(m[k])) s.set[k] = m[k];
+      // The music folder on the helper's computer, chosen in the app. Only the helper reads it.
+      if (typeof m.folder === 'string') s.set.folder = m.folder.trim().slice(0, 400);
+      if (s.rest && (s.set.auto !== auto || s.set.gap !== gap)) this.rest(); // starts, stops or restarts the countdown
+      this.commit();
+    } else if (m.type === 'move') {
+      const q = s.queue.find((x) => x.qid === m.qid);
+      if (!q) return;
+      s.queue = move(s.queue, m.qid, m.to);
+      this.settle(q.gid);
+      this.commit();
+    } else if (m.type === 'remove') {
+      this.drop((q) => q.qid === m.qid);
+    } else if (m.type === 'add') {
+      const name = clean(m.name, 24);
+      const found = name && (await this.song(m.id, m));
+      if (!found) return;
+      const gid = this.singer(name);
+      this.send(ws, { type: 'added', title: found.title, name: s.singers[gid].name });
+      this.enqueue(gid, found);
+    } else if (m.type === 'uncast') {
+      for (const x of this.byRole('screen')) if (this.who(x).cast) this.send(x, { type: 'uncast' });
+    } else if (m.type === 'again') {
+      // Back to the end of the queue, for the same singer.
+      const h = s.history.find((x) => x.hid === m.hid);
+      const found = h && s.singers[h.gid] && (await this.song(h.song, h));
+      if (!found) return;
+      s.history = s.history.filter((x) => x !== h);
+      this.enqueue(h.gid, found, h);
+    } else if (m.type === 'approve') {
+      const gone = this.answer((q) => q.qid === m.qid);
+      const found = gone && (await this.song(gone.song, gone));
+      if (found) this.enqueue(gone.gid, found, gone);
+    } else if (m.type === 'decline') {
+      this.answer((q) => q.qid === m.qid);
+    } else if (m.type === 'make' && Array.isArray(m.items)) {
+      const { results } = await this.env.DB.prepare('SELECT id FROM songs').all();
+      const have = new Set([...results.map((r) => r.id), ...s.wishes.map((w) => w.song)]);
+      for (const x of m.items) {
+        const title = clean(x?.title, 150);
+        if (typeof x?.id !== 'string' || !ID.test(x.id) || !title || have.has(x.id) || s.wishes.length >= MAX_WISHES) continue;
+        have.add(x.id);
+        s.wishes.push({ song: x.id, title, artist: clean(x.artist, 100) });
+        s.jobs[x.id] ??= { stage: 'waiting' };
+      }
+      this.commit();
+    } else if (m.type === 'unmake') {
+      s.wishes = s.wishes.filter((w) => w.song !== m.id);
+      this.commit();
+    } else if (m.type === 'list') {
+      this.editList(m);
+    } else if (m.type === 'files') {
+      this.files(ws, me, m);
+    } else if (m.type === 'reloadHelper') {
+      // After the app installed the search add-on or saved the Modal key: the helper looks again and says hello again.
+      const helper = this.helper();
+      if (helper) this.send(helper, { type: 'reload' });
+    } else if (m.type === 'retry' && Object.hasOwn(s.jobs, m.id) && s.jobs[m.id].stage === 'failed') {
+      s.jobs[m.id] = { stage: 'waiting', upload: !!m.upload, modal: m.modal === true };
+      this.commit();
+    }
+  }
+
+  // Lists only change from admin. Songs are saved by ID, so a list can include songs that aren't made yet.
+  editList(m) {
+    const { s } = this, name = clean(m.name, 40), song = typeof m.song === 'string' && ID.test(m.song) ? m.song : null;
+    const list = s.lists.find((l) => l.id === m.id);
+    if (m.op === 'create') {
+      if (!name || s.lists.length >= MAX_LISTS) return;
+      s.lists.push({ id: `list${++s.seq}`, name, songs: song ? [song] : [], hidden: false });
+    } else if (!list) {
+      return;
+    } else if (m.op === 'rename' && name) {
+      list.name = name;
+    } else if (m.op === 'hide') {
+      list.hidden = m.hidden === true;
+    } else if (m.op === 'delete') {
+      s.lists = s.lists.filter((l) => l !== list);
+    } else if (m.op === 'move' && Number.isInteger(m.to) && m.to >= 0 && m.to < s.lists.length) {
+      s.lists = s.lists.filter((l) => l !== list);
+      s.lists.splice(m.to, 0, list);
+    } else if (m.op === 'add' && song && !list.songs.includes(song) && list.songs.length < MAX_LIST_SONGS) {
+      list.songs.push(song);
+    } else if (m.op === 'remove' && song) {
+      list.songs = list.songs.filter((x) => x !== song);
+    } else return;
+    this.commit();
+  }
+
+  async fromHelper(m) {
+    if (m.type === 'files') {
+      const ws = [...this.byRole('guest'), ...this.byRole('admin')].find((w) => this.who(w).fid === m.rid);
+      const items = Array.isArray(m.items) ? m.items.filter((i) => ID.test(i?.id)).slice(0, 20)
+        .map((i) => ({ id: i.id, title: clean(i.title, 150), artist: clean(i.artist, 100), duration: Number(i.duration) || 0 })) : null;
+      return this.send(ws, { type: 'files', q: clean(m.q, 120), items });
+    }
+    if (m.type === 'results') {
+      const ws = [...this.byRole('guest'), ...this.byRole('admin')].find((w) => this.who(w).rid === m.rid);
+      const items = (Array.isArray(m.items) ? m.items : []).filter((i) => ID.test(i?.id)).slice(0, 8);
+      return this.send(ws, { type: 'results', items, error: clean(m.error, 200) || undefined });
+    }
+    if (typeof m.id !== 'string' || !ID.test(m.id)) return;
+    const job = this.s.jobs[m.id];
+    if (m.type === 'progress' && job) {
+      job.step = clean(m.step, 60);
+    } else if (m.type === 'failed' && job) {
+      this.s.jobs[m.id] = { stage: 'failed', error: clean(m.error, 200) };
+    } else if (m.type === 'done') {
+      const title = clean(m.title, 150);
+      const artist = clean(m.artist, 100);
+      await this.env.DB.prepare(
+        'INSERT OR REPLACE INTO songs (id, title, artist, duration, lyrics, stats) VALUES (?, ?, ?, ?, ?, ?)',
+      )
+        .bind(m.id, title, artist, Number(m.duration) || 0, clean(m.lyrics, 20) || 'none', JSON.stringify(m.stats ?? {}))
+        .run();
+      delete this.s.jobs[m.id];
+      this.s.wishes = this.s.wishes.filter((w) => w.song !== m.id);
+      for (const q of [...this.s.queue, this.s.current]) if (q?.song === m.id) Object.assign(q, { title, artist });
+      for (const w of [...this.byRole('guest'), ...this.byRole('admin')]) this.send(w, { type: 'catalogue' });
+    } else return;
+    this.commit();
+  }
+
+  webSocketClose() {
+    this.broadcast();
+  }
+
+  webSocketError() {
+    this.broadcast();
+  }
+}

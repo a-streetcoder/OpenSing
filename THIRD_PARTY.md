@@ -1,0 +1,17 @@
+# Third-party software
+
+The OpenSing installers bundle these programs, unchanged. Each keeps its own licence.
+
+| Program | Licence | Source |
+|---|---|---|
+| Python 3.13 (python-build-standalone) | PSF License | https://github.com/astral-sh/python-build-standalone |
+| Node.js 22 | MIT | https://github.com/nodejs/node |
+| Electron | MIT | https://github.com/electron/electron |
+| Wrangler and workerd | MIT / Apache-2.0 | https://github.com/cloudflare/workers-sdk |
+| FFmpeg 9.1, Windows (FFmpeg-Builds, LGPL build) | LGPL-2.1-or-later | https://github.com/BtbN/FFmpeg-Builds, https://ffmpeg.org/download.html |
+| FFmpeg 9.1, Mac (Martin Riedl's build) | GPL-3.0-or-later | https://ffmpeg.martin-riedl.de, https://git.martin-riedl.de/ffmpeg/build-script, https://ffmpeg.org/download.html |
+| Microsoft Visual C++ runtime (Windows) | Microsoft redistributable licence | https://learn.microsoft.com/cpp/windows/latest-supported-vc-redist |
+
+FFmpeg is a separate program that OpenSing runs; it is not part of OpenSing's own code. Its full licence texts are at https://ffmpeg.org/legal.html. On request, we provide the exact FFmpeg source used for a release.
+
+On first start, OpenSing installs Python packages (PyTorch, audio-separator and others) from PyPI and downloads models from their authors' pages. Those keep their own licences.

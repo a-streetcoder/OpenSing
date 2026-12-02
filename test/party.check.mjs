@@ -1,0 +1,521 @@
+// Runs the real Worker locally with its own temporary storage: npm run check
+import assert from 'node:assert/strict';
+import { spawn, execFileSync } from 'node:child_process';
+import { readFileSync, rmSync } from 'node:fs';
+import { networkInterfaces } from 'node:os';
+import { relay } from '../relay.mjs';
+
+const PORT = 8799;
+const BASE = `http://127.0.0.1:${PORT}`;
+const STATE = 'helper/.tmp/check-state';
+const KEY = readFileSync('.dev.vars', 'utf8').match(/^HOST_KEY=(.+)$/m)[1].trim();
+const WRANGLER = 'node_modules/wrangler/bin/wrangler.js';
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+rmSync(STATE, { recursive: true, force: true });
+execFileSync(process.execPath, [WRANGLER, 'd1', 'migrations', 'apply', 'opensing', '--local', '--persist-to', STATE], {
+  env: { ...process.env, CI: '1' },
+});
+const dev = spawn(
+  process.execPath,
+  [WRANGLER, 'dev', '--ip', '127.0.0.1', '--port', String(PORT), '--inspector-port', '9239', '--persist-to', STATE, '--var', 'BREAK_SECONDS:2'],
+  { stdio: 'ignore' },
+);
+
+// from: pretend to be another device on the Wi-Fi. base: connect somewhere else, such as through the relay.
+async function client(hello, { from, base = BASE } = {}) {
+  const ws = new WebSocket(`${base.replace('http', 'ws')}/api/party`, from ? { headers: { 'CF-Connecting-IP': from } } : undefined);
+  const c = { ws, log: [], state: null, send: (m) => ws.send(JSON.stringify(m)) };
+  ws.onmessage = (e) => {
+    const m = JSON.parse(e.data);
+    c.log.push(m);
+    if (m.type === 'state') c.state = m;
+  };
+  ws.onclose = (e) => {
+    c.closed = e.code;
+  };
+  await new Promise((ok, no) => {
+    ws.onopen = ok;
+    ws.onerror = () => no(new Error('WebSocket failed to open'));
+  });
+  if (hello) c.send({ type: 'hello', ...hello });
+  return c;
+}
+
+async function until(test, what) {
+  for (let i = 0; i < 100; i++) {
+    if (test()) return;
+    await sleep(50);
+  }
+  assert.fail(`timed out: ${what}`);
+}
+
+let failed = false;
+try {
+  for (let i = 0; ; i++) {
+    try {
+      if ((await fetch(`${BASE}/api/songs`, { headers: { Authorization: `Bearer ${KEY}` } })).ok) break;
+    } catch {
+      // still starting
+    }
+    if (i > 80) throw new Error('The Worker did not start');
+    await sleep(500);
+  }
+  const A = 'aaaaaaaaaaa';
+  const B = 'bbbbbbbbbbb';
+  const auth = { Authorization: `Bearer ${KEY}` };
+
+  // Files need the host key.
+  const file = `${BASE}/api/files/${A}/backing.m4a`;
+  assert.equal((await fetch(file)).status, 401);
+  assert.equal((await fetch(file, { method: 'PUT', body: 'x', headers: { Authorization: 'Bearer wrong' } })).status, 401);
+  assert.equal((await fetch(file, { method: 'PUT', body: 'sound', headers: auth })).status, 204);
+  assert.equal(await (await fetch(file, { headers: auth })).text(), 'sound');
+  assert.equal((await fetch(`${BASE}/api/files/${A}/other.txt`, { headers: auth })).status, 404);
+
+  // Other sites can't connect, nor can a TV with the wrong key.
+  const evil = await fetch(`${BASE}/api/party`, { headers: { Upgrade: 'websocket', Origin: 'https://evil.example' } }).catch(() => null);
+  assert.ok(!evil || evil.status === 403 || evil.status === 426);
+  const bad = await client({ role: 'tv', key: 'wrong' });
+  await until(() => bad.log.some((m) => m.type === 'denied'), 'wrong key refused');
+  const silent = await client();
+  silent.send({ type: 'next', from: null });
+
+  // Guests need the session's code. It's made the first time, and the host sees it.
+  const host = await client({ role: 'admin', key: KEY });
+  await until(() => host.state, 'the host sees the session');
+  let CODE = host.state.session.code;
+  assert.match(CODE, /^[A-Z0-9]{6}$/);
+  assert.equal((await fetch(`${BASE}/api/songs`)).status, 401, 'the song list needs the code');
+  assert.equal((await fetch(`${BASE}/api/songs`, { headers: { 'X-Session-Code': 'WRONG1' } })).status, 401);
+  assert.equal((await fetch(`${BASE}/api/songs`, { headers: { 'X-Session-Code': CODE.toLowerCase() } })).status, 200, 'any case works');
+  const noCode = await client({ role: 'guest', gid: 'eve-eve-eve-eve-1', name: 'Eve' });
+  const wrong = await client({ role: 'guest', gid: 'eve-eve-eve-eve-1', name: 'Eve', code: 'WRONG1' });
+  await until(() => noCode.closed === 4002 && wrong.closed === 4002, 'no code or a wrong one is refused');
+  assert.match(wrong.log.find((m) => m.type === 'refused').text, /isn’t right/);
+  assert.ok(!host.state.singers.includes('Eve'), 'refused guests aren’t singers');
+  host.ws.close();
+
+  const ann = await client({ role: 'guest', gid: 'ann-ann-ann-ann-1', name: 'Ann', code: ` ${CODE.slice(0, 3).toLowerCase()} ${CODE.slice(3)}` });
+  const bob = await client({ role: 'guest', gid: 'bob-bob-bob-bob-1', name: 'Bob', code: CODE });
+  const tv = await client({ role: 'tv', key: KEY });
+  const admin = await client({ role: 'admin', key: KEY });
+  await until(() => ann.state && bob.state && tv.state && admin.state, 'first state');
+  const badAdmin = await client({ role: 'admin', key: 'wrong' });
+  await until(() => badAdmin.log.some((m) => m.type === 'denied'), 'wrong admin key refused');
+  assert.equal(silent.log.length, 0);
+
+  // Songs wait while there's no helper, and turns are fair.
+  ann.send({ type: 'add', id: A, title: 'One', artist: 'X' });
+  ann.send({ type: 'add', id: B, title: 'Two', artist: 'X' });
+  await until(() => tv.state.queue.length === 2, 'Ann added two');
+  bob.send({ type: 'add', id: B, title: 'Two', artist: 'X' });
+  await until(() => tv.state.queue.length === 3, 'Bob added one');
+  assert.deepEqual(tv.state.queue.map((q) => q.singer), ['Ann', 'Bob', 'Ann']);
+  assert.ok(!JSON.stringify(bob.state).includes('ann-ann'), 'guest IDs stay private');
+  ann.send({ type: 'add', id: '../../secret', title: 'Bad', artist: '' });
+  bob.send({ type: 'remove', qid: tv.state.queue[0].qid });
+  for (const type of ['next', 'set', 'make', 'approve']) bob.send({ type, from: null, requests: 'closed', items: [{ id: A, title: 'x' }] });
+
+  // The helper gets one job at a time and keeps it after reconnecting.
+  let helper = await client({ role: 'helper', key: KEY, busy: null });
+  const jobs = () => helper.log.filter((m) => m.type === 'job').map((m) => m.id);
+  await until(() => jobs().length === 1, 'first job');
+  assert.deepEqual(jobs(), [A]);
+  assert.equal(tv.state.queue.length, 3, 'a guest cannot remove others, skip or add a bad ID');
+  assert.equal(tv.state.current, null);
+  assert.equal(tv.state.requests, 'open');
+  assert.ok(!('wishes' in bob.state) && !('singers' in bob.state), 'guests only get what they need');
+  helper.ws.close();
+  await until(() => tv.state.helper === false, 'helper shown as off');
+  helper = await client({ role: 'helper', key: KEY, busy: A });
+  await until(() => tv.state.helper === true, 'helper shown as on');
+  await sleep(200);
+  assert.deepEqual(jobs(), []);
+
+  // Searching elsewhere is the host's secret: while it's locked, nobody sees it and the server ignores a search.
+  assert.equal(ann.state.external, false, 'external search is hidden while locked');
+  ann.send({ type: 'search', q: 'hello' });
+  await sleep(200);
+  assert.ok(!helper.log.some((m) => m.type === 'search'), 'a locked search never reaches the helper');
+  admin.send({ type: 'set', banana: true });
+  await until(() => admin.state.set.banana === true, 'unlocked');
+  assert.equal(ann.state.external, false, 'still hidden: this helper has no add-on');
+
+  // Search results go only to the guest who asked.
+  ann.send({ type: 'search', q: 'hello' });
+  await until(() => helper.log.some((m) => m.type === 'search'), 'search reached the helper');
+  const { rid } = helper.log.find((m) => m.type === 'search');
+  helper.send({ type: 'results', rid, items: [{ id: A, title: 'One' }, { id: 'bad' }] });
+  await until(() => ann.log.some((m) => m.type === 'results'), 'results');
+  assert.equal(ann.log.find((m) => m.type === 'results').items.length, 1);
+  assert.ok(!bob.log.some((m) => m.type === 'results'));
+  admin.send({ type: 'set', banana: false });
+  await until(() => admin.state.set.banana === false, 'locked again');
+
+  // A failed song keeps its place, a ready one plays, and retrying works.
+  helper.send({ type: 'failed', id: A, error: 'No audio' });
+  await until(() => jobs().includes(B), 'second job');
+  helper.send({ type: 'done', id: B, title: 'Two!', artist: 'Y', duration: 10, lyrics: 'aligned', stats: {} });
+  await until(() => tv.state.queue[1].job === undefined, 'song B ready');
+  assert.equal(tv.state.queue[0].job.error, 'No audio');
+  assert.equal((await (await fetch(`${BASE}/api/songs`, { headers: { Authorization: `Bearer ${KEY}` } })).json())[0].title, 'Two!');
+  admin.send({ type: 'next', from: null });
+  admin.send({ type: 'next', from: null }); // a double click
+  await until(() => tv.state.current, 'playing');
+  await sleep(200);
+  assert.equal(tv.state.current.singer, 'Bob');
+  assert.deepEqual(tv.state.queue.map((q) => q.title), ['One', 'Two!']);
+  admin.send({ type: 'retry', id: A, upload: true });
+  await until(() => jobs().includes(A), 'retry');
+  assert.equal(helper.log.findLast((m) => m.type === 'job').upload, true);
+
+  // A newer helper takes over from the old one.
+  const newer = await client({ role: 'helper', key: KEY, busy: null, gpu: 'Test card', modal: true });
+  await until(() => helper.closed === 4000, 'old helper replaced');
+  await until(() => newer.log.some((m) => m.type === 'job' && m.id === A), 'job handed over');
+
+  // Modal: only when the helper has it set up and the host asks, and counted for the session.
+  assert.equal(newer.log.findLast((m) => m.type === 'job').where, 'computer', 'Modal is never chosen by itself');
+  await until(() => admin.state.machine?.gpu === 'Test card' && admin.state.machine.modal, 'admin sees the helper’s machine');
+  assert.ok(!('machine' in tv.state), 'only admin sees the helper’s machine');
+  newer.send({ type: 'failed', id: A, error: 'Out of memory' });
+  await until(() => admin.state.queue.find((q) => q.song === A)?.job?.stage === 'failed', 'failed on this computer');
+  admin.send({ type: 'retry', id: A, modal: true });
+  await until(() => newer.log.filter((m) => m.type === 'job').length === 2, 'Try again on Modal');
+  assert.equal(newer.log.findLast((m) => m.type === 'job').where, 'modal');
+  await until(() => admin.state.modalUsed === 1, 'Modal song counted');
+
+  // The host controls playback, and admin sees what the TV is doing.
+  const { take, current } = tv.state;
+  assert.equal(tv.state.playing, true);
+  tv.send({ type: 'player', phase: 'playing', take, pos: 5, dur: 10 });
+  await until(() => admin.state.player?.phase === 'playing' && admin.state.player.pos >= 5, 'admin sees the TV');
+  admin.send({ type: 'play', on: false, qid: current.qid });
+  await until(() => tv.state.playing === false, 'paused');
+  admin.send({ type: 'restart', qid: current.qid });
+  await until(() => tv.state.playing && tv.state.take === take + 1, 'restarted');
+  admin.send({ type: 'set', lead: 500, lead2: -5, volume: 40, sync: 'x', requests: 'nonsense', auto: false });
+  await until(() => tv.state.set.volume === 40, 'settings reach the TV');
+  assert.deepEqual(tv.state.set, { lead: 100, lead1: 15, lead2: 0, bvox: 100, volume: 40, sync: 0, gap: 60, screenDelay: 0, requests: 'open', auto: false, hold: false, out: 'computer', maker: 'computer', folder: '', banana: false });
+
+  // Only admin controls playback, not the TV. The break between songs stays between 0 and 10 minutes.
+  tv.send({ type: 'play', qid: tv.state.current.qid, on: false });
+  admin.send({ type: 'set', gap: 9999 });
+  await until(() => tv.state.set.gap === 600, 'longest break');
+  assert.equal(tv.state.playing, true, 'the TV can’t pause');
+  // The sound plays on the computer or on the TV, nowhere else.
+  admin.send({ type: 'set', out: 'phone' });
+  admin.send({ type: 'set', out: 'tv' });
+  await until(() => tv.state.set.out === 'tv', 'sound on the TV');
+  admin.send({ type: 'set', out: 'computer' });
+  await until(() => tv.state.set.out === 'computer', 'sound back on the computer');
+  admin.send({ type: 'set', gap: 60 });
+  await until(() => tv.state.set.gap === 60, 'break back to 1 minute');
+
+  // With automatic start off, the next singer waits. A repeated "ended" message doesn't skip anyone.
+  const ended = { type: 'ended', take: tv.state.take };
+  tv.send({ ...ended, take });
+  tv.send(ended);
+  tv.send(ended);
+  await until(() => tv.state.current?.singer === 'Ann', 'next singer is up');
+  await sleep(200);
+  assert.equal(tv.state.current.title, 'Two!');
+  assert.equal(tv.state.playing, false);
+  assert.deepEqual(bob.state.rest, { left: null });
+  // Turning it on starts the countdown, and the song then starts by itself.
+  admin.send({ type: 'set', auto: true });
+  await until(() => tv.state.rest?.left > 0 && tv.state.rest.left <= 2, 'countdown');
+  assert.equal(tv.state.playing, false);
+  const resting = tv.state.take;
+  await until(() => tv.state.playing && !tv.state.rest, 'started after the break');
+  assert.equal(tv.state.take, resting);
+
+  // Requests can need approval or be closed. Each guest sees only their own.
+  admin.send({ type: 'set', requests: 'ask' });
+  await until(() => bob.state.requests === 'ask', 'requests need approval');
+  bob.send({ type: 'add', id: B });
+  bob.send({ type: 'add', id: B });
+  bob.send({ type: 'add', id: B });
+  await until(() => admin.state.pending.length === 3, 'requests wait for the host');
+  assert.equal(admin.state.queue.length, 1);
+  assert.equal(bob.state.pending.length, 3);
+  assert.equal(ann.state.pending.length, 0);
+  const [yes, no, mine] = admin.state.pending.map((q) => q.qid);
+  ann.send({ type: 'remove', qid: yes });
+  admin.send({ type: 'approve', qid: yes });
+  admin.send({ type: 'approve', qid: yes }); // a double click
+  admin.send({ type: 'decline', qid: no });
+  bob.send({ type: 'remove', qid: mine });
+  await until(() => admin.state.pending.length === 0 && admin.state.queue.length === 2, 'requests answered');
+  admin.send({ type: 'set', requests: 'closed' });
+  await until(() => bob.state.requests === 'closed', 'requests closed');
+  bob.send({ type: 'add', id: B });
+  await until(() => bob.log.some((m) => m.type === 'error' && /taking requests/.test(m.text)), 'closed requests refused');
+
+  // The host can add a song for someone without a phone, and move songs.
+  admin.send({ type: 'add', id: B, name: 'Nonna' });
+  admin.send({ type: 'add', id: B, name: 'BOB' });
+  await until(() => admin.state.queue.length === 4, 'host added two');
+  assert.deepEqual(admin.state.singers, ['Ann', 'Bob', 'Nonna']);
+  const last = admin.state.queue[3];
+  admin.send({ type: 'move', qid: last.qid, to: 0 });
+  await until(() => tv.state.queue[0].qid === last.qid, 'moved to the top');
+
+  // Songs made just to be saved come after songs people are waiting for, and can be put on hold.
+  const [C, D, E] = ['ccccccccccc', 'ddddddddddd', 'eeeeeeeeeee'];
+  const given = () => newer.log.filter((m) => m.type === 'job').map((m) => m.id);
+  admin.send({ type: 'make', items: [{ id: C, title: 'Three' }, { id: C, title: 'Again' }, { id: B, title: 'Saved' }, { id: 'bad', title: 'Bad' }, null] });
+  await until(() => admin.state.wishes.length === 1, 'one song to make');
+  admin.send({ type: 'add', id: D, title: 'Four', name: 'Nonna' });
+  await until(() => admin.state.queue.length === 5, 'a queued song to make');
+  newer.send({ type: 'failed', id: A, error: 'No audio' });
+  await until(() => given().includes(D), 'the queue goes first');
+  assert.ok(!given().includes(C));
+  admin.send({ type: 'set', hold: true });
+  await until(() => admin.state.set.hold, 'on hold');
+  newer.send({ type: 'done', id: D, title: 'Four', artist: '', duration: 10, lyrics: 'aligned' });
+  await until(() => admin.state.queue.every((q) => q.song !== D || !q.job), 'song D ready');
+  await sleep(200);
+  assert.ok(!given().includes(C), 'nothing is made while on hold');
+  admin.send({ type: 'set', hold: false });
+  await until(() => given().includes(C), 'then the saved-song list');
+  newer.send({ type: 'done', id: C, title: 'Three', artist: '', duration: 10, lyrics: 'aligned' });
+  await until(() => admin.state.wishes.length === 0, 'made and off the list');
+  admin.send({ type: 'make', items: [{ id: E, title: 'Five' }] });
+  await until(() => given().includes(E), 'another song');
+  newer.send({ type: 'failed', id: E, error: 'No audio' });
+  await until(() => admin.state.wishes[0]?.job?.stage === 'failed', 'a failed song stays listed');
+  admin.send({ type: 'unmake', id: E });
+  await until(() => admin.state.wishes.length === 0, 'and can be removed');
+
+  // "Next singer" gives the next singer a break too. The host can start early, or turn the countdown off.
+  admin.send({ type: 'next', from: admin.state.current.qid });
+  await until(() => tv.state.rest?.left > 0 && !tv.state.playing, 'a break after skipping');
+  admin.send({ type: 'set', auto: false });
+  await until(() => tv.state.rest?.left === null, 'the countdown stops');
+  await sleep(2500);
+  assert.equal(tv.state.playing, false, 'an old countdown doesn’t start the song');
+  admin.send({ type: 'play', on: true, qid: tv.state.current.qid });
+  await until(() => tv.state.playing && tv.state.rest === null, 'started by the host');
+
+  // "End song early" asks a TV that's playing to fade out. The song stays up until the TV says it has ended.
+  const { take: fading, current: { qid } } = tv.state;
+  tv.send({ type: 'player', phase: 'playing', take: fading });
+  await until(() => admin.state.player?.phase === 'playing', 'the TV is playing');
+  admin.send({ type: 'next', from: qid, fade: true });
+  await until(() => tv.log.some((m) => m.type === 'fade' && m.take === fading), 'the TV is asked to fade');
+  assert.equal(tv.state.current.qid, qid);
+  // If the TV isn't playing, the song ends straight away.
+  tv.send({ type: 'player', phase: 'error', take: fading });
+  await until(() => admin.state.player?.phase === 'error', 'the TV has stopped');
+  admin.send({ type: 'next', from: qid, fade: true });
+  await until(() => tv.state.current?.qid !== qid, 'ended without the TV');
+
+  // Guests choose a colour, can add songs for other people, and can pick a colour for one song.
+  admin.send({ type: 'set', requests: 'open' });
+  const cat = await client({ role: 'guest', gid: 'cat-cat-cat-cat-1', name: 'Cat', colour: 4, code: CODE });
+  const dan = await client({ role: 'guest', gid: 'dan-dan-dan-dan-1', name: 'Dan', colour: 99, code: CODE });
+  await until(() => cat.state?.requests === 'open' && dan.state, 'two more guests');
+  assert.equal(cat.state.colour, 4);
+  assert.ok(dan.state.colour >= 0 && dan.state.colour < 6, 'a colour that doesn’t exist is ignored');
+  const added = async (who, m) => {
+    const before = new Set(admin.state.queue.map((q) => q.qid));
+    who.send({ type: 'add', id: B, ...m });
+    await until(() => admin.state.queue.some((q) => !before.has(q.qid)), `added ${JSON.stringify(m)}`);
+    return admin.state.queue.find((q) => !before.has(q.qid));
+  };
+  const seen = (who, q) => who.state.queue.find((x) => x.qid === q.qid);
+  const own = await added(cat, {}); // a page from before names and colours
+  assert.deepEqual([own.singer, own.colour], ['Cat', 4]);
+  const red = await added(cat, { name: ' cat ', colour: 0 });
+  assert.deepEqual([red.singer, red.colour], ['Cat', 0]);
+  assert.equal(seen(admin, own).colour, 4, 'the colour is only for that song');
+  const friend = await added(cat, { name: 'Luca', colour: 3 });
+  assert.deepEqual([friend.singer, friend.colour], ['Luca', 3]);
+  assert.deepEqual([seen(cat, friend).mine, seen(cat, friend).you], [true, false]);
+  assert.equal(seen(dan, friend).mine, false);
+  const forDan = await added(cat, { name: 'DAN', colour: -1 });
+  assert.deepEqual([forDan.singer, forDan.colour], ['Dan', dan.state.colour], 'an existing singer keeps their name and colour');
+  assert.deepEqual([seen(dan, forDan).mine, seen(dan, forDan).you], [true, true]);
+  // Dan's second song waits for a later round, after Luca's first.
+  const danTwo = await added(dan, {});
+  const place = (q) => admin.state.queue.findIndex((x) => x.qid === q.qid);
+  assert.ok(place(friend) < place(danTwo) && place(forDan) < place(danTwo), 'turns follow the singer, not the phone');
+  // Songs for other people count towards the limit of the phone that added them.
+  await added(cat, { name: 'Luca' });
+  cat.send({ type: 'add', id: B, name: 'Someone new' });
+  await until(() => cat.log.some((m) => m.type === 'error' && /up to 5 songs/.test(m.text)), 'the limit is for each phone');
+  assert.ok(!admin.state.singers.includes('Someone new'));
+  // The singer and whoever added the song can remove it. Nobody else can.
+  dan.send({ type: 'remove', qid: friend.qid });
+  dan.send({ type: 'remove', qid: forDan.qid });
+  await until(() => place(forDan) < 0, 'the singer removed it');
+  assert.ok(place(friend) >= 0, 'another guest can’t');
+  cat.send({ type: 'remove', qid: friend.qid });
+  await until(() => place(friend) < 0, 'whoever added it removed it');
+  // Removed songs are kept, so admin can put one back for the same singer.
+  const gone = admin.state.history.find((h) => h.how === 'removed' && h.title === friend.title && h.singer === friend.singer);
+  assert.ok(gone, 'a removed song is in the history');
+  const before = new Set(admin.state.queue.map((q) => q.qid));
+  admin.send({ type: 'again', hid: gone.hid });
+  await until(() => !admin.state.history.some((h) => h.hid === gone.hid), 'put back');
+  const back = admin.state.queue.find((q) => !before.has(q.qid));
+  assert.deepEqual([back.singer, back.title, back.colour], [friend.singer, friend.title, friend.colour]);
+  admin.send({ type: 'remove', qid: back.qid });
+  await until(() => place(back) < 0, 'removed again');
+  assert.ok(!('history' in dan.state), 'guests don’t see the history');
+  // The name and colour are kept while the host decides.
+  admin.send({ type: 'set', requests: 'ask' });
+  await until(() => cat.state.requests === 'ask', 'asking first');
+  cat.send({ type: 'add', id: B, name: 'Mia', colour: 5 });
+  await until(() => cat.state.pending.length === 1 && admin.state.pending.length === 1, 'asked for a friend');
+  assert.equal(dan.state.pending.length, 0);
+  const [{ qid: asked }] = admin.state.pending;
+  admin.send({ type: 'approve', qid: asked });
+  await until(() => admin.state.queue.some((q) => q.singer === 'Mia'), 'approved');
+  const mia = admin.state.queue.find((q) => q.singer === 'Mia');
+  assert.equal(mia.colour, 5);
+  assert.equal(seen(cat, mia).mine, true);
+  // Changing your name and colour keeps your songs. You can't take over someone else's ID.
+  cat.send({ type: 'hello', gid: 'dan-dan-dan-dan-1', name: 'Kate', colour: 2 });
+  await until(() => cat.state.colour === 2 && seen(cat, own)?.singer === 'Kate', 'changed name and colour');
+  assert.equal(seen(cat, own).you, true);
+  assert.equal(seen(dan, danTwo).singer, 'Dan');
+
+  // Lists: admin edits them, guests see the ones that aren't hidden, the TV gets none.
+  const listed = (c) => c.state.lists?.map((l) => l.name);
+  assert.equal(admin.state.lists.length, 4, 'the starting lists');
+  assert.equal(tv.state.lists, undefined);
+  cat.send({ type: 'list', op: 'create', name: 'Guest list' });
+  admin.send({ type: 'list', op: 'create', name: '  Ours  ', song: A });
+  await until(() => listed(admin).includes('Ours'), 'list created');
+  assert.ok(!listed(admin).includes('Guest list'), 'guests can’t edit lists');
+  const ours = admin.state.lists.at(-1);
+  assert.deepEqual(ours.songs, [A]);
+  for (const song of [B, B, '../x']) admin.send({ type: 'list', op: 'add', id: ours.id, song });
+  admin.send({ type: 'list', op: 'move', id: ours.id, to: 0 });
+  admin.send({ type: 'list', op: 'rename', id: ours.id, name: 'Mine' });
+  await until(() => admin.state.lists[0].name === 'Mine', 'moved and renamed');
+  assert.deepEqual(admin.state.lists[0].songs, [A, B], 'no repeats or bad IDs');
+  admin.send({ type: 'list', op: 'hide', id: ours.id, hidden: true });
+  await until(() => !listed(cat).includes('Mine'), 'hidden from guests');
+  assert.ok(listed(admin).includes('Mine'));
+  admin.send({ type: 'list', op: 'remove', id: ours.id, song: A });
+  admin.send({ type: 'list', op: 'delete', id: admin.state.lists[1].id });
+  await until(() => admin.state.lists.length === 4 && admin.state.lists[0].songs.length === 1, 'song removed and a list deleted');
+
+  // TV pages are screens: any number, counted in admin. They see the player but can't control anything.
+  const screen1 = await client({ role: 'screen', key: KEY });
+  const screen2 = await client({ role: 'screen', key: KEY, cast: true });
+  await until(() => admin.state.screens === 2 && screen1.state && screen2.state, 'two screens');
+  assert.equal(admin.state.casts, 1, 'admin knows which TV page is cast');
+  screen1.send({ type: 'uncast' });
+  admin.send({ type: 'uncast' });
+  await until(() => screen2.log.some((m) => m.type === 'uncast'), 'stop casting reaches the cast page');
+  assert.ok(!screen1.log.some((m) => m.type === 'uncast'), 'only the cast page is asked, and a screen can’t ask');
+  assert.ok('player' in screen1.state && !('lists' in screen1.state), 'screens get the player, not the lists');
+  screen1.send({ type: 'set', volume: 1 });
+  screen1.send({ type: 'next', from: admin.state.current?.qid ?? null });
+  screen2.ws.close();
+  await until(() => admin.state.screens === 1, 'a screen closed');
+  assert.notEqual(admin.state.set.volume, 1, 'a screen can’t change settings');
+  assert.equal(screen1.closed, undefined, 'a new screen doesn’t replace the old one');
+  screen1.ws.close();
+
+  // Closed requests let back only guests who joined. A new session has the host's code, a fresh queue, opens requests
+  // again, and sends guests away.
+  admin.send({ type: 'set', requests: 'closed' });
+  await until(() => admin.state.set.requests === 'closed' && tv.state.set.requests === 'closed', 'closed');
+  assert.equal(cat.state.session, undefined, 'guests don’t get the session');
+  const late = await client({ role: 'guest', gid: 'fay-fay-fay-fay-1', name: 'Fay', code: CODE });
+  await until(() => late.closed === 4002, 'a new guest can’t join while requests are closed');
+  assert.match(late.log.find((m) => m.type === 'refused').text, /closed requests/);
+  cat.ws.close();
+  const catAgain = await client({ role: 'guest', gid: 'cat-cat-cat-cat-1', name: 'Cat', code: CODE });
+  await until(() => catAgain.state, 'a guest who joined gets back in');
+  admin.send({ type: 'newSession', code: 'ab' });
+  admin.send({ type: 'newSession', code: 'x'.repeat(13) });
+  await sleep(300);
+  assert.equal(admin.state.session.code, CODE, 'a code must be 4 to 12 letters or numbers');
+  const lastStarted = admin.state.session.started;
+  admin.send({ type: 'newSession', code: 'sing night 2' });
+  await until(() => admin.state.session.code === 'SINGNIGHT2', 'new session');
+  assert.deepEqual([admin.state.set.requests, admin.state.queue.length, admin.state.current, admin.state.singers.length, admin.state.history.length, admin.state.pending.length],
+    ['open', 0, null, 0, 0, 0], 'a new session starts empty, with requests open');
+  assert.ok(admin.state.session.started >= lastStarted);
+  assert.ok(admin.state.lists.length > 0, 'lists stay');
+  await until(() => catAgain.closed === 4003 && dan.closed === 4003, 'guests from the last session are sent away');
+  const old = await client({ role: 'guest', gid: 'dan-dan-dan-dan-1', name: 'Dan', code: CODE });
+  await until(() => old.closed === 4002, 'the old code no longer works');
+  CODE = 'SINGNIGHT2';
+  const gus = await client({ role: 'guest', gid: 'gus-gus-gus-gus-1', name: 'Gus', code: 'singnight2' });
+  await until(() => gus.state && admin.state.singers.includes('Gus'), 'the new code works');
+  gus.ws.close();
+
+  // The host key only works from this computer, even if another device has it.
+  const lan = { 'CF-Connecting-IP': '10.0.0.5' };
+  const far = await client({ role: 'admin', key: KEY }, { from: '10.0.0.5' });
+  const farTv = await client({ role: 'tv', key: KEY }, { from: '10.0.0.5' });
+  await until(() => far.closed === 4001 && farTv.closed === 4001, 'host roles refused from another device');
+  assert.equal((await fetch(file, { headers: { ...auth, ...lan } })).status, 403, 'files only from this computer');
+  assert.equal((await fetch(`${BASE}/api/songs`, { headers: { ...auth, ...lan } })).status, 401, 'the key alone doesn’t open the song list there');
+  assert.equal((await fetch(`${BASE}/api/songs`, { headers: { ...lan, 'X-Session-Code': CODE } })).status, 200, 'the code does');
+
+  // After 5 wrong codes, a device waits, even with the right code. Other devices aren't affected.
+  const guess = { 'CF-Connecting-IP': '10.0.0.6' };
+  for (let i = 0; i < 3; i++) assert.equal((await fetch(`${BASE}/api/songs`, { headers: { ...guess, 'X-Session-Code': `GUESS${i}` } })).status, 401);
+  for (let i = 3; i < 5; i++) {
+    const g = await client({ role: 'guest', gid: 'guess-guess-guess-1', name: 'G', code: `GUESS${i}` }, { from: '10.0.0.6' });
+    await until(() => g.closed === 4002, 'wrong code');
+  }
+  const right = await client({ role: 'guest', gid: 'guess-guess-guess-1', name: 'G', code: CODE }, { from: '10.0.0.6' });
+  await until(() => right.closed === 4002, 'blocked after 5 wrong codes');
+  assert.match(right.log.find((m) => m.type === 'refused').text, /Too many wrong codes.*10 minutes/);
+  assert.equal((await fetch(`${BASE}/api/songs`, { headers: { ...guess, 'X-Session-Code': CODE } })).status, 401, 'the song list too');
+  const other = await client({ role: 'guest', gid: 'other-other-other-1', name: 'O', code: CODE }, { from: '10.0.0.7' });
+  await until(() => other.state, 'another device still joins');
+
+  // A page sending far too much is slowed down.
+  for (let i = 0; i < 40; i++) other.send({ type: 'search', q: 'x' });
+  await until(() => other.log.some((m) => m.type === 'error' && /too fast/.test(m.text)), 'too fast');
+  assert.equal(other.log.filter((m) => /too fast/.test(m.text ?? '')).length, 1, 'said once');
+  other.ws.close();
+
+  // Through the relay, a device can't claim to be this computer: the relay puts in its real address.
+  const lanAddress = Object.values(networkInterfaces()).flat().find((a) => a.family === 'IPv4' && !a.internal)?.address;
+  if (lanAddress) {
+    const r = await relay({ host: '0.0.0.0', port: PORT + 1, inner: PORT });
+    const via = `http://${lanAddress}:${PORT + 1}`;
+    const fake = await fetch(`${via}/api/songs`, { headers: { ...auth, 'CF-Connecting-IP': '127.0.0.1' } });
+    assert.equal(fake.status, 401, 'a fake address is replaced');
+    assert.equal((await fetch(`${via}/api/songs`, { headers: { 'X-Session-Code': CODE } })).status, 200, 'pages and the song list pass through');
+    const sneak = await client({ role: 'admin', key: KEY }, { base: via, from: '127.0.0.1' });
+    await until(() => sneak.closed === 4001, 'no host roles through the relay from another address');
+    const viaGuest = await client({ role: 'guest', gid: 'relay-relay-relay-1', name: 'R', code: CODE }, { base: via });
+    await until(() => viaGuest.state, 'guests connect through the relay');
+    viaGuest.ws.close();
+    const here = await client({ role: 'admin', key: KEY }, { base: `http://127.0.0.1:${PORT + 1}` });
+    await until(() => here.state, 'this computer still gets in through the relay');
+    here.ws.close();
+    r.close();
+  } else console.log('No network address, so the relay check was skipped.');
+
+  // A newer TV page takes over from the old one.
+  const tv2 = await client({ role: 'tv', key: KEY });
+  await until(() => tv.closed === 4000 && tv2.state, 'old TV replaced');
+  await until(() => admin.state.player?.phase === 'locked', 'the new TV needs a click');
+  tv2.ws.close();
+  await until(() => admin.state.player === null, 'TV shown as closed');
+  console.log('All party checks passed');
+} catch (e) {
+  failed = true;
+  console.error(e);
+} finally {
+  // Stop Wrangler and the Worker process it started.
+  if (process.platform === 'win32') execFileSync('taskkill', ['/PID', String(dev.pid), '/T', '/F'], { stdio: 'ignore' });
+  else dev.kill();
+  await sleep(500);
+  rmSync(STATE, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 });
+}
+process.exit(failed ? 1 : 0);
