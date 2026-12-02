@@ -42,10 +42,10 @@
   .quiet svg { width: 18px; height: 18px; }
 
   /* The stage: the video, framed like admin's TV preview, filling about three quarters of the screen. */
-  .stage { --lh: clamp(60px, 11vw, 150px); position: relative; display: grid; place-items: center; align-content: center; gap: 52px; min-height: calc(100svh - 60px); padding-block: 24px 44px; background: var(--ground); border-bottom: 3px solid #000; overflow: hidden; }
+  .stage { --lh: clamp(44px, min(11vw, 11svh), 150px); --gap: clamp(22px, 4.5svh, 52px); position: relative; display: grid; place-items: center; align-content: center; gap: var(--gap); min-height: calc(100svh - 60px); padding-block: 20px 34px; background: var(--ground); border-bottom: 3px solid #000; overflow: hidden; }
   .stage::before { content: ""; position: absolute; inset: 0; background: radial-gradient(60% 70% at 18% 30%, color-mix(in srgb, var(--red) 28%, transparent), transparent 70%),
     radial-gradient(50% 60% at 85% 75%, color-mix(in srgb, var(--gel) 22%, transparent), transparent 70%); pointer-events: none; }
-  .screen { position: relative; width: min(100%, calc((100svh - 230px - var(--lh)) * 16 / 9)); margin: 0; background: #000; border: 3px solid #000; box-shadow: 10px 10px 0 var(--gel); }
+  .screen { position: relative; width: min(100%, calc((100svh - 134px - var(--gap) - var(--lh)) * 16 / 9)); margin: 0; background: #000; border: 3px solid #000; box-shadow: 10px 10px 0 var(--gel); }
   /* The logo is drawn once, fixed, at its real size (so it stays sharp) and moves between two empty slots: above the video and in the header. */
   .slot { visibility: hidden; }
   .stage .slot { box-shadow: none; border-width: .16em; font-size: calc(var(--lh) / 1.32); }
