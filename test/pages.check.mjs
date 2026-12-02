@@ -130,6 +130,12 @@ try {
   await admin.until(`document.getElementById('singer').textContent === 'Nobody is singing'`);
   assert.equal(await admin.js(`document.getElementById('tvState').getAttribute('aria-label')`), 'No TV open');
   await admin.shot('admin-empty');
+  // Lyrics timing moves a step at a time, with minus and plus.
+  await admin.click(`document.querySelector('[data-step="sync"][data-by="1"]')`);
+  await admin.until(`document.getElementById('syncOut').textContent === '+25 ms'`);
+  await admin.shot('admin-steps');
+  await admin.click(`document.querySelector('[data-step="sync"][data-by="-1"]')`);
+  await admin.until(`document.getElementById('syncOut').textContent === '0 ms' && document.querySelector('[data-step="screenDelay"][data-by="-1"]').disabled`);
   // Settings open from the gear in place of the tabs, and Escape goes back.
   await admin.click(`document.getElementById('gear')`);
   await admin.until(`!document.getElementById('settingsPanel').hidden && document.getElementById('livePanel').hidden`);
@@ -148,9 +154,10 @@ try {
   for (const [w, h] of [[2560, 1300], [1269, 800], [1440, 900]]) {
     await admin.cdp('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile: false });
     await sleep(300);
-    const [making, folder, modal, search] = await cardTops();
+    const [making, folder, modal, phone, search] = await cardTops();
     assert.ok(making[1] === folder[1] && folder[1] === modal[1] && making[2] === folder[2] && folder[2] === modal[2], `the first row's cards line up at ${w}px: ${JSON.stringify([making, folder, modal])}`);
-    assert.ok(search[0] === modal[0] && search[1] > modal[1], `External search is under Modal at ${w}px`);
+    assert.ok(phone[0] === making[0] && phone[1] > making[1], `Admin on another device starts the second row at ${w}px`);
+    assert.ok(search[1] === phone[1] && search[0] > phone[0], `External search comes after it at ${w}px`);
     await admin.shot(`admin-settings-${w}`);
   }
   // Hide it again locks the secret for the whole party; the later checks need it unlocked, so it's unlocked again.

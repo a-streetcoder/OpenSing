@@ -174,6 +174,9 @@
   .mix label { display: grid; gap: 6px; font-weight: 600; font-size: .88rem; line-height: 1.2; color: var(--muted); white-space: nowrap; min-width: 0; }
   .mix label > span { overflow: hidden; text-overflow: ellipsis; }
   .mix output { font: 850 1.6rem/1 var(--display); font-stretch: 92%; font-variant-numeric: tabular-nums; color: var(--pale); }
+  .mix .name { font-weight: 600; font-size: .88rem; line-height: 1.2; color: var(--muted); }
+  .mix .step { align-self: end; }
+  .mix .step output { flex: 1; min-width: 4.6em; padding: 7px 8px; background: var(--pale); color: #000; border: 3px solid #000; font: 800 1rem/1.1 var(--display); text-align: center; }
   .mix label i, .dot { display: inline-block; width: 12px; height: 12px; margin-right: 8px; background: var(--c); border: 2px solid #000; vertical-align: -1px; }
 
   /* ---- list rows: text on the left, buttons on the right, or underneath when there isn't room ---- */
@@ -302,6 +305,8 @@
   /* Admin on another device has the live controls only (the server refuses the rest). */
   .limited :is(#gear, #newSession, #controlsBtn, #soundHere, #tab-songs, #stage figure, #restartApp) { display: none !important; }
   #remoteText { overflow-wrap: anywhere; }
+  #remoteQr { width: 160px; background: var(--pale); border: 3px solid #000; box-shadow: 4px 4px 0 var(--pale); }
+  #remoteQr svg { display: block; }
   /* ---- Settings: opened with the gear next to the logo, in place of the tabs ---- */
   #settingsPanel[hidden] { display: none; }
   .head .version { color: var(--muted); font-weight: 600; cursor: default; user-select: none; }
@@ -316,10 +321,10 @@
   .banana { position: fixed; top: -60px; z-index: 50; font-size: 2.4rem; pointer-events: none; animation: banana-fall linear forwards; }
   @keyframes banana-fall { to { transform: translateY(calc(100vh + 120px)) rotate(var(--spin)); } }
   #settingsTitle { margin-right: 0; }
-  /* Three equal columns at any width: Making songs, Music folder, Modal. External search, when shown, goes under Modal. */
+  /* Three equal columns at any width: Making songs, Music folder, Modal. Admin on another device goes under them, then External search, when shown. */
   .cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; }
-  #searchCard { grid-column: 3; align-self: start; }
-  @media (max-width: 999px) { .cards { grid-template-columns: minmax(0, 1fr); } #searchCard { grid-column: auto; } }
+  #searchCard, #remoteCard { align-self: start; }
+  @media (max-width: 999px) { .cards { grid-template-columns: minmax(0, 1fr); } }
   .card { display: grid; gap: 12px; align-content: start; padding: 16px 18px 18px; background: var(--ground); border: 3px solid #000; box-shadow: 4px 4px 0 var(--pale); min-width: 0; }
   .card .row { gap: 10px; }
   #modalForm { display: grid; gap: 12px; }
@@ -412,8 +417,12 @@
       <div id="mix">
         <div class="mixrow">
         <div class="mix"><label for="volume">Volume <output id="volumeOut"></output></label><input id="volume" type="range" min="0" max="100"></div>
-        <div class="mix"><label for="sync">Lyrics timing <output id="syncOut"></output></label><input id="sync" type="range" min="-500" max="500" step="25"></div>
-        <div class="mix" title="For a TV that shows the picture late, like a Chromecast. The words on TVs move earlier by this much."><label for="screenDelay">TV delay <output id="screenDelayOut"></output></label><input id="screenDelay" type="range" min="0" max="3000" step="50"></div>
+        <div class="mix"><span class="name">Lyrics timing</span>
+          <div class="gap step" role="group" aria-label="Lyrics timing"><button type="button" data-step="sync" data-by="-1" aria-label="Lyrics timing down">−</button><output id="syncOut" aria-live="polite"></output><button type="button" data-step="sync" data-by="1" aria-label="Lyrics timing up">+</button></div>
+          <input id="sync" type="range" min="-500" max="500" step="25" hidden></div>
+        <div class="mix" title="For a TV that shows the picture late, like a Chromecast. The words on TVs move earlier by this much."><span class="name">TV delay</span>
+          <div class="gap step" role="group" aria-label="TV delay"><button type="button" data-step="screenDelay" data-by="-1" aria-label="TV delay down">−</button><output id="screenDelayOut" aria-live="polite"></output><button type="button" data-step="screenDelay" data-by="1" aria-label="TV delay up">+</button></div>
+          <input id="screenDelay" type="range" min="0" max="3000" step="50" hidden></div>
         </div>
         <div class="mixrow" id="songMix" hidden>
         <div class="mix" id="solo"><label for="lead">Lead vocal <output id="leadOut"></output></label><input id="lead" type="range" min="0" max="100"></div>
@@ -504,6 +513,19 @@
     <p id="modalNote" class="note" aria-live="polite"></p>
   </div>
 
+  <!-- The host's phone: the live controls only, with a password the host chooses. Off until they turn it on. -->
+  <div class="card" id="remoteCard">
+    <h2>Admin on another device</h2>
+    <p class="note">Run the party from your phone: the queue, the next song, the volume and requests. Settings and the sound stay on this computer. Anyone on your Wi-Fi with the password can do the same.</p>
+    <form id="remoteForm" class="newList">
+      <input id="remotePass" type="password" minlength="6" maxlength="100" required autocomplete="new-password" placeholder="New password" aria-label="Password for admin on another device">
+      <button id="remoteSave">Save</button>
+    </form>
+    <label class="check"><input type="checkbox" class="switch" id="remoteOn"> Let another device open admin</label>
+    <p id="remoteText"></p>
+    <div id="remoteQr" role="img" aria-label="QR code for the admin address" hidden></div>
+  </div>
+
   <!-- The secret: clicking the version 16 times shows it, for the whole party, until Hide it again. -->
   <div class="card" id="searchCard" hidden>
     <h2>External search</h2>
@@ -511,18 +533,6 @@
     <p id="searchText"></p>
     <div class="row"><button type="button" id="searchInstall" class="app-only"></button><button type="button" id="searchHide">Hide it again</button></div>
     <p id="searchNote" class="note" aria-live="polite"></p>
-  </div>
-
-  <!-- The host's phone: the live controls only, with a password the host chooses. Off until they turn it on. -->
-  <div class="card" id="remoteCard">
-    <h2>Admin on another device</h2>
-    <p class="note">Run the party from your phone: the queue, the next song, the volume and requests. Settings and the sound stay on this computer. Anyone on your Wi-Fi with the password can do the same.</p>
-    <form id="remoteForm" class="newList">
-      <input id="remotePass" type="password" minlength="6" maxlength="100" required autocomplete="new-password" placeholder="Password (6 or more)" aria-label="Password for admin on another device">
-      <button id="remoteSave">Save</button>
-    </form>
-    <label class="check"><input type="checkbox" class="switch" id="remoteOn"> Let another device open admin</label>
-    <p id="remoteText"></p>
   </div>
   </div>
 
@@ -613,6 +623,7 @@
 
 <script type="module">
 import { $, el, button, connect, status, mins, hostLink, unlock, songList, matching, versions, second, store, GELS } from '/party.js';
+import { renderSVG } from '/uqr.js';
 import { soundPlayer } from '/player.js';
 
 const { key, joinAt, fresh } = hostLink();
@@ -1118,9 +1129,15 @@ function showSettings() {
   for (const el of document.querySelectorAll('.app-only')) el.hidden = !inApp;
   $('searchCard').hidden = !state.set.banana;
   $('remoteOn').checked = state.remote.on;
+  $('remoteQr').hidden = !state.remote.on;
+  const adminAt = `http://${joinAt}/admin`;
+  if (state.remote.on && $('remoteQr').dataset.at !== adminAt) {
+    $('remoteQr').dataset.at = adminAt;
+    $('remoteQr').innerHTML = renderSVG(adminAt, { border: 4 }); // scanners need the empty border
+  }
   $('remoteOn').disabled = !state.remote.set;
   $('remoteSave').textContent = state.remote.set ? 'Change the password' : 'Save the password';
-  $('remoteText').textContent = !state.remote.set ? 'Set a password first.' : state.remote.on ? `On: open http://${joinAt}/admin on your phone, on the same Wi-Fi, and type the password.` : 'Off: only this computer can open admin.';
+  $('remoteText').textContent = !state.remote.set ? 'Set a password first.' : state.remote.on ? `On: scan this with your phone, on the same Wi-Fi, or open http://${joinAt}/admin. Then type the password.` : 'Off: only this computer can open admin.';
   $('searchMore').hidden = !state.external; // the secret, unlocked, with the add-on installed
   // A folder chosen, or the helper back, while Add song is open: search the folder again.
   const reach = `${state.set.folder}|${state.helper}`;
@@ -1318,9 +1335,18 @@ function showMix() {
   for (const [id, text] of Object.entries(UNITS)) {
     const r = $(id), at = ((r.value - r.min) / (r.max - r.min)) * 100, from = r.min < 0 ? 50 : 0;
     $(`${id}Out`).textContent = text(r.value);
+    for (const b of document.querySelectorAll(`[data-step="${id}"]`)) b.disabled = +r.value === +(b.dataset.by > 0 ? r.max : r.min);
     r.style.setProperty('--a', `${Math.min(from, at)}%`);
     r.style.setProperty('--b', `${Math.max(from, at)}%`);
   }
+}
+// Lyrics timing and TV delay move a step at a time. Their hidden sliders keep the value, so they're sent like the others.
+for (const b of document.querySelectorAll('[data-step]')) {
+  b.onclick = () => {
+    const r = $(b.dataset.step);
+    if (b.dataset.by > 0) r.stepUp(); else r.stepDown();
+    r.dispatchEvent(new Event('input', { bubbles: true }));
+  };
 }
 // The break between songs, in 30 second steps up to 10 minutes.
 const breakText = (g) => (!g ? 'No wait' : g < 60 ? `${g} sec` : `${Math.floor(g / 60)}${g % 60 ? '½' : ''} min`);
