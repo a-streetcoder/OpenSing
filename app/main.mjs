@@ -332,13 +332,14 @@ function run() {
         return { ok: false, text: 'The download isn’t signed by StreetCoding, so it wasn’t installed.' };
       }
       stop(); // the installer replaces node.exe and the rest, so nothing may be running from the install folder
-      // The installer is silent and OpenSing is gone for about a minute, which looks like a crash without a word first.
-      const text = 'Updating. OpenSing opens again by itself in about a minute.';
-      new Notification({ title: 'Updating OpenSing', body: 'It opens again by itself in about a minute.' }).show();
+      // OpenSing is gone for a few minutes (2½ on the owner's PC, 2026-12-02), which looks like a crash without a word
+      // first. The installer runs with its own progress window, not silently, so there's always something on screen.
+      const text = 'Updating. This takes a few minutes, and OpenSing opens again by itself.';
+      new Notification({ title: 'Updating OpenSing', body: 'This takes a few minutes. It opens again by itself.' }).show();
       await win.loadFile(loading).catch(() => {});
       call('step', text);
       await new Promise((done) => setTimeout(done, 3000));
-      spawn(file, ['/S', '--force-run'], { detached: true, stdio: 'ignore' }).unref();
+      spawn(file, ['--updated', '--force-run'], { detached: true, stdio: 'ignore' }).unref();
       closing = true; // no "a song is playing" question
       app.quit();
       return { ok: true };
