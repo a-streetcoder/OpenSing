@@ -15,3 +15,4 @@ __pycache__/
 .electron-cache/
 dist-old/
 dist-full/
+helper/addon/
