@@ -1,5 +1,7 @@
 # OpenSing
 
+**[opensing.app](https://opensing.app)**
+
 Karaoke parties from your own music. OpenSing turns the songs in your music folder into karaoke songs: it takes out the lead vocal, finds the lyrics and times every word. Guests join from their phones on the same Wi-Fi, and the words show on your TV.
 
 ## Download

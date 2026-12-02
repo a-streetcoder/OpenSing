@@ -1,0 +1,12 @@
+{
+  // The opensing.app site: static files only, served by Workers static assets.
+  "name": "opensing-site",
+  "account_id": "7ebe461eda2a3307cca084daad3ce27c",
+  "compatibility_date": "2026-12-01",
+  "assets": { "directory": "." },
+  "workers_dev": false,
+  "routes": [
+    { "pattern": "opensing.app", "custom_domain": true },
+    { "pattern": "www.opensing.app", "custom_domain": true }
+  ]
+}
