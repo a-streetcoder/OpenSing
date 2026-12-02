@@ -48,6 +48,14 @@ const TRIES_MS = 10 * 60_000; // ...in this long
 const BURST = 30; // messages a guest's page may send...
 const BURST_MS = 10_000; // ...in this long
 
+// Admin on another device (the host's phone): off until the host turns it on in Settings and sets a password of
+// their own. It only gets the live controls below; the host key itself still only works on this computer.
+const REMOTE_TYPES = new Set(['search', 'next', 'play', 'restart', 'set', 'move', 'remove', 'add', 'again', 'approve', 'decline', 'files']);
+const REMOTE_SET = new Set(['type', 'volume', 'lead', 'lead1', 'lead2', 'bvox', 'sync', 'gap', 'screenDelay', 'requests', 'auto']);
+// ponytail: one salted SHA-256, because it's only reachable on the host's Wi-Fi and wrong tries are limited per device.
+// Use PBKDF2 if this password is ever accepted from the internet.
+const digest = async (salt, password) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`${salt}:${password}`)))].map((b) => b.toString(16).padStart(2, '0')).join('');
+
 async function isHost(env, key) {
   if (!env.HOST_KEY || typeof key !== 'string') return false;
   const hash = (s) => crypto.subtle.digest('SHA-256', new TextEncoder().encode(s));
@@ -70,8 +78,9 @@ export default {
     if (url.pathname === '/api/songs' && request.method === 'GET') {
       // For the host, and for guests with this session's code.
       const key = request.headers.get('Authorization')?.replace(/^Bearer /, '');
-      const host = fromHere(request) && (await isHost(env, key));
-      if (!host && !(await env.PARTY.getByName('main').codeOk(request.headers.get('X-Session-Code'), request.headers.get('CF-Connecting-IP')))) {
+      const party = env.PARTY.getByName('main'), ip = request.headers.get('CF-Connecting-IP');
+      const host = fromHere(request) ? await isHost(env, key) : await party.remoteOk(key, ip);
+      if (!host && !(await party.codeOk(request.headers.get('X-Session-Code'), ip))) {
         return new Response('Session code needed', { status: 401 });
       }
       const { results } = await env.DB.prepare(
@@ -136,6 +145,16 @@ export class Party extends DurableObject {
   codeOk(code, ip) {
     if (this.blocked(ip)) return false;
     const ok = codeOf(code) === this.s.session.code;
+    if (!ok) this.wrong(ip);
+    return ok;
+  }
+
+  // The password for admin on another device. Wrong ones count towards the device's limit, like wrong codes.
+  async remoteOk(password, ip) {
+    const r = this.s.remote;
+    if (!r?.on || typeof password !== 'string' || !password || this.blocked(ip)) return false;
+    const text = new TextEncoder();
+    const ok = crypto.subtle.timingSafeEqual(text.encode(await digest(r.salt, password)), text.encode(r.hash));
     if (!ok) this.wrong(ip);
     return ok;
   }
@@ -240,6 +259,8 @@ export class Party extends DurableObject {
         msg.machine = this.helper() && this.who(this.helper()).machine;
         msg.modalUsed = this.s.session.modal ?? 0; // songs sent to Modal this session
         msg.version = VERSION;
+        msg.limited = !!this.who(ws).remote; // admin on another device: the live controls only
+        msg.remote = { on: !!this.s.remote?.on, set: !!this.s.remote?.hash };
         msg.history = this.s.history.map((h) => ({ hid: h.hid, title: h.title, artist: h.artist, how: h.how, at: h.at, singer: singers[h.gid]?.name ?? '', colour: h.colour ?? singers[h.gid]?.colour }));
       }
       this.send(ws, msg);
@@ -335,8 +356,11 @@ export class Party extends DurableObject {
     }
     // tv is the page that plays the sound, which is admin. A screen is a TV page, which only shows the words.
     if (!['tv', 'screen', 'admin', 'helper'].includes(m.role)) return;
-    // Only this computer, with the key. The same answer either way, so a guess learns nothing.
-    if (!this.who(ws).here || !(await isHost(this.env, m.key))) {
+    // Only this computer, with the key: or admin on another device, with the host's own password, if that's on.
+    // The same answer either way, so a guess learns nothing.
+    const { here, ip } = this.who(ws);
+    const remote = !here && m.role === 'admin' && (await this.remoteOk(m.key, ip));
+    if (!remote && (!here || !(await isHost(this.env, m.key)))) {
       this.send(ws, { type: 'denied' });
       ws.close(4001, 'Wrong host key');
       return;
@@ -355,7 +379,7 @@ export class Party extends DurableObject {
       }
     }
     // A TV page being cast says so, so admin can show it and stop it from anywhere, even after the page that cast it closed.
-    ws.serializeAttachment({ ...this.who(ws), role: m.role, cast: m.role === 'screen' && m.cast === true,
+    ws.serializeAttachment({ ...this.who(ws), role: m.role, remote, cast: m.role === 'screen' && m.cast === true,
       // What the helper can make songs with: its graphics card, and whether Modal is set up there.
       ...(m.role === 'helper' && { machine: { gpu: clean(m.gpu, 80), modal: m.modal === true, search: clean(m.search, 40) } }) });
     this.commit();
@@ -535,6 +559,10 @@ export class Party extends DurableObject {
 
   async admin(ws, me, m) {
     const { s } = this;
+    if (me.remote) {
+      if (!REMOTE_TYPES.has(m.type)) return;
+      if (m.type === 'set') m = Object.fromEntries(Object.entries(m).filter(([k]) => REMOTE_SET.has(k)));
+    }
     if (m.type === 'search') {
       this.search(ws, me, m);
     } else if (m.type === 'next') {
@@ -592,6 +620,24 @@ export class Party extends DurableObject {
       const gid = this.singer(name);
       this.send(ws, { type: 'added', title: found.title, name: s.singers[gid].name });
       this.enqueue(gid, found);
+    } else if (m.type === 'remote') {
+      // Admin on another device: its password, and on or off. A new password or turning it off sends those devices away.
+      const password = typeof m.password === 'string' ? m.password : '';
+      if (password && (password.length < 6 || password.length > 100)) return;
+      if (password) {
+        const salt = crypto.randomUUID();
+        s.remote = { on: !!s.remote?.on, salt, hash: await digest(salt, password) };
+      }
+      if (typeof m.on === 'boolean') s.remote = { ...s.remote, on: m.on && !!s.remote?.hash };
+      if (password || !s.remote?.on) {
+        for (const w of this.byRole('admin')) {
+          if (!this.who(w).remote) continue;
+          this.send(w, { type: 'denied' });
+          w.serializeAttachment({ role: 'replaced' });
+          w.close(4001, 'Wrong host key');
+        }
+      }
+      this.commit();
     } else if (m.type === 'uncast') {
       for (const x of this.byRole('screen')) if (this.who(x).cast) this.send(x, { type: 'uncast' });
     } else if (m.type === 'again') {

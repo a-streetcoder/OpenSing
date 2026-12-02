@@ -299,6 +299,9 @@
   .app header { -webkit-app-region: drag; padding-top: 0; padding-left: max(24px, calc(env(titlebar-area-x, 0px) + 8px)); }
   .app header .lights { margin-right: max(0px, calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, calc(100vw - 140px)) - 12px)); }
   .app header :is(button, a, input, label, #joinAt, #code, .state) { -webkit-app-region: no-drag; }
+  /* Admin on another device has the live controls only (the server refuses the rest). */
+  .limited :is(#gear, #newSession, #controlsBtn, #soundHere, #tab-songs, #stage figure, #restartApp) { display: none !important; }
+  #remoteText { overflow-wrap: anywhere; }
   /* ---- Settings: opened with the gear next to the logo, in place of the tabs ---- */
   #settingsPanel[hidden] { display: none; }
   .head .version { color: var(--muted); font-weight: 600; cursor: default; user-select: none; }
@@ -509,6 +512,18 @@
     <div class="row"><button type="button" id="searchInstall" class="app-only"></button><button type="button" id="searchHide">Hide it again</button></div>
     <p id="searchNote" class="note" aria-live="polite"></p>
   </div>
+
+  <!-- The host's phone: the live controls only, with a password the host chooses. Off until they turn it on. -->
+  <div class="card" id="remoteCard">
+    <h2>Admin on another device</h2>
+    <p class="note">Run the party from your phone: the queue, the next song, the volume and requests. Settings and the sound stay on this computer. Anyone on your Wi-Fi with the password can do the same.</p>
+    <form id="remoteForm" class="newList">
+      <input id="remotePass" type="password" minlength="6" maxlength="100" required autocomplete="new-password" placeholder="Password (6 or more)" aria-label="Password for admin on another device">
+      <button id="remoteSave">Save</button>
+    </form>
+    <label class="check"><input type="checkbox" class="switch" id="remoteOn"> Let another device open admin</label>
+    <p id="remoteText"></p>
+  </div>
   </div>
 
 </section>
@@ -590,8 +605,8 @@
 </dialog>
 <p id="status" role="status"></p>
 <form id="unlock" hidden>
-  <label for="key"><b>Host key</b></label>
-  <p>Open the admin link that the start script prints, or paste the key here.</p>
+  <label for="key"><b id="keyTitle">Host key</b></label>
+  <p id="keyText">Admin opens from the OpenSing app, which has the key. To run the party from a phone, turn on <b>Admin on another device</b> in the app’s Settings.</p>
   <input id="key" type="password" autocomplete="off" required>
   <button class="primary">Open admin</button>
 </form>
@@ -601,6 +616,13 @@ import { $, el, button, connect, status, mins, hostLink, unlock, songList, match
 import { soundPlayer } from '/player.js';
 
 const { key, joinAt, fresh } = hostLink();
+// Opened on another device (the host's phone): the host's own password instead of the key, and the live controls only.
+const remote = !['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
+if (remote) {
+  document.documentElement.classList.add('limited');
+  $('keyTitle').textContent = 'Admin password';
+  $('keyText').textContent = 'Type the password the host set in OpenSing, under Settings, Admin on another device.';
+}
 let sessionAsked = !fresh; // the app has just opened: ask once whether to carry on the last session
 let party, refused, state, heard = 0, searching, sayTimer;
 let ending = null; // the take being faded out, and whether that's taking too long
@@ -640,7 +662,7 @@ for (const t of TABS) {
     if (step) tab(TABS[(TABS.indexOf(t) + step + TABS.length) % TABS.length], true);
   };
 }
-const lastTab = () => (TABS.includes(store.get('adminTab')) ? store.get('adminTab') : 'live');
+const lastTab = () => (!remote && TABS.includes(store.get('adminTab')) ? store.get('adminTab') : 'live');
 tab(lastTab());
 
 /* ---- Settings: the gear next to the logo shows them in place of the tabs ---- */
@@ -888,7 +910,7 @@ function openFind(text) {
 function resultRow(s) {
   const have = saved.songs.some((x) => x.id === s.id);
   const acts = [button('Add', () => add(s), `Add: ${full(s)}`)];
-  if (!have) {
+  if (!have && !remote) {
     acts.push(button('Save for later', () => {
       if (send({ type: 'make', items: [{ id: s.id, title: s.title, artist: s.artist }] })) say(`${s.title} will be made and saved.`);
     }, `Save for later: ${full(s)}`));
@@ -1095,6 +1117,10 @@ function showSettings() {
   if (!inApp) $('searchNote').textContent = 'Install or update it in the OpenSing app.';
   for (const el of document.querySelectorAll('.app-only')) el.hidden = !inApp;
   $('searchCard').hidden = !state.set.banana;
+  $('remoteOn').checked = state.remote.on;
+  $('remoteOn').disabled = !state.remote.set;
+  $('remoteSave').textContent = state.remote.set ? 'Change the password' : 'Save the password';
+  $('remoteText').textContent = !state.remote.set ? 'Set a password first.' : state.remote.on ? `On: open http://${joinAt}/admin on your phone, on the same Wi-Fi, and type the password.` : 'Off: only this computer can open admin.';
   $('searchMore').hidden = !state.external; // the secret, unlocked, with the add-on installed
   // A folder chosen, or the helper back, while Add song is open: search the folder again.
   const reach = `${state.set.folder}|${state.helper}`;
@@ -1233,10 +1259,10 @@ function show() {
   $('gapUp').disabled = set.gap >= 600;
 
   // The sound plays from this page. TVs only show the words.
-  const here = !['off', 'moved', 'waiting'].includes(sound.phase);
+  const here = remote ? !!state.player : !['off', 'moved', 'waiting'].includes(sound.phase); // on a phone, the host's computer plays it
   for (const b of $('out').children) b.setAttribute('aria-pressed', b.dataset.out === state.set.out);
   light('soundState', onTv ? (state.player ? 'The TV is playing it' : state.screens ? 'Click the TV to turn it on' : 'Sound on the TV, but no TV is open')
-    : here ? 'Sound on, from this computer' : sound.phase === 'moved' ? 'Sound is in another admin window' : 'Sound off');
+    : here ? (remote ? 'Sound on, from the host’s computer' : 'Sound on, from this computer') : sound.phase === 'moved' ? 'Sound is in another admin window' : 'Sound off');
   $('soundState').classList.toggle('bad', onTv ? !state.player : !here);
   $('soundHere').hidden = here || onTv;
   $('soundHere').textContent = sound.phase === 'moved' ? 'Play the sound here' : 'Turn on the sound';
@@ -1315,7 +1341,10 @@ for (const id of Object.keys(UNITS)) {
 }
 
 function receive(m) {
-  if (m.type === 'denied') return refused();
+  if (m.type === 'denied') {
+    if (remote) $('keyText').textContent = 'That password isn’t right, or the host has turned off admin on another device. After 5 wrong tries, this phone waits 10 minutes.';
+    return refused();
+  }
   if (m.type === 'state') {
     state = m;
     heard = performance.now();
@@ -1385,6 +1414,13 @@ $('controlsMenu').addEventListener('beforetoggle', (e) => {
 });
 for (const id of ['castTv', 'openTv', 'openChrome']) $(id).addEventListener('click', () => $('controlsMenu').hidePopover());
 $('openChrome').onclick = () => open(withKey('/admin'));
+$('remoteOn').onchange = () => { if (!send({ type: 'remote', on: $('remoteOn').checked })) $('remoteOn').checked = state.remote.on; };
+$('remoteForm').onsubmit = (e) => {
+  e.preventDefault();
+  if (!send({ type: 'remote', password: $('remotePass').value })) return;
+  $('remotePass').value = '';
+  say('Password saved. Devices that used the old one need the new one.');
+};
 $('castTv').onclick = async () => {
   if (state.casts) return send({ type: 'uncast' });
   if (inApp) { open(withKey('/cast')); return say('Choose Cast to a TV in Chrome. You can close Chrome’s tab once the TV shows the party.'); }
@@ -1467,12 +1503,12 @@ setInterval(showTime, 500);
 // Chrome only allows sound after a click or key press on the page, so the first one turns it on. show() also
 // tries, for when the click came before the server said the sound plays here.
 const sound = soundPlayer(key, () => state && show());
-const wake = () => { if (party && state?.set.out === 'computer' && sound.phase === 'off') sound.start(); };
+const wake = () => { if (!remote && party && state?.set.out === 'computer' && sound.phase === 'off') sound.start(); };
 addEventListener('pointerdown', wake);
 addEventListener('keydown', wake);
 
 refused = unlock($('unlock'), key, () => {
-  startPreview();
+  if (!remote) startPreview(); // the TV page, like the sound, only opens on this computer
   party = connect(() => ({ role: 'admin', key }), receive, (up) => {
     say(up ? '' : 'Reconnecting…', true);
     if (up) loadSongs(); else endSearch();

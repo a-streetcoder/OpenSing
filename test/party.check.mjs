@@ -476,6 +476,42 @@ try {
   const other = await client({ role: 'guest', gid: 'other-other-other-1', name: 'O', code: CODE }, { from: '10.0.0.7' });
   await until(() => other.state, 'another device still joins');
 
+  // Admin on another device: off until the host sets a password and turns it on, and then only the live controls.
+  const phone = { from: '10.0.0.8' }, PASS = 'party-phone';
+  admin.send({ type: 'remote', password: 'short' });
+  admin.send({ type: 'remote', on: true });
+  await until(() => admin.state.remote && !admin.state.remote.on && !admin.state.remote.set, 'no password, so it stays off');
+  admin.send({ type: 'remote', password: PASS });
+  await until(() => admin.state.remote.set && !admin.state.remote.on, 'a password alone doesn’t turn it on');
+  const early = await client({ role: 'admin', key: PASS }, phone);
+  await until(() => early.closed === 4001, 'refused while it’s off');
+  admin.send({ type: 'remote', on: true });
+  await until(() => admin.state.remote.on, 'on');
+  const wrongPass = await client({ role: 'admin', key: 'not-the-password' }, phone);
+  await until(() => wrongPass.closed === 4001, 'a wrong password is refused');
+  const pad = await client({ role: 'admin', key: PASS }, phone);
+  await until(() => pad.state?.limited === true, 'the phone opens admin with the password');
+  assert.equal(admin.state.limited, false, 'this computer’s admin isn’t limited');
+  const padTv = await client({ role: 'tv', key: PASS }, phone);
+  const hereWithPass = await client({ role: 'admin', key: PASS });
+  await until(() => padTv.closed === 4001 && hereWithPass.closed === 4001, 'the password only opens admin, and only from another device');
+  const padAuth = { Authorization: `Bearer ${PASS}`, 'CF-Connecting-IP': '10.0.0.8' };
+  assert.equal((await fetch(`${BASE}/api/songs`, { headers: padAuth })).status, 200, 'the phone gets the song list');
+  assert.equal((await fetch(file, { headers: padAuth })).status, 403, 'but never the sound files');
+  const wasSet = { ...admin.state.set }, wasCode = admin.state.session.code;
+  pad.send({ type: 'set', volume: wasSet.volume === 37 ? 38 : 37, out: wasSet.out === 'tv' ? 'computer' : 'tv', banana: !wasSet.banana, folder: 'C:\\elsewhere' });
+  await until(() => admin.state.set.volume !== wasSet.volume, 'the phone changes the volume');
+  assert.deepEqual([admin.state.set.out, admin.state.set.banana, admin.state.set.folder], [wasSet.out, wasSet.banana, wasSet.folder], 'but not the settings');
+  pad.send({ type: 'newSession', code: 'PHONE1' });
+  pad.send({ type: 'remote', password: 'taken-over' });
+  admin.send({ type: 'set', volume: wasSet.volume });
+  await until(() => admin.state.set.volume === wasSet.volume, 'volume back');
+  assert.equal(admin.state.session.code, wasCode, 'the phone can’t start a new session');
+  const still = await client({ role: 'admin', key: PASS }, phone);
+  await until(() => still.state?.limited, 'or change the password');
+  admin.send({ type: 'remote', on: false });
+  await until(() => pad.closed === 4001 && still.closed === 4001 && !admin.state.remote.on, 'turning it off sends the phone away');
+
   // A page sending far too much is slowed down.
   for (let i = 0; i < 40; i++) other.send({ type: 'search', q: 'x' });
   await until(() => other.log.some((m) => m.type === 'error' && /too fast/.test(m.text)), 'too fast');
