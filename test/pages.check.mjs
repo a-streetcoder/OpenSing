@@ -176,7 +176,11 @@ try {
   await admin.js(`document.getElementById('q').value = ''; document.getElementById('q').dispatchEvent(new Event('input')); document.getElementById('find').close(); 1`);
 
   // Open the TV from admin. It gets the key without it being in the address.
+  await admin.click(`document.getElementById('controlsBtn')`); // the windows the host can open are in the Controls menu
+  await admin.until(`document.getElementById('controlsMenu').matches(':popover-open')`);
+  await admin.shot('admin-controls');
   await admin.click(`document.getElementById('openTv')`);
+  await admin.until(`!document.getElementById('controlsMenu').matches(':popover-open')`); // and it closes after the choice
   let target;
   for (let i = 0; i < 50 && !target; i++) {
     target = (await (await fetch('http://127.0.0.1:9333/json')).json()).find((t) => t.url === `${BASE}/tv`);

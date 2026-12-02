@@ -65,8 +65,9 @@
   /* ---- top bar: the party, and whether the TV and helper are there ---- */
   /* Two rows: the party and its status lights, then the host's controls. Each row wraps on its own, buttons keep their
      labels on one line, and the lights and actions stay at the right edge. */
-  header { display: grid; gap: 12px; padding: 14px 24px; background: var(--ground); }
-  header .topline, header .controls, header .lights, header .acts { display: flex; flex-wrap: wrap; align-items: center; }
+  #top { position: sticky; top: 0; z-index: 5; background: var(--deep); }
+  header { display: grid; gap: 12px; padding: 14px 24px; background: var(--ground); border-bottom: 3px solid #000; }
+  header .topline, header .lights, .tabsbar .acts { display: flex; flex-wrap: wrap; align-items: center; }
   /* Logo and Settings on the left, the join info in the middle of the window, how things are on the right. */
   header .topline { display: grid; grid-template-columns: 1fr auto 1fr; gap: 8px 22px; min-height: 40px; }
   header .lights { flex-wrap: nowrap; gap: 10px; justify-self: end; white-space: nowrap; }
@@ -78,9 +79,16 @@
   @media (hover: hover) { :is(#gear, .brand .icon):hover:not(:disabled) { background: none; color: var(--gel); } }
   .brand { gap: 10px; }
   #gear[aria-expanded="true"], #gear[aria-expanded="true"]:hover { background: none; color: var(--gel); }
-  header .controls { gap: 12px; }
-  header .acts { gap: 12px; margin-left: auto; justify-content: flex-end; }
-  header button { white-space: nowrap; }
+  .tabsbar .acts { gap: 12px; margin-left: auto; justify-content: flex-end; }
+  header button, .tabsbar button { white-space: nowrap; }
+  #controlsBtn { display: inline-flex; align-items: center; gap: 6px; margin-left: 6px; }
+  #controlsBtn svg { width: 14px; height: 14px; }
+  /* The Controls menu drops from its button (placed by the script, as the button moves with the window's width). */
+  #controlsMenu { position: fixed; inset: auto; margin: 0; width: 250px; padding: 14px; background: var(--deep); color: var(--pale); border: 3px solid #000; box-shadow: 6px 6px 0 var(--pale); }
+  #controlsMenu:popover-open { display: grid; gap: 10px; }
+  #controlsMenu h2 { color: var(--muted); font: 600 .85rem/1.2 "Instrument Sans", "Segoe UI", sans-serif; }
+  #controlsMenu #out { display: grid; grid-template-columns: 1fr 1fr; padding-bottom: 12px; border-bottom: 2px solid var(--line); }
+  #controlsMenu button { min-height: 40px; }
   h1 { display: flex; align-items: center; gap: 12px; font: 750 1.05rem/1 var(--display); color: var(--muted); }
   #party { font-weight: 600; }
   #joinAt { font: 800 1.05rem/1 var(--display); color: var(--pale); }
@@ -100,8 +108,10 @@
   #carry button { justify-self: start; }
   #newCode { text-transform: uppercase; letter-spacing: .08em; font: 800 1.3rem/1.2 var(--display); }
 
-  /* ---- tabs: the page scrolls as one, and the tabs stay at the top ---- */
-  [role=tablist] { position: sticky; top: 0; z-index: 2; display: flex; padding: 0 24px; background: var(--ground); border-block: 3px solid #000; }
+  /* ---- tabs: the page scrolls as one, and the two bars stay at the top ---- */
+  .tabsbar { display: flex; align-items: center; gap: 12px; margin-top: 10px; padding: 0 24px; background: var(--ground); border-block: 3px solid #000; }
+  [role=tablist] { display: flex; }
+  [role=tablist][hidden] { display: none; }
   [role=tab] { min-height: 54px; padding: 8px 24px; border: 0; border-right: 2px solid #000; font-size: 1.15rem; display: inline-flex; align-items: center; gap: 10px; white-space: nowrap; }
   [role=tab]:first-child { border-left: 2px solid #000; }
   [role=tab][aria-selected="true"], [role=tab][aria-selected="true"]:hover:not(:disabled) { background: var(--gel); color: #000; }
@@ -143,7 +153,7 @@
   .play { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 12px; }
   .play button { min-height: 52px; }
   .play button:not(#play) { white-space: nowrap; padding-inline: 18px; }
-  @media (max-width: 1179px) { header kbd { display: none; } }
+  @media (max-width: 1179px) { .tabsbar kbd { display: none; } }
   #play { font-size: 1.25rem; }
   /* Starting songs: a switch, and how long the break between songs is. */
   #autoBox { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 22px; padding: 12px 14px; background: var(--ground); border: 3px solid #000; box-shadow: 4px 4px 0 var(--pale); }
@@ -266,22 +276,19 @@
   }
   @media (max-width: 599px) {
     header, [role=tabpanel], #settingsPanel { padding-inline: 14px; }
-    [role=tablist] { padding: 0; }
+    .tabsbar { flex-wrap: wrap; padding: 0; }
+    [role=tablist] { flex: 1 1 100%; }
+    .tabsbar .acts { flex: 1 1 100%; padding: 8px 14px; }
+    .tabsbar .acts button { flex: 1 1 auto; }
     [role=tab] { flex: 1 1 0; justify-content: center; border-left: 0 !important; }
     [role=tab]:last-child { border-right: 0; }
     .play { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
     #play { grid-column: 1 / -1; }
     .tools { grid-template-columns: minmax(0, 1fr); }
     .mixrow { grid-template-columns: minmax(0, 1fr); }
-    header .acts { margin-left: 0; justify-content: flex-start; }
     header .lights { margin-left: 0; }
-    header kbd { display: none; }
-    /* Narrow windows: smaller buttons in an even grid, so none squeezes its label or sits alone. */
-    header .controls { display: grid; gap: 10px; }
-    header #out { display: grid; grid-template-columns: 1fr 1fr; }
-    header .acts { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; }
-    header button { min-height: 36px; padding: 5px 10px; font-size: .88rem; }
-    header .acts .primary { grid-column: 1 / -1; }
+    .tabsbar kbd { display: none; }
+    .tabsbar .acts button { min-height: 36px; padding: 5px 10px; font-size: .88rem; }
     #making { right: 12px; bottom: 12px; width: calc(100vw - 24px); }
     #listInfo { margin-left: 0; }
   }
@@ -322,6 +329,8 @@
 <script>const KEYS = /Mac/.test(navigator.platform) ? '⌘K' : 'Ctrl+K'; // the shortcut as this computer writes it</script>
 </head>
 <body>
+<!-- The two bars stay at the top as the page scrolls. -->
+<div id="top">
 <header>
   <!-- The top row is the party and how things are. In the app it's also the window's title bar. -->
   <div class="topline">
@@ -339,30 +348,36 @@
       <span id="tvState" class="state" role="img"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="4.5" width="19" height="13"/><path d="M8 21h8M12 17.5V21"/></svg></span>
       <span id="castState" class="state" role="img" hidden data-tip="Casting to a TV" aria-label="Casting to a TV"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 9V4.5h19v15h-7"/><path d="M2.5 13a8 8 0 0 1 8 8M2.5 17a4 4 0 0 1 4 4"/><path d="M2.5 21h.01"/></svg></span>
       <span id="helperState" class="state" role="img"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6.5" y="6.5" width="11" height="11"/><path d="M9.5 2.5v4M14.5 2.5v4M9.5 17.5v4M14.5 17.5v4M2.5 9.5h4M2.5 14.5h4M17.5 9.5h4M17.5 14.5h4"/></svg></span>
+      <button type="button" id="controlsBtn" class="mini" popovertarget="controlsMenu" aria-haspopup="menu">Controls<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="square" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
       <!-- In the app only: starts the server and helper again. The queue and songs stay. -->
       <button type="button" id="restartApp" class="mini" hidden>Restart OpenSing</button>
     </div>
   </div>
-  <!-- The second row is what the host can do. -->
-  <div class="controls">
-    <div class="row" id="out" role="group" aria-label="Where the sound plays">
-      <button type="button" data-out="computer">Sound here</button>
-      <button type="button" data-out="tv">Sound on the TV</button>
-    </div>
-    <button type="button" id="soundHere" hidden></button>
-    <div class="acts">
-      <button type="button" id="openTv" hidden>Open the TV window</button>
-      <button type="button" id="castTv" hidden>Cast to a TV</button>
-      <button type="button" id="openChrome" hidden>Open in Chrome</button>
-      <button type="button" id="openFind" class="primary" aria-keyshortcuts="Control+K /">Add a song<kbd>Ctrl+K</kbd></button>
-    </div>
-  </div>
 </header>
 
-<nav role="tablist" aria-label="Admin sections">
-  <button type="button" role="tab" id="tab-live" aria-controls="livePanel">Live <span class="count" id="liveCount"></span></button>
-  <button type="button" role="tab" id="tab-songs" aria-controls="songsPanel">Songs</button>
-</nav>
+<div class="tabsbar">
+  <nav role="tablist" aria-label="Admin sections">
+    <button type="button" role="tab" id="tab-live" aria-controls="livePanel">Live <span class="count" id="liveCount"></span></button>
+    <button type="button" role="tab" id="tab-songs" aria-controls="songsPanel">Songs</button>
+  </nav>
+  <div class="acts">
+    <button type="button" id="soundHere" hidden></button>
+    <button type="button" id="openFind" class="primary" aria-keyshortcuts="Control+K /">Add a song<kbd>Ctrl+K</kbd></button>
+  </div>
+</div>
+</div>
+
+<!-- Controls: where the sound plays, and the windows the host can open. -->
+<div id="controlsMenu" popover>
+  <h2 id="outTitle">Sound plays on</h2>
+  <div class="row" id="out" role="group" aria-labelledby="outTitle">
+    <button type="button" data-out="computer">Computer</button>
+    <button type="button" data-out="tv">TV</button>
+  </div>
+  <button type="button" id="castTv" hidden>Cast to a TV</button>
+  <button type="button" id="openTv" hidden>Open the TV window</button>
+  <button type="button" id="openChrome" hidden>Open admin in Chrome</button>
+</div>
 
 <section role="tabpanel" id="livePanel" aria-labelledby="tab-live">
   <div id="stage">
@@ -1362,6 +1377,13 @@ $('requests').append(...Object.entries(REQUESTS).map(([mode, [text]]) => {
 const inApp = navigator.userAgent.includes('Electron');
 document.querySelector('#openFind kbd').textContent = KEYS;
 const withKey = (page) => `${page}#key=${encodeURIComponent(key)}&join=${encodeURIComponent(joinAt)}`;
+$('controlsMenu').addEventListener('beforetoggle', (e) => {
+  if (e.newState !== 'open') return;
+  const r = $('controlsBtn').getBoundingClientRect();
+  e.target.style.top = `${r.bottom + 10}px`;
+  e.target.style.left = `${Math.max(8, Math.min(r.right, innerWidth - 8) - 250)}px`;
+});
+for (const id of ['castTv', 'openTv', 'openChrome']) $(id).addEventListener('click', () => $('controlsMenu').hidePopover());
 $('openChrome').onclick = () => open(withKey('/admin'));
 $('castTv').onclick = async () => {
   if (state.casts) return send({ type: 'uncast' });
