@@ -556,6 +556,14 @@
     <div class="row"><button type="button" id="quitYes">Close OpenSing</button><button class="primary" autofocus>Keep playing</button></div>
   </form>
 </dialog>
+<!-- In the app: questions from the app itself (an update is out, the secret setting's warning). -->
+<dialog id="notice" aria-labelledby="noticeTitle" aria-describedby="noticeText">
+  <form method="dialog">
+    <h2 id="noticeTitle"></h2>
+    <p id="noticeText" class="note"></p>
+    <div class="row"><button type="button" id="noticeYes"></button><button class="primary" id="noticeNo" autofocus></button></div>
+  </form>
+</dialog>
 <dialog id="pick" aria-labelledby="pickTitle" closedby="any">
   <form id="pickForm">
     <h2 id="pickTitle">Lists</h2>
@@ -1390,6 +1398,21 @@ $('sessionForm').onsubmit = (e) => {
   if (send({ type: 'newSession', code: $('newCode').value.toUpperCase().replace(/[^A-Z0-9]/g, '') })) $('session').close();
 };
 window.opensing?.onClose(() => { if (!$('quit').open) $('quit').showModal(); });
+// The safe answer is the highlighted one, as in the close question. With no second answer, it's a message with one button.
+window.opensing?.onConfirm?.(({ title, text, yes, no, lead }) => new Promise((done) => {
+  $('noticeTitle').textContent = title;
+  $('noticeText').textContent = text;
+  $('noticeYes').textContent = yes;
+  $('noticeYes').hidden = !no;
+  $('noticeNo').textContent = no || yes;
+  $('noticeYes').className = no && lead === 'yes' ? 'primary' : '';
+  $('noticeNo').className = no && lead === 'yes' ? '' : 'primary';
+  $('noticeYes').onclick = () => { $('notice').close('yes'); };
+  $('notice').onclose = () => done(no ? $('notice').returnValue === 'yes' : true);
+  $('notice').returnValue = '';
+  $('notice').showModal();
+  (no && lead === 'yes' ? $('noticeYes') : $('noticeNo')).focus();
+}));
 $('quitYes').onclick = () => window.opensing.close();
 for (const b of $('out').children) b.onclick = () => send({ type: 'set', out: b.dataset.out });
 // The browser remembers the key, so it isn't in the new window's address.

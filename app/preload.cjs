@@ -10,6 +10,8 @@ contextBridge.exposeInMainWorld('opensing', {
   playing: (on) => ipcRenderer.send('playing', !!on),
   close: () => ipcRenderer.send('close'),
   onClose: (ask) => ipcRenderer.on('ask-close', () => ask()),
+  // A question from the app, shown in admin's style; ask answers true for yes.
+  onConfirm: (ask) => ipcRenderer.on('confirm', async (e, q) => ipcRenderer.send('confirm-answer', q.id, !!(await ask(q)))),
   modalKey: (id, secret) => ipcRenderer.invoke('modal-key', String(id), String(secret)),
   onModalSetup: (show) => ipcRenderer.on('modal-setup', (e, update) => show(update)),
   removeModalKey: () => ipcRenderer.invoke('modal-key-remove'),

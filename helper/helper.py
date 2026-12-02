@@ -388,6 +388,11 @@ class Helper:
                             self.unsent, self.step, self.busy = None, None, m["id"]
                             self.spawn(self.job(m))
                         elif m["type"] == "reload":  # the app installed the add-on or saved the Modal key
+                            if not self.busy:
+                                # A fresh helper (start.mjs starts it again) loads what pip just installed: this one
+                                # loaded its web libraries before brotli was there, and YouTube's answers then fail.
+                                raise SystemExit(0)
+                            # ponytail: while a song is being made, it only looks again; restart OpenSing if search fails.
                             MODAL, SEARCH = modal_key(), search_addon()
                             await ws.close()  # says hello again with the news
                         elif m["type"] == "denied":

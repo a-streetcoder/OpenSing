@@ -4,10 +4,10 @@
 // and to close once the host has said yes (preload.cjs).
 //   npm run app              phones on the same Wi-Fi can join
 //   npm run app -- --local   this PC only
-import { app, BrowserWindow, dialog, ipcMain, powerSaveBlocker, shell } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, Notification, powerSaveBlocker, shell } from 'electron';
 import { spawn, execFileSync } from 'node:child_process';
 import { appendFileSync, createWriteStream, existsSync, mkdirSync, renameSync, writeFileSync } from 'node:fs';
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { Readable, Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
@@ -177,11 +177,18 @@ function run() {
       return runPython(['-m', 'pip', 'install', '--upgrade', 'yt-dlp[default]']);
     });
     // It turns this into a personal version, so it says so plainly first.
-    const unofficial = async () => (await dialog.showMessageBox(win, { type: 'warning', buttons: ['Cancel', 'Install it anyway'],
-      defaultId: 0, cancelId: 0, message: 'This isn’t the official OpenSing',
-      detail: 'This turns OpenSing into a personal version that one person made for their own parties. We’re not sure how you got '
+    const unofficial = () => confirm('This isn’t the official OpenSing',
+      'This turns OpenSing into a personal version that one person made for their own parties. We’re not sure how you got '
         + 'here. It isn’t the official app, it isn’t supported, and it isn’t meant to be used by anyone else. From then on, '
-        + 'OpenSing updates to that personal version. You use it at your own risk.' })).response === 1;
+        + 'OpenSing updates to that personal version. You use it at your own risk.', 'I take full responsibility', 'Cancel');
+    // A question in admin's own style (its notice dialog, through preload.cjs onConfirm): true for yes. With no second
+    // answer, a message with one button. lead is the highlighted answer: the safe one, unless it's yes.
+    const confirm = (title, text, yes, no, lead = 'no') => new Promise((done) => {
+      const id = randomUUID();
+      const answer = (e, rid, choice) => { if (mine(e) && rid === id) { ipcMain.off('confirm-answer', answer); done(choice); } };
+      ipcMain.on('confirm-answer', answer);
+      win.webContents.send('confirm', { id, title, text, yes, no, lead });
+    });
     // One file, checked against its known SHA-256, so nothing else can be slipped in.
     async function addAddon() {
       const r = await fetch(ADDON_URL);
@@ -294,11 +301,12 @@ function run() {
       try {
         const release = await latest(FEED);
         if (!newer(release.tag_name, app.getVersion())) return;
-        const { response } = await dialog.showMessageBox(win, { type: 'info', buttons: ['Update now', 'Later'], defaultId: 0, cancelId: 1,
-          message: `OpenSing ${release.tag_name.replace(/^v/, '')} is out`,
-          detail: process.platform === 'win32' ? 'It downloads now and OpenSing starts again by itself. Your songs and settings stay.'
-            : 'Download it from the page that opens and drag it to Applications. Your songs and settings stay.' });
-        if (response === 0) { const r = await install(release); if (!r.ok) dialog.showMessageBox(win, { type: 'warning', message: r.text }); }
+        const yes = await confirm(`OpenSing ${release.tag_name.replace(/^v/, '')} is out`,
+          process.platform === 'win32' ? 'It downloads now and OpenSing starts again by itself. Your songs and settings stay.'
+            : 'Download it from the page that opens and drag it to Applications. Your songs and settings stay.', 'Update now', 'Later', 'yes');
+        if (!yes) return;
+        const r = await install(release).catch((err) => ({ ok: false, text: err.message }));
+        if (!r.ok) confirm('The update didn’t work', r.text, 'OK');
       } catch (err) { note(`\nUpdate check: ${err.message}\n`); }
     }
 
@@ -310,6 +318,7 @@ function run() {
       const asset = release.assets.find((a) => /^OpenSing-Setup-.*\.exe$/.test(a.name));
       if (!asset) return { ok: false, text: 'That release has no Windows installer yet. Try again later.' };
       const file = path.join(app.getPath('temp'), asset.name);
+      new Notification({ title: 'Downloading the update', body: 'The party carries on meanwhile. The taskbar button shows how far it’s got.' }).show();
       const r = await fetch(asset.browser_download_url);
       if (!r.ok) return { ok: false, text: 'The download didn’t work. Check the internet connection and try again.' };
       let got = 0;
@@ -323,7 +332,14 @@ function run() {
         return { ok: false, text: 'The download isn’t signed by StreetCoding, so it wasn’t installed.' };
       }
       stop(); // the installer replaces node.exe and the rest, so nothing may be running from the install folder
+      // The installer is silent and OpenSing is gone for about a minute, which looks like a crash without a word first.
+      const text = 'Updating. OpenSing opens again by itself in about a minute.';
+      new Notification({ title: 'Updating OpenSing', body: 'It opens again by itself in about a minute.' }).show();
+      await win.loadFile(loading).catch(() => {});
+      call('step', text);
+      await new Promise((done) => setTimeout(done, 3000));
       spawn(file, ['/S', '--force-run'], { detached: true, stdio: 'ignore' }).unref();
+      closing = true; // no "a song is playing" question
       app.quit();
       return { ok: true };
     }
@@ -346,7 +362,7 @@ function run() {
           call('step', 'Opening admin…');
           // The first time, admin asks whether to carry on the last session. A restart goes straight back into it.
           win.loadURL(opened ? admin : `${admin}&fresh=1`);
-          if (!opened && installed) checkForUpdate();
+          if (!opened && installed) win.webContents.once('did-finish-load', checkForUpdate);
           opened = true;
         }
       });
