@@ -530,7 +530,7 @@
   <!-- The secret: clicking the version 16 times shows it, for the whole party, until Hide it again. -->
   <div class="card" id="searchCard" hidden>
     <h2>External search 🍌</h2>
-    <p class="note">An add-on that finds songs online, using yt-dlp. Without it, songs come from audio files. The sites it searches change often, so update it if searches stop working.</p>
+    <p class="note">A banana that fetches bananas from wherever bananas grow. Without the banana, you only get the bananas you already have. Bananas go off, so when the banana stops bringing bananas, get a fresh banana. Don’t ask what the banana is. It’s a banana.</p>
     <p id="searchText"></p>
     <div class="row"><button type="button" id="searchInstall" class="app-only"></button><button type="button" id="searchHide">Hide it again</button></div>
     <p id="searchNote" class="note" aria-live="polite"></p>
@@ -1124,7 +1124,7 @@ function showSettings() {
   $('folderText').textContent = state.set.folder ? `Using ${state.set.folder}` : inApp ? 'No folder chosen yet. Choose the folder with your music.' : 'No folder chosen yet. Choose it in the OpenSing app.';
   $('folderClear').hidden = !state.set.folder;
   $('folderChoose').textContent = state.set.folder ? 'Choose another folder' : 'Choose a folder';
-  $('searchText').textContent = !m ? 'The helper is off, so this can’t be checked.' : m.search ? `Installed (yt-dlp ${m.search}).` : 'Not installed.';
+  $('searchText').textContent = !m ? 'The helper is off, so nobody can check on the banana.' : m.search ? `Banana on board (banana ${m.search}).` : 'No banana yet.';
   $('searchInstall').textContent = m?.search ? 'Update' : 'Install';
   if (!inApp) $('searchNote').textContent = 'Install or update it in the OpenSing app.';
   for (const el of document.querySelectorAll('.app-only')) el.hidden = !inApp;
