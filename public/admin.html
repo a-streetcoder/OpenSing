@@ -66,7 +66,7 @@
   /* Two rows: the party and its status lights, then the host's controls. Each row wraps on its own, buttons keep their
      labels on one line, and the lights and actions stay at the right edge. */
   #top { position: sticky; top: 0; z-index: 5; background: var(--deep); }
-  header { display: grid; gap: 12px; padding: 14px 24px; background: var(--ground); border-bottom: 3px solid #000; }
+  header { display: grid; gap: 12px; padding: 14px 24px; background: var(--ground); }
   header .topline, header .lights, .tabsbar .acts { display: flex; flex-wrap: wrap; align-items: center; }
   /* Logo and Settings on the left, the join info in the middle of the window, how things are on the right. */
   header .topline { display: grid; grid-template-columns: 1fr auto 1fr; gap: 8px 22px; min-height: 40px; }
@@ -109,7 +109,7 @@
   #newCode { text-transform: uppercase; letter-spacing: .08em; font: 800 1.3rem/1.2 var(--display); }
 
   /* ---- tabs: the page scrolls as one, and the two bars stay at the top ---- */
-  .tabsbar { display: flex; align-items: center; gap: 12px; margin-top: 10px; padding: 0 24px; background: var(--ground); border-block: 3px solid #000; }
+  .tabsbar { display: flex; align-items: center; gap: 12px; padding: 0 24px; background: var(--ground); border-block: 3px solid #000; }
   [role=tablist] { display: flex; }
   [role=tablist][hidden] { display: none; }
   [role=tab] { min-height: 54px; padding: 8px 24px; border: 0; border-right: 2px solid #000; font-size: 1.15rem; display: inline-flex; align-items: center; gap: 10px; white-space: nowrap; }
