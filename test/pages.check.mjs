@@ -490,11 +490,31 @@ try {
   assert.ok(guide.width > 0 && guide.text.join() === '1,2,Together' && guide.colours === 3 && guide.first, `duet colours: ${JSON.stringify(guide)}`);
   assert.ok(guide.left > 0 && guide.left < 80 && guide.gap > 20 && guide.below > 0 && guide.top > 0 && !guide.count.includes('Duet'), `duet guide: ${JSON.stringify(guide)}`);
   await tv.shot('tv-duet');
-  // The picture for the site's last card (site/img/tv.jpg): this screen with the ad's own song and names. The words go
+  // The picture for the site's last card (site/img/tv.jpg): this screen part-way through the ad's own song. The words go
   // on a copy of the lyrics, placed after the real ones, so the page carries on untouched.
   await tv.js(`(() => {
     const real = document.getElementById('lyrics'), copy = real.cloneNode(true), lines = ${JSON.stringify(SITE_LINES)};
-    [...copy.children].forEach((row, n) => { if (n < lines.length) row.textContent = lines[n]; else row.remove(); });
+    // Built the way the page builds a line (showLines and light): the first line is half sung by singer 1, then
+    // singer 2 has a line, then two together.
+    const PART = ['var(--gel)', 'var(--gel2)', 'var(--both)'], who = [0, 1, 2, 2], sung = 5.5; // words of the first line
+    [...copy.children].forEach((row, n) => {
+      if (n >= lines.length) return row.remove();
+      row.className = n ? 'next' : 'current';
+      row.dataset.part = who[n];
+      row.style.setProperty('--part', PART[who[n]]);
+      row.replaceChildren(...lines[n].split(' ').flatMap((w, k) => {
+        const word = Object.assign(document.createElement('span'), { className: 'w', textContent: w });
+        if (!n) {
+          const p = Math.max(0, Math.min(1, sung - k));
+          const fill = Object.assign(document.createElement('span'), { className: 'fill' }), lit = Object.assign(document.createElement('span'), { className: 'lit', textContent: w });
+          fill.style.transform = 'scaleX(' + p + ')';
+          lit.style.clipPath = 'inset(0 ' + (100 - p * 100) + '% 0 0)';
+          word.append(fill, lit);
+        }
+        return [word, ' '];
+      }));
+    });
+    document.head.append(Object.assign(document.createElement('style'), { id: 'siteStyle', textContent: '#count { visibility: hidden !important; } #bar { transform: scaleX(.38) !important; }' }));
     real.after(copy);
     real.style.display = 'none';
     window.siteShot = { singer: document.getElementById('singer').textContent, song: document.getElementById('song').textContent };
@@ -507,6 +527,7 @@ try {
   await tv.js(`(() => {
     const [real, copy] = document.querySelectorAll('#lyrics');
     copy.remove();
+    document.getElementById('siteStyle').remove();
     real.style.display = '';
     document.getElementById('singer').textContent = window.siteShot.singer;
     document.getElementById('song').textContent = window.siteShot.song;
