@@ -96,6 +96,7 @@ const SITE_SONGS = [
   { id: 'siteSong003', title: 'Sweet Caroline’s Lasagne', artist: 'Neil Dishwasher', duration: 203 },
   { id: 'siteSong004', title: 'Don’t Stop Me Now, I’m Microwaving', artist: 'The Queues', duration: 209 },
 ];
+const SITE_LINES = ['I opened up the fridge at three a.m.', 'and all I found was a banana', 'so sing it louder, sing it with your friends', 'we’re never going home again'];
 const tab = (p, name) => p.click(`document.getElementById('tab-${name}')`);
 const btn = (label) => `[...document.querySelectorAll('button')].find((b) => (b.getAttribute('aria-label') || b.textContent).startsWith(${JSON.stringify(label)}))`;
 
@@ -489,6 +490,29 @@ try {
   assert.ok(guide.width > 0 && guide.text.join() === '1,2,Together' && guide.colours === 3 && guide.first, `duet colours: ${JSON.stringify(guide)}`);
   assert.ok(guide.left > 0 && guide.left < 80 && guide.gap > 20 && guide.below > 0 && guide.top > 0 && !guide.count.includes('Duet'), `duet guide: ${JSON.stringify(guide)}`);
   await tv.shot('tv-duet');
+  // The picture for the site's last card (site/img/tv.jpg): this screen with the ad's own song and names. The words go
+  // on a copy of the lyrics, placed after the real ones, so the page carries on untouched.
+  await tv.js(`(() => {
+    const real = document.getElementById('lyrics'), copy = real.cloneNode(true), lines = ${JSON.stringify(SITE_LINES)};
+    [...copy.children].forEach((row, n) => { if (n < lines.length) row.textContent = lines[n]; else row.remove(); });
+    real.after(copy);
+    real.style.display = 'none';
+    window.siteShot = { singer: document.getElementById('singer').textContent, song: document.getElementById('song').textContent };
+    document.getElementById('singer').textContent = 'Auntie Rosa & Kev';
+    document.getElementById('song').textContent = 'Total Eclipse of the Fridge, Bonnie Tyrant';
+    document.getElementById('full').style.visibility = 'hidden';
+    return 1;
+  })()`);
+  await tv.shot('site-tv');
+  await tv.js(`(() => {
+    const [real, copy] = document.querySelectorAll('#lyrics');
+    copy.remove();
+    real.style.display = '';
+    document.getElementById('singer').textContent = window.siteShot.singer;
+    document.getElementById('song').textContent = window.siteShot.song;
+    document.getElementById('full').style.visibility = '';
+    return 1;
+  })()`);
   await admin.shot('admin-duet');
   // The song's first lines are sung by one singer, and the other sings later. Skip ahead by speeding up nothing: just listen.
   const heard = {};
