@@ -6,7 +6,7 @@
 //   npm run app -- --local   this PC only
 import { app, BrowserWindow, dialog, ipcMain, Notification, powerSaveBlocker, shell } from 'electron';
 import { spawn, execFileSync } from 'node:child_process';
-import { appendFileSync, createWriteStream, existsSync, mkdirSync, renameSync, writeFileSync } from 'node:fs';
+import { appendFileSync, createWriteStream, existsSync, mkdirSync, readdirSync, renameSync, rm, writeFileSync } from 'node:fs';
 import { createHash, randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { Readable, Transform } from 'node:stream';
@@ -299,6 +299,10 @@ function run() {
     // since macOS only updates apps in place when they're signed by an Apple Developer ID.
     async function checkForUpdate() {
       try {
+        // Each update's installer is 300 MB and stayed in the temp folder. One still installing is in use, so it stays
+        // until the next start.
+        const temp = app.getPath('temp');
+        for (const f of readdirSync(temp)) if (/^OpenSing-Setup-.*\.exe$/.test(f)) rm(path.join(temp, f), { force: true }, () => {});
         const release = await latest(FEED);
         if (!newer(release.tag_name, app.getVersion())) return;
         const yes = await confirm(`OpenSing ${release.tag_name.replace(/^v/, '')} is out`,

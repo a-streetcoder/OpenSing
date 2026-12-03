@@ -90,6 +90,12 @@ async function attach(wsUrl, url, width, height, mobile) {
   };
   return p;
 }
+const SITE_SONGS = [
+  { id: 'siteSong001', title: 'Total Eclipse of the Fridge', artist: 'Bonnie Tyrant', duration: 421 },
+  { id: 'siteSong002', title: 'Wannabe Asleep by Ten', artist: 'The Spice Rack', duration: 173 },
+  { id: 'siteSong003', title: 'Sweet Caroline’s Lasagne', artist: 'Neil Dishwasher', duration: 203 },
+  { id: 'siteSong004', title: 'Don’t Stop Me Now, I’m Microwaving', artist: 'The Queues', duration: 209 },
+];
 const tab = (p, name) => p.click(`document.getElementById('tab-${name}')`);
 const btn = (label) => `[...document.querySelectorAll('button')].find((b) => (b.getAttribute('aria-label') || b.textContent).startsWith(${JSON.stringify(label)}))`;
 
@@ -107,7 +113,7 @@ try {
   helper.send(JSON.stringify({ type: 'hello', role: 'helper', key: KEY, busy: null, search: '2026.11.23' }));
   helper.onmessage = (e) => {
     const m = JSON.parse(e.data);
-    if (m.type === 'files') helper.send(JSON.stringify({ type: 'files', rid: m.rid, q: m.q, items: m.q === 'zombie' ? [{ id: 'fAbCdEfGhIj', title: 'Zombie', artist: 'The Cranberries', duration: 306 }] : [] }));
+    if (m.type === 'files') helper.send(JSON.stringify({ type: 'files', rid: m.rid, q: m.q, items: m.q === 'zombie' ? [{ id: 'fAbCdEfGhIj', title: 'Zombie', artist: 'The Cranberries', duration: 306 }] : m.q === 'the' ? SITE_SONGS : [] }));
     if (m.type === 'job') helper.send(JSON.stringify({ type: 'progress', id: m.id, step: 'Removing the lead vocal' }));
     if (m.type === 'search') helper.send(JSON.stringify({ type: 'results', rid: m.rid, items: [...(m.q === 'respect' ? [respect] : []), { id: 'aaaaaaaaaaa', title: 'A New Song With Quite A Long Name', artist: 'Somebody', duration: 201 }, { id: 'bbbbbbbbbbb', title: 'Another', artist: 'Singer', duration: 99 }] }));
   };
@@ -178,6 +184,15 @@ try {
   await admin.type('#q', 'zombie');
   await admin.until(`document.querySelectorAll('#files li').length === 1 && document.querySelector('#files li').textContent.includes('The Cranberries')`);
   await admin.shot('admin-music-folder');
+  // The picture for the site's first card (site/img/folder.jpg): the same window with the secret locked, and made-up songs.
+  host.send(JSON.stringify({ type: 'set', banana: false }));
+  await admin.until(`document.getElementById('bananaState').hidden`);
+  await admin.js(`document.getElementById('q').value = 'the'; document.getElementById('q').dispatchEvent(new Event('input')); 1`);
+  await admin.until(`document.querySelectorAll('#files li').length === 4`);
+  await sleep(4000); // the falling bananas have gone
+  await admin.shot('site-folder');
+  host.send(JSON.stringify({ type: 'set', banana: true }));
+  await admin.until(`!document.getElementById('bananaState').hidden`);
   host.send(JSON.stringify({ type: 'set', folder: '' }));
   host.close();
   await admin.js(`document.getElementById('q').value = ''; document.getElementById('q').dispatchEvent(new Event('input')); document.getElementById('find').close(); 1`);
