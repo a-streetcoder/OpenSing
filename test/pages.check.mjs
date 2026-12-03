@@ -96,6 +96,7 @@ const SITE_SONGS = [
   { id: 'siteSong003', title: 'Sweet Caroline’s Lasagne', artist: 'Neil Dishwasher', duration: 203 },
   { id: 'siteSong004', title: 'Don’t Stop Me Now, I’m Microwaving', artist: 'The Queues', duration: 209 },
 ];
+const SITE_QR = 'https://www.youtube.com/watch?v=oHg5SJYRHA0';
 const SITE_LINES = ['I opened up the fridge at three a.m.', 'and all I found was a banana', 'so sing it louder, sing it with your friends', 'we’re never going home again'];
 const tab = (p, name) => p.click(`document.getElementById('tab-${name}')`);
 const btn = (label) => `[...document.querySelectorAll('button')].find((b) => (b.getAttribute('aria-label') || b.textContent).startsWith(${JSON.stringify(label)}))`;
@@ -523,11 +524,14 @@ try {
     document.getElementById('full').style.visibility = 'hidden';
     return 1;
   })()`);
+  // On the site, the QR code is the owner's joke (2026-12-03), not a party's address.
+  await tv.js(`import('/uqr.js').then((m) => { const qr = document.getElementById('qr'); window.siteShot.qr = qr.innerHTML; qr.innerHTML = m.renderSVG('${SITE_QR}', { border: 4, whiteColor: 'none' }); return 1; })`);
   await tv.shot('site-tv');
   await tv.js(`(() => {
     const [real, copy] = document.querySelectorAll('#lyrics');
     copy.remove();
     document.getElementById('siteStyle').remove();
+    document.getElementById('qr').innerHTML = window.siteShot.qr;
     real.style.display = '';
     document.getElementById('singer').textContent = window.siteShot.singer;
     document.getElementById('song').textContent = window.siteShot.song;
