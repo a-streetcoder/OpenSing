@@ -263,6 +263,7 @@ def setup(opensing):
             raise opensing.Problem(problem)
         opensing.secrets.set("pass", secret)
         opensing.settings.set("address", address)
+        opensing.settings.set("deploying", False)
         return f"The Worker accepted the pass. Guests can now join from anywhere at {address.split('//')[1]} while OpenSing is open."
 
     # --- Cloudflare's own "Deploy to Cloudflare" page does the work: the host signs in there and presses Deploy.
@@ -278,8 +279,9 @@ def setup(opensing):
         if not os.environ.get("OPENSING_NO_BROWSER"):
             import webbrowser
             webbrowser.open(BUTTON)
+        opensing.settings.set("deploying", True)   # until an address is saved, the card keeps saying what is left to do
         return (f"Cloudflare has opened in your browser. Sign in, and when it asks for HOST_SECRET, give it your pass. {where}. "
-                "Press Deploy, then type the address it gives you (it ends in workers.dev) in the box above and press Save and check.")
+                "Press Deploy there. Then come back: type the address it gives you (it ends in workers.dev) in the box above and press Save and check.")
 
     # --- The same, done for the host: with an API token of theirs, the Worker is put on their account and connected.
     def deploy(values, progress):
@@ -319,6 +321,7 @@ def setup(opensing):
         address = f"https://{name}.{sub}.workers.dev"
         opensing.secrets.set("pass", secret)
         opensing.settings.set("address", address)
+        opensing.settings.set("deploying", False)
         problem = "It hasn't answered yet."
         for tries in range(18):   # a new address takes up to a minute or two to answer everywhere
             progress("Waiting for the new address to answer", done=tries, total=18)
@@ -329,11 +332,16 @@ def setup(opensing):
 
     def forget(values):
         opensing.settings.set("address", "")
+        opensing.settings.set("deploying", False)
         opensing.secrets.delete("pass")
         return "Forgotten. Guests join on your Wi-Fi only."
 
     def status():
         address, secret = configured()
+        if opensing.settings.get("deploying", False):   # Deploy to Cloudflare was pressed, and no address has been saved since
+            using = f" Until then the link still uses {address.split('//')[1]}." if address else ""
+            return {"text": "One step left: type the address Cloudflare gave your Worker (it ends in workers.dev) in the box below "
+                            f"and press Save and check.{using}", "values": {"address": address}}
         if not (address and secret):
             return {"text": "Not set up: guests join on your Wi-Fi only.", "values": {"address": address}, "hide": ["forget"]}
         return {"text": live["text"] or f"Set up for {address.split('//')[1]}.", "values": {"address": address}}
