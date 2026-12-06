@@ -42,7 +42,7 @@ page, not a way for the people using that page to add to it.
   thirty at once; the rest are dropped, so call it once for each tap and don't batch. Nothing is kept. A look can
   restyle it as `.burst`. Under `try` it prints `burst('🔥', by='Bob')`.
 - **`opensing.now_buttons_on(False)`** hides this add-on's `now_buttons` on every phone, and `True` shows them
-  again: a host's off switch. It lasts until changed.
+  again: a host's off switch. It lasts until changed, also across a restart and a new party.
 - **All `show`, `label` and `burst` text is drawn as plain text.** Each `show` goes to every screen at once: keep
   it to a few a second. A guest's name is 20 characters at most. OpenSing only calls a `now_buttons` `run` with one
   of your labels (12 characters each; an emoji counts as its code points).
@@ -257,7 +257,7 @@ opensing.now_buttons(["1", "2", "3", "4", "5"], run, title="Rate")   # choices o
 - Use `host_card` for what the host does during the party (it reaches their phone). Use `card` (the Add-ons tab,
   computer only) for setting the add-on up. Their actions differ: a `host_card` action runs in the helper; a `card`
   action runs in a separate process.
-- `entry` is `{"qid", "song", "title", "artist", "singer"}`; `guest` is `{"name", "id"}`. `qid` is a number that
+- `entry` is `{"qid", "song", "title", "artist", "singer", "singer_id"}`; `guest` is `{"name", "id"}`. `qid` is a number that
   identifies that request for the whole party.
 - What a guest filled in for `request_fields` is shown to the host on that song in the queue automatically.
 - To rate or react to the song being sung, use `now_buttons` (the guest sees them while someone sings) with
