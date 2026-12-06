@@ -12,8 +12,15 @@ add-on as it starts and calls its setup(opensing) once. There the add-on says wh
 
     opensing.source(search, get, details=None)   somewhere songs come from
     opensing.store(find, fetch)                  somewhere finished songs are kept
+    opensing.format(extensions, read, name)      a kind of file in the music folder that OpenSing can then play
+    opensing.lyrics(find)                        somewhere a song's words come from, when one is made
+    opensing.finish(function)                    a last step when a song is made, before it is saved
+    opensing.effect(name, label, create, tip)    an effect on the microphones, with a slider of its own
+    opensing.preset(name, amounts)               a ready-made mix of effects
     opensing.on(event, function)                 "ready" and "song_made"
     opensing.card(note, fields, actions, status) its card in Settings, drawn by the app
+
+One add-on may offer any number of these: they are parts to build with, not kinds of add-on.
     opensing.settings, opensing.secrets          its own saved values, and the computer's keychain
     opensing.server, opensing.auth               OpenSing on this computer, once "ready"
     opensing.Problem("words for the host")       raise it when something goes wrong
@@ -105,6 +112,7 @@ class Addon:
         self.server, self.auth = None, None
         self.error = ""
         self._source, self._store, self._handlers, self._card = None, None, {}, None
+        self._formats, self._lyrics, self._finish, self._effects, self._presets = [], [], [], [], {}
 
     def source(self, search, get, details=None):
         """Somewhere songs come from. search(text) returns a list of {"id", "title", "artist", "duration"}, or
@@ -120,6 +128,40 @@ class Addon:
         {"title", "artist", "duration", "lyrics", "stats", "files": [their names]}, or None if it hasn't got it."""
         self._store = {"find": find, "fetch": fetch}
 
+    def format(self, extensions, read, name, about=None):
+        """A kind of file in the host's music folder. extensions: [".xyz"]. name: what to call it in the list.
+        read(path, folder, progress) writes a finished song's files into folder and returns the same as a store's
+        fetch. about(path), optional, returns {"title", "artist", "duration"} for the list; without it the file's
+        name is used."""
+        self._formats.append({"extensions": [str(e).lower() for e in extensions], "read": read, "name": str(name)[:30], "about": about})
+
+    def lyrics(self, find):
+        """Somewhere a song's words come from. When a song is made on this computer, find(song) is asked before
+        OpenSing looks elsewhere. song is {"title", "artist", "duration", "file": the audio's path}. Return the words
+        as text, one line of the song per line, timed ("[01:02.50] words", the LRC way) or not; or None to pass."""
+        self._lyrics.append(find)
+
+    def finish(self, function):
+        """A last step when a song is made on this computer. function(folder, song) is called with the song's
+        finished files in folder (backing.m4a, lead.m4a, lyrics.json, and bvox.m4a if it has one) and
+        song = {"id", "title", "artist", "duration", "lyrics"}. It may change those files in place."""
+        self._finish.append(function)
+
+    def effect(self, name, label, create, tip=""):
+        """An effect on the microphones. It gets a slider on every microphone, under Effects in the Sound tab.
+        name: lower-case letters, digits and hyphens. create(rate) is called once for each microphone and returns
+        process(samples, amount): samples is a numpy float32 array, one small block of that microphone's sound,
+        and amount is the slider, above 0 and up to 1. It returns an array of the same length. It runs many times a
+        second while people sing, so it must be quick: one that fails or is too slow is switched off."""
+        if not NAME.fullmatch(str(name)):
+            raise Problem("An effect's name must be lower-case letters, digits and hyphens")
+        self._effects.append({"name": name, "label": str(label)[:30], "tip": str(tip)[:200], "create": create})
+
+    def preset(self, name, amounts):
+        """A ready-made mix for the Sound tab's preset list. amounts: {effect: 0 to 100}, with the built-in effects
+        rev, echo, retro, bass and treble (those two are flat at 50), and the names of add-ons' effects."""
+        self._presets[str(name)[:30]] = {str(k): max(0, min(100, int(v))) for k, v in dict(amounts).items()}
+
     def on(self, event, function):
         """ready(): the helper has started, and opensing.server and opensing.auth are set.
         song_made(song): a song was just made or added on this computer, also one a store supplied. song is
@@ -128,7 +170,9 @@ class Addon:
 
     def card(self, note="", fields=(), actions=(), status=None):
         """The add-on's card in Settings. The app draws it; no code of the add-on runs in the page.
-        fields: [{"name", "label", "placeholder", "secret": True for a password}]
+        fields: [{"name", "label", "kind"}], kind being "text" (the usual; with "placeholder"), "secret" (a password),
+        "choice" (with "options": ["a", "b"] or [{"value", "label"}]), "switch" (on or off), or "slider" (with
+        "min", "max", "step"). run(values) gets text for the first three, True or False, or a number.
         actions: [{"name", "label", "run": function, "primary": True for the main one}]. run(values) gets the
         fields as a dict and returns a line to show, or raises opensing.Problem.
         status() returns {"text": a line, "values": {field: text}, "hide": [action names], "labels": {action: label},
@@ -174,7 +218,7 @@ def load_folder(folder, off=(), only=None):
     except Exception as e:
         addon.error = str(e)[:200] or type(e).__name__
         addon._source = addon._store = addon._card = None
-        addon._handlers = {}
+        addon._handlers, addon._formats, addon._lyrics, addon._finish, addon._effects, addon._presets = {}, [], [], [], [], {}
         logging.warning("The %s add-on didn't load: %s", name, e)
     return addon
 
@@ -223,6 +267,58 @@ def fetch(song, folder, progress):
     return None
 
 
+def formats():
+    """Every kind of file add-ons can read, by extension. The first add-on to name an extension has it."""
+    found = {}
+    for a in loaded.values():
+        for f in a._formats:
+            for ext in f["extensions"]:
+                found.setdefault(ext, f)
+    return found
+
+
+def lyrics(song):
+    """A song's words from the first add-on that has them, as text; or None."""
+    for a in loaded.values():
+        for find in a._lyrics:
+            try:
+                words = find(song)
+            except Exception as e:
+                logging.warning("%s: couldn't look for the words: %s", a.title, e)
+                continue
+            if isinstance(words, str) and words.strip():
+                return words
+    return None
+
+
+def finish(folder, song):
+    """Every add-on's last step, in turn. One that fails is skipped; the song is saved as it is by then."""
+    for a in loaded.values():
+        for function in a._finish:
+            try:
+                function(folder, song)
+            except Exception as e:
+                logging.warning("%s: its last step failed: %s", a.title, e)
+
+
+def effects():
+    """Every effect add-ons offer, as {"id", "label", "tip", "create"}. The first add-on to use a name has it."""
+    found = {}
+    for a in loaded.values():
+        for e in a._effects:
+            found.setdefault(e["name"], {"id": f"fx-{e['name']}", "label": e["label"], "tip": e["tip"], "create": e["create"]})
+    return list(found.values())
+
+
+def presets():
+    """Add-ons' ready-made mixes, with their effects' names turned into the ids the Sound tab uses."""
+    own, found = {e["id"][3:] for e in effects()}, {}
+    for a in loaded.values():
+        for name, amounts in a._presets.items():
+            found.setdefault(name, {(f"fx-{k}" if k in own else k): v for k, v in amounts.items()})
+    return found
+
+
 def emit(event, *args):
     for a in loaded.values():
         for function in a._handlers.get(event, []):
@@ -238,15 +334,24 @@ def ready(server, auth):
     emit("ready")
 
 
+def adds(a):
+    """What an add-on brings, in a few words each, so its card can say."""
+    return ([("somewhere to find songs")] if a._source else []) + (["somewhere to keep songs"] if a._store else []) \
+        + [f"{f['name']} files ({', '.join(f['extensions'])})" for f in a._formats] + (["a place to find lyrics"] if a._lyrics else []) \
+        + (["a last step when a song is made"] if a._finish else []) + [f"the effect {e['label']}" for e in a._effects] \
+        + [f"the preset {name}" for name in a._presets]
+
+
 def report():
     """For admin: each add-on's card and what it says now. Only text, numbers and yes or no leave here."""
     out = {}
     for name, a in loaded.items():
-        says = {"title": a.title, "version": a.version, "error": a.error}
+        says = {"title": a.title, "version": a.version, "error": a.error, "adds": adds(a)}
         if a._card:
             c = a._card
             says["note"] = c["note"][:1000]
-            says["fields"] = [{k: f[k] for k in ("name", "label", "placeholder", "secret") if k in f} for f in c["fields"][:8]]
+            says["fields"] = [{k: f[k] for k in ("name", "label", "placeholder", "secret", "kind", "options", "min", "max", "step") if k in f}
+                              for f in c["fields"][:12]]
             says["actions"] = [{k: x[k] for k in ("name", "label", "primary") if k in x} for x in c["actions"][:6]]
             try:
                 says["status"] = (c["status"]() if c["status"] else None) or {}
@@ -362,9 +467,9 @@ def try_out(folder, what=None, arg=None):
     if not what:
         out.append(f"{addon.title} {addon.version} loaded. It offers: " + (", ".join(
             [k for k, v in (("a source", addon._source), ("a store", addon._store), ("a card", addon._card)) if v]
-            + [f"a handler for {e}" for e in addon._handlers]) or "nothing yet"))
+            + adds(addon)[bool(addon._source) + bool(addon._store):] + [f"a handler for {e}" for e in addon._handlers]) or "nothing yet"))
         out.append("Try: " + ", ".join((["search <text>", "get <id>"] if addon._source else []) + (["find <text>", "fetch <id>"] if addon._store else [])
-                                        + (["card"] + [f"{a} field=value" for a in actions] if addon._card else [])))
+                                        + (["effect"] if addon._effects else []) + (["card"] + [f"{a} field=value" for a in actions] if addon._card else [])))
     elif what in ("search", "find"):
         have = addon._source if what == "search" else addon._store
         if not have:
@@ -391,11 +496,52 @@ def try_out(folder, what=None, arg=None):
                 show([str(got[0]), got[1]] if ok else repr(got))
                 faults = [] if ok else ["it must return (the path of the audio file it saved in the folder, details or None)"]
                 out.append("It wrote: " + ", ".join(wrote))
+    elif what == "effect":
+        mine = [e for e in addon._effects if e["name"] == text or not text]
+        if not mine:
+            return [f"This add-on has no effect{' called ' + repr(text) if text else ''}"], False
+        try:
+            import numpy as np
+        except ImportError:
+            return ["Trying an effect needs numpy in this Python:  pip install numpy"], False
+        import time
+        rate, block = 48000, 128  # the smallest blocks the voice mix uses, so the hardest case
+        for e in mine:
+            worst = 0.0
+            try:
+                process = e["create"](rate)
+                rng = np.random.default_rng(1)
+                for amount in (0.05, 0.5, 1.0):
+                    for _ in range(rate // block // 3):
+                        x = (rng.standard_normal(block) * 0.2).astype(np.float32)
+                        began = time.perf_counter()
+                        y = np.asarray(process(x, amount))
+                        worst = max(worst, time.perf_counter() - began)
+                        if y.shape != x.shape:
+                            faults.append(f"{e['name']}: it was given {block} samples and returned {y.shape}; it must return as many")
+                        elif not np.isfinite(y).all():
+                            faults.append(f"{e['name']}: it returned something that isn't a number (nan or inf)")
+                        if faults:
+                            break
+                    if faults:
+                        break
+            except Exception as err:
+                faults.append(f"{e['name']}: it failed: {err!r}")
+            share = worst / (block / rate)
+            out.append(f"{e['label']}: its slowest block took {worst * 1000:.2f} ms, {share:.0%} of the time a block lasts.")
+            if share > 0.5:
+                faults.append(f"{e['name']}: too slow for live sound. A block must take under half the time it lasts, or the effect is switched off")
     elif what == "card":
         show(report()[addon.name])
     elif what in actions:
         try:
-            out.append(str(run_action(addon, what, values_from(arg))))
+            values = values_from(arg)
+            for f in addon._card["fields"]:  # typed here as text; the app sends a switch as yes or no and a slider as a number
+                if f["name"] in values and f.get("kind") == "switch":
+                    values[f["name"]] = str(values[f["name"]]).lower() in ("1", "true", "yes", "on")
+                elif f["name"] in values and f.get("kind") == "slider":
+                    values[f["name"]] = float(values[f["name"]])
+            out.append(str(run_action(addon, what, values)))
         except Problem as e:
             out.append(f"It refused, in its own words: {e}")
         except ValueError as e:
@@ -461,6 +607,19 @@ def check():
                                  ((tmp / "addons" / "broken",), False, "It didn't load: no"), ((tmp,), False, "isn't an add-on")]:
             lines, ok = try_out(*args)
             assert ok is right and has in "\n".join(lines), (args[1:], ok, lines)
+        # The second example: an effect, a preset that uses it, and a slider on its card.
+        tremolo = example.parent / "tremolo"
+        lines, ok = try_out(tremolo)
+        assert ok and "the effect Tremolo, the preset Wobbly" in lines[0], lines
+        assert try_out(tremolo, "save", ["speed=8"]) == (["Saved. The new speed is used the next time the microphones are turned on.", "That has the right shape."], True)
+        assert loaded["tremolo"].settings.get("speed") == 8.0 and report()["tremolo"]["fields"][0]["kind"] == "slider"
+        assert effects()[0]["id"] == "fx-tremolo" and presets() == {"Wobbly": {"rev": 20, "fx-tremolo": 60}}
+        try:
+            import numpy
+            lines, ok = try_out(tremolo, "effect", "tremolo")
+            assert ok and "of the time a block lasts" in lines[0], lines
+        except ImportError:
+            pass  # this Python has no numpy: the effect itself is checked where the voice mix runs
     print("addons.py: ok")
 
 

@@ -1281,15 +1281,29 @@ function showAddons() {
   const drawn = JSON.stringify([here, markets, live, secret, !!state.machine]);
   if (drawn === addonDrawn) return;
   addonDrawn = drawn;
-  const typed = Object.fromEntries([...$('addonCards').querySelectorAll('input[data-key]')].map((i) => [i.dataset.key, i.value]));
+  const typed = Object.fromEntries([...$('addonCards').querySelectorAll('[data-key]')].filter((i) => i.dataset.dirty).map((i) => [i.dataset.key, i.type === 'checkbox' ? i.checked : i.value]));
   for (const card of [...$('addonCards').querySelectorAll('.addon')]) card.remove();
   for (const a of here) {
     const l = a.off ? null : live[a.name], status = l?.status ?? {}, hide = status.hide ?? [];
-    const inputs = (l?.fields ?? []).map((f) => part('label', {}, `${f.label ?? f.name} `, Object.assign(part('input', {
-      type: f.secret ? 'password' : 'text', spellcheck: false, autocomplete: 'off', placeholder: f.placeholder ?? '',
-      value: typed[`${a.name}.${f.name}`] || status.values?.[f.name] || '' }), { name: f.name })));
-    for (const i of inputs) i.lastChild.dataset.key = `${a.name}.${i.lastChild.name}`;
-    const values = () => Object.fromEntries(inputs.map((i) => [i.lastChild.name, i.lastChild.value]));
+    // A field is a text box, a password, a choice, a switch or a slider. What the host typed and hasn't saved stays.
+    const inputs = (l?.fields ?? []).map((f) => {
+      const key = `${a.name}.${f.name}`, was = typed[key] ?? status.values?.[f.name];
+      let box;
+      if (f.kind === 'choice') {
+        box = part('select', {}, ...(f.options ?? []).map((o) => new Option(o.label ?? o.value ?? o, o.value ?? o)));
+        if (was !== undefined && was !== '') box.value = was;
+      } else if (f.kind === 'switch') box = part('input', { type: 'checkbox', className: 'switch', checked: was === true || was === 'true' });
+      else if (f.kind === 'slider') box = part('input', { type: 'range', min: f.min ?? 0, max: f.max ?? 100, step: f.step ?? 1, value: was ?? f.min ?? 0 });
+      else box = part('input', { type: f.kind === 'secret' || f.secret ? 'password' : 'text', spellcheck: false, autocomplete: 'off', placeholder: f.placeholder ?? '', value: was ?? '' });
+      box.name = f.name;
+      box.dataset.key = key;
+      box.dataset.kind = f.kind ?? 'text';
+      const shown = f.kind === 'slider' ? part('output', { textContent: box.value }) : '';
+      if (shown) box.oninput = () => { shown.textContent = box.value; };
+      return f.kind === 'switch' ? part('label', { className: 'check' }, box, ` ${f.label ?? f.name}`) : part('label', {}, `${f.label ?? f.name} `, shown, box);
+    });
+    const boxes = inputs.map((i) => i.querySelector('[data-key]'));
+    const values = () => Object.fromEntries(boxes.map((b) => [b.name, b.dataset.kind === 'switch' ? b.checked : b.dataset.kind === 'slider' ? +b.value : b.value]));
     const buttons = (l?.actions ?? []).filter((x) => !hide.includes(x.name)).map((x) => part('button', { type: 'button', className: x.primary ? 'primary' : '', textContent: status.labels?.[x.name] ?? x.label ?? x.name }));
     (l?.actions ?? []).filter((x) => !hide.includes(x.name)).forEach((x, i) => {
       buttons[i].onclick = () => addonTask(a.name, buttons, 'Working on it…', () => window.opensing.addons.run(a.name, x.name, values()), true);
@@ -1305,10 +1319,12 @@ function showAddons() {
     const gone = part('button', { type: 'button', textContent: a.folder ? 'Forget it' : 'Remove' });
     gone.onclick = () => addonTask(a.name, [gone], 'Removing…', () => window.opensing.addons.remove(a.name));
     const form = part('form', { hidden: !inApp || (!inputs.length && !buttons.length) }, ...inputs, part('div', { className: 'row' }, ...buttons));
+    form.oninput = (e) => { if (e.target.dataset.key) e.target.dataset.dirty = '1'; };
     form.onsubmit = (e) => { e.preventDefault(); buttons.find((b) => b.className === 'primary')?.click(); };
     $('addonsCard').before(part('div', { className: 'card addon' },
       part('h2', {}, a.title, part('span', { textContent: [a.version, a.folder && 'from a folder'].filter(Boolean).join(', ') })),
-      part('p', { className: 'note', textContent: l?.note || a.description }), part('p', { textContent: says }), form,
+      part('p', { className: 'note', textContent: l?.note || a.description }),
+      ...(l?.adds?.length ? [part('p', { className: 'note', textContent: `It adds: ${l.adds.join(', ')}.` })] : []), part('p', { textContent: says }), form,
       part('p', { className: 'note', id: `addonNote-${a.name}`, textContent: addonNotes[a.name] ?? '' }),
       part('div', { className: 'row manage', hidden: !inApp }, part('label', { className: 'check' }, on, ' On'), ...(fresh ? [fresh] : []), gone)));
   }
@@ -1708,17 +1724,18 @@ const EFFECTS = {
   bass: ['Bass', 'The low, warm part of the voice. Turn it down for a boomy voice, up for a thin one.'],
   treble: ['Treble', 'The bright, crisp part of the voice. Turn it down if the voice is harsh or hisses.'],
 };
-const KNOBS = MICS.flatMap((k) => Object.keys(STRIP).map((id) => id + k)), tone = (id) => /^(bass|treble)/.test(id);
+const KNOBS = MICS.flatMap((k) => Object.keys(STRIP).map((id) => id + k)), tone = (id) => /^(bass|treble)/.test(id), flat = (id) => (tone(id) ? 50 : 0);
 const mics = { on: false, device: '', ...Object.fromEntries(MICS.flatMap((k) => [...Object.entries(STRIP).map(([id, v]) => [id + k, v]), [`mute${k}`, 0]])), ...JSON.parse(store.get('mics') || '{}') };
 // Ready-made mixes of the effects, in their order above. Moving a slider afterwards makes it "My own mix".
-const PRESETS = { Dry: [0, 0, 0, 50, 50], Karaoke: [25, 30, 0, 50, 50], 'Big hall': [60, 10, 0, 50, 50], 'Long echo': [5, 55, 0, 50, 50], 'Warm voice': [20, 10, 0, 65, 45], 'Retro radio': [15, 20, 80, 50, 50] };
-const preset = (k) => Object.keys(PRESETS).find((name) => PRESETS[name].every((v, i) => mics[Object.keys(EFFECTS)[i] + k] === v)) || '';
+// An effect a preset doesn't name is flat. Add-ons bring more effects and presets (addEffects).
+const PRESETS = { Dry: {}, Karaoke: { rev: 25, echo: 30 }, 'Big hall': { rev: 60, echo: 10 }, 'Long echo': { rev: 5, echo: 55 }, 'Warm voice': { rev: 20, echo: 10, bass: 65, treble: 45 }, 'Retro radio': { rev: 15, echo: 20, retro: 80 } };
+const preset = (k) => Object.keys(PRESETS).find((name) => Object.keys(EFFECTS).every((id) => mics[id + k] === (PRESETS[name][id] ?? flat(id)))) || '';
 // A row for each microphone: its volume, its effects (a list that opens, to mix any of them), and a bar showing how
 // loud its input is, which also tells the host which input a microphone is on.
 const knob = (id, k, name, tip) => `<label for="${id}${k}" title="${tip}">${name} <output id="${id}${k}Out"></output></label><input id="${id}${k}" type="range" min="0" max="100" title="${tip}">`;
 $('micsMix').innerHTML = MICS.map((k) => `<div class="mixrow" id="micRow${k}">
   <div class="mix">${knob('mic', k, `Mic ${k}`, 'How loud this microphone is with the song.')}<button type="button" class="mini" id="mute${k}" title="Silence this microphone and keep its settings.">Mute</button></div>
-  <div class="mix"><details><summary title="Open to mix this microphone’s effects.">Effects <span id="fx${k}"></span></summary><select id="preset${k}" aria-label="Preset for microphone ${k}" title="A ready-made mix of the effects below. Move any slider to make your own."><option value="">My own mix</option>${Object.keys(PRESETS).map((name) => `<option>${name}</option>`).join('')}</select>${Object.entries(EFFECTS).map(([id, [name, tip]]) => knob(id, k, name, tip)).join('')}</details></div>
+  <div class="mix"><details><summary title="Open to mix this microphone’s effects.">Effects <span id="fx${k}"></span></summary><select id="preset${k}" aria-label="Preset for microphone ${k}" title="A ready-made mix of the effects below. Move any slider to make your own."><option value="">My own mix</option>${Object.keys(PRESETS).map((name) => `<option>${name}</option>`).join('')}</select>${Object.entries(EFFECTS).map(([id, [name, tip]]) => knob(id, k, name, tip)).join('')}<span id="fxMore${k}" class="mix" style="display: contents"></span></details></div>
   <div class="mix"><span class="name" title="How loud this input is right now. Speak into a microphone to see which input it is on.">Input ${k} hears</span><div class="meter" role="img" aria-label="How loud input ${k} is"><i id="meter${k}"></i></div></div>
 </div>`).join('');
 // What to expect from the way the party is set up now, and what would make it better.
@@ -1731,6 +1748,33 @@ function voiceAdvice() {
   else if (cast) tips.push(`This computer plays the song and the Chromecast shows the words, which arrive late. If the words trail the song, raise ${delay}.`);
   else tips.push('This computer plays the song. With speakers on a cable the words are in time; with a Bluetooth speaker the song is late, so move Lyrics timing on the Live tab down until they match.');
   $('voiceAdvice').textContent = tips.join(' ');
+}
+// Effects and presets that add-ons bring: the voice mix names them, and each effect gets a slider on every
+// microphone, after the built-in ones. One the voice mix switched off says why.
+function addEffects(list = [], presets = {}) {
+  for (const e of list) {
+    if (!EFFECTS[e.id]) {
+      EFFECTS[e.id] = [e.label, e.tip];
+      for (const k of MICS) {
+        const id = e.id + k, label = Object.assign(document.createElement('label'), { htmlFor: id, title: e.tip });
+        label.append(`${e.label} `, Object.assign(document.createElement('output'), { id: `${id}Out` }));
+        const range = Object.assign(document.createElement('input'), { id, type: 'range', min: 0, max: 100, title: e.tip });
+        $(`fxMore${k}`).append(label, range);
+        KNOBS.push(id);
+        mics[id] ??= 0;
+        if (!remote) range.oninput = () => { mics[id] = +range.value; voice(); };
+      }
+    }
+    for (const k of MICS) {
+      $(e.id + k).disabled = !!e.error;
+      $(e.id + k).title = e.error ? `Switched off: ${e.error}. It comes back when OpenSing starts again.` : e.tip;
+    }
+  }
+  for (const [name, amounts] of Object.entries(presets)) {
+    if (PRESETS[name]) continue;
+    PRESETS[name] = amounts;
+    for (const k of MICS) $(`preset${k}`).add(new Option(name));
+  }
 }
 const ask = (send) => fetch(VOICE, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(send) }).then((r) => r.json());
 const meters = (r) => MICS.forEach((k) => { $(`meter${k}`).style.width = `${Math.min(100, Math.sqrt(r.peaks?.[k - 1] || 0) * 100)}%`; });
@@ -1746,6 +1790,7 @@ async function voice(send = mics) {
     $('micsNote').textContent = mics.on ? 'Waiting for the helper…' : '';
     return;
   }
+  addEffects(r.effects, r.presets);
   if (send !== mics && !r.on && mics.on) return voice(); // it has restarted: turn the microphones back on
   if (r.on) Object.assign(mics, { on: true, device: r.device }, Object.fromEntries([...KNOBS, ...MICS.map((k) => `mute${k}`)].map((id) => [id, r[id] ?? mics[id]])));
   else if (r.error) mics.on = false;
@@ -1760,7 +1805,7 @@ async function voice(send = mics) {
     $(`mute${k}`).textContent = mics[`mute${k}`] ? 'Muted' : 'Mute';
     $(`preset${k}`).value = preset(k);
     // The closed list says the preset, or which effects this microphone has.
-    $(`fx${k}`).textContent = preset(k) || Object.entries(EFFECTS).filter(([id]) => mics[id + k] !== (tone(id) ? 50 : 0)).map(([, [name]]) => name).join(', ') || 'none';
+    $(`fx${k}`).textContent = preset(k) || Object.entries(EFFECTS).filter(([id]) => mics[id + k] !== flat(id)).map(([, [name]]) => name).join(', ') || 'none';
   }
   for (const id of KNOBS) {
     const v = mics[id], db = Math.round((v - 50) / 50 * 12);
@@ -1780,7 +1825,8 @@ if (!remote) {
   $('micsDevice').onchange = () => { mics.device = $('micsDevice').value; voice(); };
   for (const id of KNOBS) $(id).oninput = () => { mics[id] = +$(id).value; voice(); };
   for (const k of MICS) $(`preset${k}`).onchange = () => {
-    (PRESETS[$(`preset${k}`).value] || []).forEach((v, i) => { mics[Object.keys(EFFECTS)[i] + k] = v; });
+    const chosen = PRESETS[$(`preset${k}`).value];
+    if (chosen) for (const id of Object.keys(EFFECTS)) mics[id + k] = chosen[id] ?? flat(id);
     voice();
   };
   for (const k of MICS) $(`mute${k}`).onclick = () => { mics[`mute${k}`] = mics[`mute${k}`] ? 0 : 100; voice(); };

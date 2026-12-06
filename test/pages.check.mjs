@@ -113,8 +113,10 @@ try {
   const helper = new WebSocket(`${BASE.replace('http', 'ws')}/api/party`);
   await new Promise((r) => { helper.onopen = r; });
   helper.send(JSON.stringify({ type: 'hello', role: 'helper', key: KEY, busy: null, search: 'on',
-    addons: { hello: { title: 'Hello', version: '1.0.0', error: '', note: 'An example.', fields: [{ name: 'greeting', label: 'Greeting' }],
-      actions: [{ name: 'save', label: 'Save', primary: true }], status: { text: 'It says: <b>Hello</b>' } } } }));
+    addons: { hello: { title: 'Hello', version: '1.0.0', error: '', note: 'An example.', adds: ['the effect Tremolo', 'XYZ files (.xyz)'],
+      fields: [{ name: 'greeting', label: 'Greeting' }, { name: 'mode', label: 'Mode', kind: 'choice', options: ['one', { value: 'two', label: 'Two' }] },
+        { name: 'loud', label: 'Loud', kind: 'switch' }, { name: 'speed', label: 'Speed', kind: 'slider', min: 1, max: 12 }],
+      actions: [{ name: 'save', label: 'Save', primary: true }], status: { text: 'It says: <b>Hello</b>', values: { mode: 'two', speed: 5 } } } } }));
   helper.onmessage = (e) => {
     const m = JSON.parse(e.data);
     if (m.type === 'files') helper.send(JSON.stringify({ type: 'files', rid: m.rid, q: m.q, items: m.q === 'zombie' ? [{ id: 'fAbCdEfGhIj', title: 'Zombie', artist: 'The Cranberries', duration: 306 }] : m.q === 'the' ? SITE_SONGS : [] }));
@@ -156,7 +158,7 @@ try {
   const cardTops = () => admin.js(`[...document.querySelectorAll('#settingsPanel .card:not([hidden])')].map((c) => { const r = c.getBoundingClientRect(); return [Math.round(r.left), Math.round(r.top), Math.round(r.height)]; })`);
   assert.equal(await admin.js(`document.getElementById('secretHide').hidden`), true, 'the secret is hidden');
   assert.equal(await admin.js(`document.querySelectorAll('#addonCards .card').length`), 2, 'the add-on the helper loaded has a card, before the card that finds more');
-  assert.match(await admin.js(`document.querySelector('#addonCards .addon').textContent`), /Hello1\.0\.0An example\.It says: <b>Hello<\/b>/, 'drawn from what it says, as text');
+  assert.match(await admin.js(`document.querySelector('#addonCards .addon').textContent`), /Hello1\.0\.0An example\.It adds: the effect Tremolo, XYZ files \(\.xyz\)\.It says: <b>Hello<\/b>/, 'drawn from what it says, as text');
   await admin.js(`for (let i = 0; i < 16; i++) document.getElementById('version').click(); 1`);
   await admin.until(`!document.getElementById('secretHide').hidden`);
   assert.equal(await admin.text('tickle'), 'Fine, fine! Here’s my secret setting.');
@@ -832,7 +834,7 @@ try {
   await inApp.type('#addonCards .addon input[type=text]', 'Ciao');
   await inApp.click(`[...document.querySelectorAll('#addonCards .addon button')].find((b) => b.textContent === 'Save')`);
   await inApp.until(`document.getElementById('addonNote-hello').textContent === 'Saved.'`);
-  assert.deepEqual(await inApp.js(`window.opensing.calls[0]`), ['run', 'hello', 'save', { greeting: 'Ciao' }]);
+  assert.deepEqual(await inApp.js(`window.opensing.calls[0]`), ['run', 'hello', 'save', { greeting: 'Ciao', mode: 'two', loud: false, speed: 5 }], 'text, a choice, a switch and a slider');
   await inApp.click(`[...document.querySelectorAll('#marketList button')].find((b) => b.textContent === 'Install' && !b.hidden)`);
   await inApp.until(`window.opensing.calls.some((c) => c[0] === 'install')`);
   assert.deepEqual(await inApp.js(`window.opensing.calls.find((c) => c[0] === 'install')`), ['install', 'someone/addons', 'other']);

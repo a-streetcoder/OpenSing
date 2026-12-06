@@ -15,12 +15,17 @@ reverb (a hall), echo (the words repeat), retro (an old radio), bass and treble.
 Each answer also carries how loud every input has been since the last one, so the tab can show which input a
 microphone is on.
 
+Add-ons may bring more effects (addons.py: opensing.effect). Each gets a slider on every microphone, and is switched
+off for the rest of the run if it fails or is too slow for live sound.
+
 Check the echo:  python voice.py --check
 """
 import json
+import logging
 import os
 import sys
 import threading
+import time
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from urllib.parse import urlparse
 
@@ -37,11 +42,58 @@ except Exception as e:  # not installed: the tab says so
     missing = str(e)
 
 MICS = 4
+PRESETS = {}  # add-ons' ready-made mixes, for the Sound tab's list
 # Each from 0 to 1. Bass and treble are flat at a half; mute is on above 0.
 START = {"mic": 0.8, "rev": 0.2, "echo": 0.15, "retro": 0.0, "bass": 0.5, "treble": 0.5, "mute": 0.0}
 levels = {f"{name}{k}": v for k in range(1, MICS + 1) for name, v in START.items()}
 stream = opened = None
 count, peaks = 0, [0.0] * MICS
+extras, broken = [], {}  # add-ons' effects, and why any of them was switched off
+
+
+def load_extras():
+    """Add-ons' effects and presets. An add-on that can't be loaded here is left out; the voices carry on."""
+    global extras
+    try:
+        import addons
+        addons.load()
+        extras = addons.effects()
+        for e in extras:
+            for k in range(1, MICS + 1):
+                levels.setdefault(f"{e['id']}{k}", 0.0)
+        return addons.presets()
+    except Exception as e:
+        logging.warning("The voice mix couldn't load the add-ons: %s", e)
+        return {}
+
+
+class Extra:
+    """One add-on effect on one microphone. It is watched: a failure, a wrong answer, or taking more than half the
+    time a block lasts ten times over, and the effect is off for every microphone until OpenSing starts again."""
+
+    def __init__(self, effect, rate):
+        self.id, self.rate, self.slow = effect["id"], rate, 0
+        try:
+            self.process = effect["create"](rate)
+        except Exception as e:
+            self.process = None
+            broken[self.id] = f"it didn't start: {e}"[:150]
+
+    def __call__(self, x, amount):
+        if self.id in broken or not self.process:
+            return x
+        began = time.perf_counter()
+        try:
+            y = np.asarray(self.process(x, amount), np.float32)
+            if y.shape != x.shape or not np.isfinite(y).all():
+                raise ValueError("it must return as many samples as it was given, all of them numbers")
+        except Exception as e:
+            broken[self.id] = f"it failed: {e}"[:150]
+            return x
+        self.slow = self.slow + 1 if time.perf_counter() - began > 0.5 * len(x) / self.rate else 0
+        if self.slow >= 10:
+            broken[self.id] = "it is too slow for live sound"
+        return y
 
 
 def cards():
@@ -158,7 +210,7 @@ def open_card(name, card):
     mic, speakers, api = card
     global count
     count = min(MICS, sd.query_devices(mic)["max_input_channels"])
-    mics, hall, repeat, tones, radios = count, None, None, None, None
+    mics, hall, repeat, tones, radios, added = count, None, None, None, None, []
 
     def play(heard, out, frames, time, status):
         get = lambda name: np.array([levels[f"{name}{k + 1}"] for k in range(mics)], np.float32)
@@ -169,7 +221,12 @@ def open_card(name, card):
             peaks[k] = max(peaks[k], float(np.abs(x).max()))
             if retro[k]:
                 x = x * (1 - retro[k]) + radios[k](x) * retro[k]
-            clean[:, k] = tones[k][1](tones[k][0](x, levels[f"bass{k + 1}"]), levels[f"treble{k + 1}"])
+            x = tones[k][1](tones[k][0](x, levels[f"bass{k + 1}"]), levels[f"treble{k + 1}"])
+            for extra in added[k]:  # add-ons' effects, each with its own slider
+                amount = levels[f"{extra.id}{k + 1}"]
+                if amount:
+                    x = extra(x, amount)
+            clean[:, k] = x
         # One hall and one echo for everyone. Each microphone sends them its share.
         voice = clean @ vol + hall(clean @ (vol * get("rev"))) + repeat(clean @ (vol * get("echo")))
         out[:] = np.clip(voice, -1, 1)[:, None]  # the same in both speakers
@@ -191,6 +248,7 @@ def open_card(name, card):
     hall, repeat = Hall(stream.samplerate), Repeat(stream.samplerate)
     tones = [(Tone(stream.samplerate, False), Tone(stream.samplerate, True)) for _ in range(mics)]
     radios = [Radio(stream.samplerate) for _ in range(mics)]
+    added[:] = [[Extra(e, stream.samplerate) for e in extras] for _ in range(mics)]
     stream.start()
     opened = name
 
@@ -228,6 +286,8 @@ def apply(want):
     peaks[:] = [0.0] * MICS
     return {"devices": list(found), "on": bool(stream), "device": opened, "error": error, "mics": count, "peaks": heard,
             "ms": round(sum(stream.latency) * 1000) if stream else None,
+            "effects": [{"id": e["id"], "label": e["label"], "tip": e["tip"], "error": broken.get(e["id"], "")} for e in extras],
+            "presets": PRESETS,
             **{k: round(v * 100) for k, v in levels.items()}}
 
 
@@ -286,6 +346,17 @@ def demo():
     assert loud(Tone(rate, True)(high, 0.0)) < loud(high) / 3
     mid = np.sin(2 * np.pi * 1200 * t).astype(np.float32) * 0.1
     assert loud(Radio(rate)(mid)) > loud(mid) and loud(Radio(rate)(low * 0.1)) < loud(low * 0.1) / 3  # the middle only
+    # An add-on's effect is used while it behaves, and switched off when it fails, answers wrongly, or is too slow.
+    block = low[:128]
+    half = Extra({"id": "fx-half", "create": lambda rate: lambda x, amount: x * (1 - amount / 2)}, rate)
+    assert abs(half(block, 1.0)).max() < abs(block).max() and "fx-half" not in broken
+    for name, create in (("fails", lambda rate: lambda x, amount: 1 / 0), ("short", lambda rate: lambda x, amount: x[:5]),
+                         ("slow", lambda rate: lambda x, amount: (time.sleep(0.004), x)[1]), ("unborn", lambda rate: 1 / 0)):
+        bad = Extra({"id": f"fx-{name}", "create": create}, rate)
+        for _ in range(12):
+            assert bad(block, 0.5) is block or name == "slow"
+        assert f"fx-{name}" in broken, name
+    assert "too slow" in broken["fx-slow"] and "didn't start" in broken["fx-unborn"]
     print("ok")
 
 
@@ -295,5 +366,6 @@ if __name__ == "__main__":
     else:
         # The helper holds a pipe to this program. When the helper stops, the pipe closes and so does this.
         threading.Thread(target=lambda: (sys.stdin.read(), os._exit(0)), daemon=True).start()
+        PRESETS = load_extras()
         # One request at a time, on the main thread: an ASIO driver only loads on the thread that started first.
         HTTPServer(("127.0.0.1", PORT), Page).serve_forever()

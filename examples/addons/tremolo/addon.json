@@ -1,0 +1,7 @@
+{
+  "name": "tremolo",
+  "title": "Tremolo",
+  "description": "An example of a voice effect: the voice wobbles in loudness. It adds a slider to every microphone, a preset, and its own setting.",
+  "version": "1.0.0",
+  "api": 1
+}
