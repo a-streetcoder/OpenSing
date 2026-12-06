@@ -27,6 +27,7 @@ AUDIO = {".mp3", ".m4a", ".flac", ".wav", ".ogg", ".opus", ".aac", ".wma", ".aif
 VIDEO = {".mp4", ".m4v", ".mov", ".mkv", ".avi", ".webm"}
 CACHE = WORK / "library.json"
 FRESH = 30  # seconds before the folder is listed again
+FORMATS = {}  # the helper sets this: kinds of file that add-ons can read, by extension (addons.py formats)
 _lock = threading.Lock()
 _index = {"folder": None, "listed": 0, "songs": []}
 
@@ -65,6 +66,17 @@ def song_id(path):
 
 
 def read_tags(path):
+    kind = FORMATS.get(path.suffix.lower())
+    if kind:  # an add-on's kind of file: what the add-on says about it, over the file's name
+        tags = {**named(path.stem, ""), "album": "", "duration": 0}
+        try:
+            said = kind["about"](path) if kind["about"] else None
+        except Exception:  # the add-on can't say: the file's name will do
+            said = None
+        for key in ("title", "artist", "duration"):
+            if said and said.get(key):
+                tags[key] = round(float(said[key]), 1) if key == "duration" else str(said[key])
+        return tags
     if path.suffix.lower() == ".zip":  # the tags of the audio inside, under the zip's name
         with tempfile.TemporaryDirectory() as tmp:
             inside = pair(path, Path(tmp))
@@ -107,7 +119,7 @@ def songs(folder):
             cache = {}
         if not Path(folder).is_dir():  # unplugged, moved, or from another computer: not the same as no songs
             raise FileNotFoundError(f"No such folder: {folder}")
-        files = [p for p in Path(folder).rglob("*") if p.suffix.lower() in AUDIO | VIDEO | {".zip"} and p.is_file()]
+        files = [p for p in Path(folder).rglob("*") if p.suffix.lower() in AUDIO | VIDEO | {".zip"} | set(FORMATS) and p.is_file()]
         stamp = {str(p): f"{p.stat().st_mtime_ns}:{p.stat().st_size}" for p in files}
         new = [p for p in files if cache.get(str(p), {}).get("stamp") != stamp[str(p)]]
         with ThreadPoolExecutor(8) as pool:
@@ -117,7 +129,7 @@ def songs(folder):
         for p in sorted(files):
             tags = cache[str(p)]["tags"]
             if tags:
-                found.append({"id": song_id(p), "path": str(p), **tags, "kind": "video" if p.suffix.lower() in VIDEO else "cdg" if pair(p) else "audio",
+                found.append({"id": song_id(p), "path": str(p), **tags, "kind": FORMATS[p.suffix.lower()]["name"] if p.suffix.lower() in FORMATS else "video" if p.suffix.lower() in VIDEO else "cdg" if pair(p) else "audio",
                               "words": norm(" ".join((tags["title"], tags["artist"], tags["album"])))})
         if new:
             CACHE.parent.mkdir(parents=True, exist_ok=True)

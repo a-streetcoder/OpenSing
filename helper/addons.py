@@ -469,7 +469,7 @@ def try_out(folder, what=None, arg=None):
             [k for k, v in (("a source", addon._source), ("a store", addon._store), ("a card", addon._card)) if v]
             + adds(addon)[bool(addon._source) + bool(addon._store):] + [f"a handler for {e}" for e in addon._handlers]) or "nothing yet"))
         out.append("Try: " + ", ".join((["search <text>", "get <id>"] if addon._source else []) + (["find <text>", "fetch <id>"] if addon._store else [])
-                                        + (["effect"] if addon._effects else []) + (["card"] + [f"{a} field=value" for a in actions] if addon._card else [])))
+                                        + (["read <file>"] if addon._formats else []) + (["lyrics <audio file>"] if addon._lyrics else []) + (["effect"] if addon._effects else []) + (["card"] + [f"{a} field=value" for a in actions] if addon._card else [])))
     elif what in ("search", "find"):
         have = addon._source if what == "search" else addon._store
         if not have:
@@ -496,6 +496,32 @@ def try_out(folder, what=None, arg=None):
                 show([str(got[0]), got[1]] if ok else repr(got))
                 faults = [] if ok else ["it must return (the path of the audio file it saved in the folder, details or None)"]
                 out.append("It wrote: " + ", ".join(wrote))
+    elif what == "read":
+        path = Path(text)
+        kind = next((f for f in addon._formats if path.suffix.lower() in f["extensions"]), None)
+        if not kind or not path.is_file():
+            return [f"There's no such file, or this add-on doesn't read {path.suffix or 'files without an extension'}"], False
+        if kind["about"]:
+            out.append(f"In the list: {kind['about'](path)}")
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            try:
+                got = kind["read"](path, tmp, lambda step: out.append(f"progress: {step}"))
+            except Problem as e:
+                return out + [f"It refused, in its own words: {e}", "That has the right shape."], True
+            show(got)
+            faults = faults_in_song(got, tmp)
+            out.append("It wrote: " + ", ".join(sorted(f"{p.name} ({p.stat().st_size} bytes)" for p in tmp.iterdir())))
+    elif what == "lyrics":
+        if not addon._lyrics:
+            return ["This add-on has no place to find lyrics"], False
+        path = Path(text) if text else None
+        words = next((w for w in (find({"title": path.stem if path else "", "artist": "", "duration": 0, "file": str(path) if path else None})
+                                  for find in addon._lyrics) if w), None)
+        if words is not None and not isinstance(words, str):
+            faults.append(f"it must return text or None, not {type(words).__name__}")
+        else:
+            out.append("None: it passes, so OpenSing would look the words up" if words is None else words[:600])
     elif what == "effect":
         mine = [e for e in addon._effects if e["name"] == text or not text]
         if not mine:
@@ -614,6 +640,30 @@ def check():
         assert try_out(tremolo, "save", ["speed=8"]) == (["Saved. The new speed is used the next time the microphones are turned on.", "That has the right shape."], True)
         assert loaded["tremolo"].settings.get("speed") == 8.0 and report()["tremolo"]["fields"][0]["kind"] == "slider"
         assert effects()[0]["id"] == "fx-tremolo" and presets() == {"Wobbly": {"rev": 20, "fx-tremolo": 60}}
+        # The third: a file type, a place to find lyrics and a last step, around .lrc files.
+        import shutil
+        lrc = example.parent / "lrc-songs"
+        assert "music with .lrc words files (.lrc), a place to find lyrics, a last step when a song is made" in try_out(lrc)[0][0]
+        music = tmp / "music"
+        music.mkdir()
+        shutil.copyfile(example / "hello-backing.m4a", music / "Test Artist - Tune.m4a")
+        (music / "Test Artist - Tune.lrc").write_text("[ti:Tune]\n[ar:Test Artist]\n[00:01.00]Sing a line\n[00:05.50]and another one\n")
+        assert formats()[".lrc"]["name"] == "music with .lrc words"
+        assert lyrics({"title": "Tune", "artist": "", "duration": 12, "file": str(music / "Test Artist - Tune.m4a")}).startswith("[ti:Tune]")
+        assert lyrics({"title": "Other", "artist": "", "duration": 12, "file": str(music / "Other.m4a")}) is None
+        if shutil.which("ffmpeg"):
+            lines, ok = try_out(lrc, "read", str(music / "Test Artist - Tune.lrc"))
+            assert ok and "It wrote: backing.m4a" in "\n".join(lines) and '"title": "Tune"' in "\n".join(lines), lines
+            (music / "Alone.lrc").write_text("[00:01.00]no music here\n")
+            assert "There is no music next to Alone.lrc" in "\n".join(try_out(lrc, "read", str(music / "Alone.lrc"))[0])
+        (tmp / "made").mkdir()
+        shutil.copyfile(example / "hello-lyrics.json", tmp / "made" / "lyrics.json")
+        made = {"id": "AAAAAAAAAAA", "title": "Made", "artist": "Me", "duration": 12, "lyrics": "aligned", "file": str(music / "Made.mp3")}
+        finish(tmp / "made", made)
+        assert not (music / "Made.lrc").exists(), "nothing is written until the host turns it on"
+        loaded["lrc-songs"].settings.set("write", True)
+        finish(tmp / "made", made)
+        assert (music / "Made.lrc").read_text(encoding="utf-8").splitlines()[:3] == ["[ti:Made]", "[ar:Me]", "[00:01.00]Hello from an add-on"]
         try:
             import numpy
             lines, ok = try_out(tremolo, "effect", "tremolo")

@@ -11,8 +11,11 @@ This page is complete: you need nothing else to build one. The longer guide for 
 2. `addon.py` defines `setup(opensing)`. OpenSing calls it once, when its helper starts. Everything the add-on offers
    is registered there, by calling methods on `opensing`. Do nothing slow in `setup`.
 3. It is Python 3.10+, running inside OpenSing's helper process, on the host's computer, with full access. No sandbox.
-4. It can only do what is listed under **The API**. It cannot add voice effects, file types, sound cards, or anything
-   on the TV, phone or admin pages. Those are on the [roadmap](addons-roadmap.md), not built. Say so if asked for one.
+4. It can only do what is listed under **The API**. It cannot add sound-card drivers, change the party's rules
+   (turns, requests), or put anything on the TV, phone or admin pages beyond its own card. Those are on the
+   [roadmap](addons-roadmap.md), not built. Say so if asked for one.
+
+The parts below are things to build with, not kinds of add-on: one add-on may register any number of them.
 5. Check every change with the `try` command (**Check your work**). Don't say it works until `try` says
    `That has the right shape.`
 6. Passwords, tokens and passes go in `opensing.secrets`, never in `opensing.settings`, a file, or the log.
@@ -74,6 +77,66 @@ About `find`:
 - `kind` is `"cdg"` for a song whose `lyrics` word is `cdg`, `"video"` for `video`, and `"audio"` for everything else.
 - Several stores can be installed at once. All are searched, and for `fetch` the first that has the song supplies it.
 
+### `opensing.format(extensions, read, name, about=None)`: a kind of file in the music folder
+
+```python
+opensing.format([".xyz"], read=read, name="XYZ karaoke", about=about)
+def read(path, folder, progress):   # path: pathlib.Path of the file; write a finished song into folder; -> same dict as a store's fetch
+def about(path):                    # optional; -> {"title", "artist", "duration"} for the list; missing keys come from the file's name
+```
+
+Files with those extensions in the host's music folder are listed in Add a song with `name` beside them, and adding
+one calls `read` instead of making the song. `read` may raise `opensing.Problem`. `about` is called once per file
+when the folder is scanned (results are cached), so it may open the file but should not be slow.
+
+### `opensing.lyrics(find)`: where a song's words come from when it is made
+
+```python
+def find(song):   # {"title", "artist", "duration", "file": path of the audio or None}; -> text, or None to pass
+```
+
+Asked first, before OpenSing looks the words up. Return one line of the song per line of text. Lines may start with a
+time, `[mm:ss.xx]` (the `.lrc` way): then OpenSing uses your line times as its guide and places each word by
+listening to the singer. Without times it times the words itself. Only used for songs made on this computer (not on
+Modal).
+
+### `opensing.finish(function)`: a last step when a song is made
+
+```python
+def function(folder, song):   # song: {"id", "title", "artist", "duration", "lyrics", "file": source path or None}
+```
+
+Called after a song is made on this computer and before it is saved. `folder` holds `backing.m4a`, `lead.m4a`,
+`lyrics.json`, and `bvox.m4a` if the song has one. Change them in place if you want (write a new file, then replace
+the old one). Not called for songs a store or a file type supplied. An exception is logged and the song is saved as
+it is.
+
+### `opensing.effect(name, label, create, tip="")`: a voice effect
+
+```python
+opensing.effect("chorus", label="Chorus", create=create, tip="One sentence for the tooltip.")
+def create(rate):                    # once per microphone, each time the microphones are turned on
+    state = ...                      # anything remembered between blocks lives here, per microphone
+    def process(samples, amount):    # samples: numpy float32, 1-D, one block (often 128 samples); amount: 0 < amount <= 1
+        return samples               # the same length, finite numbers
+    return process
+```
+
+`name`: lower-case letters, digits, hyphens. The effect gets a slider on every microphone in the Sound tab.
+
+- **`create` and `process` run in the voice mix, a different process from the helper.** `setup` runs there too, but
+  `ready` doesn't, and nothing in memory is shared with the helper: use `opensing.settings`, read **in `create`**,
+  never in `process`.
+- `process` must be fast: vectorised numpy only, no Python loop over samples, no files, no network, no locks. It is
+  switched off (until OpenSing restarts) if it raises, returns the wrong length or a non-finite value, or takes more
+  than half a block's duration ten times running.
+- `import numpy` inside `create`, not at the top of `addon.py`: the voice mix has numpy, `try` may not.
+
+### `opensing.preset(name, amounts)`: a ready-made mix of effects
+
+`opensing.preset("Wobbly", {"rev": 20, "tremolo": 60})`. Amounts are 0 to 100. Built-in effects: `rev`, `echo`,
+`retro`, `bass`, `treble` (the last two are flat at 50). Add-ons' effects go by their `name`. Unnamed ones are flat.
+
 ### `opensing.on(event, function)`
 
 | Event | Arguments | When |
@@ -89,12 +152,15 @@ repeating.
 ```python
 opensing.card(
     note="A sentence or two.",
-    fields=[{"name": "address", "label": "Address", "placeholder": "example.com"},
-            {"name": "password", "label": "Password", "secret": True}],
+    fields=[{"name": "address", "label": "Address", "placeholder": "example.com"},                # kind "text" is the default
+            {"name": "password", "label": "Password", "kind": "secret"},
+            {"name": "quality", "label": "Quality", "kind": "choice", "options": ["small", {"value": "big", "label": "Big files"}]},
+            {"name": "backup", "label": "Back up new songs", "kind": "switch"},
+            {"name": "keep", "label": "Days to keep", "kind": "slider", "min": 1, "max": 30, "step": 1}],
     actions=[{"name": "save", "label": "Save", "run": save, "primary": True}],
     status=status,
 )
-def save(values):   # values: {"address": "...", "password": "..."}; -> a line to show, or raise opensing.Problem
+def save(values):   # {"address": "text", "password": "text", "quality": "big", "backup": True, "keep": 7}; -> a line to show, or raise opensing.Problem
 def status():       # -> {"text", "values", "hide", "labels", "attention"}, every key optional
 ```
 
@@ -109,8 +175,9 @@ def status():       # -> {"text", "values", "hide", "labels", "attention"}, ever
   action, and after a lost connection. Not on a timer. Keep it under a second (cache anything slow). Keys: `text` (the line under the note), `values`
   (`{field: text}` to fill the fields), `hide` (action names to leave out), `labels` (`{action: label}`),
   `attention` (`{"text": ..., "action": name}`, shown in a box when OpenSing opens).
-- Everything is shown as plain text. There are only text and password fields and buttons: no choices, switches or
-  sliders yet. For a choice, use two buttons.
+- Everything is shown as plain text. Field kinds: `text`, `secret`, `choice`, `switch`, `slider`. In `status()`,
+  `values` fills them: text for the first three, `True`/`False` for a switch, a number for a slider.
+- The card also lists, by itself, what the add-on adds ("It adds: the effect Tremolo, …").
 
 ### The rest
 
@@ -188,6 +255,9 @@ python helper/addons.py try <your folder> search "some text"   a source
 python helper/addons.py try <your folder> get <id>
 python helper/addons.py try <your folder> find "some text"     a store
 python helper/addons.py try <your folder> fetch <id>
+python helper/addons.py try <your folder> read <a file>        a file type: what about() and read() give for that file
+python helper/addons.py try <your folder> lyrics <audio file>  a place to find lyrics
+python helper/addons.py try <your folder> effect [name]        a voice effect: shape, and time per block (needs numpy)
 python helper/addons.py try <your folder> card                 the card and its status, as the app gets them
 python helper/addons.py try <your folder> <action> field=value other="two words"
 ```
@@ -202,7 +272,10 @@ add-on's folder.
 So code that needs the server can only be tried in the app: tell the person to use Settings, Add-ons, **Load from a
 folder**, and restart OpenSing after each change.
 
-`examples/addons/hello` is a working add-on with a card, a setting, a store and an event. Read it first.
+Three working add-ons are in `examples/addons`: `hello` (a card, a setting, a store, an event; read it first),
+`tremolo` (an effect, a preset, a slider field) and `lrc-songs` (a file type, lyrics, a last step and two switches in
+one add-on). A last step (`finish`) and `song_made` can't be run by `try`: they need a song being made in the app.
+Under `try`, a switch is given as `name=yes` or `name=no` and a slider as `name=7`.
 
 ## Common mistakes
 

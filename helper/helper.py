@@ -167,13 +167,19 @@ def run_job(job, progress):
             raise make.SongError("That isn't a valid song ID")
         shutil.rmtree(folder, ignore_errors=True)  # leftovers from an earlier try
         folder.mkdir(parents=True)
+        local = library.path_of(job.get("folder"), song)
         ready = addons.fetch(song, folder, progress)  # an add-on may keep it made already
+        kind = local and library.FORMATS.get(local.suffix.lower())
+        if not ready and kind:  # a kind of file an add-on reads: it hands over a finished song
+            ready = kind["read"](local, folder, progress)
+            if addons.faults_in_song(ready, folder):
+                logging.warning("%s files: %s", kind["name"], "; ".join(addons.faults_in_song(ready, folder)))
+                raise make.SongError(f"That {kind['name']} file couldn't be read")
         if ready:
             for name in ready.pop("files"):
                 put(song, name, folder / name)
             return {"type": "done", "id": song, **ready}
         progress("Getting the audio")
-        local = library.path_of(job.get("folder"), song)
         if local:  # a song from the music folder: made from the file itself, which is only read
             original, info = local, None
         elif job.get("upload"):
@@ -194,6 +200,8 @@ def run_job(job, progress):
             done = on_modal(folder, progress, original, info, **names)
         else:
             done = make.make(folder, progress, original, info, **names)
+        # Add-ons' last steps, on the finished files, before they are saved.
+        addons.finish(folder, {"id": song, "file": str(local) if local else None, **{k: done.get(k) for k in ("title", "artist", "duration", "lyrics")}})
         for name in PARTS:
             put(song, name, folder / name)
         for name in OPTIONAL:
@@ -453,6 +461,7 @@ class Helper:
                             # waits for OpenSing to start again.
                             MODAL = modal_key()
                             addons.load()
+                            library.FORMATS = addons.formats()
                             await ws.close()  # says hello again with the news
                         elif m["type"] == "denied":
                             raise SystemExit("The server refused the host key. Check .dev.vars")
@@ -478,6 +487,7 @@ if __name__ == "__main__":
     print(f"Graphics card: {GPU}. Modal: {'ready' if MODAL else 'not set up'}.", flush=True)
     logging.basicConfig(level=logging.WARNING)
     addons.load()  # optional extras (addons.py); OpenSing ships none
+    make.OWN_LYRICS, library.FORMATS = addons.lyrics, addons.formats()
     addons.ready(SERVER, AUTH)
     print(f"Add-ons: {', '.join(addons.loaded) or 'none'}", flush=True)
     try:

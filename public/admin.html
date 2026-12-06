@@ -995,7 +995,7 @@ function resultRow(s) {
       if (send({ type: 'make', items: [{ id: s.id, title: s.title, artist: s.artist }] })) say(`${s.title} will be made and saved.`);
     }, `Save for later: ${full(s)}`));
   }
-  return line({ title: s.title, detail: `${s.artist}, ${mins(s.duration)}${s.kind === 'cdg' ? ', karaoke file (CD+G)' : s.kind === 'video' ? ', karaoke video' : ''}${have ? ', ready to sing' : ''}`, acts });
+  return line({ title: s.title, detail: `${s.artist}, ${mins(s.duration)}${s.kind === 'cdg' ? ', karaoke file (CD+G)' : s.kind === 'video' ? ', karaoke video' : s.kind ? `, ${s.kind}` : ''}${have ? ', ready to sing' : ''}`, acts });
 }
 
 // Saved songs and the music folder show as you type. The external search only runs when asked.

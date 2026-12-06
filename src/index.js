@@ -719,7 +719,7 @@ export class Party extends DurableObject {
     if (m.type === 'files') {
       const ws = [...this.byRole('guest'), ...this.byRole('admin')].find((w) => this.who(w).fid === m.rid);
       const items = Array.isArray(m.items) ? m.items.filter((i) => ID.test(i?.id)).slice(0, 20)
-        .map((i) => ({ id: i.id, title: clean(i.title, 150), artist: clean(i.artist, 100), duration: Number(i.duration) || 0, kind: ['cdg', 'video'].includes(i.kind) ? i.kind : undefined })) : null;
+        .map((i) => ({ id: i.id, title: clean(i.title, 150), artist: clean(i.artist, 100), duration: Number(i.duration) || 0, kind: i.kind === 'audio' ? undefined : clean(i.kind, 30) || undefined })) : null;
       return this.send(ws, { type: 'files', q: clean(m.q, 120), items });
     }
     if (m.type === 'results') {

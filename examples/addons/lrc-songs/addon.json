@@ -1,0 +1,7 @@
+{
+  "name": "lrc-songs",
+  "title": "Songs with their own words",
+  "description": "An example that changes several parts at once: .lrc files become a kind of song, give their words to songs being made, and can be written for the songs OpenSing times.",
+  "version": "1.0.0",
+  "api": 1
+}

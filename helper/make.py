@@ -337,8 +337,17 @@ def find_lyrics(title, channel, duration):
     return best[1:] if best else (None, [])
 
 
-def lyrics_for(info, wanted, duration):
-    """(LRCLIB's entry or None, whether it's for exactly this recording, the artist named in every match)"""
+OWN_LYRICS = None  # the helper sets this: a function that asks the add-ons for a song's words (addons.py)
+
+
+def lyrics_for(info, wanted, duration, original=None):
+    """(LRCLIB's entry or None, whether it's for exactly this recording, the artist named in every match)
+    An add-on's words come first, in the shape of an LRCLIB entry, and count as being for exactly this recording."""
+    own = OWN_LYRICS and OWN_LYRICS({"title": wanted[0], "artist": wanted[1], "duration": duration, "file": str(original) if original else None})
+    if own:
+        timed = bool(re.search(r"^\s*\[\d+:\d", own, re.M))
+        return {"own": True, "syncedLyrics": own if timed else None, "plainLyrics": own, "trackName": wanted[0], "artistName": wanted[1],
+                "duration": duration}, True, []
     exact = exact_lyrics(info) if info else None
     hit, artists = (exact, []) if exact else find_lyrics(*wanted, duration)
     return hit, bool(exact), artists
@@ -692,7 +701,7 @@ def time_song(lead_wav, mix_wav, hit, exact, duration):
 
     first = attempt(hit, exact)
     fit = first[2]["lrclib_agrees"]
-    if fit is None or fit >= 0.6:
+    if fit is None or fit >= 0.6 or hit.get("own"):  # an add-on's words aren't swapped for LRCLIB's
         return first
     try:
         others = other_timings(hit, duration)
@@ -954,7 +963,7 @@ def make(folder, progress, original, info=None, title="", artist=""):
     lap("separate")
 
     progress("Finding the lyrics")
-    hit, exact, artists = lyrics_for(info, wanted, duration)
+    hit, exact, artists = lyrics_for(info, wanted, duration, original)
     lap("lyrics")
 
     lines, timed, checks = [], "none", {}
