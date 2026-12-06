@@ -862,7 +862,7 @@ $('askCancel').onclick = () => $('ask').close();
 /* ---- Songs: the catalogue, and the lists as ways of looking at it ---- */
 const lists = () => state?.lists ?? [];
 const edit = (op, id, more) => send({ type: 'list', op, id, ...more });
-const about = (s) => `${s.artist}, ${mins(s.duration)}${s.lyrics === 'check' ? ', check the timing' : s.lyrics === 'none' ? ', no lyrics' : ''}`;
+const about = (s) => `${s.artist}, ${mins(s.duration)}${s.lyrics === 'check' ? ', check the timing' : s.lyrics === 'none' ? ', no lyrics' : s.lyrics === 'cdg' ? ', karaoke file (CD+G)' : ''}`;
 const songRow = (s, more = true) => {
   const go = button('Add', () => add(s), `Add: ${full(s)}`);
   go.className = 'primary';
@@ -974,7 +974,7 @@ function resultRow(s) {
       if (send({ type: 'make', items: [{ id: s.id, title: s.title, artist: s.artist }] })) say(`${s.title} will be made and saved.`);
     }, `Save for later: ${full(s)}`));
   }
-  return line({ title: s.title, detail: `${s.artist}, ${mins(s.duration)}${have ? ', ready to sing' : ''}`, acts });
+  return line({ title: s.title, detail: `${s.artist}, ${mins(s.duration)}${s.kind === 'cdg' ? ', karaoke file (CD+G)' : ''}${have ? ', ready to sing' : ''}`, acts });
 }
 
 // Saved songs and the music folder show as you type. The external search only runs when asked.

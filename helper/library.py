@@ -1,5 +1,7 @@
 """The music folder: finds songs by the audio files' own tags (title, artist, album), wherever they are in the folder.
 
+An audio file with a .cdg file of the same name next to it is a karaoke song already (MP3+G): it has "kind": "cdg".
+
 Each file's tags are read once with ffprobe and kept in a cache file, so later searches are instant. Only new or
 changed files are read again. A file with no tags falls back to its name ("Artist - Title" or "01 - Title").
 Check:  python library.py --check
@@ -22,6 +24,11 @@ CACHE = WORK / "library.json"
 FRESH = 30  # seconds before the folder is listed again
 _lock = threading.Lock()
 _index = {"folder": None, "listed": 0, "songs": []}
+
+
+def graphics(path):
+    """The .cdg file next to a karaoke song's audio, or None."""
+    return next((p for p in (path.with_suffix(".cdg"), path.with_suffix(".CDG")) if p.is_file()), None)
 
 
 def song_id(path):
@@ -67,7 +74,7 @@ def songs(folder):
         for p in sorted(files):
             tags = cache[str(p)]["tags"]
             if tags:
-                found.append({"id": song_id(p), "path": str(p), **tags,
+                found.append({"id": song_id(p), "path": str(p), **tags, "kind": "cdg" if graphics(p) else "audio",
                               "words": norm(" ".join((tags["title"], tags["artist"], tags["album"])))})
         if new:
             CACHE.parent.mkdir(parents=True, exist_ok=True)
@@ -83,7 +90,7 @@ def search(folder, query, limit=20):
         return []
     hits = [s for s in songs(folder) if all(w in s["words"].split() or any(x.startswith(w) for x in s["words"].split()) for w in words)]
     hits.sort(key=lambda s: (not all(w in norm(s["title"]) for w in words), norm(s["artist"]), norm(s["title"])))
-    return [{k: s[k] for k in ("id", "title", "artist", "duration")} for s in hits[:limit]]
+    return [{k: s[k] for k in ("id", "title", "artist", "duration", "kind")} for s in hits[:limit]]
 
 
 def path_of(folder, song):
@@ -106,12 +113,16 @@ def check():
                "-metadata", "artist=Metallica", "-metadata", "album=Metallica", tagged)
         ffmpeg("-f", "lavfi", "-i", "anullsrc=r=44100:cl=mono", "-t", 1, music / "03 - Zombie.mp3")
         (music / "notes.txt").write_text("not audio")
+        ffmpeg("-f", "lavfi", "-i", "anullsrc=r=44100:cl=mono", "-t", 1, music / "Abba - Waterloo.mp3")
+        (music / "Abba - Waterloo.cdg").write_bytes(bytes(24))
         # Found by its tags, not by its folder or file name.
         assert [s["title"] for s in search(str(music), "metallica")] == ["Enter Sandman"]
         assert search(str(music), "sandm")[0]["artist"] == "Metallica", "a word can be typed in part"
         assert search(str(music), "some folder") == [] and search(str(music), "track1") == [], "names don't count when there are tags"
         # No tags: the file's name, without the track number.
         assert search(str(music), "zombie")[0]["title"] == "Zombie"
+        # A .cdg next to it makes it a karaoke song.
+        assert search(str(music), "waterloo")[0]["kind"] == "cdg" and search(str(music), "zombie")[0]["kind"] == "audio"
         hit = search(str(music), "enter sandman")[0]
         assert len(hit["id"]) == 11 and path_of(str(music), hit["id"]) == tagged
         assert json.loads(CACHE.read_text(encoding="utf-8")), "tags are cached"

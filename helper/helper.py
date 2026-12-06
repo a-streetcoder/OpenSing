@@ -184,7 +184,11 @@ def run_job(job, progress):
         else:
             raise make.SongError(NO_SEARCH)
         names = {"title": job.get("title", ""), "artist": job.get("artist", "")}
-        if job.get("where") == "modal":
+        disc = library.graphics(local) if local else None
+        if disc:
+            done = karaoke_disc(folder, progress, original, disc, **names)
+            put(song, "graphics.cdg", disc)
+        elif job.get("where") == "modal":
             done = on_modal(folder, progress, original, info, **names)
         else:
             done = make.make(folder, progress, original, info, **names)
@@ -208,6 +212,22 @@ def run_job(job, progress):
         return {"type": "failed", "id": song, "error": text}
     finally:
         shutil.rmtree(folder, ignore_errors=True)
+
+
+def karaoke_disc(folder, progress, original, disc, title, artist):
+    """A karaoke song the host already has (MP3+G): music without the singer, and a .cdg file of lyric pictures.
+    Nothing is separated or timed. The music is saved as the backing track, and the TV draws the pictures."""
+    progress("Saving the song")
+    tags = library.read_tags(original)
+    if not tags or not tags["duration"]:
+        raise make.SongError("That audio file couldn't be read")
+    make.ffmpeg("-i", original, "-vn", "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", folder / "backing.m4a")
+    # ponytail: the player wants a lead track for every song, so this one gets a silent one. Make the lead optional
+    # in player.js if more kinds of song arrive without a singer.
+    make.ffmpeg("-f", "lavfi", "-i", "anullsrc=r=44100:cl=mono", "-t", tags["duration"], "-c:a", "aac", "-b:a", "32k", folder / "lead.m4a")
+    (folder / "lyrics.json").write_text(json.dumps({"lines": [], "graphics": True}), encoding="utf-8")
+    return {"title": title or tags["title"], "artist": artist or tags["artist"], "duration": tags["duration"], "lyrics": "cdg",
+            "original": str(original), "stats": {"kind": "cdg", "seconds": {}}}
 
 
 def modal_up_to_date(progress):

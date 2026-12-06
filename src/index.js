@@ -9,6 +9,7 @@ const FILES = {
   'lead.m4a': 'audio/mp4',
   'bvox.m4a': 'audio/mp4', // backing vocals; older songs and some duets don't have it
   'lyrics.json': 'application/json',
+  'graphics.cdg': 'application/octet-stream', // a karaoke disc's own lyric pictures (CD+G), for a song added from one
   original: 'application/octet-stream',
   upload: 'application/octet-stream',
 };
@@ -711,7 +712,7 @@ export class Party extends DurableObject {
     if (m.type === 'files') {
       const ws = [...this.byRole('guest'), ...this.byRole('admin')].find((w) => this.who(w).fid === m.rid);
       const items = Array.isArray(m.items) ? m.items.filter((i) => ID.test(i?.id)).slice(0, 20)
-        .map((i) => ({ id: i.id, title: clean(i.title, 150), artist: clean(i.artist, 100), duration: Number(i.duration) || 0 })) : null;
+        .map((i) => ({ id: i.id, title: clean(i.title, 150), artist: clean(i.artist, 100), duration: Number(i.duration) || 0, kind: i.kind === 'cdg' ? 'cdg' : undefined })) : null;
       return this.send(ws, { type: 'files', q: clean(m.q, 120), items });
     }
     if (m.type === 'results') {
