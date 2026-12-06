@@ -188,6 +188,7 @@
   .mix { display: grid; gap: 8px; padding: 12px 14px 10px; background: var(--ground); border: 3px solid #000; }
   .mix label { display: grid; gap: 6px; font-weight: 600; font-size: .88rem; line-height: 1.2; color: var(--muted); white-space: nowrap; min-width: 0; }
   .mix label > span { overflow: hidden; text-overflow: ellipsis; }
+  .mix .doing { font-weight: 700; color: var(--gel); }
   .mix output { font: 850 1.6rem/1 var(--display); font-stretch: 92%; font-variant-numeric: tabular-nums; color: var(--pale); }
   .mix .name { font-weight: 600; font-size: .88rem; line-height: 1.2; color: var(--muted); }
   .mix .step { align-self: end; }
@@ -1757,13 +1758,19 @@ function addEffects(list = [], presets = {}) {
       EFFECTS[e.id] = [e.label, e.tip];
       for (const k of MICS) {
         const id = e.id + k, label = Object.assign(document.createElement('label'), { htmlFor: id, title: e.tip });
-        label.append(`${e.label} `, Object.assign(document.createElement('output'), { id: `${id}Out` }));
+        // Next to its amount: whether it is changing this microphone's voice right now, so "is it on?" has an answer.
+        label.append(`${e.label} `, Object.assign(document.createElement('output'), { id: `${id}Out` }), Object.assign(document.createElement('small'), { id: `${id}Doing`, className: 'doing' }));
+        FX.push(id);
         const range = Object.assign(document.createElement('input'), { id, type: 'range', min: 0, max: 100, title: e.tip });
         $(`fxMore${k}`).append(label, range);
         KNOBS.push(id);
         mics[id] ??= 0;
         if (!remote) range.oninput = () => { mics[id] = +range.value; voice(); };
       }
+    }
+    if (EFFECTS[e.id][0] !== e.label) { // its add-on was changed while OpenSing is open
+      EFFECTS[e.id] = [e.label, e.tip];
+      for (const k of MICS) $(`${e.id}${k}Out`).previousSibling.textContent = `${e.label} `;
     }
     for (const k of MICS) {
       $(e.id + k).disabled = !!e.error;
@@ -1777,7 +1784,16 @@ function addEffects(list = [], presets = {}) {
   }
 }
 const ask = (send) => fetch(VOICE, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(send) }).then((r) => r.json());
-const meters = (r) => MICS.forEach((k) => { $(`meter${k}`).style.width = `${Math.min(100, Math.sqrt(r.peaks?.[k - 1] || 0) * 100)}%`; });
+const FX = []; // the sliders of add-ons' effects
+const meters = (r) => {
+  MICS.forEach((k) => { $(`meter${k}`).style.width = `${Math.min(100, Math.sqrt(r.peaks?.[k - 1] || 0) * 100)}%`; });
+  // An add-on's effect that is turned up says so while its microphone hears something: working, or changing nothing.
+  for (const id of FX) {
+    const heard = (r.peaks?.[id.at(-1) - 1] || 0) > 0.01, did = r.doing?.[id];
+    if (!mics[id] || did === undefined) $(`${id}Doing`).textContent = '';
+    else if (heard) $(`${id}Doing`).textContent = did > 0.02 ? ' working' : ' no change heard';
+  }
+};
 let micsAgain;
 async function voice(send = mics) {
   if (send === mics) store.set('mics', JSON.stringify(mics));

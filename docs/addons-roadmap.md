@@ -134,7 +134,7 @@ The reason add-ons exist: support what we don't own and haven't seen.
   gets a low delay without tuning. Then drivers, for devices the built-in library can't open.
 - **Packs**, as a kind of add-on with no code: presets, song lists, sound-card settings. No warning to install.
 - **More events**: a song starts or ends, a singer joins, the queue changes.
-- **For builders**: a change to an add-on loads without restarting the helper; its errors show on its card;
+- **For builders**: more of what a card can show while one is being built: its log, and how long each part took;
   `addons.py new` starts one from a template.
 
 ### Stage 3: making songs, and where sound goes

@@ -34,8 +34,9 @@ In OpenSing:
 3. A card called Hello appears. Type a greeting and choose Save.
 4. Open Add a song, search for "hello", and add the result. It plays, with its words.
 
-A folder loaded this way is read from where it is, so you can edit it and see the change the next time the helper
-starts (restart OpenSing, or switch the add-on off and on).
+A folder loaded this way is read from where it is, and OpenSing watches it: save a change to any of its files and
+the add-on is loaded again within a second or two, with nothing restarted. Its card redraws, and an effect changes
+while the microphones stay on. If the change breaks it, its card says why, and mending the file brings it back.
 
 Without the app, from a copy of this repo. Any Python 3.10 or later will do (add `pip install requests` if your add-on
 uses it); nothing else of OpenSing needs to be installed or running:
@@ -225,7 +226,12 @@ helper. So:
 - Be quick. Use numpy on the whole block; don't loop over samples in Python, read files, or call `opensing.settings`
   inside `process` (read settings once, in `create`).
 - If it raises, returns a different number of samples, or takes more than half the time a block lasts ten times in a
-  row, it is switched off for every microphone until OpenSing starts again, and its slider says why.
+  row, it is switched off for every microphone, and its slider says why. It comes back when its add-on's files
+  change or OpenSing starts again.
+- When the add-on's settings change, `create` is called again for each microphone, so a setting read there takes
+  effect at once, without the microphones going off.
+- While an effect is turned up and its microphone hears something, the Sound tab shows "working" beside it, or
+  "no change heard" if what it returns is the same as what it was given.
 - It shares nothing with the add-on's code in the helper except `settings` and `secrets`.
 
 ### A preset
@@ -364,7 +370,9 @@ OpenSing put the files in place.
 
 ## When something goes wrong
 
-- An add-on that fails in `setup` is left out for that run. Its card shows the reason.
+- An add-on that fails in `setup` is left out. Its card shows the reason.
+- When an add-on is loaded again (its files changed), `setup` runs afresh and what the old one registered is dropped.
+  A thread the old one started carries on: have it check `opensing.closed`, which becomes `True`, and stop.
 - A source, store or event handler that fails is logged, and the party carries on without its answer.
 - The helper's log (in the OpenSing window's error screen, or the terminal in a development copy) has the details.
 

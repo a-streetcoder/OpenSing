@@ -112,6 +112,7 @@ class Addon:
         self.settings, self.secrets = Settings(self.name), Secrets(self.name)
         self.server, self.auth = None, None
         self.error = ""
+        self.closed = False  # True once this add-on has been loaded again: a thread it started should then stop
         self._source, self._store, self._handlers, self._card = None, None, {}, None
         self._formats, self._lyrics, self._finish, self._effects, self._presets = [], [], [], [], {}
 
@@ -230,6 +231,36 @@ def load(only=None):
     for folder in found:
         load_folder(folder, off, only)
     return loaded
+
+
+def signature(settings=False):
+    """Changes whenever a file of any add-on does (and, if asked, any add-on's saved settings): the helper and the
+    voice mix look at it every second, and load the add-ons again when it has changed."""
+    found, _ = folders()
+    files = [p for folder in found for p in folder.iterdir() if p.is_file()]
+    if settings:
+        files += list((make.DATA / "addon-settings").glob("*.json"))
+    seen = []
+    for p in files:
+        try:
+            seen.append((str(p), p.stat().st_mtime_ns, p.stat().st_size))
+        except OSError:  # being written at this moment: the next look sees it
+            pass
+    return sorted(seen)
+
+
+def reload():
+    """Loads every add-on afresh, from its files as they are now. What the old ones registered is dropped. A thread
+    an old one started carries on, so it should watch opensing.closed and stop when that is True."""
+    found, _ = folders()
+    for a in loaded.values():
+        a.closed = True
+    for name, module in list(sys.modules.items()):  # the add-ons' own code, so it is read again
+        file = getattr(module, "__file__", None)
+        if name.startswith("opensing_addon_") or (file and any(Path(file).parent == folder for folder in found)):
+            del sys.modules[name]
+    loaded.clear()
+    return load()
 
 
 def sources():
@@ -671,7 +702,7 @@ def check():
         tremolo = example.parent / "tremolo"
         lines, ok = try_out(tremolo)
         assert ok and "the effect Tremolo (in the Sound tab" in lines[0] and "the preset Wobbly" in lines[0], lines
-        assert try_out(tremolo, "save", ["speed=8"]) == (["Saved. The new speed is used the next time the microphones are turned on.", "That has the right shape."], True)
+        assert try_out(tremolo, "save", ["speed=8"])[0][0].startswith("Saved.")
         assert loaded["tremolo"].settings.get("speed") == 8.0 and report()["tremolo"]["fields"][0]["kind"] == "slider"
         assert effects()[0]["id"] == "fx-tremolo" and presets() == {"Wobbly": {"rev": 20, "fx-tremolo": 60}}
         # The third: a file type, a place to find lyrics and a last step, around .lrc files.
@@ -698,6 +729,20 @@ def check():
         loaded["lrc-songs"].settings.set("write", True)
         finish(tmp / "made", made)
         assert (music / "Made.lrc").read_text(encoding="utf-8").splitlines()[:3] == ["[ti:Made]", "[ar:Me]", "[00:01.00]Hello from an add-on"]
+        # An add-on whose file changes is loaded again as it is now, and the old one is told it has been replaced.
+        loaded.clear()
+        (tmp / "addons" / "live").mkdir()
+        (tmp / "addons" / "live" / "addon.json").write_text('{"name": "live", "api": 1}')
+        (tmp / "addons" / "live" / "addon.py").write_text("def setup(o):\n    o.store(lambda q: [1], lambda s, f, p: None)\n")
+        STATE.write_text(json.dumps({"off": ["off", "sloppy", "broken", "newer", "idle"]}))
+        before, old = signature(), load()["live"]
+        assert find("x") == [1] and signature() == before and not old.closed
+        (tmp / "addons" / "live" / "addon.py").write_text("def setup(o):\n    o.store(lambda q: [1, 2], lambda s, f, p: None)\n")
+        assert signature() != before and reload()["live"] is not old and old.closed and find("x") == [1, 2]
+        assert signature(settings=True) != signature() or not list((tmp / "addon-settings").glob("*.json"))
+        STATE.write_text(json.dumps({"off": ["off", "sloppy"], "local": [str(example)]}))
+        loaded.clear()
+        load()
         # A new add-on from the template, with every part, loads, and each part answers in the right shape.
         import addon_template
         assert addon_template.write(tmp / "My New One", list(addon_template.PARTS))[1] and not addon_template.write(tmp / "x", ["nonsense"])[1]

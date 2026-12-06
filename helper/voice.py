@@ -49,22 +49,43 @@ levels = {f"{name}{k}": v for k in range(1, MICS + 1) for name, v in START.items
 stream = opened = None
 count, peaks = 0, [0.0] * MICS
 extras, broken = [], {}  # add-ons' effects, and why any of them was switched off
+added = []  # those effects for each microphone that is on: added[microphone] = [Extra, ...]
 
 
 def load_extras():
     """Add-ons' effects and presets. An add-on that can't be loaded here is left out; the voices carry on."""
-    global extras
+    global extras, added
     try:
         import addons
-        addons.load()
+        addons.reload()
         extras = addons.effects()
         for e in extras:
             for k in range(1, MICS + 1):
                 levels.setdefault(f"{e['id']}{k}", 0.0)
+        broken.clear()
+        if stream:  # the microphones are on: each gets the effects as they are now, and the singing carries on
+            added = [[Extra(e, stream.samplerate) for e in extras] for _ in range(count)]
         return addons.presets()
     except Exception as e:
         logging.warning("The voice mix couldn't load the add-ons: %s", e)
         return {}
+
+
+def watch_extras():
+    """While someone builds an effect, or changes one's settings: when an add-on's files or saved settings change,
+    the effects are made again from them, without the microphones going off."""
+    global PRESETS
+    import addons
+    seen = addons.signature(settings=True)
+    while True:
+        time.sleep(1)
+        try:
+            now = addons.signature(settings=True)
+            if now != seen:
+                seen = now
+                PRESETS = load_extras()
+        except Exception as e:
+            logging.warning("The voice mix couldn't look at the add-ons: %s", e)
 
 
 class Extra:
@@ -72,7 +93,7 @@ class Extra:
     time a block lasts ten times over, and the effect is off for every microphone until OpenSing starts again."""
 
     def __init__(self, effect, rate):
-        self.id, self.rate, self.slow = effect["id"], rate, 0
+        self.id, self.rate, self.slow, self.did = effect["id"], rate, 0, 0.0
         try:
             self.process = effect["create"](rate)
         except Exception as e:
@@ -91,6 +112,9 @@ class Extra:
             broken[self.id] = f"it failed: {e}"[:150]
             return x
         self.slow = self.slow + 1 if time.perf_counter() - began > 0.5 * len(x) / self.rate else 0
+        heard = float(np.abs(x).max())
+        if heard > 0.003:  # how much of the voice it changed, for the Sound tab to show that it is working
+            self.did = max(self.did, float(np.abs(y - x).max()) / heard)
         if self.slow >= 10:
             broken[self.id] = "it is too slow for live sound"
         return y
@@ -210,7 +234,8 @@ def open_card(name, card):
     mic, speakers, api = card
     global count
     count = min(MICS, sd.query_devices(mic)["max_input_channels"])
-    mics, hall, repeat, tones, radios, added = count, None, None, None, None, []
+    global added
+    mics, hall, repeat, tones, radios = count, None, None, None, None
 
     def play(heard, out, frames, time, status):
         get = lambda name: np.array([levels[f"{name}{k + 1}"] for k in range(mics)], np.float32)
@@ -222,7 +247,7 @@ def open_card(name, card):
             if retro[k]:
                 x = x * (1 - retro[k]) + radios[k](x) * retro[k]
             x = tones[k][1](tones[k][0](x, levels[f"bass{k + 1}"]), levels[f"treble{k + 1}"])
-            for extra in added[k]:  # add-ons' effects, each with its own slider
+            for extra in (added[k] if k < len(added) else ()):  # add-ons' effects, each with its own slider
                 amount = levels[f"{extra.id}{k + 1}"]
                 if amount:
                     x = extra(x, amount)
@@ -248,7 +273,7 @@ def open_card(name, card):
     hall, repeat = Hall(stream.samplerate), Repeat(stream.samplerate)
     tones = [(Tone(stream.samplerate, False), Tone(stream.samplerate, True)) for _ in range(mics)]
     radios = [Radio(stream.samplerate) for _ in range(mics)]
-    added[:] = [[Extra(e, stream.samplerate) for e in extras] for _ in range(mics)]
+    added = [[Extra(e, stream.samplerate) for e in extras] for _ in range(mics)]
     stream.start()
     opened = name
 
@@ -284,10 +309,15 @@ def apply(want):
         found, error = {}, str(e)
     heard = [round(p, 3) for p in peaks[:count]]
     peaks[:] = [0.0] * MICS
+    doing = {}  # for each add-on effect that is on: the most it has changed a voice since the last answer
+    for k, mine in enumerate(added if stream else []):
+        for extra in mine:
+            if levels[f"{extra.id}{k + 1}"]:
+                doing[f"{extra.id}{k + 1}"], extra.did = round(extra.did, 2), 0.0
     return {"devices": list(found), "on": bool(stream), "device": opened, "error": error, "mics": count, "peaks": heard,
             "ms": round(sum(stream.latency) * 1000) if stream else None,
             "effects": [{"id": e["id"], "label": e["label"], "tip": e["tip"], "error": broken.get(e["id"], "")} for e in extras],
-            "presets": PRESETS,
+            "presets": PRESETS, "doing": doing,
             **{k: round(v * 100) for k, v in levels.items()}}
 
 
@@ -367,5 +397,6 @@ if __name__ == "__main__":
         # The helper holds a pipe to this program. When the helper stops, the pipe closes and so does this.
         threading.Thread(target=lambda: (sys.stdin.read(), os._exit(0)), daemon=True).start()
         PRESETS = load_extras()
+        threading.Thread(target=watch_extras, daemon=True).start()
         # One request at a time, on the main thread: an ASIO driver only loads on the thread that started first.
         HTTPServer(("127.0.0.1", PORT), Page).serve_forever()

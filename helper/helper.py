@@ -10,6 +10,7 @@ import os
 import shutil
 import subprocess
 import sys
+import threading
 import time
 
 import requests
@@ -422,8 +423,28 @@ class Helper:
             while result and not await self.send(result):
                 await asyncio.sleep(5)
 
+    async def refresh(self):
+        """An add-on's files changed (someone is building one): load the add-ons again, as they are now, and say
+        hello again so admin shows the news. Nothing restarts, and a song being made carries on."""
+        await asyncio.to_thread(addons.reload)
+        make.OWN_LYRICS, library.FORMATS = addons.lyrics, addons.formats()
+        addons.ready(SERVER, AUTH)
+        print(f"Add-ons loaded again: {', '.join(addons.loaded) or 'none'}", flush=True)
+        if self.ws:
+            await self.ws.close()
+
+    def watch(self, loop):
+        seen = addons.signature()
+        while True:
+            time.sleep(1)
+            now = addons.signature()
+            if now != seen:
+                seen = now
+                asyncio.run_coroutine_threadsafe(self.refresh(), loop)
+
     async def run(self):
         global MODAL
+        threading.Thread(target=self.watch, args=(asyncio.get_running_loop(),), daemon=True).start()
         url = SERVER.replace("http", "ws", 1) + "/api/party"
         wait = 1
         while True:

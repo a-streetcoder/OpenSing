@@ -128,9 +128,14 @@ def create(rate):                    # once per microphone, each time the microp
   `ready` doesn't, and nothing in memory is shared with the helper: use `opensing.settings`, read **in `create`**,
   never in `process`.
 - `process` must be fast: vectorised numpy only, no Python loop over samples, no files, no network, no locks. It is
-  switched off (until OpenSing restarts) if it raises, returns the wrong length or a non-finite value, or takes more
+  switched off (until its files change or OpenSing restarts) if it raises, returns the wrong length or a non-finite value, or takes more
   than half a block's duration ten times running.
 - `import numpy` inside `create`, not at the top of `addon.py`: the voice mix has numpy, `try` may not.
+- `create` is called again for every microphone whenever the add-on's files or its `settings` change, with the
+  microphones still on. So a setting read in `create` applies as soon as it is saved, and state kept in `create`
+  starts again then.
+- The Sound tab shows "working" next to an effect that is turned up and changing the voice, and "no change heard"
+  when its output equals its input.
 
 ### `opensing.preset(name, amounts)`: a ready-made mix of effects
 
@@ -277,7 +282,7 @@ the repo copy (delete it to start clean), and secrets go to this computer's keyc
 add-on's folder.
 `try` does not start OpenSing: `"ready"` never happens, `opensing.server` is `None`, and `song_made` is never sent.
 So code that needs the server can only be tried in the app: tell the person to use Settings, Add-ons, **Load from a
-folder**, and restart OpenSing after each change.
+folder**. After that, saving a file reloads the add-on in the running app within a second or two; no restart.
 
 Three working add-ons are in `examples/addons`: `hello` (a card, a setting, a store, an event; read it first),
 `tremolo` (an effect, a preset, a slider field) and `lrc-songs` (a file type, lyrics, a last step and two switches in
@@ -293,6 +298,8 @@ Under `try`, a switch is given as `name=yes` or `name=no` and a slider as `name=
 - Expecting `opensing.server` inside a card action, or inside `try`. It is only set in the helper, after `"ready"`.
 - Looking a new song up in `/api/songs` inside `song_made`. It may not be listed yet: use the dict the handler gets.
 - Keeping state in module variables and expecting a card action to see it. Actions run in another process.
+- A background thread that never ends. The add-on is loaded again whenever its files change, and each load would
+  start another: loop `while not opensing.closed:`.
 - Making a request on every `find` call.
 - Subfolders in the add-on's folder, or files it writes there. Write to a folder the host chose, or keep small values
   in `opensing.settings`.
