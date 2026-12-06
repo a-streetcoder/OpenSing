@@ -74,7 +74,7 @@ python helper/addons.py new my-addon card effect
 
 writes a working add-on into a new folder `my-addon`, with the parts you name: any of `card`, `effect`, `format`,
 `lyrics`, `finish`, `store`, `source`, `maker`, `soundcard`, `look`, `request`, `colours`, `vote`, `guest`,
-`host`, `events`. Each part is a few lines, ready to change. Then try it:
+`host`, `wayin`, `events`. Each part is a few lines, ready to change. Then try it:
 
 ```
 python helper/addons.py try my-addon
@@ -139,6 +139,7 @@ all around one idea. Its card says what it adds.
 | [A maker](#somewhere-else-to-make-songs) | Where songs are made |
 | [A sound card's layout](#a-sound-cards-layout) | Which inputs are microphones |
 | [A look for the TV](#a-look-for-the-tv) | Everything on the TV but the join code |
+| [Another way in](#another-way-in-for-guests) | Where guests join, and what the TV writes for it |
 | [More to fill in with a request](#more-to-fill-in-with-a-request), [more colours](#more-colours), [a button](#a-button-on-each-song-in-the-queue) and [a label](#a-label-on-a-song-in-the-queue) in the queue, [a card](#something-more-for-guests-to-do) | The guests' page, in its own places |
 | [A voice effect](#a-voice-effect) and [a preset](#a-preset) | The microphones |
 | [Events](#events) | Things that happen at the party |
@@ -401,6 +402,30 @@ code of an add-on runs on them.
 Guests are whoever has the party's code: treat what they type as you would anything from a stranger, and keep `run`
 quick, because many can press at once.
 
+### Another way in for guests
+
+```python
+def setup(opensing):
+    def open_up():
+        address = start_my_tunnel(opensing.door)      # yours to write: a tunnel, a relay, a server of your own
+        opensing.join_address(address, shown="party.example.com")
+    opensing.on("ready", open_up)
+```
+
+Guests join over the host's Wi-Fi, at this computer's own address. An add-on can bring them in another way, from
+anywhere it likes, and say where:
+
+- `opensing.door` is an address on this computer (`http://127.0.0.1:` and a port) that OpenSing opens for this. The
+  add-on sends its guests there, by whatever means it has.
+- `opensing.join_address(url, shown=None)` tells OpenSing where guests now join. `url` is the whole address: the QR
+  code on the TV opens it. `shown` is what the TV and admin write for it, if you want something shorter or friendlier
+  than the address itself. `""` gives the Wi-Fi address back.
+
+What OpenSing does on its side: everyone who comes through the door is a guest from outside. They need the party's
+code like any guest, and the host's controls can't be reached that way. Everything else is the add-on's: how guests
+get to the door, who can, and how that connection is kept safe. Say so plainly on its card, because whoever installs
+it is opening their party beyond their Wi-Fi and is trusting you with that.
+
 ### A voice effect
 
 ```python
@@ -525,6 +550,7 @@ add-on uses whichever it needs. OpenSing draws what goes there, in its own look 
 | | The Live tab, and admin on a phone | [A card for the host](#a-card-for-the-host-on-the-live-tab) to use during the party | Built |
 | | Each song in Songs | A button | Later |
 | The TV | The whole page but the join code | [A look](#a-look-for-the-tv) | Built |
+| | The join address and its QR code | [Another way in](#another-way-in-for-guests), written as the add-on likes | Built |
 | | Colours of the singers | [More colours](#more-colours) | Built |
 | | On top of the page | [A box of words](#words-for-everybody): scores, a tally | Built |
 | | On top of the page | Pictures, or anything that moves | Later |

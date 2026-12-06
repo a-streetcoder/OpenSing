@@ -12,7 +12,7 @@ This page is complete: you need nothing else to build one. The longer guide for 
    is registered there, by calling methods on `opensing`. Do nothing slow in `setup`.
 3. It is Python 3.10+, running inside OpenSing's helper process, on the host's computer, with full access. No sandbox.
 4. It can only do what is listed under **The API**. It cannot add sound-card drivers, change the party's rules
-   (turns, requests), run its own code on the TV, phone or admin pages, or restyle the phone and admin pages, which
+   (turns, requests) or the order of the queue, run its own code on the TV, phone or admin pages, or restyle the phone and admin pages, which
    keep OpenSing's look. (It can restyle the TV page with CSS, add a card for guests on their phones, and has its
    own card in admin.) Those are on the
    [roadmap](addons-roadmap.md), not built. Say so if asked for one.
@@ -194,6 +194,26 @@ opensing.show("host", "text")             # words on this add-on's host_card
 - `run` is called from several threads at once: guard shared state with a `threading.Lock`.
 - Colours are permanent for a party once added. `c` must be readable as text on `deep`, and `pale` on `deep`.
 
+### `opensing.door` and `opensing.join_address(url, shown=None)`: another way in for guests
+
+```python
+opensing.door                                   # "http://127.0.0.1:18788" (None under try): send your guests' traffic here
+opensing.join_address("https://party.example.com/tonight", shown="party.example.com")   # QR opens url; TV and admin write shown
+opensing.join_address("")                       # back to this computer's Wi-Fi address
+```
+
+For add-ons that make the party reachable from somewhere other than the host's Wi-Fi (a tunnel, a relay, the
+builder's own server). OpenSing only provides the door and shows the address; you build and secure the route to it.
+
+- Forward plain HTTP and WebSocket traffic to `opensing.door`, keeping the `Host` header your guests used (the page
+  opens a WebSocket to the same host, and OpenSing refuses one whose `Origin` host differs from `Host`).
+- Never forward to OpenSing's main port instead of the door: the door is what marks visitors as from outside.
+  Through it, admin and the host key don't work, by design.
+- Call `join_address` from the helper only (the `ready` event, a `host_card` action), with a whole `http(s)://`
+  address. It is dropped when the add-on is switched off.
+- Start your tunnel in a thread from `ready`; stop it when `opensing.closed` becomes true.
+- State on the add-on's card, in plain words, that it opens the party beyond the Wi-Fi and how.
+
 ### `opensing.guest_card(title, note="", fields=(), actions=())`: more for guests to do, on their phones
 
 ```python
@@ -356,7 +376,7 @@ Read only. Never write to these addresses.
 
 `python helper/addons.py new <folder> <parts...>` writes a working add-on with the parts named (`card`, `effect`,
 `format`, `lyrics`, `finish`, `store`, `source`, `maker`, `soundcard`, `look`, `request`, `colours`, `vote`,
-`guest`, `host`, `events`). Start there and change it, so the shape is right from
+`guest`, `host`, `wayin`, `events`). Start there and change it, so the shape is right from
 the first line.
 
 ## Check your work

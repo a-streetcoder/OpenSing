@@ -26,6 +26,7 @@ add-on as it starts and calls its setup(opensing) once. There the add-on says wh
     opensing.host_button(label, run)             a button for the host on each song in the queue, in admin
     opensing.host_card(title, note, fields, actions)  a card for the host on the Live tab, also on their phone
     opensing.show(where, text)                   words for everybody: "guests", "tv", or "host"
+    opensing.join_address(url), opensing.door    another way in for guests than this Wi-Fi, which the add-on brings
     opensing.effect(name, label, create, tip)    an effect on the microphones, with a slider of its own
     opensing.preset(name, amounts)               a ready-made mix of effects
     opensing.on(event, function)                 "ready" and "song_made"
@@ -229,6 +230,24 @@ class Addon:
             raise Problem('show() goes to "guests", "tv" or "host"')
         if outbox:
             outbox({"type": "show", "addon": self.name, "where": where, "text": str(text)[:300]})
+
+    @property
+    def door(self):
+        """The address of OpenSing's door for add-ons, on this computer (http://127.0.0.1:port), or None when OpenSing
+        isn't running. An add-on that brings guests in another way (a tunnel, a relay, a server of its own) sends
+        them here. Everyone who comes through is a guest from outside: they need the party's code like any guest,
+        and the host's controls can't be reached this way. How they get to the door, and how that is secured, is the
+        add-on's own business."""
+        return __import__("os").environ.get("OPENSING_DOOR") or None
+
+    def join_address(self, url, shown=None):
+        """Where guests join, in place of this computer's address on the Wi-Fi. url is a whole address
+        ("https://party.example.com/tonight"): it is what the QR code opens. shown is what the TV and admin write
+        for it ("party.example.com"); without it, the address itself, less its https://. "" for url gives the Wi-Fi
+        address back. The address must lead to opensing.door.
+        Only from the helper (the "ready" event, a host's press), not from the Add-ons tab's card."""
+        if outbox:
+            outbox({"type": "join", "addon": self.name, "url": str(url)[:200], "shown": str(shown or "")[:60]})
 
     def request_fields(self, fields):
         """More to fill in when someone asks for a song, on the guests' phones: a note for the host, a dedication,

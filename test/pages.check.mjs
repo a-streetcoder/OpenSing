@@ -849,6 +849,13 @@ try {
   for (const where of ['guests', 'tv', 'host']) helper.send(JSON.stringify({ type: 'show', addon: 'hello', where, text: '' }));
   await tv.until(`document.getElementById('extra').hidden`);
 
+  // An add-on's way in: the TV and admin write the address the way the add-on asked, and the QR code opens the real one.
+  helper.send(JSON.stringify({ type: 'join', addon: 'hello', url: 'https://party.example.com/tonight', shown: 'party.example.com' }));
+  await tv.until(`document.getElementById('joinAt').textContent === 'party.example.com'`);
+  await admin.until(`document.getElementById('joinAt').textContent === 'party.example.com'`);
+  helper.send(JSON.stringify({ type: 'join', addon: 'hello', url: '' }));
+  await tv.until(`document.getElementById('joinAt').textContent.startsWith('127.0.0.1')`);
+
   // A look from an add-on restyles the TV, logo and all, wherever the TV page is shown: there is no setting for it, the
   // TV wears it while the add-on is on. The join code stays: a look that hides it, or shrinks it too far, comes off
   // again, and the add-on's own row says why.
@@ -907,7 +914,8 @@ try {
             { name: 'other', title: 'Other', description: 'Another one.', version: '2.0.0' }] }] }) } };
   })()` });
   await inApp.cdp('Page.navigate', { url: `${BASE}/admin#key=${KEY}&join=127.0.0.1:8798` });
-  await inApp.until(`document.getElementById('gear') && document.getElementById('helperState')`);
+  // The page's own script has run (it writes the join address) and the party has said hello, so a click is heard.
+  await inApp.until(`document.getElementById('joinAt').textContent && document.getElementById('code').textContent`);
   await inApp.click(`document.getElementById('tab-addons')`);
   await inApp.until(`document.querySelectorAll('#addonList details.addon').length === 2`);
   const words = (find) => inApp.js(`${find}.innerText`).then((t) => t.split(/\s+/).join(' '));
@@ -923,7 +931,7 @@ try {
   await inApp.type('#addonList details.addon input[type=text]', 'Ciao');
   await inApp.click(`[...document.querySelectorAll('#addonList details.addon button')].find((b) => b.textContent === 'Save')`);
   await inApp.until(`document.getElementById('addonNote-hello').textContent === 'Saved.'`);
-  assert.deepEqual(await inApp.js(`window.opensing.calls[0]`), ['run', 'hello', 'save', { greeting: 'Ciao', mode: 'two', loud: false, speed: 5 }], 'text, a choice, a switch and a slider');
+  assert.deepEqual(await inApp.js(`window.opensing.calls.find((c) => c[0] === 'run')`), ['run', 'hello', 'save', { greeting: 'Ciao', mode: 'two', loud: false, speed: 5 }], 'text, a choice, a switch and a slider');
   assert.ok(await inApp.js(`document.querySelector('#addonList details.addon[data-name=hello]').open`), 'the row stays open when the list is drawn again');
   await inApp.click(`document.querySelector('#addonList .offer button')`);
   await inApp.until(`window.opensing.calls.some((c) => c[0] === 'install')`);

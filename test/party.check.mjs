@@ -272,6 +272,18 @@ try {
   assert.equal(newer.log.filter((m) => m.type === 'guest').length, hostBefore + 2, 'a guest can’t press the host’s buttons, and a button that isn’t there does nothing');
   newer.send({ type: 'show', addon: 'quiz', where: 'guests', text: '' });
   await until(() => ann.state.news.length === 0, 'taken away again');
+  // An add-on may bring guests in another way than this Wi-Fi: it says where they join, and the TV and admin show it.
+  newer.send({ type: 'join', addon: 'quiz', url: 'https://party.example.com/', shown: 'party.example.com tonight' });
+  await until(() => tv.state.join === 'https://party.example.com', 'the TV shows the add-on’s address');
+  assert.equal(tv.state.joinShown, 'party.example.com tonight', 'written the way the add-on asked');
+  assert.equal(admin.state.join, 'https://party.example.com');
+  assert.ok(!('join' in ann.state), 'guests are already in');
+  newer.send({ type: 'join', addon: 'hello', url: 'javascript:alert(1)' });
+  newer.send({ type: 'join', addon: 'hello', url: '' });
+  await sleep(200);
+  assert.equal(tv.state.join, 'https://party.example.com', 'only a web address is taken, and only its own add-on takes it back');
+  newer.send({ type: 'join', addon: 'quiz', url: '' });
+  await until(() => tv.state.join === '', 'back to this computer’s own address');
   // An add-on of the helper's may make songs somewhere else: the host can choose it, and the next song goes there.
   assert.deepEqual(admin.state.machine.makers, [{ id: 'far-away', label: 'Far away' }], 'admin sees the helper’s other makers');
   admin.send({ type: 'set', maker: 'somewhere-unknown' });

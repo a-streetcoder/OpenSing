@@ -65,6 +65,16 @@ try {
     assert.ok(!existsSync(path.join(data, 'helper/addons', pick.name)) && !state().installed[pick.name]);
     console.log(`installed and removed ${pick.name} ${pick.version} from ${offered.length} offered`);
   }
+  // The door for add-ons' ways in: whoever comes through it is from outside, whatever they claim and wherever the
+  // connection was made from (here, this very computer).
+  const http = await import('node:http');
+  const { relay } = await import('../relay.mjs');
+  const inner = http.createServer((req, res) => res.end(req.headers['cf-connecting-ip'])).listen(0, '127.0.0.1');
+  await new Promise((ok) => inner.once('listening', ok));
+  const [door, usual] = await Promise.all([relay({ host: '127.0.0.1', port: 0, inner: inner.address().port, as: 'outside' }), relay({ host: '127.0.0.1', port: 0, inner: inner.address().port })]);
+  const seen = (server) => fetch(`http://127.0.0.1:${server.address().port}/`, { headers: { 'CF-Connecting-IP': '127.0.0.1' } }).then((r) => r.text());
+  assert.deepEqual([await seen(door), await seen(usual)], ['outside', '127.0.0.1'], 'through the door, never this computer');
+  for (const s of [door, usual, inner]) { s.closeAllConnections(); s.close(); }
   console.log('All add-on checks passed');
 } finally {
   rmSync(data, { recursive: true, force: true });

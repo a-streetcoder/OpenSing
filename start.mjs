@@ -15,6 +15,10 @@ const local = `http://127.0.0.1:${PORT}`;
 // Wrangler only listens on this computer, on another port. Phones reach it through the relay (relay.mjs), which
 // tells it each device's real address, so only this computer can use the host key.
 const INNER = PORT + 10000;
+// A door for add-ons that bring guests in from somewhere else than this Wi-Fi (helper/addons.py: opensing.door). It
+// only listens on this computer: the add-on connects its own way in to it. Whoever comes through is a guest from
+// outside, never this computer, so the host's controls can't be reached that way.
+const DOOR = PORT + 10001;
 const wrangler = path.join(root, 'node_modules/wrangler/bin/wrangler.js');
 const tmp = path.join(data, 'helper/.tmp');
 const state = ['--persist-to', path.join(data, '.wrangler/state')]; // the songs and the party
@@ -41,7 +45,7 @@ for (const p of [PORT, INNER]) {
   }
 }
 
-const base = { cwd: root, env: { ...process.env, TMP: tmp, TEMP: tmp, PYTHONUTF8: '1', OPENSING_URL: local } };
+const base = { cwd: root, env: { ...process.env, TMP: tmp, TEMP: tmp, PYTHONUTF8: '1', OPENSING_URL: local, OPENSING_DOOR: `http://127.0.0.1:${DOOR}` } };
 execFileSync(process.execPath, [wrangler, 'd1', 'migrations', 'apply', 'opensing', '--local', ...state], {
   ...base, stdio: ['ignore', 'ignore', 'inherit'], env: { ...base.env, CI: '1' },
 });
@@ -70,6 +74,7 @@ running.push(worker);
 worker.on('exit', (code) => { if (!stopping) { console.error('The Worker stopped.'); stop(code || 1); } });
 try {
   await relay({ host: lan ? '0.0.0.0' : '127.0.0.1', port: PORT, inner: INNER });
+  await relay({ host: '127.0.0.1', port: DOOR, inner: INNER, as: 'outside' }).catch(() => {}); // without it, add-ons have no door
 } catch (e) {
   console.error(`Couldn’t open port ${PORT}: ${e.message}`);
   stop(1);

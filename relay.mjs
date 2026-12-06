@@ -6,19 +6,20 @@ import net from 'node:net';
 
 const address = (socket) => (socket.remoteAddress ?? '').replace(/^::ffff:/, '');
 
-// Headers as received, minus any CF-Connecting-IP the device sent, plus the real one.
-function headers(req) {
+// Headers as received, minus any CF-Connecting-IP the device sent, plus the real one. Through the door for add-ons'
+// ways in (as), every visitor is marked as from outside, whatever brought them here.
+function headers(req, as) {
   const out = [];
   for (let i = 0; i < req.rawHeaders.length; i += 2) {
     if (req.rawHeaders[i].toLowerCase() !== 'cf-connecting-ip') out.push([req.rawHeaders[i], req.rawHeaders[i + 1]]);
   }
-  out.push(['CF-Connecting-IP', address(req.socket)]);
+  out.push(['CF-Connecting-IP', as ?? address(req.socket)]);
   return out;
 }
 
-export function relay({ host, port, inner }) {
+export function relay({ host, port, inner, as }) {
   const server = http.createServer((req, res) => {
-    const up = http.request({ host: '127.0.0.1', port: inner, method: req.method, path: req.url, headers: headers(req) }, (r) => {
+    const up = http.request({ host: '127.0.0.1', port: inner, method: req.method, path: req.url, headers: headers(req, as) }, (r) => {
       res.writeHead(r.statusCode, r.rawHeaders);
       r.pipe(res);
     });
@@ -28,7 +29,7 @@ export function relay({ host, port, inner }) {
   // WebSockets: send the upgrade request on with the real address, then join the two connections.
   server.on('upgrade', (req, socket, head) => {
     const up = net.connect(inner, '127.0.0.1', () => {
-      up.write(`${req.method} ${req.url} HTTP/1.1\r\n${headers(req).map(([k, v]) => `${k}: ${v}`).join('\r\n')}\r\n\r\n`);
+      up.write(`${req.method} ${req.url} HTTP/1.1\r\n${headers(req, as).map(([k, v]) => `${k}: ${v}`).join('\r\n')}\r\n\r\n`);
       if (head.length) up.write(head);
       socket.pipe(up).pipe(socket);
     });

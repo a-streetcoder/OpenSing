@@ -141,6 +141,20 @@ PARTS = {
                        actions=[{"name": "go", "label": "Announce", "run": announce, "primary": True}])
     opensing.host_button("Shout out", lambda entry: (opensing.show("tv", f"Next up: {entry['singer']}!"), "On the TV.")[1])
 ''',
+    "wayin": '''
+    # --- Another way in for guests than the host's Wi-Fi. OpenSing gives a door on this computer (opensing.door) and
+    # shows the address you say. Getting guests to that door, and keeping that safe, is this add-on's job.
+    def open_up():
+        if not opensing.door:
+            return
+        # Start your tunnel or relay here, sending its traffic to opensing.door and keeping the Host header guests
+        # used. Then say where guests join: the QR code opens the address, and the TV writes `shown`.
+        address = opensing.settings.get("address", "")   # e.g. "https://party.example.com"
+        if address:
+            opensing.join_address(address, shown=address.split("//", 1)[-1])
+
+    opensing.on("ready", open_up)
+''',
     "guest": '''
     # --- Something more for guests to do, on their phones (a More tab on their page). OpenSing draws the card in
     # its own look; a press runs here, in the helper, and the answer goes back to that guest.

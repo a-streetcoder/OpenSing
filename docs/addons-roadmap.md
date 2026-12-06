@@ -88,6 +88,7 @@ step is one fixed method today.
 | Who may ask for a song | Open, ask the host, closed | A **request rule**: tickets, limits | 4 |
 | Between songs | A break of a set length | A **break**: what happens, and for how long | 4 |
 | Telling the outside world | Nothing | Events to lights, chat, a scoreboard | 2, with the events |
+| How guests reach the party | This computer's address on the Wi-Fi | **Another way in**: the add-on brings guests to a door OpenSing opens for it, and says what address to show. How it gets them there is its own | Built |
 
 ### Screens
 

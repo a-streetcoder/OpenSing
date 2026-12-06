@@ -460,12 +460,14 @@ const qrBox = $('qr').attachShadow({ mode: 'closed' });
 $('qr').textContent = 'QR'; // never shown; it keeps the box from counting as empty
 function showJoin({ code }, closed) {
   $('join').hidden = closed;
-  const shown = `${code}|${look.id}`;
+  // Where guests join: this computer's address on the Wi-Fi, or the one an add-on's way in gave.
+  const at = state.join || `${location.protocol}//${joinAt}`;
+  const shown = `${code}|${look.id}|${at}|${state.joinShown}`;
   if (shown === shownCode) return;
   shownCode = shown;
-  $('joinAt').textContent = joinAt;
+  $('joinAt').textContent = (state.join && state.joinShown) || at.replace(/^https?:\/\//, '');
   $('joinCode').textContent = `Code ${code}`;
-  qrBox.innerHTML = `<style>svg { display: block; width: 100%; height: auto; }</style>${renderSVG(`${location.protocol}//${joinAt}/#code=${code}`, { border: 4, whiteColor: look.id ? '#fff' : 'none' })}`; // scanners need the empty border
+  qrBox.innerHTML = `<style>svg { display: block; width: 100%; height: auto; }</style>${renderSVG(`${at}/#code=${code}`, { border: 4, whiteColor: look.id ? '#fff' : 'none' })}`; // scanners need the empty border
 }
 
 // A look restyles everything on this page except that guests must still be able to join. If, with the look on, the QR

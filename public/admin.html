@@ -1496,6 +1496,7 @@ const REQUESTS = {
 
 function show() {
   showHostCards();
+  $('joinAt').textContent = (state.join && state.joinShown) || (state.join || joinAt).replace(/^https?:\/\//, ''); // an add-on's way in, or this Wi-Fi
   // The app may always play sound; Chrome may once the page has had a click (such as the one on "Sound here").
   if (inApp || navigator.userActivation?.hasBeenActive) wake();
   const { current: cur, queue, pending, set, playing, rest } = state;

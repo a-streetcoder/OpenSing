@@ -86,7 +86,9 @@ export default {
       if (request.headers.get('Upgrade') !== 'websocket') return new Response('Expected WebSocket', { status: 426 });
       // Browsers always send Origin on a WebSocket. Refuse other sites; the helper sends none.
       const origin = request.headers.get('Origin');
-      if (origin && origin !== url.origin) return new Response('Wrong origin', { status: 403 });
+      // The same host is enough: through an add-on's way in the page may be https while this server is plain http.
+      const from = (() => { try { return new URL(origin).host; } catch { return ''; } })();
+      if (origin && from !== url.host) return new Response('Wrong origin', { status: 403 });
       // ponytail: one party. Use a room code as the name when several hosts need it.
       return env.PARTY.getByName('main').fetch(request);
     }
@@ -274,7 +276,7 @@ export class Party extends DurableObject {
         msg.queueButtons = (helper && this.who(this.helper()).machine?.queue) || []; // a button on each song in the queue
         msg.news = Object.values(this.s.shown?.guests ?? {}); // a line from each add-on that has something to tell everyone
         msg.requestFields = (helper && this.who(this.helper()).machine?.request) || []; // more to fill in with a request
-      } else Object.assign(msg, { set, playing, take, session: this.s.session, lookStamp: this.s.lookStamp ?? 0, tvBox: Object.values(this.s.shown?.tv ?? {}) });
+      } else Object.assign(msg, { set, playing, take, session: this.s.session, lookStamp: this.s.lookStamp ?? 0, join: this.s.join?.url ?? '', joinShown: this.s.join?.shown ?? '', tvBox: Object.values(this.s.shown?.tv ?? {}) });
       if (role === 'admin') {
         msg.pending = pending.map((q) => this.view(q));
         msg.wishes = wishes.map((w) => ({ ...w, job: jobView(jobs[w.song]) }));
@@ -427,6 +429,7 @@ export class Party extends DurableObject {
         makers: Array.isArray(m.makers) ? m.makers.slice(0, 10).filter((x) => /^[a-z0-9][a-z0-9-]{0,39}$/.test(x?.id)).map((x) => ({ id: x.id, label: clean(x.label, 30) || x.id })) : [] };
       this.ctx.storage.kv.put('machine', this.machine);
       // Words an add-on is showing stay only while that add-on is there.
+      if (this.s.join && !Object.hasOwn(this.machine.addons, this.s.join.addon)) this.s.join = null; // its way in went with it
       for (const where of Object.values(this.s.shown ?? {})) for (const addon of Object.keys(where)) if (!Object.hasOwn(this.machine.addons, addon)) delete where[addon];
       // Colours add-ons bring are kept for good, in the order they came: singers and songs remember a colour by its
       // place in the list, so one mustn't move or go when its add-on does.
@@ -830,6 +833,14 @@ export class Party extends DurableObject {
     if (m.type === 'guestDone') {
       const ws = [...this.byRole('guest'), ...this.byRole('admin')].find((w) => this.who(w).xid === m.rid);
       return ws && this.send(ws, { type: 'extra', addon: clean(m.addon, 40), ok: m.ok === true, text: clean(m.text, 300), toast: m.toast === true });
+    }
+    if (m.type === 'join') { // an add-on's way in: where guests join, in place of this computer's own address
+      const addon = clean(m.addon, 40), url = clean(m.url, 200);
+      if (!/^[a-z0-9][a-z0-9-]{0,39}$/.test(addon)) return;
+      const ok = /^https?:\/\/[^\s/?#]+[^\s]*$/i.test(url);
+      // shown: the words to display for it, if the add-on wants other than the address itself.
+      this.s.join = ok ? { addon, url: url.replace(/\/+$/, ''), shown: clean(m.shown, 60) } : this.s.join?.addon === addon ? null : this.s.join;
+      return this.commit();
     }
     if (m.type === 'show') { // an add-on's words for everybody: the guests, the TV, or the host's card
       const addon = clean(m.addon, 40), text = typeof m.text === 'string' ? m.text.replace(/[^\S\n]+/g, ' ').trim().slice(0, 300) : '';
