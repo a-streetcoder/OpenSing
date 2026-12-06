@@ -148,6 +148,10 @@ About `find`:
 - You may return songs this computer already has: OpenSing leaves those out itself.
 - `kind` is `"cdg"` for a song whose `lyrics` word is `cdg`, `"video"` for `video`, and `"audio"` for everything else.
 - Several stores can be installed at once. All are searched, and for `fetch` the first that has the song supplies it.
+- **`opensing.keep(song_id)`** brings one of your store's songs into this computer's library now, without anyone
+  asking for it: for a store that wants its whole collection listed under Songs and playable with no internet. The
+  helper takes them one at a time, through your `fetch`, and never while a song is being made; a song already here
+  is left alone. Call it once for each song (from a thread started at `ready`, say), not on every pass.
 
 ### `opensing.format(extensions, read, name, about=None)`: a kind of file in the music folder
 
@@ -439,6 +443,7 @@ opensing.log("text") # the helper's log
 opensing.name, opensing.title, opensing.version, opensing.folder   # from addon.json; folder is a pathlib.Path
 opensing.closed      # True once this add-on has been loaded again: threads you started should stop
 opensing.refresh()   # have status() and ready() asked again now
+opensing.keep(song_id)   # bring one of your store's songs into this computer's library now
 opensing.burst("🔥", by="Ann")   # floats up the TV and fades; where="across", phones=True
 opensing.tv_css(css)             # styles for the TV, on top of any look
 opensing.scene("fireworks", seconds=5, text="Bravo!")   # your own animation, drawn by those styles

@@ -181,6 +181,10 @@ opensing.store(find, fetch)
 
 Several stores can be installed at once: all are searched, and the first that has a song supplies it.
 
+A song from a store comes to this computer when someone asks for it. A store that wants them all here, listed
+under Songs and playable without the internet, calls `opensing.keep(id)` for each: the helper brings them in one
+at a time, through `fetch`, when it isn't making a song.
+
 [A finished song](#a-finished-song) says what those files are. The simplest store keeps the files OpenSing made,
 unchanged, and gets them from [OpenSing on this computer](#opensing-on-this-computer).
 

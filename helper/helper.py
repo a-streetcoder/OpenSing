@@ -88,6 +88,8 @@ def run_job(job, progress):
         folder.mkdir(parents=True)
         local = library.path_of(job.get("folder"), song)
         ready = addons.fetch(song, folder, progress)  # an add-on may keep it made already
+        if job.get("keep") and not ready:  # asked for by an add-on, from its store: it is never made here instead
+            raise make.SongError("No store has it")
         kind = local and library.FORMATS.get(local.suffix.lower())
         if not ready and kind:  # a kind of file an add-on reads: it hands over a finished song
             ready = kind["read"](local, folder, progress)
@@ -312,6 +314,26 @@ class Helper:
             song = {k: result.get(k) for k in ("id", "title", "artist", "duration", "lyrics")}
             self.spawn(asyncio.to_thread(addons.emit, "song_made", song))
 
+    async def keeper(self):
+        """Brings in the songs add-ons asked to keep here (opensing.keep), one at a time, and never while a song is
+        being made: that one has people waiting."""
+        while True:
+            song = await self.keeps.get()
+            try:
+                while self.busy:
+                    await asyncio.sleep(5)
+                if song in await asyncio.to_thread(saved_songs):
+                    continue
+                result = await asyncio.to_thread(run_job, {"id": song, "keep": True}, lambda step: None)
+                if result["type"] == "done":
+                    _saved["ids"].add(song)
+                    await self.send(result)
+                    print(f"Kept {result.get('title')}", flush=True)
+                else:
+                    logging.warning("Couldn't keep %s: %s", song, result.get("error"))
+            except Exception as e:
+                logging.warning("Couldn't keep %s: %s", song, e)
+
     async def recheck(self):
         """Once each time the helper starts. A new song waits for one recheck at most, because they take turns."""
         try:
@@ -351,6 +373,8 @@ class Helper:
         self.refreshed = 0
 
         def outbox(message):  # what add-ons send the party: labels, words to show, a way in
+            if message.get("type") == "keep":  # opensing.keep(): a song to bring from a store, in its turn
+                return loop.call_soon_threadsafe(self.keeps.put_nowait, message["song"])
             if message.get("type") != "refresh":
                 return asyncio.run_coroutine_threadsafe(self.send(message), loop)
             # opensing.refresh(): say hello again, so every card's status and every maker's readiness is asked afresh
@@ -358,6 +382,8 @@ class Helper:
                 self.refreshed = time.time()
                 asyncio.run_coroutine_threadsafe(self.ws.close(), loop)
         addons.outbox = outbox
+        self.keeps = asyncio.Queue()
+        self.spawn(self.keeper())
         url = SERVER.replace("http", "ws", 1) + "/api/party"
         wait = 1
         while True:

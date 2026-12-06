@@ -340,6 +340,14 @@ class Addon:
         if outbox:
             outbox({"type": "nowOn", "addon": self.name, "on": bool(on)})
 
+    def keep(self, song):
+        """Brings a song this add-on's store has into this computer's library now, without anyone asking for it: for a
+        store that wants its whole collection here, listed under Songs and ready when the internet isn't. The helper
+        takes them one at a time, when it isn't making a song, through the store's own fetch(). One that is here
+        already is left alone. From anywhere in the helper."""
+        if outbox:
+            outbox({"type": "keep", "addon": self.name, "song": str(song)})
+
     def refresh(self):
         """Asks OpenSing to look at this add-on again now: its card's status() and its makers' ready() are asked
         afresh and admin is told. For when something changed by itself (a connection dropped, a download ended).
@@ -977,7 +985,7 @@ def try_out(folder, what=None, arg=None):
     # What the add-on shows and labels is printed, since nothing is there to draw it.
     global outbox, TRY
     TRY = True
-    outbox = lambda m: out.append("refresh()" if m["type"] == "refresh" else f"burst({m['text']!r}" + (f", by={m['by']!r}" if m["by"] else "") + ("" if m["where"] == "right" else f", where={m['where']!r}") + (", phones=True)" if m["phones"] else ")") if m["type"] == "burst"
+    outbox = lambda m: out.append("refresh()" if m["type"] == "refresh" else f"keep({m['song']!r})" if m["type"] == "keep" else f"burst({m['text']!r}" + (f", by={m['by']!r}" if m["by"] else "") + ("" if m["where"] == "right" else f", where={m['where']!r}") + (", phones=True)" if m["phones"] else ")") if m["type"] == "burst"
                                   else m["text"] if m["type"] == "note" else f"scene({m['name']!r}, seconds={m['seconds']:g}" + (f", text={m['text']!r})" if m["text"] else ")") if m["type"] == "scene"
                                   else f"now_buttons_on({m['on']})" if m["type"] == "nowOn" else f"show({m['where']!r}): {m['text']}" if m["type"] == "show" else f"label({m['qid']!r}): {m['text']}" if m["type"] == "label"
                                   else f"join_address: {m['url']} (shown as {m['shown'] or 'the address'})" if m["type"] == "join" else str(m))
