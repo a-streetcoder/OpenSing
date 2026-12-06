@@ -22,12 +22,14 @@ add-on as it starts and calls its setup(opensing) once. There the add-on says wh
 An add-on that fails is switched off for this run, with the reason on its card, and the party carries on.
 
     python addons.py --check                     tests this file with the example add-on
+    python addons.py try <folder> [...]          tries an add-on from its folder, without the app (docs/addons.md)
     python addons.py run <name> <action>         what the app runs for a card's button (the card's values on stdin)
 """
 import importlib.util
 import json
 import logging
 import sys
+import tempfile
 from pathlib import Path
 
 import make
@@ -142,35 +144,41 @@ def folders():
     return [p for p in found if (p / "addon.json").is_file()], set(state.get("off", []))
 
 
+def load_folder(folder, off=(), only=None):
+    """Loads the add-on in one folder, unless it's loaded, off, or not the one wanted. Returns it, or None."""
+    try:
+        about = json.loads((folder / "addon.json").read_text(encoding="utf-8"))
+        name = about.get("name")
+        if not isinstance(name, str) or not NAME.fullmatch(name):
+            raise ValueError("its name must be lower-case letters, digits and hyphens")
+    except (OSError, ValueError, AttributeError) as e:
+        logging.warning("The add-on in %s has no usable addon.json: %s", folder, e)
+        return None
+    if name in loaded or name in off or (only and name != only):
+        return None
+    addon = loaded[name] = Addon(folder, about)
+    try:
+        if about.get("api") != API:
+            raise Problem(f"It was made for another version of OpenSing (add-on API {about.get('api')}, this is {API})")
+        spec = importlib.util.spec_from_file_location(f"opensing_addon_{name.replace('-', '_')}", folder / "addon.py")
+        module = importlib.util.module_from_spec(spec)
+        sys.path.append(str(folder))  # so the add-on can keep code in files of its own next to addon.py
+        sys.modules[spec.name] = module
+        spec.loader.exec_module(module)
+        module.setup(addon)
+    except Exception as e:
+        addon.error = str(e)[:200] or type(e).__name__
+        addon._source = addon._store = addon._card = None
+        addon._handlers = {}
+        logging.warning("The %s add-on didn't load: %s", name, e)
+    return addon
+
+
 def load(only=None):
     """Loads the add-ons that aren't loaded yet. Returns them all, by name."""
     found, off = folders()
     for folder in found:
-        try:
-            about = json.loads((folder / "addon.json").read_text(encoding="utf-8"))
-            name = about.get("name")
-            if not isinstance(name, str) or not NAME.fullmatch(name):
-                raise ValueError("its name must be lower-case letters, digits and hyphens")
-        except (OSError, ValueError, AttributeError) as e:
-            logging.warning("The add-on in %s has no usable addon.json: %s", folder, e)
-            continue
-        if name in loaded or name in off or (only and name != only):
-            continue
-        addon = loaded[name] = Addon(folder, about)
-        try:
-            if about.get("api") != API:
-                raise Problem(f"It was made for another version of OpenSing (add-on API {about.get('api')}, this is {API})")
-            spec = importlib.util.spec_from_file_location(f"opensing_addon_{name.replace('-', '_')}", folder / "addon.py")
-            module = importlib.util.module_from_spec(spec)
-            sys.path.append(str(folder))  # so the add-on can keep code in files of its own next to addon.py
-            sys.modules[spec.name] = module
-            spec.loader.exec_module(module)
-            module.setup(addon)
-        except Exception as e:
-            addon.error = str(e)[:200] or type(e).__name__
-            addon._source = addon._store = addon._card = None
-            addon._handlers = {}
-            logging.warning("The %s add-on didn't load: %s", name, e)
+        load_folder(folder, off, only)
     return loaded
 
 
@@ -237,19 +245,130 @@ def report():
     return out
 
 
-def run(name, action, values):
-    """A card's button. Returns the line to show."""
-    addon = load(only=name).get(name)
-    if not addon or addon.error:
-        raise Problem(addon.error if addon else "That add-on isn't installed or is switched off")
+def run_action(addon, action, values):
     todo = next((x["run"] for x in (addon._card or {}).get("actions", []) if x["name"] == action), None)
     if not todo:
         raise Problem("That add-on can't do that")
     return todo(values)
 
 
+def run(name, action, values):
+    """A card's button. Returns the line to show."""
+    addon = load(only=name).get(name)
+    if not addon or addon.error:
+        raise Problem(addon.error if addon else "That add-on isn't installed or is switched off")
+    return run_action(addon, action, values)
+
+
+SONG_ID = __import__("re").compile(r"[A-Za-z0-9_-]{11}")
+
+
+def faults_in_songs(items, kinds=False):
+    """What's wrong with a list of songs from search or find, in words for whoever is building the add-on."""
+    if not isinstance(items, list):
+        return [f"it must return a list, not {type(items).__name__}"]
+    faults = []
+    for n, x in enumerate(items):
+        if not isinstance(x, dict):
+            faults.append(f"result {n} must be a dict")
+            continue
+        if not isinstance(x.get("id"), str) or not SONG_ID.fullmatch(x["id"]):
+            faults.append(f"result {n}: \"id\" must be exactly 11 letters, digits, - or _ (got {x.get('id')!r})")
+        for key in ("title", "artist"):
+            if not isinstance(x.get(key), str):
+                faults.append(f"result {n}: \"{key}\" must be text")
+        if not isinstance(x.get("duration"), (int, float)):
+            faults.append(f"result {n}: \"duration\" must be a number of seconds")
+        if kinds and x.get("kind") not in ("audio", "cdg", "video"):
+            faults.append(f"result {n}: \"kind\" must be audio, cdg or video")
+    return faults
+
+
+def faults_in_song(ready, folder):
+    """What's wrong with what a store's fetch returned and wrote."""
+    if not isinstance(ready, dict):
+        return [f"it must return a dict or None, not {type(ready).__name__}"]
+    faults = [f"\"{key}\" is missing" for key in ("title", "artist", "duration", "lyrics", "files") if key not in ready]
+    names = ready.get("files") if isinstance(ready.get("files"), list) else []
+    allowed = ("backing.m4a", "lead.m4a", "bvox.m4a", "lyrics.json", "video.mp4", "graphics.cdg")
+    faults += [f"\"files\" has {name!r}, which isn't one of {', '.join(allowed)}" for name in names if name not in allowed]
+    faults += [f"\"files\" must have {name}: every song has it" for name in ("backing.m4a", "lead.m4a", "lyrics.json") if name not in names]
+    faults += [f"{name} is in \"files\" but wasn't written into the folder" for name in names if not (folder / name).is_file()]
+    if (folder / "lyrics.json").is_file():
+        try:
+            words = json.loads((folder / "lyrics.json").read_text(encoding="utf-8"))
+            for n, line in enumerate(words["lines"]):
+                if not all(isinstance(line.get(k), (int, float)) for k in ("t", "e")) or not isinstance(line.get("words"), list):
+                    faults.append(f"lyrics.json: line {n} needs \"t\", \"e\" (seconds) and \"words\"")
+                elif not all(isinstance(w.get("w"), str) and isinstance(w.get("t"), (int, float)) and isinstance(w.get("e"), (int, float)) for w in line["words"]):
+                    faults.append(f"lyrics.json: each word of line {n} needs \"w\" (text), \"t\" and \"e\" (seconds)")
+        except (ValueError, KeyError, TypeError, AttributeError) as e:
+            faults.append(f"lyrics.json can't be read: it must be {{\"lines\": [...]}} ({e})")
+    return faults
+
+
+def try_out(folder, what=None, arg=None):
+    """Loads the add-on in a folder and tries one thing, checking the answer's shape. For building an add-on without
+    the app: nothing here needs OpenSing to be running. Returns the lines to print; the last says whether it's right."""
+    folder = Path(folder).resolve()
+    if not (folder / "addon.json").is_file() or not (folder / "addon.py").is_file():
+        return [f"{folder} isn't an add-on: it needs addon.json and addon.py"], False
+    loaded.clear()
+    logging.disable(logging.WARNING)
+    addon = load_folder(folder)
+    if not addon:
+        return ["addon.json can't be used: it needs a \"name\" of lower-case letters, digits and hyphens"], False
+    if addon.error:
+        return [f"It didn't load: {addon.error}"], False
+    out, faults = [], []
+    show = lambda value: out.append(json.dumps(value, indent=2, ensure_ascii=False))
+    actions = [x["name"] for x in (addon._card or {}).get("actions", [])]
+    if not what:
+        out.append(f"{addon.title} {addon.version} loaded. It offers: " + (", ".join(
+            [k for k, v in (("a source", addon._source), ("a store", addon._store), ("a card", addon._card)) if v]
+            + [f"a handler for {e}" for e in addon._handlers]) or "nothing yet"))
+        out.append("Try: " + ", ".join((["search <text>", "get <id>"] if addon._source else []) + (["find <text>", "fetch <id>"] if addon._store else [])
+                                        + (["card"] + [f"{a} '{{...}}'" for a in actions] if addon._card else [])))
+    elif what in ("search", "find"):
+        have = addon._source if what == "search" else addon._store
+        if not have:
+            return [f"This add-on has no {'source' if what == 'search' else 'store'}, so there's no {what}"], False
+        found = have[what](arg or "")
+        show(found)
+        faults = faults_in_songs(found["items"] if what == "search" and isinstance(found, dict) and "items" in found else found, kinds=what == "find")
+    elif what in ("get", "fetch"):
+        have = addon._source if what == "get" else addon._store
+        if not have:
+            return [f"This add-on has no {'source' if what == 'get' else 'store'}, so there's no {what}"], False
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            got = have[what](arg or "", tmp) if what == "get" else have[what](arg or "", tmp, lambda text: out.append(f"progress: {text}"))
+            wrote = sorted(f"{p.name} ({p.stat().st_size} bytes)" for p in tmp.iterdir())
+            if what == "fetch":
+                show(got)
+                faults = faults_in_song(got, tmp) if got is not None else []
+                out.append("It has that song. It wrote: " + ", ".join(wrote) if got is not None else "None: it doesn't have that song, so OpenSing would make it")
+            else:
+                ok = isinstance(got, tuple) and len(got) == 2 and Path(got[0]).is_file() and (got[1] is None or isinstance(got[1], dict))
+                show([str(got[0]), got[1]] if ok else repr(got))
+                faults = [] if ok else ["it must return (the path of the audio file it saved in the folder, details or None)"]
+                out.append("It wrote: " + ", ".join(wrote))
+    elif what == "card":
+        show(report()[addon.name])
+    elif what in actions:
+        try:
+            out.append(str(run_action(addon, what, json.loads(arg or "{}"))))
+        except Problem as e:
+            out.append(f"It refused, in its own words: {e}")
+    else:
+        return [f"There's no {what!r} to try. Without anything after the folder, it lists what this add-on offers."], False
+    out += [f"WRONG: {fault}" for fault in faults]
+    if what and not faults:
+        out.append("That has the right shape.")
+    return out, not faults
+
+
 def check():
-    import tempfile
     global ROOT, STATE
     example = Path(__file__).resolve().parent.parent / "examples" / "addons" / "hello"
     with tempfile.TemporaryDirectory() as tmp:
@@ -259,24 +378,28 @@ def check():
             ("newer", '{"name": "newer", "api": 99}', "def setup(opensing):\n    pass\n"),
             ("off", '{"name": "off", "api": 1}', "def setup(opensing):\n    pass\n"),
             ("Bad Name", '{"name": "Bad Name", "api": 1}', "def setup(opensing):\n    pass\n"),
+            ("sloppy", '{"name": "sloppy", "api": 1}', "def setup(opensing):\n    opensing.store(lambda q: [{'id': 'short', 'title': 1}], lambda s, f, p: {'files': ['x.mp3']})\n"),
         ]:
             (tmp / "addons" / name).mkdir(parents=True)
             (tmp / "addons" / name / "addon.json").write_text(about)
             (tmp / "addons" / name / "addon.py").write_text(code)
         ROOT, STATE = tmp / "addons", tmp / "addons.json"
-        STATE.write_text(json.dumps({"off": ["off"], "local": [str(example)]}))
+        STATE.write_text(json.dumps({"off": ["off", "sloppy"], "local": [str(example)]}))
         make.DATA = tmp
         loaded.clear()
         logging.disable(logging.WARNING)
         assert sorted(load()) == ["broken", "hello", "newer"], sorted(loaded)
         assert loaded["broken"].error == "no" and "another version" in loaded["newer"].error and not loaded["hello"].error
         hello = loaded["hello"]
-        assert [s["title"] for s in find("hello")] == ["Hello from an add-on"] and find("zzz") == []
-        assert fetch("AAAAAAAAAAA", tmp, print) is None and sources() == []
+        assert [s["title"] for s in find("say hello")] == ["Hello"] and find("zzz") == [] and sources() == []
+        assert fetch("AAAAAAAAAAA", tmp, print) is None, "a song no store has"
+        (tmp / "song").mkdir()
+        got = fetch("hello-addon", tmp / "song", lambda text: None)
+        assert got["files"] == ["backing.m4a", "lead.m4a", "lyrics.json"] and faults_in_song(got, tmp / "song") == [], "the example's song is a whole song"
         said = report()["hello"]
         assert said["title"] == "Hello" and said["fields"][0]["name"] == "greeting" and said["actions"][0] == {"name": "save", "label": "Save", "primary": True}
-        assert said["status"]["text"] == "It says: Hello" and "run" not in json.dumps(report())
-        assert run("hello", "save", {"greeting": "Ciao"}) == "Saved." and report()["hello"]["status"]["text"] == "It says: Ciao"
+        assert said["status"]["text"].startswith("It says: Hello.") and "run" not in json.dumps(report())
+        assert run("hello", "save", {"greeting": "Ciao"}) == "Saved." and report()["hello"]["status"]["values"] == {"greeting": "Ciao"}
         assert hello.settings.get("greeting") == "Ciao" and Settings("hello").file.parent == tmp / "addon-settings"
         for bad in (("hello", "nothing"), ("broken", "save"), ("missing", "save")):
             try:
@@ -287,6 +410,15 @@ def check():
         ready("http://127.0.0.1:1", {})
         emit("song_made", "AAAAAAAAAAA")
         assert hello.server == "http://127.0.0.1:1" and hello.settings.get("made") == 1
+        # Trying an add-on from its folder says what's right and what's wrong with its answers.
+        for args, right, has in [((example,), True, "It offers: a store, a card, a handler for song_made"), ((example, "find", "hello"), True, "right shape"),
+                                 ((example, "fetch", "hello-addon"), True, "It wrote: backing.m4a"), ((example, "fetch", "AAAAAAAAAAA"), True, "OpenSing would make it"),
+                                 ((example, "save", '{"greeting": ""}'), True, "Type a greeting first."), ((example, "search", "x"), False, "no source"),
+                                 ((tmp / "addons" / "sloppy", "find", "x"), False, 'WRONG: result 0: "id" must be exactly 11'),
+                                 ((tmp / "addons" / "sloppy", "fetch", "x"), False, "WRONG: \"files\" must have lead.m4a"),
+                                 ((tmp / "addons" / "broken",), False, "It didn't load: no"), ((tmp,), False, "isn't an add-on")]:
+            lines, ok = try_out(*args)
+            assert ok is right and has in "\n".join(lines), (args[1:], ok, lines)
     print("addons.py: ok")
 
 
@@ -294,6 +426,10 @@ if __name__ == "__main__":
     sys.stdout.reconfigure(encoding="utf-8")
     if "--check" in sys.argv:
         raise SystemExit(check())
+    if sys.argv[1:2] == ["try"]:
+        lines, right = try_out(*sys.argv[2:5])
+        print("\n".join(lines))
+        raise SystemExit(0 if right else 1)
     try:
         print(run(sys.argv[2], sys.argv[3], json.loads(sys.stdin.readline() or "{}")) or "Done.")
     except Problem as e:

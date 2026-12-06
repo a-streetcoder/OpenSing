@@ -1,13 +1,27 @@
-"""The example add-on from docs/addons.md. Copy this folder, rename it, and change it.
+"""The example add-on from docs/addons.md: a card in Settings, one saved value, and a store with one song.
+Copy this folder, rename it, and change it.
 
-To try it: Settings, Add-ons, Load from a folder, and choose this folder.
+Try it in OpenSing: Settings, Add-ons, Load from a folder, and choose this folder. Then search for "hello" in
+Add a song. Or from the command line, without the app:
+
+    python helper/addons.py try examples/addons/hello
+    python helper/addons.py try examples/addons/hello find hello
+    python helper/addons.py try examples/addons/hello fetch hello-addon
+    python helper/addons.py try examples/addons/hello save '{"greeting": "Ciao"}'
 """
+import shutil
+from pathlib import Path
+
+HERE = Path(__file__).parent
+SONG = "hello-addon"  # a song's id: exactly 11 letters, digits, - or _
 
 
 def setup(opensing):
+    # --- A card in Settings. OpenSing draws it from this description; status() fills it in.
     def status():
-        return {"text": f"It says: {opensing.settings.get('greeting', 'Hello')}",
-                "values": {"greeting": opensing.settings.get("greeting", "Hello")}}
+        greeting = opensing.settings.get("greeting", "Hello")
+        return {"text": f"It says: {greeting}. Songs made since it was installed: {opensing.settings.get('made', 0)}.",
+                "values": {"greeting": greeting}}
 
     def save(values):
         greeting = values.get("greeting", "").strip()
@@ -17,23 +31,30 @@ def setup(opensing):
         return "Saved."
 
     opensing.card(
-        note="An example. It keeps a greeting, and adds one result to Add a song when you search for it.",
+        note="An example. It keeps a greeting, and has one short song: search for “hello” in Add a song.",
         fields=[{"name": "greeting", "label": "Greeting", "placeholder": "Hello"}],
         actions=[{"name": "save", "label": "Save", "run": save, "primary": True}],
         status=status,
     )
 
-    # A store: somewhere finished songs are kept. This one has nothing to give, so fetch always passes.
+    # --- A store: somewhere finished songs are kept. This one keeps a single song, in this folder.
     def find(text):
+        """Called as the host types in Add a song."""
         if "hello" not in text.lower():
             return []
-        return [{"id": "hello-addon", "title": f"{opensing.settings.get('greeting', 'Hello')} from an add-on",
-                 "artist": "OpenSing", "duration": 0, "kind": "audio"}]
+        return [{"id": SONG, "title": opensing.settings.get("greeting", "Hello"), "artist": "The Add-ons", "duration": 12, "kind": "audio"}]
 
     def fetch(song, folder, progress):
-        return None
+        """Called when a song is added. Return None for a song this store doesn't have: OpenSing then makes it."""
+        if song != SONG:
+            return None
+        progress("Getting it from the example add-on")
+        for name in ("backing.m4a", "lead.m4a", "lyrics.json"):  # the three files every song has
+            shutil.copyfile(HERE / f"hello-{name}", folder / name)
+        return {"title": opensing.settings.get("greeting", "Hello"), "artist": "The Add-ons", "duration": 12, "lyrics": "aligned",
+                "stats": {"from": "hello add-on"}, "files": ["backing.m4a", "lead.m4a", "lyrics.json"]}
 
     opensing.store(find, fetch)
 
-    # Events: count the songs made on this computer.
+    # --- Events: count the songs made or added on this computer.
     opensing.on("song_made", lambda song: opensing.settings.set("made", opensing.settings.get("made", 0) + 1))
