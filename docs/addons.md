@@ -426,6 +426,10 @@ scene that covers it takes the add-on's styles off. `examples/addons/fireworks` 
 `burst` is for what happens in the moment: a reaction, a cheer. OpenSing draws and moves it, clear of the lyrics,
 and drops the extra ones when too many come at once, so the screen stays readable.
 
+Other add-ons may be showing things too. OpenSing lays out every shared place, gives each add-on a part of its own
+and cuts what doesn't fit (on the TV: six lines for one add-on, three each when several share the box), so nothing
+ever sits on top of anything else. Put what matters first.
+
 `show` is how an add-on tells everyone something that stays: a score, a tally, the question of a quiz. OpenSing draws it, and it stays
 until the add-on changes it or is switched off. Call it from anywhere in the helper: an event, a press, a maker at
 work, a thread of your own. On the TV the box sits clear of the lyrics and the join code, and a

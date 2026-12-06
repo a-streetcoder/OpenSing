@@ -52,6 +52,12 @@ page, not a way for the people using that page to add to it.
   restyle it as `.burst`. Under `try` it prints `burst('🔥', by='Bob')`.
 - **`opensing.now_buttons_on(False)`** hides this add-on's `now_buttons` on every phone, and `True` shows them
   again: a host's off switch. It lasts until changed, also across a restart and a new party.
+- **OpenSing lays out every place add-ons share, and you can't change that.** Each add-on gets a part of its
+  own there, in the order the add-ons were loaded, and parts never overlap: the host's cards on the Live tab are
+  boxes in a grid (your words scroll inside yours past about eight lines); guests' cards are stacked under More;
+  the guests' line shows two lines from each of four add-ons at most; the TV's box shows six lines from one add-on,
+  or three lines each from up to three, and cuts the rest. So put what matters first, keep lines short, and don't
+  count on being the only add-on. A crowd of add-ons is part of OpenSing's own checks.
 - **All `show`, `label` and `burst` text is drawn as plain text.** Each `show` goes to every screen at once: keep
   it to a few a second. A guest's name is 20 characters at most. OpenSing only calls a `now_buttons` `run` with one
   of your labels (12 characters each; an emoji counts as its code points).

@@ -115,8 +115,10 @@ try {
   helper.send(JSON.stringify({ type: 'hello', role: 'helper', key: KEY, busy: null, search: 'on',
     request: [{ name: 'extras.note', label: 'A note for the host', placeholder: 'Anything to say?' }], colours: [{ name: 'Hot pink', c: '#ff4fa3', deep: '#3a0a22', pale: '#ffe6f2' }],
     queue: [{ id: 'hello', label: 'Vote' }], hostButtons: [{ id: 'hello', label: 'Star' }],
-    host: [{ id: 'hello', title: 'Announce', note: 'Tell everyone something.', fields: [{ name: 'say', label: 'What to say' }], actions: [{ name: 'go', label: 'Announce', primary: true }] }],
-    guest: [{ id: 'vote', title: 'Cheer', note: 'Cheer for whoever is singing.', fields: [{ name: 'for', label: 'Who for', placeholder: 'A name' }], actions: [{ name: 'cheer', label: 'Cheer', primary: true }] }],
+    host: [{ id: 'hello', title: 'Announce', note: 'Tell everyone something.', fields: [{ name: 'say', label: 'What to say' }], actions: [{ name: 'go', label: 'Announce', primary: true }] },
+      ...['two', 'three', 'four'].map((id) => ({ id, title: `Card ${id}`, note: 'Another add-on’s card, to crowd the page.', fields: [{ name: 'a', label: 'A' }], actions: [{ name: 'on', label: 'Switch on', primary: true }, { name: 'off', label: 'Switch off' }] }))],
+    guest: [{ id: 'vote', title: 'Cheer', note: 'Cheer for whoever is singing.', fields: [{ name: 'for', label: 'Who for', placeholder: 'A name' }], actions: [{ name: 'cheer', label: 'Cheer', primary: true }] },
+      ...['two', 'three'].map((id) => ({ id, title: `More ${id}`, note: 'Another add-on’s card.', fields: [], actions: [{ name: 'go', label: 'Go', primary: true }] }))],
     addons: { hello: { title: 'Hello', version: '1.0.0', error: '', look: true, note: 'An example.', adds: ['the effect Tremolo', 'XYZ files (.xyz)'],
       fields: [{ name: 'greeting', label: 'Greeting' }, { name: 'mode', label: 'Mode', kind: 'choice', options: ['one', { value: 'two', label: 'Two' }] },
         { name: 'loud', label: 'Loud', kind: 'switch' }, { name: 'speed', label: 'Speed', kind: 'slider', min: 1, max: 12 }],
@@ -845,7 +847,30 @@ try {
   await tv.shot('tv-extra');
   await admin.js(`document.getElementById('hostCards').scrollIntoView(); 1`);
   await admin.shot('admin-host-card');
-  for (const where of ['guests', 'tv', 'host']) helper.send(JSON.stringify({ type: 'show', addon: 'hello', where, text: '' }));
+  // A crowd of add-ons: OpenSing lays out every place they share, so however many there are and however much they
+  // say, their parts keep apart from each other and stay inside the page. The TV cuts what doesn't fit.
+  const crowd = ['hello', 'two', 'three', 'four', 'five'];
+  const lots = 'A long line that an add-on wrote without thinking about anybody else. '.repeat(4);
+  for (const addon of crowd) for (const where of ['guests', 'tv', 'host', 'more']) helper.send(JSON.stringify({ type: 'show', addon, where, text: `${addon}\n${lots}\n3\n4\n5\n6` }));
+  const apart = (p, parts, frame) => p.js(`(() => {
+    const r = [...document.querySelectorAll(${JSON.stringify(parts)})].filter((e) => e.checkVisibility()).map((e) => e.getBoundingClientRect());
+    const f = ${frame ? `document.querySelector(${JSON.stringify(frame)}).getBoundingClientRect()` : '{ left: 0, top: -1e9, right: innerWidth, bottom: 1e9 }'};
+    const clash = r.some((a, i) => r.some((b, j) => j > i && a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1));
+    const out = r.some((a) => a.left < f.left - 1 || a.right > f.right + 1 || a.top < f.top - 1 || a.bottom > f.bottom + 1);
+    return { parts: r.length, clash, out };
+  })()`);
+  await tv.until(`document.querySelectorAll('#extra div').length === 3`);
+  await admin.until(`document.getElementById('hostSaid-four')?.textContent.includes('four')`);
+  await phone.until(`document.querySelectorAll('#news div').length === 4`);
+  assert.deepEqual(await apart(admin, '#hostCards .hostCard, #hostCards .hostCard > *'.split(', ')[0]), { parts: 4, clash: false, out: false }, 'the host’s cards keep apart');
+  assert.deepEqual(await apart(tv, '#extra, #join, #logo'), { parts: 3, clash: false, out: false }, 'the TV’s box stays clear of the join code and the logo');
+  assert.ok(await tv.js(`(() => { const r = document.getElementById('extra').getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight && r.right <= innerWidth; })()`), 'and on the screen');
+  assert.deepEqual(await apart(phone, '#news div'), { parts: 4, clash: false, out: false }, 'the guests’ lines keep apart');
+  assert.equal(await phone.overflow(), 0, 'a crowd of add-ons fits a phone');
+  await tv.shot('tv-crowd');
+  await admin.shot('admin-crowd');
+  await phone.shot('phone-crowd');
+  for (const addon of crowd) for (const where of ['guests', 'tv', 'host', 'more']) helper.send(JSON.stringify({ type: 'show', addon, where, text: '' }));
   await tv.until(`document.getElementById('extra').hidden`);
 
   // An add-on's way in: the TV and admin write the address the way the add-on asked, and the QR code opens the real one.

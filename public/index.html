@@ -57,13 +57,18 @@
   /* A reaction an add-on floats up every phone too (opensing.burst with phones). */
   .burst { position: fixed; bottom: 18vh; z-index: 5; font-size: 2.2rem; pointer-events: none; animation: burst-rise 2.6s ease-out forwards; }
   @keyframes burst-rise { from { opacity: 0; transform: translateY(0) scale(.6); } 15% { opacity: 1; } to { opacity: 0; transform: translateY(-45vh); } }
-  #nowBar { display: grid; gap: 8px; }
+  #nowBar { display: grid; gap: 16px; }
   #nowBar[hidden] { display: none; }
   #nowBar div { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
   #nowBar b { flex-basis: 100%; }
   #nowBar button { flex: 1 1 0; min-width: 44px; }
-  #viewMore .shown { white-space: pre-line; font-variant-numeric: tabular-nums; }
-  #news { margin: 0; padding: 10px 14px; border: 3px solid #000; background: var(--pale); color: #000; font-weight: 650; overflow-wrap: anywhere; }
+  #viewMore .shown { white-space: pre-line; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+  #viewMore > * { min-width: 0; padding-top: 24px; border-top: 3px solid #000; }
+  #viewMore > :first-child { padding-top: 0; border-top: 0; }
+  #news { margin: 0; padding: 10px 14px; border: 3px solid #000; background: var(--pale); color: #000; font-weight: 650; overflow-wrap: anywhere; display: grid; gap: 6px; }
+  #news[hidden] { display: none; }
+  #news div { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; } /* a line or two from each add-on */
+  #news div + div { padding-top: 6px; border-top: 2px solid rgb(0 0 0 / .25); }
   #turn b { font: 800 1.7rem/1.1 var(--display); }
   #turn span { margin-top: 4px; }
   #turn.on { background: var(--c); color: var(--ink); border-block: 3px solid #000; }
@@ -371,8 +376,8 @@ function receive(m) {
     }
     show();
     showExtras();
-    $('news').textContent = (m.news ?? []).join(' · ');
-    $('news').hidden = !$('news').textContent;
+    $('news').replaceChildren(...(m.news ?? []).slice(0, 4).map((text) => el('div', text)));
+    $('news').hidden = !$('news').children.length;
     // While someone sings: a few choices from each add-on that has them, on that song.
     const singing = m.current && !m.rest, bars = singing ? (m.nowButtons ?? []) : [], sig = JSON.stringify([bars, m.current?.qid]);
     if ($('nowBar').dataset.sig !== sig) {
