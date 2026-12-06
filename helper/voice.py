@@ -1,0 +1,197 @@
+"""The voice mix: this computer's microphones, mixed and played with the song with as little delay as it can.
+
+A browser passes a voice through about 60 ms late (measured 2026-12-06), which sounds like an echo, so the helper
+starts this as its own small program and it talks to the sound card directly:
+- a sound card with an ASIO driver (most audio interfaces, on Windows): about 10 ms, set by the card's buffer size;
+- a Mac: Core Audio, with any microphone;
+- Windows without such a card: WASAPI, which is no quicker than the browser (about 50 ms). The tab says so.
+Bluetooth is always too late to sing with.
+
+Admin's Voice mix tab sends the settings to http://127.0.0.1:8791 and remembers them; this program keeps none.
+The first two inputs are one microphone each, with their own volume. They share an echo.
+
+Check the echo:  python voice.py --check
+"""
+import json
+import os
+import sys
+import threading
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from urllib.parse import urlparse
+
+PORT = int(os.environ.get("OPENSING_VOICE_PORT", 8791))  # another port is for tests
+
+os.environ["SD_ENABLE_ASIO"] = "1"  # must be set before sounddevice loads
+try:
+    import numpy as np
+    import sounddevice as sd
+    missing = ""
+except Exception as e:  # not installed: the tab says so
+    np = sd = None
+    missing = str(e)
+
+levels = {"mic1": 0.8, "mic2": 0.8, "echo": 0.2}
+stream = opened = None
+
+
+def cards():
+    """The choices, as name: (input, output, WASAPI?). Sound cards with an ASIO driver come first: they are the
+    quickest, and play through their own outputs. Every other microphone plays through the usual speakers."""
+    apis, every, found = sd.query_hostapis(), sd.query_devices(), {}
+    for i, d in enumerate(every):
+        if apis[d["hostapi"]]["name"] == "ASIO" and d["max_input_channels"] and d["max_output_channels"] >= 2:
+            found[d["name"]] = (i, i, False)
+    usual = next((h for h in apis if h["name"] == "Windows WASAPI"), apis[sd.default.hostapi])  # not MME: far too slow
+    if usual["default_output_device"] >= 0:
+        for i in usual["devices"]:
+            if every[i]["max_input_channels"]:
+                found.setdefault(every[i]["name"], (i, usual["default_output_device"], usual["name"] == "Windows WASAPI"))
+    return found
+
+
+class Echo:
+    """A small hall (Schroeder's: four echoes side by side, then two that smear them). Every delay is longer than
+    the piece it works on, so numpy does a whole piece at once."""
+
+    def __init__(self, rate):
+        size = lambda n: int(n * rate / 44100)
+        self.combs = [[np.zeros(size(n), np.float32), 0] for n in (1116, 1188, 1277, 1356)]
+        self.passes = [[np.zeros(size(n), np.float32), 0] for n in (556, 441)]
+        self.piece = size(441)
+
+    def __call__(self, x):
+        out = np.empty_like(x)
+        for a in range(0, len(x), self.piece):
+            part = x[a:a + self.piece]
+            y = np.zeros_like(part)
+            for line in self.combs:
+                at = (line[1] + np.arange(len(part))) % len(line[0])
+                old = line[0][at]
+                line[0][at] = part + old * 0.84
+                line[1] = (line[1] + len(part)) % len(line[0])
+                y += old
+            y *= 0.25
+            for line in self.passes:
+                at = (line[1] + np.arange(len(part))) % len(line[0])
+                old = line[0][at]
+                line[0][at] = y + old * 0.5
+                line[1] = (line[1] + len(part)) % len(line[0])
+                y = old - y
+            out[a:a + self.piece] = y
+        return out
+
+
+def close():
+    global stream, opened
+    if stream:
+        stream.close()
+    stream = opened = None
+
+
+def open_card(name, card):
+    global stream, opened
+    close()
+    mic, speakers, wasapi = card
+    mics = min(2, sd.query_devices(mic)["max_input_channels"])
+    echo = None
+
+    def play(heard, out, frames, time, status):
+        voice = heard[:, 0] * levels["mic1"]
+        if mics > 1:
+            voice = voice + heard[:, 1] * levels["mic2"]
+        voice = voice + echo(voice) * levels["echo"]
+        out[:] = np.clip(voice, -1, 1)[:, None]  # the same in both speakers
+
+    # A microphone and speakers that aren't one card may run at different rates. Windows converts between them.
+    stream = sd.Stream(device=(mic, speakers), samplerate=sd.query_devices(speakers)["default_samplerate"],
+                       channels=(mics, 2), dtype="float32", latency="low", callback=play,
+                       blocksize=0 if mic == speakers else 128,  # an ASIO card sets its own; small pieces elsewhere
+                       extra_settings=sd.WasapiSettings(auto_convert=True) if wasapi else None)
+    echo = Echo(stream.samplerate)
+    stream.start()
+    opened = name
+
+
+def apply(want):
+    """Makes the sound match the settings that were sent, and says how things are. Without "on", nothing opens or
+    closes: a page asks that way when it loads."""
+    if sd is None:
+        return {"error": f"The sound library is missing ({missing})."}
+    for k in levels:
+        if k in want:
+            levels[k] = max(0.0, min(1.0, float(want[k]) / 100))
+    error = None
+    try:
+        if not stream:  # see microphones plugged in since the last look; not possible while one is in use
+            sd._terminate()
+            sd._initialize()
+        found = cards()
+        if "on" in want:
+            if not want["on"]:
+                close()
+            elif not found:
+                raise RuntimeError("No microphone found.")
+            else:
+                name = want.get("device") if want.get("device") in found else next(iter(found))
+                if name != opened:
+                    open_card(name, found[name])
+    except Exception as e:
+        close()
+        found, error = {}, str(e)
+    return {"devices": list(found), "on": bool(stream), "device": opened, "error": error,
+            "ms": round(sum(stream.latency) * 1000) if stream else None,
+            **{k: round(v * 100) for k, v in levels.items()}}
+
+
+class Page(BaseHTTPRequestHandler):
+    timeout = 5  # requests are answered one at a time, so a browser's idle connection mustn't hold up the next
+
+    # Only admin on this computer may ask: another website open in a browser here must not turn the microphones on.
+    def local(self):
+        return urlparse(self.headers.get("Origin", "")).hostname in ("localhost", "127.0.0.1")
+
+    def answer(self, code, body=None):
+        self.send_response(code)
+        if self.local():
+            self.send_header("Access-Control-Allow-Origin", self.headers["Origin"])
+            self.send_header("Access-Control-Allow-Headers", "Content-Type")
+        self.send_header("Content-Type", "application/json")
+        self.end_headers()
+        if body is not None:
+            self.wfile.write(json.dumps(body).encode())
+
+    def do_OPTIONS(self):
+        self.answer(204)
+
+    def do_POST(self):
+        if not self.local():
+            return self.answer(403)
+        try:
+            want = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}")
+            self.answer(200, apply(want if isinstance(want, dict) else {}))
+        except ValueError:
+            self.answer(400)
+
+    def log_message(self, *a):
+        pass
+
+
+def demo():
+    """The echo keeps its length, starts silent and rings on, fading, after the sound stops."""
+    e = Echo(48000)
+    x = np.zeros(4800, np.float32)
+    x[0] = 1
+    first, later = e(x), e(np.zeros(48000, np.float32))
+    assert first.shape == x.shape and abs(first[:1000]).max() == 0 and abs(first).max() > 0
+    assert 0 < abs(later[-4800:]).max() < abs(later[:4800]).max() < 1
+    print("ok")
+
+
+if __name__ == "__main__":
+    if "--check" in sys.argv:
+        demo()
+    else:
+        # The helper holds a pipe to this program. When the helper stops, the pipe closes and so does this.
+        threading.Thread(target=lambda: (sys.stdin.read(), os._exit(0)), daemon=True).start()
+        # One request at a time, on the main thread: an ASIO driver only loads on the thread that started first.
+        HTTPServer(("127.0.0.1", PORT), Page).serve_forever()

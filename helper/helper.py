@@ -416,6 +416,9 @@ if __name__ == "__main__":
     if "--modal-key" in sys.argv or "--modal-key-remove" in sys.argv:
         raise SystemExit(save_modal_key())
     GPU, MODAL, SEARCH = graphics_card(), modal_key(), search_addon()
+    # The voice mix is its own program, so making a song can't make a voice stutter. It stops when its pipe closes.
+    VOICE = subprocess.Popen([sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), "voice.py")],
+                             stdin=subprocess.PIPE, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     print(f"Graphics card: {GPU}. Modal: {'ready' if MODAL else 'not set up'}. "
           f"External search: {SEARCH or 'not installed'}", flush=True)
     logging.basicConfig(level=logging.WARNING)

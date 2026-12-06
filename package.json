@@ -66,7 +66,8 @@
       "icon": "app/icon.png",
       "category": "public.app-category.music",
       "identity": "-",
-      "hardenedRuntime": false
+      "hardenedRuntime": false,
+      "extendInfo": { "NSMicrophoneUsageDescription": "OpenSing plays your microphones with the song when you turn on the voice mix." }
     },
     "dmg": {
       "artifactName": "OpenSing-${version}-mac.dmg"

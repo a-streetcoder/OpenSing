@@ -86,8 +86,10 @@
   /* The Controls menu drops from its button (placed by the script, as the button moves with the window's width). */
   #controlsMenu { position: fixed; inset: auto; margin: 0; width: 250px; padding: 14px; background: var(--deep); color: var(--pale); border: 3px solid #000; box-shadow: 6px 6px 0 var(--pale); }
   #controlsMenu:popover-open { display: grid; gap: 10px; }
-  #controlsMenu h2 { color: var(--muted); font: 600 .85rem/1.2 "Instrument Sans", "Segoe UI", sans-serif; }
-  #controlsMenu #out { display: grid; grid-template-columns: 1fr 1fr; padding-bottom: 12px; border-bottom: 2px solid var(--line); }
+  #out { display: grid; grid-template-columns: 1fr 1fr; max-width: 320px; }
+  #voicePanel { display: grid; gap: 16px; }
+  #voicePanel[hidden] { display: none; }
+  #micsDevice { max-width: 420px; min-height: 40px; padding: 6px 8px; background: var(--pale); color: #000; border: 3px solid #000; font: inherit; font-weight: 600; }
   #controlsMenu button { min-height: 40px; }
   h1 { display: flex; align-items: center; gap: 12px; font: 750 1.05rem/1 var(--display); color: var(--muted); }
   #party { font-weight: 600; }
@@ -303,7 +305,7 @@
   .app header .lights { margin-right: max(0px, calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, calc(100vw - 140px)) - 12px)); }
   .app header :is(button, a, input, label, #joinAt, #code, .state) { -webkit-app-region: no-drag; }
   /* Admin on another device has the live controls only (the server refuses the rest). */
-  .limited :is(#gear, #newSession, #controlsBtn, #soundHere, #tab-songs, #stage figure, #restartApp) { display: none !important; }
+  .limited :is(#gear, #newSession, #controlsBtn, #soundHere, #tab-songs, #tab-voice, #stage figure, #restartApp) { display: none !important; }
   #remoteText { overflow-wrap: anywhere; }
   #remoteQr { width: 160px; background: var(--pale); border: 3px solid #000; box-shadow: 4px 4px 0 var(--pale); }
   #remoteQr svg { display: block; }
@@ -368,6 +370,7 @@
   <nav role="tablist" aria-label="Admin sections">
     <button type="button" role="tab" id="tab-live" aria-controls="livePanel">Live <span class="count" id="liveCount"></span></button>
     <button type="button" role="tab" id="tab-songs" aria-controls="songsPanel">Songs</button>
+    <button type="button" role="tab" id="tab-voice" aria-controls="voicePanel">Voice mix</button>
   </nav>
   <div class="acts">
     <button type="button" id="soundHere" hidden></button>
@@ -376,13 +379,8 @@
 </div>
 </div>
 
-<!-- Controls: where the sound plays, and the windows the host can open. -->
+<!-- Controls: the windows the host can open. -->
 <div id="controlsMenu" popover>
-  <h2 id="outTitle">Sound plays on</h2>
-  <div class="row" id="out" role="group" aria-labelledby="outTitle">
-    <button type="button" data-out="computer">Computer</button>
-    <button type="button" data-out="tv">TV</button>
-  </div>
   <button type="button" id="castTv" hidden>Cast to a TV</button>
   <button type="button" id="openTv" hidden>Open the TV window</button>
   <button type="button" id="openChrome" hidden>Open admin in Chrome</button>
@@ -451,6 +449,30 @@
   <div class="group">
     <h2>Played and removed</h2>
     <ul id="history"></ul>
+  </div>
+</section>
+
+<!-- Voice mix: where the song plays, and this computer's microphones played with it (helper/voice.py). -->
+<section role="tabpanel" id="voicePanel" aria-labelledby="tab-voice" hidden>
+  <div class="card">
+    <h2 id="outTitle">The song plays on</h2>
+    <div class="row" id="out" role="group" aria-labelledby="outTitle">
+      <button type="button" data-out="computer">Computer</button>
+      <button type="button" data-out="tv">TV</button>
+    </div>
+    <p class="note" id="voiceAdvice" aria-live="polite"></p>
+  </div>
+  <div class="card">
+    <h2>Microphones</h2>
+    <p class="note">Plug microphones into this computer and hear them with the song. It needs a quick sound card: an audio interface with an ASIO driver on Windows, or a Mac. Bluetooth is too slow.</p>
+    <label class="check"><input type="checkbox" class="switch" id="micsOn"> Play the microphones through this computer</label>
+    <select id="micsDevice" aria-label="Microphone or sound card" hidden></select>
+    <p class="note" id="micsNote" aria-live="polite"></p>
+    <div class="mixrow" id="micsMix" hidden>
+      <div class="mix"><label for="mic1">Mic 1 <output id="mic1Out"></output></label><input id="mic1" type="range" min="0" max="100"></div>
+      <div class="mix"><label for="mic2">Mic 2 <output id="mic2Out"></output></label><input id="mic2" type="range" min="0" max="100"></div>
+      <div class="mix"><label for="echo">Echo <output id="echoOut"></output></label><input id="echo" type="range" min="0" max="100"></div>
+    </div>
   </div>
 </section>
 
@@ -656,7 +678,7 @@ function send(msg) {
 }
 
 /* ---- tabs: arrow keys move between them, and the last one is remembered ---- */
-const TABS = ['live', 'songs'];
+const TABS = ['live', 'songs', 'voice'];
 function tab(name, focus) {
   for (const t of TABS) {
     const on = t === name;
@@ -1308,6 +1330,7 @@ function show() {
   $('castTv').hidden = inApp ? !window.opensing.chrome : !('PresentationRequest' in window); // the app casts through Chrome
   $('openChrome').hidden = !inApp || !window.opensing.chrome;
   $('castTv').textContent = state.casts ? 'Stop casting' : 'Cast to a TV';
+  voiceAdvice();
   $('castState').hidden = !state.casts;
   light('helperState', state.helper ? 'Helper on' : 'Helper off: saved songs still play, new ones wait');
   $('helperState').classList.toggle('bad', !state.helper);
@@ -1550,6 +1573,60 @@ const sound = soundPlayer(key, () => state && show());
 const wake = () => { if (!remote && party && state?.set.out === 'computer' && sound.phase === 'off') sound.start(); };
 addEventListener('pointerdown', wake);
 addEventListener('keydown', wake);
+/* ---- Voice mix: the microphones are played by the helper's voice program, on this computer only ---- */
+// It keeps no settings, so they're remembered here and sent again after a restart. If it's already playing, another
+// admin window started it, and this one shows what it is doing.
+const VOICE = 'http://127.0.0.1:8791', MICS = ['mic1', 'mic2', 'echo'];
+// What to expect from the way the party is set up now, and what would make it better.
+function voiceAdvice() {
+  if (!state) return;
+  const tv = state.set.out === 'tv', cast = !!state.casts, delay = `TV delay on the Live tab (now ${state.set.screenDelay} ms)`;
+  const tips = [];
+  if (tv && mics.on) tips.push(`The song plays on the ${cast ? 'Chromecast' : 'TV'} and the microphones on this computer, so they come from two sets of speakers${cast ? ', and the song reaches the room a little after the voices' : ''}. For one mix, choose Computer and use the TV for the words.`);
+  else if (tv) tips.push(cast ? 'The Chromecast plays the song and shows the words together, so they stay in time by themselves.' : 'The TV page plays the song. Click it once to turn its sound on.');
+  else if (cast) tips.push(`This computer plays the song and the Chromecast shows the words, which arrive late. If the words trail the song, raise ${delay}.`);
+  else tips.push('This computer plays the song. With speakers on a cable the words are in time; with a Bluetooth speaker the song is late, so move Lyrics timing on the Live tab down until they match.');
+  if (!tv && mics.on) tips.push('Microphones and the song share this computer’s speakers: the best way to sing.');
+  $('voiceAdvice').textContent = tips.join(' ');
+}
+const mics = { on: false, device: '', mic1: 80, mic2: 80, echo: 20, ...JSON.parse(store.get('mics') || '{}') };
+let micsAgain;
+async function voice(send = mics) {
+  if (send === mics) store.set('mics', JSON.stringify(mics));
+  clearTimeout(micsAgain);
+  let r;
+  try {
+    r = await (await fetch(VOICE, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(send) })).json();
+  } catch { // the helper starts after admin opens
+    micsAgain = setTimeout(voice, 3000, send);
+    $('micsNote').textContent = mics.on ? 'Waiting for the helper…' : '';
+    return;
+  }
+  if (send !== mics && !r.on && mics.on) return voice(); // it has restarted: turn the microphones back on
+  if (r.on) Object.assign(mics, { on: true, device: r.device, mic1: r.mic1, mic2: r.mic2, echo: r.echo });
+  else if (r.error) mics.on = false;
+  $('micsOn').checked = mics.on;
+  $('micsDevice').hidden = $('micsMix').hidden = !mics.on;
+  $('micsDevice').replaceChildren(...(r.devices || []).map((d) => new Option(d)));
+  $('micsDevice').value = r.device || '';
+  for (const id of MICS) {
+    $(id).value = mics[id];
+    $(`${id}Out`).textContent = `${mics[id]}%`;
+    $(id).style.setProperty('--a', '0%');
+    $(id).style.setProperty('--b', `${mics[id]}%`);
+  }
+  voiceAdvice();
+  $('micsNote').textContent = r.error ? `Couldn’t turn the microphones on: ${r.error}` : !r.on ? ''
+    : r.ms <= 25 ? `The voice comes out about ${r.ms} ms late, which feels instant.`
+    : `The voice comes out about ${r.ms} ms late, which sounds like an echo. ${/ASIO/.test(r.device) ? 'Choose a smaller buffer size in the sound card’s own settings.' : navigator.platform.startsWith('Win') ? 'On Windows, only a sound card with an ASIO driver is quick enough.' : 'Try another microphone.'}`;
+}
+if (!remote) {
+  $('micsOn').onchange = () => { mics.on = $('micsOn').checked; voice(); };
+  $('micsDevice').onchange = () => { mics.device = $('micsDevice').value; voice(); };
+  for (const id of MICS) $(id).oninput = () => { mics[id] = +$(id).value; voice(); };
+  voice({}); // only asks
+}
+
 // An optional add-on script for this computer's admin. Nothing ships one.
 if (!remote) import('/extra.js').then((m) => m.default?.({ addTab })).catch(() => {});
 

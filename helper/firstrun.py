@@ -39,7 +39,7 @@ FILES = [
     ("download_checks.json", ["https://raw.githubusercontent.com/TRvlvr/application_data/main/filelists/download_checks.json"],
      None, None, "the models list"),
 ]
-PACKAGES = ["torch", "torchaudio", "audio_separator", "modal", "keyring"]
+PACKAGES = ["torch", "torchaudio", "audio_separator", "modal", "keyring", "sounddevice"]
 
 
 def say(**update):

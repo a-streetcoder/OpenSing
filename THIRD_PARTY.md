@@ -14,4 +14,4 @@ The OpenSing installers bundle these programs, unchanged. Each keeps its own lic
 
 FFmpeg is a separate program that OpenSing runs; it is not part of OpenSing's own code. Its full licence texts are at https://ffmpeg.org/legal.html. On request, we provide the exact FFmpeg source used for a release.
 
-On first start, OpenSing installs Python packages (PyTorch, audio-separator and others) from PyPI and downloads models from their authors' pages. Those keep their own licences.
+On first start, OpenSing installs Python packages (PyTorch, audio-separator and others) from PyPI and downloads models from their authors' pages. Those keep their own licences. One of them, sounddevice (MIT), carries PortAudio (MIT) built with Steinberg's ASIO interface, which the voice mix uses to reach sound cards on Windows. ASIO is a trademark of Steinberg Media Technologies GmbH.
