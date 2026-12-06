@@ -7,7 +7,7 @@ Add a song. Or from the command line, without the app:
     python helper/addons.py try examples/addons/hello
     python helper/addons.py try examples/addons/hello find hello
     python helper/addons.py try examples/addons/hello fetch hello-addon
-    python helper/addons.py try examples/addons/hello save '{"greeting": "Ciao"}'
+    python helper/addons.py try examples/addons/hello save greeting=Ciao
 """
 import shutil
 from pathlib import Path

@@ -37,12 +37,13 @@ python helper/addons.py try examples/addons/hello                       what it 
 python helper/addons.py try examples/addons/hello find hello            a store's search
 python helper/addons.py try examples/addons/hello fetch hello-addon     a store's song, written to a temporary folder
 python helper/addons.py try examples/addons/hello card                  its card, as admin gets it
-python helper/addons.py try examples/addons/hello save '{"greeting": "Ciao"}'     one of its card's buttons
+python helper/addons.py try examples/addons/hello save greeting=Ciao             one of its card's buttons
 ```
 
 A source has `search <text>` and `get <id>` in the same way. Each one prints what the add-on answered and checks its
 shape: a line starting `WRONG:` says what to fix, and the command then ends with an error. `try` doesn't start
-OpenSing, so `opensing.server` is not set and the `ready` event doesn't happen.
+OpenSing, so `opensing.server` is not set and the `ready` event doesn't happen. The add-on's settings are real under
+`try` and stay between runs (`helper/addon-settings/<name>.json`).
 
 ## The two files
 
@@ -107,10 +108,15 @@ opensing.store(find, fetch)
 ```
 
 - `find(text)` returns songs the store has: `{"id", "title", "artist", "duration", "kind"}`, with `kind` one of
-  `audio`, `cdg` or `video`. They are added to what Add a song finds.
+  `audio`, `cdg` or `video`. It is called as the host types (at least 2 characters), so keep it fast. Its results
+  are added to what Add a song finds, after the music folder's, and OpenSing leaves out the songs this computer
+  already has. A store works with or without a music folder chosen.
 - `fetch(id, folder, progress)` writes a finished song's files into `folder` and returns
   `{"title", "artist", "duration", "lyrics", "stats", "files": [names]}`, or `None` if it doesn't have that song, and
-  OpenSing makes it as usual. Call `progress("a few words")` to say what is happening.
+  OpenSing makes it as usual. Call `progress("a few words")` to say what is happening. If the store has the song
+  but can't hand it over, raise `opensing.Problem` with the reason, and the host sees it.
+
+Several stores can be installed at once: all are searched, and the first that has a song supplies it.
 
 [A finished song](#a-finished-song) says what those files are. The simplest store keeps the files OpenSing made,
 unchanged, and gets them from [OpenSing on this computer](#opensing-on-this-computer).
@@ -119,7 +125,8 @@ unchanged, and gets them from [OpenSing on this computer](#opensing-on-this-comp
 
 ```python
 opensing.on("ready", lambda: ...)            # the helper has started; opensing.server and opensing.auth are set
-opensing.on("song_made", lambda song: ...)   # a song was just made or added on this computer; song is its id
+opensing.on("song_made", lambda song: ...)   # a song was just made here, or supplied by a store
+# song is {"id", "title", "artist", "duration", "lyrics"}; its files can be read from opensing.server now
 ```
 
 Handlers run in the helper's own threads, so start a thread of your own for anything slow.
@@ -139,8 +146,10 @@ opensing.card(
 OpenSing draws the card; none of your code runs in the page, and everything you return is shown as plain text.
 
 - An action's `run(values)` gets the fields as a dict and returns a line to show. It runs in a process of its own, so
-  it may take minutes (waiting for someone to sign in, say). When it finishes, the helper starts again and loads the
-  add-on afresh.
+  it may take minutes (waiting for someone to sign in, say), and it shares nothing with the helper except
+  `settings` and `secrets`. When it succeeds, the helper starts again and loads the add-on afresh, so `ready`
+  happens again.
+- `status()` runs when the helper connects to the party: as OpenSing starts and after an action. Keep it quick.
 - `status()` returns a dict, every key optional:
 
 | Key | What it does |
@@ -220,7 +229,7 @@ Once `ready` has happened, `opensing.server` is the address of OpenSing's own se
 | Request | Answer |
 |---|---|
 | `GET {server}/api/songs` | Every song on this computer: a list of `{"id", "title", "artist", "duration", "lyrics"}`. |
-| `GET {server}/api/files/<id>/<name>` | One file of a song, by the names in the table above. Also `original`: the recording the song was made from, when it was kept. `404` if the song doesn't have that file. |
+| `GET {server}/api/files/<id>/<name>` | One file of a song, by the names in the table above. Also `original`: the recording the song was made from, when it was kept. `404` if the song doesn't have that file, which is also how to find out which optional files it has. |
 
 ```python
 import requests

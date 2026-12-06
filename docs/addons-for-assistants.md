@@ -6,7 +6,8 @@ This page is complete: you need nothing else to build one. The longer guide for 
 ## The rules
 
 1. An add-on is a **folder** with `addon.json` and `addon.py`. Other files may sit next to them, in that folder only
-   (no subfolders), with names made of letters, digits, `.`, `-` and `_`.
+   (no subfolders), with names made of letters, digits, `.`, `-` and `_`. Python's own `__pycache__` folder doesn't
+   count: ignore it, and don't publish it.
 2. `addon.py` defines `setup(opensing)`. OpenSing calls it once, when its helper starts. Everything the add-on offers
    is registered there, by calling methods on `opensing`. Do nothing slow in `setup`.
 3. It is Python 3.10+, running inside OpenSing's helper process, on the host's computer, with full access. No sandbox.
@@ -15,8 +16,10 @@ This page is complete: you need nothing else to build one. The longer guide for 
 5. Check every change with the `try` command (**Check your work**). Don't say it works until `try` says
    `That has the right shape.`
 6. Passwords, tokens and passes go in `opensing.secrets`, never in `opensing.settings`, a file, or the log.
-7. To tell the host something went wrong, `raise opensing.Problem("Plain words.")`. Any other exception is logged and
-   shown as a general failure.
+7. To tell the host something went wrong, `raise opensing.Problem("Plain words.")`: a card's action, a source's
+   `search` and `get`, and a store's `fetch` may all do that, and the host sees those words. Any other exception is
+   logged and treated as no answer: from `find`, no results; from `fetch`, as if the store didn't have the song; from
+   an event handler, nothing.
 
 ## addon.json
 
@@ -33,7 +36,8 @@ This page is complete: you need nothing else to build one. The longer guide for 
 
 `name`: lower-case letters, digits, hyphens; starts with a letter or digit; at most 40. `api` must be `1`. `needs` is
 optional: pip packages (a name, optional `[extras]`, optional `==`, `>=`, `<=` or `~=` version; nothing else). The
-helper already has `requests`.
+helper already has `requests`, so don't list it; but import it inside the functions that use it, not at the top of
+`addon.py`, because `try` may run on a Python without it.
 
 ## The API
 
@@ -48,6 +52,7 @@ def details(song_id):        # optional; -> {"title", "artist", "album", "durati
 ```
 
 OpenSing then removes the vocals from that audio and finds and times the lyrics. Only the first source loaded is used.
+`search` gets what the person typed, at least 2 characters, when they press the search button.
 
 ### `opensing.store(find, fetch)`: somewhere finished songs are kept
 
@@ -58,14 +63,23 @@ def fetch(song_id, folder, progress): # write the song's files into folder; -> t
 
 `fetch` returns `{"title", "artist", "duration", "lyrics", "stats", "files"}`. `files` is the list of names it wrote.
 `progress("a few words")` shows on screen. Return `None` for a song you don't have: OpenSing then makes it itself.
-`find` is called on every keystroke in Add a song, so keep it fast (cache a catalogue; don't make a request per call).
+
+About `find`:
+
+- It is called as the host types in Add a song, with what they have typed so far (at least 2 characters, never
+  empty). Keep it fast: cache a catalogue; don't make a request per call.
+- Matching is yours. The usual rule: every word typed appears in the title or the artist, ignoring case and accents.
+- Return your best matches first. OpenSing shows the music folder's results, then every store's, 20 in all.
+- You may return songs this computer already has: OpenSing leaves those out itself.
+- `kind` is `"cdg"` for a song whose `lyrics` word is `cdg`, `"video"` for `video`, and `"audio"` for everything else.
+- Several stores can be installed at once. All are searched, and for `fetch` the first that has the song supplies it.
 
 ### `opensing.on(event, function)`
 
 | Event | Arguments | When |
 |---|---|---|
 | `"ready"` | none | The helper has started. `opensing.server` and `opensing.auth` are now set. |
-| `"song_made"` | the song's id | A song was just made or added on this computer. Its files can be read now. |
+| `"song_made"` | `song`: `{"id", "title", "artist", "duration", "lyrics"}` | A song was just made on this computer, or supplied by a store's `fetch` (your own included). Its files can be read from `opensing.server` now. It appears in `/api/songs` a moment later, so use the dict you are given. |
 
 Handlers are called from the helper's threads. Start your own `threading.Thread(daemon=True)` for anything slow or
 repeating.
@@ -87,9 +101,12 @@ def status():       # -> {"text", "values", "hide", "labels", "attention"}, ever
 - An action's name is lower-case letters, digits and hyphens.
 - **An action runs in a separate process**, not in the helper: `setup` is called again there, but `ready` is not, so
   `opensing.server` is `None` and module-level state from the helper is not there. Share state through
-  `opensing.settings` and `opensing.secrets`. It may take minutes. When it ends, the helper restarts and reloads the
-  add-on.
-- `status()` runs in the helper each time it connects. Keys: `text` (the line under the note), `values`
+  `opensing.settings` and `opensing.secrets`. It may take minutes.
+- The line an action returns is shown under the card. Then, if the action succeeded, the helper restarts: `setup`
+  runs afresh and `ready` happens again, so a setting an action saved is picked up there. (If a song is being made
+  at that moment the helper doesn't restart, and the change waits for the next start of OpenSing.)
+- `status()` runs in the helper each time the helper connects to the party: when OpenSing starts, after a card's
+  action, and after a lost connection. Not on a timer. Keep it under a second (cache anything slow). Keys: `text` (the line under the note), `values`
   (`{field: text}` to fill the fields), `hide` (action names to leave out), `labels` (`{action: label}`),
   `attention` (`{"text": ..., "action": name}`, shown in a box when OpenSing opens).
 - Everything is shown as plain text. There are only text and password fields and buttons: no choices, switches or
@@ -98,7 +115,7 @@ def status():       # -> {"text", "values", "hide", "labels", "attention"}, ever
 ### The rest
 
 ```python
-opensing.settings.get("key", default)     opensing.settings.set("key", value)    # JSON values, in a file of the add-on's own
+opensing.settings.get("key", default)     opensing.settings.set("key", value)    # JSON values, in a file of the add-on's own (see below)
 opensing.secrets.get("key")               opensing.secrets.set("key", "text")    opensing.secrets.delete("key")   # the keychain
 opensing.server      # e.g. "http://127.0.0.1:8787"; None until "ready"
 opensing.auth        # headers for requests to opensing.server; None until "ready"
@@ -106,6 +123,10 @@ opensing.Problem     # the exception whose text is shown to the host
 opensing.log("text") # the helper's log
 opensing.name, opensing.title, opensing.version, opensing.folder   # from addon.json; folder is a pathlib.Path
 ```
+
+`settings` re-reads its file on every `get` and rewrites the whole file on every `set`, so the helper and a card's
+action see each other's changes. It is safe to call from threads, but two `set` calls at the same instant from two
+processes can lose one of them: don't use it as a counter that both write.
 
 ## A song's id
 
@@ -134,8 +155,10 @@ If your own ids are different, derive one: for example the first 11 characters o
 only, each line has `"who"`: `0`, `1`, or `2` for both. A karaoke video's file is `{"lines": [], "video": true}`, a
 disc's `{"lines": [], "graphics": true}`, and a song with no words `{"lines": []}`.
 
-In what `fetch` returns, `lyrics` is one of `"aligned"`, `"check"`, `"none"`, `"cdg"`, `"video"`; `duration` is
-seconds; `stats` is any small dict (`{}` is fine).
+In what `fetch` returns, `lyrics` is one of `"aligned"`, `"check"`, `"none"`, `"cdg"`, `"video"`: the same word
+`/api/songs` and `song_made` give for a song, so keep it and return it unchanged. `duration` is seconds. `stats` is
+any small dict that is kept with the song for the record; the original can't be read back, so `{}` or
+`{"from": "my store"}` is fine.
 
 **The usual store keeps OpenSing's own files unchanged**: copy them out when a song is made, copy them back in
 `fetch`. Then nothing needs converting, and you also keep each song's title, artist, duration and `lyrics` word (a
@@ -151,6 +174,8 @@ r = requests.get(f"{opensing.server}/api/files/{song_id}/{name}", headers=opensi
 # name: one of the files above, or "original" (the recording it was made from). 404 if the song has no such file.
 ```
 
+There is no list of which files a song has: ask for each optional name and treat `404` as "it has none".
+
 Read only. Never write to these addresses.
 
 ## Check your work
@@ -164,10 +189,15 @@ python helper/addons.py try <your folder> get <id>
 python helper/addons.py try <your folder> find "some text"     a store
 python helper/addons.py try <your folder> fetch <id>
 python helper/addons.py try <your folder> card                 the card and its status, as the app gets them
-python helper/addons.py try <your folder> <action> '{"field": "value"}'
+python helper/addons.py try <your folder> <action> field=value other="two words"
 ```
 
 Each prints the add-on's answer and checks its shape. `WRONG: ...` lines say what to fix, and the exit code is 1.
+An action that refuses with `opensing.Problem` prints its words and still counts as the right shape (exit code 0).
+
+Under `try`, the add-on's settings are real and stay between runs: they are in `helper/addon-settings/<name>.json` of
+the repo copy (delete it to start clean), and secrets go to this computer's keychain. `try` writes nothing into the
+add-on's folder.
 `try` does not start OpenSing: `"ready"` never happens, `opensing.server` is `None`, and `song_made` is never sent.
 So code that needs the server can only be tried in the app: tell the person to use Settings, Add-ons, **Load from a
 folder**, and restart OpenSing after each change.
@@ -179,6 +209,7 @@ folder**, and restart OpenSing after each change.
 - Doing network or disk work at import time or in `setup`. Do it in a handler, a thread, or lazily.
 - Returning ids that aren't 11 characters, or leaving `lead.m4a` out of a song.
 - Expecting `opensing.server` inside a card action, or inside `try`. It is only set in the helper, after `"ready"`.
+- Looking a new song up in `/api/songs` inside `song_made`. It may not be listed yet: use the dict the handler gets.
 - Keeping state in module variables and expecting a card action to see it. Actions run in another process.
 - Making a request on every `find` call.
 - Subfolders in the add-on's folder, or files it writes there. Write to a folder the host chose, or keep small values

@@ -1002,7 +1002,7 @@ function resultRow(s) {
 let fileHits = [], fileQ = '', filesTimer, folderReach;
 function showFiles() {
   const q = $('q').value.trim();
-  if (!state.set.folder) {
+  if (!state.set.folder && !state.machine?.stores) { // with an add-on's store there is something to search without one
     $('files').dataset.sig = '';
     const pick = async () => { const folder = await window.opensing.chooseFolder(); if (folder) send({ type: 'set', folder }); };
     return $('files').replaceChildren(line({ title: 'Choose the folder with your music', detail: inApp ? 'Songs are made from its audio files.' : 'Choose it in the OpenSing app, in Settings.', acts: inApp ? [button('Choose a folder', pick)] : [] }));
@@ -1010,7 +1010,7 @@ function showFiles() {
   if (!state.helper) return fill('files', [], resultRow, 'The helper is off, so the music folder can’t be searched.');
   if (q.length < 2) return fill('files', [], resultRow, 'Type to search your music folder.');
   if (fileQ !== q) return; // still waiting for the helper
-  fill('files', fileHits ?? [], resultRow, fileHits ? 'No songs in your music folder match.' : 'Your music folder can’t be found on this computer. Choose it again in Settings.');
+  fill('files', fileHits ?? [], resultRow, fileHits ? (state.set.folder ? 'No songs in your music folder match.' : 'No songs match.') : 'Your music folder can’t be found on this computer. Choose it again in Settings.');
 }
 function askFiles() {
   clearTimeout(filesTimer);

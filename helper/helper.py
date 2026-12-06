@@ -146,6 +146,18 @@ def get(song, name, path):
     return path
 
 
+_saved = {"at": 0.0, "ids": set()}
+
+
+def saved_songs():
+    """The ids of the songs on this computer, asked for at most every 20 seconds."""
+    if time.time() - _saved["at"] > 20:
+        r = requests.get(f"{SERVER}/api/songs", headers=AUTH, timeout=30)
+        r.raise_for_status()
+        _saved.update(at=time.time(), ids={s["id"] for s in r.json()})
+    return _saved["ids"]
+
+
 def run_job(job, progress):
     """Runs in a thread. Returns the message to send when it finishes."""
     song = job["id"]
@@ -159,7 +171,6 @@ def run_job(job, progress):
         if ready:
             for name in ready.pop("files"):
                 put(song, name, folder / name)
-            addons.emit("song_made", song)
             return {"type": "done", "id": song, **ready}
         progress("Getting the audio")
         local = library.path_of(job.get("folder"), song)
@@ -191,7 +202,6 @@ def run_job(job, progress):
             else:  # a song made again may have had one before
                 requests.delete(f"{SERVER}/api/files/{song}/{name}", timeout=60, headers=AUTH).raise_for_status()
         put(song, "original", done.pop("original"))
-        addons.emit("song_made", song)
         return {"type": "done", "id": song, **done}
     except make.SongError as e:
         return {"type": "failed", "id": song, "error": str(e)}
@@ -360,7 +370,11 @@ class Helper:
         """Admin's Add song, as the host types: songs in the music folder, found by their tags."""
         try:
             items = await asyncio.to_thread(library.search, str(m["folder"]), str(m["q"]))
-            items = (items + await asyncio.to_thread(addons.find, str(m["q"])))[:20]
+            # Then what add-ons' stores have, without the songs this computer has already.
+            more = await asyncio.to_thread(addons.find, str(m["q"]))
+            if more:
+                have = await asyncio.to_thread(saved_songs)
+                items = (items + [x for x in more if x.get("id") not in have])[:20]
         except Exception as e:  # a folder that's gone or can't be read
             logging.warning("Couldn't search the music folder: %s", e)
             items = None
@@ -382,6 +396,9 @@ class Helper:
         self.unsent = result
         if await self.send(result) and self.unsent is result:
             self.unsent = self.busy = None
+        if result["type"] == "done":  # its files are with the server by now, so add-ons can read them
+            song = {k: result.get(k) for k in ("id", "title", "artist", "duration", "lyrics")}
+            self.spawn(asyncio.to_thread(addons.emit, "song_made", song))
 
     async def recheck(self):
         """Once each time the helper starts. A new song waits for one recheck at most, because they take turns."""
@@ -405,7 +422,7 @@ class Helper:
             try:
                 async with websockets.connect(url, max_size=64_000) as ws:
                     await ws.send(json.dumps({"type": "hello", "role": "helper", "key": KEY, "busy": self.busy,
-                                              "gpu": GPU, "modal": MODAL, "search": "on" if addons.sources() else "",
+                                              "gpu": GPU, "modal": MODAL, "search": "on" if addons.sources() else "", "stores": addons.stores(),
                                               "addons": await asyncio.to_thread(addons.report)}))
                     self.ws = ws
                     wait = 1

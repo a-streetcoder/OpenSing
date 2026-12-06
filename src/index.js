@@ -245,7 +245,7 @@ export class Party extends DurableObject {
         helper,
         requests: set.requests,
         external,
-        folder: helper && !!set.folder, // the host's music folder can be searched
+        folder: helper && (!!set.folder || !!this.who(this.helper()).machine?.stores), // there is a music folder, or an add-on's store, to search
         rest: wait,
         current: current && this.view(current, gid),
         queue: list.map((q) => this.view(q, gid)),
@@ -389,7 +389,7 @@ export class Party extends DurableObject {
     ws.serializeAttachment({ ...this.who(ws), role: m.role, remote, cast: m.role === 'screen' && m.cast === true,
       // What the helper can make songs with: its graphics card, and whether Modal is set up there. And what each of its
       // add-ons (helper/addons.py) says about itself, for that add-on's card in Settings.
-      ...(m.role === 'helper' && { machine: { gpu: clean(m.gpu, 80), modal: m.modal === true, search: clean(m.search, 40), addons: addons(m.addons) } }) });
+      ...(m.role === 'helper' && { machine: { gpu: clean(m.gpu, 80), modal: m.modal === true, search: clean(m.search, 40), stores: m.stores === true, addons: addons(m.addons) } }) });
     this.commit();
   }
 
@@ -412,7 +412,7 @@ export class Party extends DurableObject {
   // Add song, on admin and phones, searches the music folder as people type. Only each page's newest search is answered.
   files(ws, me, m) {
     const q = clean(m.q, 120), helper = this.helper();
-    if (q.length < 2 || !helper || !this.s.set.folder) return;
+    if (q.length < 2 || !helper || !(this.s.set.folder || this.who(helper).machine?.stores)) return; // nowhere to look
     const fid = crypto.randomUUID();
     ws.serializeAttachment({ ...me, fid });
     this.send(helper, { type: 'files', rid: fid, q, folder: this.s.set.folder });
