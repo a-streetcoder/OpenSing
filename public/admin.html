@@ -252,8 +252,9 @@
   #makingAll { display: grid; gap: 6px; align-content: start; overflow: auto; padding-top: 10px; border-top: 2px solid var(--line); }
   #makingAll li { padding: 8px 0; }
   /* ---- Setting up Modal: the same kind of box, at the bottom left, while the key is saved and the song maker goes on ---- */
-  #modalSetup { position: fixed; z-index: 5; left: 20px; bottom: 20px; width: min(420px, calc(100vw - 32px)); display: grid; gap: 10px; padding: 14px 16px; background: var(--ground); border: 3px solid #000; box-shadow: 5px 5px 0 var(--pale); }
-  #modalSetup h2 { font-size: 1.1rem; }
+  #libraryToast { left: auto; right: 20px; }
+  #modalSetup, #libraryToast { position: fixed; z-index: 5; left: 20px; bottom: 20px; width: min(420px, calc(100vw - 32px)); display: grid; gap: 10px; padding: 14px 16px; background: var(--ground); border: 3px solid #000; box-shadow: 5px 5px 0 var(--pale); }
+  #modalSetup h2, #libraryToast h2 { font-size: 1.1rem; }
   #modalSetupText { font-weight: 600; }
   #modalSetupAmount { font-variant-numeric: tabular-nums; }
   #modalSetup .bar i { transform: none; width: 100%; transition: width .8s; background-image: repeating-linear-gradient(-45deg, transparent 0 7px, rgb(0 0 0 / .2) 7px 14px); background-size: 19.8px 19.8px; animation: crawl 1s linear infinite; }
@@ -566,10 +567,28 @@
     <div class="row"><button type="button" id="searchInstall" class="app-only"></button><button type="button" id="searchHide">Hide it again</button></div>
     <p id="searchNote" class="note" aria-live="polite"></p>
   </div>
+
+  <!-- Part of the secret too: a song library of the host's own (helper/cloud.py), told the banana's way. -->
+  <div class="card" id="libraryCard" hidden>
+    <h2>Fruit bowl 🍌</h2>
+    <p class="note">A bowl of your own, up on a cloud you rent. Every banana peeled in this kitchen goes in the bowl, and your other kitchens help themselves instead of peeling it again. A doorman minds the bowl, and he forgets faces after a month, so show him yours now and then. Don’t ask where the bowl is. It’s your bowl.</p>
+    <p id="libraryText"></p>
+    <form id="libraryForm" class="newList app-only" style="grid-template-columns: minmax(0, 1fr) auto auto">
+      <input id="libraryAt" spellcheck="false" autocomplete="off" placeholder="bowl.example.com" aria-label="Where your bowl is" required>
+      <button class="primary" id="librarySignIn">Sign in</button>
+      <button type="button" id="librarySignOut">Sign out</button>
+    </form>
+    <p id="libraryNote" class="note" aria-live="polite"></p>
+  </div>
   </div>
 
 </section>
 
+<aside id="libraryToast" hidden aria-labelledby="libraryToastTitle" aria-live="polite">
+  <h2 id="libraryToastTitle">The doorman has forgotten your face</h2>
+  <p id="libraryToastText" class="note"></p>
+  <div class="row"><button type="button" class="primary" id="libraryToastYes">Sign in</button><button type="button" id="libraryToastNo">Later</button></div>
+</aside>
 <aside id="modalSetup" hidden aria-labelledby="modalSetupTitle" aria-live="polite">
   <div class="head"><h2 id="modalSetupTitle">Setting up Modal</h2><button type="button" id="modalSetupClose">Close</button></div>
   <p id="modalSetupText"></p>
@@ -1176,6 +1195,22 @@ function showSettings() {
   if (!inApp) $('searchNote').textContent = 'Install or update it in the OpenSing app.';
   for (const el of document.querySelectorAll('.app-only')) el.hidden = !inApp;
   $('searchCard').hidden = !state.set.banana;
+  // The host's own song library: its name, and whether this computer's sign-in still works. Signed out, the app says
+  // so once each time it opens, in a box at the bottom right.
+  const lib = m?.library, signedIn = !!lib && lib.until * 1000 > Date.now();
+  $('libraryCard').hidden = !state.set.banana;
+  $('libraryText').textContent = !m ? 'The helper is off, so this can’t be checked.' : !lib ? 'No bowl in this kitchen yet.'
+    : signedIn ? `The doorman at ${lib.at} knows you until ${new Date(lib.until * 1000).toLocaleDateString(undefined, { day: 'numeric', month: 'long' })}.` : `The doorman at ${lib.at} has forgotten your face. Sign in again.`;
+  $('librarySignOut').hidden = !lib;
+  $('librarySignIn').textContent = signedIn ? 'Sign in again' : 'Sign in';
+  if (lib && !$('libraryAt').value && document.activeElement !== $('libraryAt')) $('libraryAt').value = lib.at;
+  if (!inApp) $('libraryNote').textContent = 'Sign in from the OpenSing app.';
+  if (inApp && lib && !signedIn && !libraryAsked) {
+    libraryAsked = true;
+    $('libraryToastText').textContent = `Sign in to ${lib.at} again, so this kitchen can reach the bowl.`;
+    $('libraryToast').hidden = false;
+  }
+  if (signedIn || !lib) $('libraryToast').hidden = true;
   $('bananaState').hidden = !state.set.banana;
   $('remoteOn').checked = state.remote.on;
   $('remoteQr').hidden = !state.remote.on;
@@ -1222,6 +1257,12 @@ $('folderChoose').onclick = async () => {
   if (folder) send({ type: 'set', folder });
 };
 $('folderClear').onclick = () => send({ type: 'set', folder: '' });
+let libraryAsked = false;
+const librarySignIn = (at) => appTask('libraryNote', [$('librarySignIn'), $('librarySignOut')], 'Finish signing in in the browser that opened…', () => window.opensing.librarySignIn(at));
+$('libraryForm').onsubmit = (e) => { e.preventDefault(); librarySignIn($('libraryAt').value); };
+$('librarySignOut').onclick = () => appTask('libraryNote', [$('librarySignIn'), $('librarySignOut')], 'Signing out…', () => window.opensing.librarySignOut());
+$('libraryToastYes').onclick = () => { $('libraryToast').hidden = true; librarySignIn(state.machine.library.at); };
+$('libraryToastNo').onclick = () => { $('libraryToast').hidden = true; };
 // Tickling the version: it tries very hard to keep its secret, then gives in on the 16th click.
 const TICKLES = {
   2: 'Hey! That tickles.', 4: 'Please stop tickling me.', 6: 'I don’t want to spill it…', 8: 'I’m not allowed, you know.',

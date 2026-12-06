@@ -382,8 +382,10 @@ export class Party extends DurableObject {
     }
     // A TV page being cast says so, so admin can show it and stop it from anywhere, even after the page that cast it closed.
     ws.serializeAttachment({ ...this.who(ws), role: m.role, remote, cast: m.role === 'screen' && m.cast === true,
-      // What the helper can make songs with: its graphics card, and whether Modal is set up there.
-      ...(m.role === 'helper' && { machine: { gpu: clean(m.gpu, 80), modal: m.modal === true, search: clean(m.search, 40) } }) });
+      // What the helper can make songs with: its graphics card, and whether Modal is set up there. And the host's own
+      // song library, if they signed in to one: its name, and when that sign-in ends (seconds).
+      ...(m.role === 'helper' && { machine: { gpu: clean(m.gpu, 80), modal: m.modal === true, search: clean(m.search, 40),
+        library: m.library ? { at: clean(m.library.at, 100), until: Number(m.library.until) || 0 } : null } }) });
     this.commit();
   }
 

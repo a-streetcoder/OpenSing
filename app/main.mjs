@@ -4,6 +4,7 @@
 // and to close once the host has said yes (preload.cjs).
 //   npm run app              phones on the same Wi-Fi can join
 //   npm run app -- --local   this PC only
+import { createServer } from 'node:http';
 import { app, BrowserWindow, dialog, ipcMain, Notification, powerSaveBlocker, shell } from 'electron';
 import { spawn, execFileSync } from 'node:child_process';
 import { appendFileSync, createWriteStream, existsSync, mkdirSync, readdirSync, renameSync, rm, writeFileSync } from 'node:fs';
@@ -199,6 +200,39 @@ function run() {
       writeFileSync(path.join(ADDON, 'banana.py'), bytes);
       FULL = true;
     }
+    // The host's own song library (helper/cloud.py): a Worker of theirs behind Cloudflare Access. They log in on their
+    // Zero Trust page in their usual browser, where their passwords and passkeys are. The library then hands the
+    // browser a form that posts the pass to this computer, on a port open only for that and only until it arrives.
+    const signIn = (origin) => new Promise((done) => {
+      const state = randomUUID();
+      const listener = createServer((req, res) => {
+        let body = '';
+        req.on('data', (d) => { if (body.length < 9000) body += d; });
+        req.on('end', () => {
+          const form = new URLSearchParams(body), ok = req.method === 'POST' && form.get('state') === state;
+          res.writeHead(ok ? 200 : 400, { 'Content-Type': 'text/html; charset=utf-8' });
+          res.end(`<!doctype html><meta charset="utf-8"><title>OpenSing</title><body style="font:1.2rem system-ui;margin:15vh auto;max-width:30em;text-align:center">${
+            ok ? 'You’re signed in. Close this tab and go back to OpenSing.' : 'That didn’t work. Go back to OpenSing and try again.'}`);
+          if (ok) finish(form.get('token'));
+        });
+      });
+      const finish = (token) => { clearTimeout(timer); listener.close(); listener.closeAllConnections(); done(token); };
+      const timer = setTimeout(finish, 5 * 60_000);
+      listener.on('error', () => finish());
+      listener.listen(0, '127.0.0.1', () => shell.openExternal(`${origin}/signin?port=${listener.address().port}&state=${state}`));
+    });
+    ipcMain.handle('library-sign-in', async (e, address) => {
+      if (!mine(e)) return { ok: false };
+      let url;
+      try { url = new URL(/^https?:/i.test(address.trim()) ? address.trim() : `https://${address.trim()}`); } catch { /* not an address */ }
+      if (url?.protocol !== 'https:' || !url.hostname.includes('.')) return { ok: false, text: 'That isn’t a web address. It looks like library.example.com' };
+      const token = await signIn(url.origin);
+      if (!/^[\w-]+\.[\w-]+\.[\w-]+$/.test(token ?? '')) return { ok: false, text: 'Signing in didn’t finish. Try again.' };
+      return runPython([path.join(root, 'helper/cloud.py'), '--save'], `${url.origin}
+${token}
+`);
+    });
+    ipcMain.handle('library-sign-out', (e) => mine(e) && runPython([path.join(root, 'helper/cloud.py'), '--sign-out']));
     ipcMain.handle('choose-folder', async (e) => {
       if (!mine(e)) return null;
       const r = await dialog.showOpenDialog(win, { title: 'Choose your music folder', properties: ['openDirectory'] });

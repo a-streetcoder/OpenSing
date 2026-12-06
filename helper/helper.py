@@ -15,6 +15,7 @@ import time
 import requests
 import websockets
 
+import cloud
 import library
 import make
 
@@ -23,9 +24,6 @@ sys.path.append(str(make.DATA / "addon"))
 
 # The external search add-on (banana.py) needs yt-dlp. Without it, songs come from uploaded files only.
 banana = __import__("banana") if importlib.util.find_spec("yt_dlp") and importlib.util.find_spec("banana") else None
-# An optional add-on module for this computer's helper. Nothing ships one. It may have find(query), for more songs in
-# Add a song, and fetch(song, folder, progress), to supply a song's finished files so it needn't be made.
-extra = __import__("extra") if importlib.util.find_spec("extra") else None
 NO_SEARCH = "External search isn't installed. Add songs from audio files instead"
 
 # Modal (requirements-modal.txt) makes songs on its graphics cards. Its key is kept encrypted by the operating system
@@ -173,7 +171,7 @@ def run_job(job, progress):
             raise make.SongError("That isn't a valid song ID")
         shutil.rmtree(folder, ignore_errors=True)  # leftovers from an earlier try
         folder.mkdir(parents=True)
-        ready = extra.fetch(song, folder, progress) if hasattr(extra, "fetch") else None
+        ready = cloud.fetch(song, folder, progress)  # the host's own song library, if they have one, has it made already
         if ready:
             for name in ready.pop("files"):
                 put(song, name, folder / name)
@@ -376,8 +374,7 @@ class Helper:
         """Admin's Add song, as the host types: songs in the music folder, found by their tags."""
         try:
             items = await asyncio.to_thread(library.search, str(m["folder"]), str(m["q"]))
-            if hasattr(extra, "find"):
-                items = (items + await asyncio.to_thread(extra.find, str(m["q"])))[:20]
+            items = (items + await asyncio.to_thread(cloud.find, str(m["q"])))[:20]
         except Exception as e:  # a folder that's gone or can't be read
             logging.warning("Couldn't search the music folder: %s", e)
             items = None
@@ -422,7 +419,7 @@ class Helper:
             try:
                 async with websockets.connect(url, max_size=64_000) as ws:
                     await ws.send(json.dumps({"type": "hello", "role": "helper", "key": KEY, "busy": self.busy,
-                                              "gpu": GPU, "modal": MODAL, "search": SEARCH}))
+                                              "gpu": GPU, "modal": MODAL, "search": SEARCH, "library": cloud.status()}))
                     self.ws = ws
                     wait = 1
                     print("Connected to the party", flush=True)
@@ -475,6 +472,7 @@ if __name__ == "__main__":
     print(f"Graphics card: {GPU}. Modal: {'ready' if MODAL else 'not set up'}. "
           f"External search: {SEARCH or 'not installed'}", flush=True)
     logging.basicConfig(level=logging.WARNING)
+    cloud.start(SERVER, AUTH)
     try:
         asyncio.run(Helper().run())
     except KeyboardInterrupt:
