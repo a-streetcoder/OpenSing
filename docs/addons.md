@@ -11,8 +11,7 @@ Building one with an AI assistant? Give it [this page](addons-for-assistants.md)
 ## Before you start: what an add-on is allowed to do
 
 Everything. An add-on is Python code that runs inside OpenSing's helper, on the host's computer, with the same access
-as OpenSing itself: files, the internet, the keychain. There is no sandbox. That is why OpenSing has no marketplace of
-its own, asks before installing one, and checks every downloaded file against a fingerprint. Tell your users what
+as OpenSing itself: files, the internet, the keychain. There is no sandbox. That is why OpenSing installs none by itself, asks before installing one, and checks every downloaded file against a fingerprint. Tell your users what
 yours does, and keep it readable.
 
 ## Who is in charge: the host
@@ -679,6 +678,10 @@ Try your add-on from its folder as you build it, with the `try` commands under [
 they check the shape of every answer. `python helper/addons.py --check` tests the loader itself with the example.
 
 ## Publishing: a marketplace
+
+OpenSing's own marketplace is the [`addons`](../addons) folder of its repo, and is in the Add-ons tab from the start:
+Modal as a place to make songs, a link for guests anywhere, live reactions, a banana party. They are built on the
+parts described here and nothing else, so each is also an example to read. `node addons/market.mjs` writes its list.
 
 A marketplace is a file called `addons.json` that lists add-ons and the fingerprint (SHA-256) of each of their files.
 Put it at the top of a GitHub repo, and hosts add your marketplace as `owner/repo`. Any `https` address of such a file

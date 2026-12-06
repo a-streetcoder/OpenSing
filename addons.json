@@ -1,0 +1,51 @@
+{
+  "name": "OpenSing",
+  "addons": [
+    {
+      "name": "banana-party",
+      "title": "Banana party",
+      "description": "A banana look for the TV, banana notes on requests, and guests rate singers from 1 to 5 bananas.",
+      "version": "2.0.0",
+      "path": "addons/banana-party",
+      "files": {
+        "addon.json": "bb7cb14d2d5f4dabd392b11444ca9735808add7fbf11e672afc16244cf8c044d",
+        "addon.py": "4545106786101b08888a68295cd19b7b899e98f530a3c3ce98864780bbcce6f3",
+        "banana.svg": "b01344a7cda3395850d9816910e8054f6c1440d79a5b4ff6e08922600486a72d"
+      }
+    },
+    {
+      "name": "live-reactions",
+      "title": "Live reactions",
+      "description": "Guests tap an emoji on their phones while someone sings, and it floats up the TV for everyone.",
+      "version": "2.0.0",
+      "path": "addons/live-reactions",
+      "files": {
+        "addon.json": "8d15ea55a28a7cb9f57c6f5aa697669be9c765702e1dceb04a020f41b860be97",
+        "addon.py": "aa649b1dafa88d1ec49eda34c8f6802d3a2f5fb4ea1bd1b5847b962c5cf73e67"
+      }
+    },
+    {
+      "name": "modal-maker",
+      "title": "Modal",
+      "description": "Makes songs on Modal's graphics cards instead of this computer: faster, for a few cents a song, on your own Modal account.",
+      "version": "1.0.0",
+      "path": "addons/modal-maker",
+      "files": {
+        "addon.json": "0818fc6bbd45487c14fef5b4adca12cd6ac0a25e2748d3560370bce3f4cb4147",
+        "addon.py": "043ff1bc1da82d00a844e5a2f45d0d8e94698b12b55d49720013cf3017526bf6",
+        "modal_make.py": "c201b60ab8e9d0bb684c5fef968624f6e07ba338b28d68cde4c045df8c5e4de0"
+      }
+    },
+    {
+      "name": "party-link",
+      "title": "Party link",
+      "description": "Lets guests join from anywhere, not only your Wi-Fi, through a Cloudflare Worker on your own account.",
+      "version": "0.1.0",
+      "path": "addons/party-link",
+      "files": {
+        "addon.json": "ff6f42bc6068333fbb6469e578847ee90c640c19fbf42fcd181216da959806aa",
+        "addon.py": "11708cdc7d103c7d07ea3b80cec355c891c6bfe7ef61c8e76947f85e88a5b725"
+      }
+    }
+  ]
+}

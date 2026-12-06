@@ -7,7 +7,8 @@
 //
 // A marketplace is a list of add-ons that someone publishes: an addons.json in a GitHub repo ("owner/repo") or at any
 // https address. It names each add-on's files with their SHA-256, and a file that doesn't match is refused.
-// OpenSing has no marketplace of its own: the host adds the ones they trust.
+// OpenSing's own (the addons folder of its repo) is there from the start and can be removed like any other; the
+// host adds the others they trust.
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
@@ -20,12 +21,12 @@ const text = (v, n) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().sl
 const WARNING = 'An add-on is code that someone else wrote. It runs on this computer with the same access as OpenSing, to your '
   + 'files and the internet, and nobody at OpenSing has checked it. Only go on if you trust who made it.';
 
-export function addons({ data, root, ipcMain, mine, confirm, runPython, chooseFolder, note, progress }) {
+export function addons({ data, root, ipcMain, mine, confirm, runPython, chooseFolder, note, progress, official }) {
   const dir = path.join(data, 'helper/addons'), file = path.join(data, 'helper/addons.json');
   const read = () => {
     let s = {};
     try { s = JSON.parse(readFileSync(file, 'utf8')); } catch { /* none yet */ }
-    return { sources: [], installed: {}, off: [], local: [], ...s };
+    return { sources: official ? [official] : [], installed: {}, off: [], local: [], ...s };
   };
   const write = (s) => { mkdirSync(path.dirname(file), { recursive: true }); writeFileSync(file, JSON.stringify(s, null, 1)); };
   const about = (folder) => {
@@ -123,7 +124,8 @@ export function addons({ data, root, ipcMain, mine, confirm, runPython, chooseFo
   ipcMain.handle('addons-install', done(async (source, name) => {
     const s = read();
     if (!s.sources.includes(source) || !NAME.test(name)) throw new Error('That marketplace isn’t one of yours.');
-    if (!s.installed[name] && !(await confirm('Install this add-on?', WARNING, 'Install it', 'Cancel'))) return cancelled;
+    // OpenSing's own are ours, so the warning about someone else's code would be wrong for them.
+    if (!s.installed[name] && source !== official && !(await confirm('Install this add-on?', WARNING, 'Install it', 'Cancel'))) return cancelled;
     await install(source, name);
   }));
   ipcMain.handle('addons-remove', done((name) => {

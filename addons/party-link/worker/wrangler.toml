@@ -1,0 +1,28 @@
+# OpenSing party link. Two values are yours to fill in: `name` and (if you need it) `account_id`. Then follow README.md.
+
+# BLANK 1: the Worker's name. Replace the text between the quotes. It becomes the first part of the address guests see:
+#   https://<name>.<your-subdomain>.workers.dev
+# Lower-case letters, digits and hyphens only. Something that isn't easy to guess is better than "opensing".
+name = "change-me-party"
+
+# BLANK 2: your Cloudflare account ID (Cloudflare dashboard, Workers & Pages, on the right). Only needed if your login
+# has more than one account: then remove the "# " and put the ID between the quotes.
+# account_id = ""
+
+main = "worker.js"
+compatibility_date = "2026-06-01"
+workers_dev = true
+
+# Optional: an address of your own instead of workers.dev. The domain must be on your Cloudflare account.
+# routes = [{ pattern = "<party.your-domain.com>", custom_domain = true }]
+
+[[durable_objects.bindings]]
+name = "PARTY"
+class_name = "Party"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Party"]
+
+# The pass that proves a computer is yours is NOT written here. It is a secret:
+#   npx wrangler secret put HOST_SECRET

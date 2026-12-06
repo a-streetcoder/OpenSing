@@ -190,7 +190,8 @@ The two places add-ons can't reach yet.
 
 ## What stays the same
 
-- OpenSing has no marketplace of its own. The host adds the ones they trust.
+- OpenSing's own marketplace holds only add-ons built on the public parts, and can be removed like any other. The
+  host adds the others they trust.
 - Nothing installs or updates by itself, and every downloaded file is checked against its marketplace's list.
 - An add-on that fails is left out, and the party carries on.
 - OpenSing works with no add-ons at all.

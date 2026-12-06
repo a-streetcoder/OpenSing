@@ -163,7 +163,7 @@ function run() {
     };
     ipcMain.handle('choose-folder', (e) => (mine(e) ? chooseFolder('Choose your music folder') : null));
     // Add-ons: Settings lists, installs and removes them (addons.mjs).
-    const migrateAddons = addons({ data, root, ipcMain, mine, confirm, runPython, chooseFolder, note,
+    const migrateAddons = addons({ data, root, ipcMain, mine, confirm, runPython, chooseFolder, note, official: 'a-streetcoder/OpenSing',
       progress: (name, said) => { if (!win.isDestroyed()) win.webContents.send('addon-progress', { name, text: said.progress, done: said.done, total: said.total }); } });
     // Admin's Restart button and the error screen's Start again. Only this window may ask.
     ipcMain.on('restart', async (e) => {
