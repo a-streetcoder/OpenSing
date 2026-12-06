@@ -22,7 +22,7 @@ keeps a copy of the Worker's code there).
    The same page, if you are reading this somewhere else:
    [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/a-streetcoder/OpenSing/tree/main/addons/party-link/worker)
 2. At Cloudflare: sign in, choose your Git account, paste the pass where it asks for **HOST_SECRET**, and press
-   **Create and deploy**. When it is done it shows the Worker's address, like
+   **Deploy**. (The project name becomes the first part of the address; change it if you like.) When it is done it shows the Worker's address, like
    `opensing-party.your-name.workers.dev`. That address is free.
 3. Back in OpenSing: type that address in **The Worker's address** and press **Save and check**.
 
