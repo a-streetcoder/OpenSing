@@ -831,7 +831,7 @@ try {
   await phone.until(`[...document.querySelectorAll('#queue button')].some((b) => b.textContent === 'Vote')`);
   await phone.shot('phone-queue-vote');
   await phone.click(`document.getElementById('tabAdd')`);
-  await admin.until(`[...document.querySelectorAll('#queue button')].some((b) => b.textContent === 'Star') && document.querySelector('#hostCards h2')?.textContent === 'Announce'`);
+  await admin.until(`[...document.querySelectorAll('#queue button')].some((b) => b.textContent === 'Star') && document.querySelector('#hostCards h3')?.textContent === 'Announce'`);
   await admin.js(`(() => { const f = document.querySelector('#hostCards form'); f.elements.say.value = 'The bar is open'; f.querySelector('.primary').click(); })()`);
   await sleep(500);
   helper.send(JSON.stringify({ type: 'show', addon: 'hello', where: 'guests', text: 'The bar is open' }));
@@ -951,6 +951,7 @@ try {
   await inApp.js(`scrollTo(0, 0); 1`);
   await sleep(300);
   await inApp.shot('admin-addons-app');
+  assert.equal(await inApp.text('addonToastTitle'), 'An add-on has an update', 'an update is announced when OpenSing opens');
   assert.equal(await inApp.js(`(() => { const p = document.getElementById('addonsPanel'); return Math.max(0, ...[...p.querySelectorAll('.card')].map((c) => Math.round(c.getBoundingClientRect().right - p.getBoundingClientRect().right))); })()`), 0, 'the Add-ons tab fits');
 
   for (const [w, h] of [[1100, 700], [800, 900], [390, 844]]) {

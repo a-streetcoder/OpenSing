@@ -355,6 +355,13 @@
   .offer { display: flex; gap: 12px; align-items: center; border-style: dashed; }
   .offer > span { flex: 1; min-width: 0; }
   @media (max-width: 999px) { .cards { grid-template-columns: minmax(0, 1fr); } }
+  /* Cards from add-ons on the Live tab. OpenSing lays them out, each in a box of its own, so none runs into the next. */
+  #hostCards { display: grid; gap: 14px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); align-items: start; }
+  .hostCard { display: grid; gap: 8px; min-width: 0; padding: 12px 14px 16px; border: 3px solid #000; background: rgb(0 0 0 / .18); }
+  .hostCard h3 { font: 800 1.05rem/1.15 var(--display); font-stretch: 92%; color: var(--pale); }
+  .hostCard p:empty { display: none; }
+  .hostCard .said { max-height: 11em; overflow: auto; white-space: pre-line; overflow-wrap: anywhere; }
+  .hostCard form { flex-wrap: wrap; gap: 10px; }
   .card { display: grid; gap: 12px; align-content: start; padding: 16px 18px 18px; background: var(--ground); border: 3px solid #000; box-shadow: 4px 4px 0 var(--pale); min-width: 0; }
   .card .row { gap: 10px; }
   #folderText { overflow-wrap: anywhere; }
@@ -474,7 +481,10 @@
   </div>
   <!-- Cards from the host's add-ons, to use during the party (helper/addons.py: opensing.host_card). Here, and so in
        admin on a phone too. -->
-  <div id="hostCards"></div>
+  <div class="group" id="hostGroup" hidden>
+    <h2>Add-ons</h2>
+    <div id="hostCards"></div>
+  </div>
   <div class="group">
     <h2>Played and removed</h2>
     <ul id="history"></ul>
@@ -801,6 +811,7 @@ function showHostCards() {
   const drawn = JSON.stringify(cards.map(({ shown, ...card }) => card));
   if (drawn === hostDrawn) return;
   hostDrawn = drawn;
+  $('hostGroup').hidden = !cards.length;
   $('hostCards').replaceChildren(...cards.map((c) => {
     const form = document.createElement('form');
     form.className = 'row';
@@ -816,10 +827,9 @@ function showHostCards() {
       return b;
     }));
     form.onsubmit = (e) => { e.preventDefault(); form.querySelector('.primary')?.click(); };
-    const group = el('div', null, 'group'), said = el('p', c.shown);
+    const group = el('div', null, 'hostCard'), said = el('p', c.shown, 'said'); // its lines, as the add-on wrote them
     said.id = `hostSaid-${c.id}`;
-    said.style.whiteSpace = 'pre-line'; // its lines, as the add-on wrote them
-    group.append(el('h2', c.title), ...(c.note ? [el('p', c.note, 'note')] : []), said, form);
+    group.append(el('h3', c.title), ...(c.note ? [el('p', c.note, 'note')] : []), said, form);
     return group;
   }));
 }
@@ -1245,7 +1255,7 @@ $('folderClear').onclick = () => send({ type: 'set', folder: '' });
 // says how each loaded one is and what its card has (state.machine.addons). Everything from an add-on is shown as
 // text. In a browser there's no app to ask, so the cards only show.
 const SECRET_MARKET = 'almoretti/robinsing-builds'; // only shown once the version has given up its secret
-let addonList = { here: [], markets: [] }, addonDrawn = '', addonAsked = false;
+let addonList = { here: [], markets: [] }, addonDrawn = '', addonAsked = false, updatesTold = false;
 const addonNotes = {};
 async function loadAddons() {
   if (!inApp) return;
@@ -1276,6 +1286,18 @@ function showAddons() {
     $('addonToastYes').hidden = !action;
     $('addonToastYes').textContent = action ? l.status.labels?.[action.name] ?? action.label : '';
     $('addonToastYes').onclick = () => { $('addonToast').hidden = true; addonTask(needy.name, [], 'Working on it…', () => window.opensing.addons.run(needy.name, action.name, l.status.values ?? {}), true); };
+    $('addonToast').hidden = false;
+  }
+  // A marketplace has a newer version of something installed: said once each time OpenSing opens. Nothing is
+  // installed until the host says so on the add-on's row.
+  const newer = here.filter((x) => x.source && markets.find((m) => m.source === x.source)?.addons.some((y) => y.name === x.name && y.version && y.version !== x.version));
+  if (inApp && !updatesTold && newer.length && $('addonToast').hidden) {
+    updatesTold = true;
+    $('addonToastTitle').textContent = newer.length === 1 ? 'An add-on has an update' : `${newer.length} add-ons have updates`;
+    $('addonToastText').textContent = `${newer.map((x) => x.title).join(', ')}. Nothing changes until you update ${newer.length === 1 ? 'it' : 'them'} in the Add-ons tab.`;
+    $('addonToastYes').hidden = false;
+    $('addonToastYes').textContent = 'Show me';
+    $('addonToastYes').onclick = () => { $('addonToast').hidden = true; tab('addons'); };
     $('addonToast').hidden = false;
   }
   const drawn = JSON.stringify([here, markets, live, secret, !!state.machine, state.look, state.cardWords]);
