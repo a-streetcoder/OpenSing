@@ -4,7 +4,9 @@ A browser passes a voice through about 60 ms late (measured 2026-12-06), which s
 starts this as its own small program and it talks to the sound card directly:
 - a sound card with an ASIO driver (most audio interfaces, on Windows): about 10 ms, set by the card's buffer size;
 - a Mac with a USB sound card: Core Audio, under 10 ms. The built-in microphone alone takes about 50 ms;
-- Windows without an ASIO driver: WASAPI, which is no quicker than the browser (about 50 ms). The tab says so.
+- Windows without an ASIO driver: WASAPI, which is no quicker than the browser. A click through the speakers came
+  back 71 ms later (a USB microphone and the motherboard's output, 2026-12-06; miniaudio's low-latency shared mode
+  was no better). The tab says so.
 Bluetooth is always too late to sing with.
 
 Admin's Voice mix tab sends the settings to http://127.0.0.1:8791 and remembers them; this program keeps none.
@@ -104,9 +106,9 @@ def open_card(name, card):
 
     # An ASIO card sets its own buffer. Elsewhere, ask for the smallest: left to itself PortAudio adds a fifth of a
     # second between a microphone and speakers that aren't one card (measured on a Mac, 2026-12-06). Some cards
-    # refuse that, so then take what they offer. A microphone and speakers may also run at different rates, which
+    # refuse that at the first try (a Traktor did, on the Mac), so try twice, then take what they offer. A microphone and speakers may also run at different rates, which
     # Windows converts between.
-    for latency, pieces in [("low", 0)] if api == "ASIO" else [(0.0, 128), ("low", 0)]:
+    for latency, pieces in [("low", 0)] if api == "ASIO" else [(0.0, 128), (0.0, 128), ("low", 0)]:
         try:
             stream = sd.Stream(device=(mic, speakers), samplerate=sd.query_devices(speakers)["default_samplerate"],
                                channels=(mics, 2), dtype="float32", latency=latency, blocksize=pieces, callback=play,
