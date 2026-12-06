@@ -155,6 +155,24 @@ PARTS = {
 
     opensing.on("ready", open_up)
 ''',
+    "rate": '''
+    # --- Rating the song being sung: a few choices on every guest's page while someone sings, counted per song and
+    # shown to everyone on this add-on's guest card (the More tab).
+    import threading
+    scores, lock = {}, threading.Lock()   # {qid: {guest id: stars}}
+
+    def rate(entry, guest, choice):   # guest: {"name", "id"}; choice: the label pressed
+        with lock:
+            scores.setdefault(entry["qid"], {})[guest["id"]] = int(choice)   # pressing again changes their vote
+            mine = scores[entry["qid"]]
+            text = f"{entry['singer']}: {sum(mine.values()) / len(mine):.1f} from {len(mine)} vote{'' if len(mine) == 1 else 's'}"
+        opensing.show("more", text)
+        return f"You gave {entry['singer']} {choice}."
+
+    opensing.now_buttons(["1", "2", "3", "4", "5"], rate, title="Rate")
+    opensing.guest_card("Ratings", note="How everyone is voting.")
+    opensing.on("song_started", lambda entry: opensing.show("more", f"{entry['singer']} is singing. No votes yet."))
+''',
     "guest": '''
     # --- Something more for guests to do, on their phones (a More tab on their page). OpenSing draws the card in
     # its own look; a press runs here, in the helper, and the answer goes back to that guest.

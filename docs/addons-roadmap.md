@@ -81,7 +81,7 @@ step is one fixed method today.
 
 | Part | Fixed today | What an add-on adds | Stage |
 |---|---|---|---|
-| Things that happen | Ready, song made | More **events**: a song starts or ends, a singer joins, the queue changes | 2 |
+| Things that happen | None | **Events**: ready, a song made, requested, started, ended. Later: a singer joins, the queue changes, a new party | Built; more in 2 |
 | Whose turn it is | One song per singer per round | A **turn rule** | 4 |
 | What a request carries | A song and a singer | **More to fill in**: a note, a dedication | Built |
 | Voting on who sings next | Nothing | A **button** on each song in the guests' queue and a **label** the host sees. The order stays the host's | Built |
@@ -120,7 +120,8 @@ Each stage ends with real add-ons using it, a documented API, and an example tha
 - Making a song: a place to find lyrics, and a last step.
 - Sound: voice effects, watched so a bad one can't spoil the singing, and presets.
 - Settings: a card with text, passwords, choices, switches, sliders and buttons, which also says what its add-on adds.
-- Two events.
+- Events: ready, a song made, requested, started and ended.
+- Choices on the song being sung, for guests: a rating.
 - Marketplaces, installing with fingerprints, loading an add-on from a folder, and a command to try every part
   without the app.
 - Where songs are made: a maker, chosen in Settings like the built-in ones.

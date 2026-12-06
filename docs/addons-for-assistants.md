@@ -240,11 +240,16 @@ opensing.now_buttons(["1", "2", "3", "4", "5"], run, title="Rate")   # choices o
 - Use `host_card` for what the host does during the party (it reaches their phone). Use `card` (the Add-ons tab,
   computer only) for setting the add-on up. Their actions differ: a `host_card` action runs in the helper; a `card`
   action runs in a separate process.
-- `entry` is `{"qid", "song", "title", "artist", "singer"}`; `guest` is `{"name", "id"}`. `qid` identifies that place in
-  the queue while the song waits.
+- `entry` is `{"qid", "song", "title", "artist", "singer"}`; `guest` is `{"name", "id"}`. `qid` is a number that
+  identifies that request for the whole party.
 - What a guest filled in for `request_fields` is shown to the host on that song in the queue automatically.
 - To rate or react to the song being sung, use `now_buttons` (the guest sees them while someone sings) with
   `song_started` / `song_ended` to open and close the count. `queue_button` is for songs still waiting.
+  The buttons don't show which one a guest pressed, and the singer sees them too: say so in your answer, and
+  refuse a self-vote if you want to (by name only: `entry` has no id for the singer). `run` is only called while
+  that song is the one being sung. A song skipped before it started gets `song_ended` without a `song_started`.
+- A guest card or host card may have no fields and no actions: then it is only its title, note and `show` words.
+- Before `ready`, `show` and `label` do nothing (no error). Several add-ons' TV boxes are shown one under another.
 - An add-on cannot reorder the queue, skip songs, or remove them: only the host can. To build "vote for who sings
   next", count presses in `run`, show the count with `label` (and a tally with `show("tv", ...)`), and let the
   host move the song.
@@ -456,7 +461,7 @@ Read only. Never write to these addresses.
 ## Start from the template
 
 `python helper/addons.py new <folder> <parts...>` writes a working add-on with the parts named (`card`, `effect`,
-`format`, `lyrics`, `finish`, `store`, `source`, `maker`, `soundcard`, `look`, `request`, `colours`, `vote`,
+`format`, `lyrics`, `finish`, `store`, `source`, `maker`, `soundcard`, `look`, `request`, `colours`, `vote`, `rate`,
 `guest`, `host`, `wayin`, `events`). Start there and change it, so the shape is right from
 the first line.
 
@@ -482,7 +487,10 @@ python helper/addons.py try <your folder> host <action> field=value             
 python helper/addons.py try <your folder> now <choice> singer=Ann as=Bob         a choice on the song being sung
 python helper/addons.py try <your folder> queue singer=Ann as=Bob                its button on a waiting song
 python helper/addons.py try <your folder> host-button singer=Ann                 its button for the host on a song
-python helper/addons.py try <your folder> event song_started singer=Ann          as if it happened (any event it listens for)
+python helper/addons.py try <your folder> event song_started singer=Ann qid=2    as if it happened (any event it listens for)
+
+In these, `singer=`, `qid=` (default 1: give each song its own), `as=Name` (a guest; `id=` too, for two guests with
+one name) and, for `song_ended`, `how=skipped` change what the add-on is told.
 python helper/addons.py try <your folder> <action> field=value other="two words"
 ```
 

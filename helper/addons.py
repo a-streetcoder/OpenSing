@@ -875,11 +875,17 @@ def try_out(folder, what=None, arg=None):
                                   else f"join_address: {m['url']} (shown as {m['shown'] or 'the address'})" if m["type"] == "join" else str(m))
     words = [arg] if isinstance(arg, str) else list(arg or [])
     who = {"name": "A guest", "id": "g1"}
-    if words and words[-1].startswith("as="):  # try it as another guest:  ... as=Bob
-        who = {"name": words[-1][3:], "id": "g-" + words[-1][3:].lower()}
-        arg = words = words[:-1]
-        text = " ".join(words)
+    for w in [w for w in words if w.startswith(("as=", "id="))]:  # try it as another guest:  as=Bob  (id=... for a namesake)
+        who = {"name": w[3:], "id": "g-" + w[3:].lower()} if w.startswith("as=") else {**who, "id": w[3:]}
+        words.remove(w)
+    arg, text = words, " ".join(words)
     entry = {"qid": 1, "song": "AAAAAAAAAAA", "title": "A Song", "artist": "An Artist", "singer": "Ann"}
+
+    def given(pairs):  # singer=Bob qid=7 ...: qid is a number, as it is at a party
+        found = values_from(pairs)
+        if "qid" in found:
+            found["qid"] = int(found["qid"])
+        return found
     show = lambda value: out.append(json.dumps(value, indent=2, ensure_ascii=False))
     actions = [x["name"] for x in (addon._card or {}).get("actions", [])]
     if not what:
@@ -890,8 +896,8 @@ def try_out(folder, what=None, arg=None):
             out.append(f"The maker {m['label']} says it is ready." if m["ready"] else f"The maker {m['label']} says it isn't ready: {m['why']}")
         out.append("Try: " + ", ".join((["search <text>", "get <id>"] if addon._source else []) + (["find <text>", "fetch <id>"] if addon._store else [])
                                         + (["guest", "guest <action> field=value [as=Name]"] if addon._guest else []) + (["host", "host <action> field=value"] if addon._host_card else []) \
-            + (["now <choice> [singer=Name] [as=Name]"] if addon._now else []) + (["queue [singer=Name] [as=Name]"] if addon._queue else []) \
-            + (["host-button [singer=Name]"] if addon._host_button else []) + [f"event {e} [singer=Name]" for e in addon._handlers] + (["look"] if addon._looks else []) + (["make <audio file>"] if addon._makers else []) + (["read <file>"] if addon._formats else []) + (["lyrics <audio file>"] if addon._lyrics else []) + (["effect"] if addon._effects else []) + (["card"] + [f"{a} [field=value ...]" for a in actions] if addon._card else [])))
+            + (["now <choice> [singer=Name] [qid=2] [as=Name]"] if addon._now else []) + (["queue [singer=Name] [qid=2] [as=Name]"] if addon._queue else []) \
+            + (["host-button [singer=Name] [qid=2]"] if addon._host_button else []) + [f"event {e} [singer=Name] [qid=2]" for e in addon._handlers] + (["look"] if addon._looks else []) + (["make <audio file>"] if addon._makers else []) + (["read <file>"] if addon._formats else []) + (["lyrics <audio file>"] if addon._lyrics else []) + (["effect"] if addon._effects else []) + (["card"] + [f"{a} [field=value ...]" for a in actions] if addon._card else [])))
     elif what in ("search", "find"):
         have = addon._source if what == "search" else addon._store
         if not have:
@@ -940,7 +946,7 @@ def try_out(folder, what=None, arg=None):
                         "host-button": (addon._host_button, lambda: host_run(addon.name, None, None, entry))}[what]
         if not part:
             return [f"This add-on has nothing of that kind ({what})"], False
-        entry.update(values_from([w for w in words if "=" in w]))
+        entry.update(given([w for w in words if "=" in w]))
         words = [w for w in words if "=" not in w]
         ok, said = runner()
         out.append(("It answered: " if ok else "It refused, in its own words: ") + said)
@@ -958,13 +964,13 @@ def try_out(folder, what=None, arg=None):
     elif what == "event":  # as if it happened at the party:  event song_started singer=Bob
         if not words or words[0] not in addon._handlers:
             return [f"It listens for: {', '.join(addon._handlers) or 'nothing'}"], False
-        given = values_from(words[1:])
+        more = given(words[1:])
         if words[0] == "song_requested":
-            data = {"song": "AAAAAAAAAAA", "title": "A Song", "artist": "An Artist", "singer": given.pop("singer", "Ann"), "by": given.pop("by", "Ann"), "notes": given}
+            data = {"song": "AAAAAAAAAAA", "title": "A Song", "artist": "An Artist", "singer": more.pop("singer", "Ann"), "by": more.pop("by", "Ann"), "notes": more}
         elif words[0] == "song_made":
-            data = {"id": "AAAAAAAAAAA", "title": "A Song", "artist": "An Artist", "duration": 200, "lyrics": "aligned", **given}
+            data = {"id": "AAAAAAAAAAA", "title": "A Song", "artist": "An Artist", "duration": 200, "lyrics": "aligned", **more}
         else:
-            data = {**entry, **given, **({"how": "sung"} if words[0] == "song_ended" else {})}
+            data = {**entry, **({"how": "sung"} if words[0] == "song_ended" else {}), **more}
         for function in addon._handlers[words[0]]:
             function(*([] if words[0] == "ready" else [data]))
         out.append(f"{words[0]} was sent to it" + ("" if words[0] == "ready" else f": {json.dumps(data, ensure_ascii=False)}"))
