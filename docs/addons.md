@@ -355,6 +355,7 @@ def rate(entry, guest, choice):
 
 While someone sings, every guest's page shows these buttons with the singer's name: a rating, a cheer or a boo.
 With `song_started` and `song_ended`, that is everything a "rate the performance" add-on needs.
+`opensing.now_buttons_on(False)` hides them, for a host's off switch.
 
 ### A label on a song in the queue
 
@@ -401,7 +402,14 @@ opensing.show("card", "3 songs made")                   # a line on this add-on'
 opensing.show("tv", "")                                 # takes it away
 ```
 
-How an add-on tells everyone something: a score, a tally, the question of a quiz. OpenSing draws it, and it stays
+```python
+opensing.burst("🔥", by="Ann")    # floats up the TV and fades in a few seconds, like a reaction in a video call
+```
+
+`burst` is for what happens in the moment: a reaction, a cheer. OpenSing draws and moves it, clear of the lyrics,
+and drops the extra ones when too many come at once, so the screen stays readable.
+
+`show` is how an add-on tells everyone something that stays: a score, a tally, the question of a quiz. OpenSing draws it, and it stays
 until the add-on changes it or is switched off. Call it from anywhere in the helper: an event, a press, a maker at
 work, a thread of your own. On the TV the box sits clear of the lyrics and the join code, and a
 [look](#a-look-for-the-tv) can restyle it as `#extra`.

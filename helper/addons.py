@@ -26,6 +26,7 @@ add-on as it starts and calls its setup(opensing) once. There the add-on says wh
     opensing.host_button(label, run)             a button for the host on each song in the queue, in admin
     opensing.host_card(title, note, fields, actions)  a card for the host on the Live tab, also on their phone
     opensing.show(where, text)                   words for everybody: "guests", "tv", or "host"
+    opensing.burst(text, by)                     something that floats up the TV and fades: a reaction
     opensing.join_address(url), opensing.door    another way in for guests than this Wi-Fi, which the add-on brings
     opensing.effect(name, label, create, tip)    an effect on the microphones, with a slider of its own
     opensing.preset(name, amounts)               a ready-made mix of effects
@@ -290,6 +291,20 @@ class Addon:
         Only from the helper (the "ready" event, a host's press), not from the Add-ons tab's card."""
         if outbox:
             outbox({"type": "join", "addon": self.name, "url": str(url)[:200], "shown": str(shown or "")[:60]})
+
+    def burst(self, text, by=None):
+        """Something that floats up the TV and fades away in a few seconds, like a reaction in a video call: an
+        emoji, a word or two (eight characters at most). by: a name to write small beside it, if you like.
+        OpenSing draws and moves it, clear of the lyrics and the join code, and keeps the screen readable: with
+        too many at once, the extra ones are dropped. Nothing is kept: a TV that opens later doesn't see old ones.
+        From anywhere in the helper."""
+        if outbox:
+            outbox({"type": "burst", "addon": self.name, "text": str(text)[:8], "by": str(by or "")[:14]})
+
+    def now_buttons_on(self, on):
+        """Shows or hides this add-on's now_buttons on the guests' phones, for a host's off switch."""
+        if outbox:
+            outbox({"type": "nowOn", "addon": self.name, "on": bool(on)})
 
     def refresh(self):
         """Asks OpenSing to look at this add-on again now: its card's status() and its makers' ready() are asked
@@ -881,7 +896,8 @@ def try_out(folder, what=None, arg=None):
         Secrets.trying = Path(tempfile.gettempdir()) / "opensing-try-secrets.json"
     # What the add-on shows and labels is printed, since nothing is there to draw it.
     global outbox
-    outbox = lambda m: out.append("refresh()" if m["type"] == "refresh" else f"show({m['where']!r}): {m['text']}" if m["type"] == "show" else f"label({m['qid']!r}): {m['text']}" if m["type"] == "label"
+    outbox = lambda m: out.append("refresh()" if m["type"] == "refresh" else f"burst({m['text']!r}" + (f", by={m['by']!r})" if m["by"] else ")") if m["type"] == "burst"
+                                  else f"now_buttons_on({m['on']})" if m["type"] == "nowOn" else f"show({m['where']!r}): {m['text']}" if m["type"] == "show" else f"label({m['qid']!r}): {m['text']}" if m["type"] == "label"
                                   else f"join_address: {m['url']} (shown as {m['shown'] or 'the address'})" if m["type"] == "join" else str(m))
     words = [arg] if isinstance(arg, str) else list(arg or [])
     who = {"name": "A guest", "id": "g1"}

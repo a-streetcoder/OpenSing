@@ -279,7 +279,7 @@ export class Party extends DurableObject {
         msg.pending = pending.filter((q) => belongs(q, gid)).map((q) => this.view(q, gid));
         msg.colour = singers[gid].colour;
         msg.extras = ((helper && this.who(this.helper()).machine?.guest) || []).map((c) => ({ ...c, shown: this.s.shown?.more?.[c.id] ?? '' })); // more to do, from the helper's add-ons, with the words each is showing
-        msg.nowButtons = (helper && this.who(this.helper()).machine?.now) || [];
+        msg.nowButtons = ((helper && this.who(this.helper()).machine?.now) || []).filter((b) => !this.s.nowOff?.[b.id]);
         msg.queueButtons = (helper && this.who(this.helper()).machine?.queue) || []; // a button on each song in the queue
         msg.news = Object.values(this.s.shown?.guests ?? {}); // a line from each add-on that has something to tell everyone
         msg.requestFields = (helper && this.who(this.helper()).machine?.request) || []; // more to fill in with a request
@@ -534,7 +534,7 @@ export class Party extends DurableObject {
       this.files(ws, me, m);
     } else if (m.type === 'nowButton') { // a choice on the song being sung now (a rating, say): its add-on answers this guest
       const helper = this.helper(), q = s.current, mine = helper && this.who(helper).machine?.now?.find((b) => b.id === m.addon);
-      if (!q || !mine?.labels.includes(m.choice)) return;
+      if (!q || !mine?.labels.includes(m.choice) || s.nowOff?.[m.addon]) return;
       const xid = crypto.randomUUID();
       ws.serializeAttachment({ ...me, xid });
       this.send(helper, { type: 'guest', rid: xid, addon: m.addon, now: true, choice: m.choice, name: s.singers[me.gid]?.name ?? '', id: guestId(me.gid), entry: this.entry(q) });
@@ -888,6 +888,20 @@ export class Party extends DurableObject {
       const ok = /^https?:\/\/[^\s/?#]+[^\s]*$/i.test(url);
       // shown: the words to display for it, if the add-on wants other than the address itself.
       this.s.join = ok ? { addon, url: url.replace(/\/+$/, ''), shown: clean(m.shown, 60) } : this.s.join?.addon === addon ? null : this.s.join;
+      return this.commit();
+    }
+    if (m.type === 'burst') { // something an add-on floats up the TV. It isn't kept: only the screens open now see it
+      const now = Date.now();
+      this.bursts = (this.bursts ?? []).filter((t) => now - t < 1000);
+      const text = clean(m.text, 8);
+      if (!text || this.bursts.length >= 12) return; // a dozen a second is plenty: the rest are dropped
+      this.bursts.push(now);
+      for (const ws of [...this.byRole('tv'), ...this.byRole('screen')]) this.send(ws, { type: 'burst', text, by: clean(m.by, 14) });
+      return;
+    }
+    if (m.type === 'nowOn') { // an add-on shows or hides its choices on the song being sung
+      const addon = clean(m.addon, 40);
+      this.s.nowOff = { ...this.s.nowOff, [addon]: m.on === false };
       return this.commit();
     }
     if (m.type === 'show') { // an add-on's words for everybody: the guests, the TV, or the host's card

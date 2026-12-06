@@ -293,6 +293,17 @@ try {
   newer.send({ type: 'show', addon: 'vote', where: 'more', text: 'Ann 5\nBob 3' });
   newer.send({ type: 'show', addon: 'quiz', where: 'card', text: '2 songs rated' });
   await until(() => ann.state.extras[0].shown === 'Ann 5\nBob 3' && admin.state.cardWords.quiz === '2 songs rated', 'shown where each belongs');
+  // Something an add-on floats up the TV reaches the screens at once, a dozen a second at most, and is never kept.
+  for (let i = 0; i < 40; i++) newer.send({ type: 'burst', addon: 'quiz', text: '🔥', by: 'Ann' });
+  await until(() => tv.log.some((m) => m.type === 'burst'), 'the TV gets it');
+  await sleep(300);
+  const floated = tv.log.filter((m) => m.type === 'burst');
+  assert.deepEqual([floated[0].text, floated[0].by, floated.length <= 12, ann.log.some((m) => m.type === 'burst')], ['🔥', 'Ann', true, false], 'to screens only, and not a flood');
+  // An add-on can hide its choices on the song being sung: the host's off switch.
+  newer.send({ type: 'nowOn', addon: 'quiz', on: false });
+  await until(() => ann.state.nowButtons.length === 0, 'hidden');
+  newer.send({ type: 'nowOn', addon: 'quiz', on: true });
+  await until(() => ann.state.nowButtons.length === 1, 'and back');
   // An add-on may bring guests in another way than this Wi-Fi: it says where they join, and the TV and admin show it.
   newer.send({ type: 'join', addon: 'quiz', url: 'https://party.example.com/', shown: 'party.example.com tonight' });
   await until(() => tv.state.join === 'https://party.example.com', 'the TV shows the add-on’s address');

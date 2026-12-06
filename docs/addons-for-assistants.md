@@ -36,7 +36,17 @@ page, not a way for the people using that page to add to it.
   last step, maker, guest card, host card and button run in OpenSing's **helper** process, in threads. A `card`
   action (the Add-ons tab) runs in a **separate process**. An effect runs in the **voice mix**, another process.
   They share nothing in memory: only `opensing.settings` and `opensing.secrets`.
-- **`show`, `label` and `join_address` work from anywhere in the helper once it is `ready`**: an event handler, any
+- **`opensing.burst(text, by=None)`** floats something up the TV that fades in about three seconds, like a reaction
+  in a video call: `text` is an emoji or a word (8 characters at most), `by` a name written small under it (14).
+  OpenSing draws and moves it, in a strip on the right clear of the lyrics. It passes on a dozen a second and shows
+  thirty at once; the rest are dropped, so call it once for each tap and don't batch. Nothing is kept. A look can
+  restyle it as `.burst`. Under `try` it prints `burst('🔥', by='Bob')`.
+- **`opensing.now_buttons_on(False)`** hides this add-on's `now_buttons` on every phone, and `True` shows them
+  again: a host's off switch. It lasts until changed.
+- **All `show`, `label` and `burst` text is drawn as plain text.** Each `show` goes to every screen at once: keep
+  it to a few a second. A guest's name is 20 characters at most. OpenSing only calls a `now_buttons` `run` with one
+  of your labels (12 characters each; an emoji counts as its code points).
+- **`show`, `label`, `burst` and `join_address` work from anywhere in the helper once it is `ready`**: an event handler, any
   `run`, a maker at work, a thread of your own, as often as you like. They do nothing in a `card` action or under a
   plain `try` (where `try` prints what would have been shown).
 - **Who may `raise opensing.Problem`:** every function you register. Its words reach whoever was waiting: the host
@@ -205,7 +215,8 @@ the css from them in `setup`. Only the TV page can be restyled: never the admin 
   white), as long as nothing hides or shrinks `#qr`.
 - Parts to style: `body`, `#logo`, `#lyrics` (words are `.w`, backing-vocal words `.w.bg`, sung colour is `--fill`),
   `#stage`, `#now`, `#after`, `#label`, `#clock`, `#count`, `#guide`, `footer`, `#singer`, `#song`, `#bar`, `#join`,
-  `#joinAt`, `#joinCode`, `.box`. Colours on `:root`: `--gel`, `--gel2`, `--both`, `--deep`, `--pale`.
+  `#joinAt`, `#joinCode`, `.box`, `#extra` (the box `show("tv")` fills: top left, at the right while a song
+  plays), `.burst`. With two add-ons that bring a look, the first is worn. Colours on `:root`: `--gel`, `--gel2`, `--both`, `--deep`, `--pale`.
   `body:has(.singing)` while a song plays; `.duet` during a duet.
 - **Never hide, cover, fade, filter, clip or shrink `#qr` or `#join`.** The TV checks: if the QR code stops being
   clearly visible, or gets a third smaller than without the look, the look is removed and the host is told. The QR
@@ -408,6 +419,8 @@ opensing.log("text") # the helper's log
 opensing.name, opensing.title, opensing.version, opensing.folder   # from addon.json; folder is a pathlib.Path
 opensing.closed      # True once this add-on has been loaded again: threads you started should stop
 opensing.refresh()   # have status() and ready() asked again now
+opensing.burst("🔥", by="Ann")   # floats up the TV and fades
+opensing.now_buttons_on(False)   # hide this add-on's now_buttons
 opensing.helper      # the folder of OpenSing's own helper (see maker)
 opensing.image("logo.png")   # a picture in the add-on's folder (png, jpg, svg, webp, gif) as a data: address, for css
 ```

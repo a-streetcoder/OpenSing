@@ -97,6 +97,13 @@
   #extra { position: absolute; left: 3vw; bottom: 8vw; max-width: 34vw; padding: .5em .8em; background: var(--pale); color: #000; border: max(3px, .3vw) solid #000; box-shadow: .5vw .5vw 0 var(--gel); font: 750 max(16px, 1.7vw)/1.3 "Anybody", "Arial Narrow", sans-serif; white-space: pre-line; overflow-wrap: anywhere; }
   /* While a song plays the words fill the left, so the box moves to the right, under the join code's corner. */
   body:has(.singing) #extra { left: auto; right: 3vw; bottom: auto; top: 34vh; max-width: 24vw; }
+  /* What add-ons float up the screen (opensing.burst): each rises from the bottom and fades, in a strip on the right
+     that is clear of the lyrics, under the join code's corner. A look can restyle them as .burst. */
+  .burst { position: absolute; bottom: 12vh; z-index: 3; display: grid; justify-items: center; font-size: max(34px, 4.2vw); line-height: 1; pointer-events: none; animation: burst-rise 3.2s ease-out forwards; }
+  .burst small { font: 700 max(12px, 1.1vw)/1.2 "Anybody", "Arial Narrow", sans-serif; color: var(--pale); text-shadow: 0 0 .4em #000; }
+  @keyframes burst-rise { from { opacity: 0; transform: translateY(0) scale(.6); } 12% { opacity: 1; transform: translateY(-6vh) scale(1.1); } to { opacity: 0; transform: translateY(-52vh) scale(1); } }
+  @keyframes burst-fade { from, 70% { opacity: 1; } to { opacity: 0; } }
+  @media (prefers-reduced-motion: reduce) { .burst { animation-name: burst-fade; } }
   #bar { height: 6px; background: var(--gel); transform: scaleX(0); transform-origin: left; }
   #status { position: fixed; top: 0; left: 50%; translate: -50% 0; padding: 8px 16px; background: #0d1714; color: #eef5f2; font-weight: 600; max-width: 90vw; }
   #status:empty { display: none; }
@@ -419,6 +426,7 @@ function receive(m) {
     return;
   }
   if (m.type === 'look') return wear(m);
+  if (m.type === 'burst') return burst(m);
   if (m.type !== 'state') return;
   moreGels(m.gels);
   state = m;
@@ -468,6 +476,17 @@ function showJoin({ code }, closed) {
   $('joinAt').textContent = (state.join && state.joinShown) || at.replace(/^https?:\/\//, '');
   $('joinCode').textContent = `Code ${code}`;
   qrBox.innerHTML = `<style>svg { display: block; width: 100%; height: auto; }</style>${renderSVG(`${at}/#code=${code}`, { border: 4, whiteColor: look.id ? '#fff' : 'none' })}`; // scanners need the empty border
+}
+
+// Something an add-on floats up the screen: a reaction. At most 30 at a time, so the words stay readable.
+function burst({ text, by }) {
+  if (document.querySelectorAll('.burst').length >= 30) return;
+  const b = el('div', text, 'burst');
+  if (by) b.append(el('small', by));
+  b.style.right = `${4 + Math.random() * 22}vw`; // a strip on the right, away from the lyrics
+  b.style.animationDuration = `${2.8 + Math.random() * 1.2}s`;
+  b.onanimationend = () => b.remove();
+  document.body.append(b);
 }
 
 // A look restyles everything on this page except that guests must still be able to join. If, with the look on, the QR
