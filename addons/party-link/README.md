@@ -22,9 +22,14 @@ keeps a copy of the Worker's code there).
    The same page, if you are reading this somewhere else:
    [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/a-streetcoder/OpenSing/tree/main/addons/party-link/worker)
 2. At Cloudflare: sign in, choose your Git account, paste the pass where it asks for **HOST_SECRET**, and press
-   **Deploy**. (The project name becomes the first part of the address; change it if you like.) When it is done it shows the Worker's address, like
-   `opensing-party.your-name.workers.dev`. That address is free.
-3. Back in OpenSing: type that address in **The Worker's address** and press **Save and check**.
+   **Deploy**. (The project name becomes the first part of the address; change it if you like.)
+3. When it has deployed, open the Worker's address (Cloudflare shows a link to it, like
+   `opensing-party.your-name.workers.dev`; the address is free). The page says the party isn't open, and under that:
+   **Connect it to OpenSing on this computer**. Press it, on the computer OpenSing runs on. OpenSing checks that the
+   Worker holds your pass and saves its address.
+
+If that link can't reach OpenSing (another computer, or more than fifteen minutes later), type the address in **The
+Worker's address** on the card and press **Save and check** instead.
 
 From then on, when OpenSing starts, the TV shows that address and its QR code opens it.
 

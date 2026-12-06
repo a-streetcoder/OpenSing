@@ -2,7 +2,7 @@
   "name": "party-link",
   "title": "Party link",
   "description": "Lets guests join from anywhere, not only your Wi-Fi, through a Cloudflare Worker on your own account.",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "api": 1,
   "needs": ["websockets>=15"]
 }

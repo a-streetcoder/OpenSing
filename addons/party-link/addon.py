@@ -9,6 +9,8 @@ the guide.
 """
 import asyncio
 import base64
+import hashlib
+import hmac
 import http.client
 import json
 import os
@@ -23,6 +25,8 @@ from urllib.parse import urlsplit
 
 HOST_PATH = "/_opensing/host"     # the same two paths as in worker.js
 CHECK_PATH = "/_opensing/check"
+PROVE_PATH = "/_opensing/prove"
+CONNECT_PORT = 38788              # where the Worker's "Connect it to OpenSing" link leads, on this computer
 PIECE = 256 * 1024                # bytes of an answer sent to the Worker at a time
 REPLACED = 4001                   # the Worker's close code for "another computer attached as the host"
 
@@ -216,12 +220,70 @@ def check(address, secret):
     return ""
 
 
+def proves(address, secret):
+    """Does the Worker at this address hold our pass? Asked without sending the pass, and tied to the address, so an
+    address that only passes the question on to the real Worker fails."""
+    nonce = random.token_hex(16)
+    try:
+        request = urllib.request.Request(f"{address}{PROVE_PATH}?nonce={nonce}", headers={"User-Agent": "opensing-party-link"})
+        with urllib.request.urlopen(request, timeout=15) as reply:
+            said = reply.read(200).decode("ascii", "replace").strip()
+    except (OSError, ValueError, http.client.HTTPException):
+        return False
+    wanted = hmac.new(secret.encode(), f"opensing-prove:{nonce}:{urlsplit(address).netloc}".encode(), hashlib.sha256).hexdigest()
+    return hmac.compare_digest(said, wanted)
+
+
+def wait_for_worker(secret, seconds, progress):
+    """After Deploy to Cloudflare: wait on this computer for the new Worker's "Connect it to OpenSing" link to be
+    pressed in the host's browser, and return the Worker's address once it has proved it holds the pass. None if
+    nobody came in time, or another program has the port."""
+    from http.server import BaseHTTPRequestHandler, HTTPServer
+    from urllib.parse import parse_qs
+    found = []
+
+    class Door(BaseHTTPRequestHandler):
+        def log_message(self, *args):
+            pass
+
+        def do_GET(self):
+            address = clean(parse_qs(urlsplit(self.path).query).get("address", [""])[0])
+            ok = bool(address) and proves(address, secret)
+            if ok:
+                found.append(address)
+            text = ("Connected. OpenSing now knows where your Worker is: you can close this tab." if ok else
+                    "That isn't a Worker with OpenSing's pass, so nothing was changed. Type its address on the Party link card instead.")
+            body = f'<!doctype html><meta charset="utf-8"><title>OpenSing</title><body style="font:1.2rem system-ui;margin:3rem 1.5rem;text-align:center"><p>{text}</p>'.encode()
+            self.send_response(200 if ok else 400)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+    try:
+        server = HTTPServer(("127.0.0.1", CONNECT_PORT), Door)
+    except OSError:
+        return None
+    server.timeout = 2
+    until = time.time() + seconds
+    with server:
+        while not found and time.time() < until:
+            progress("Waiting for you at Cloudflare. When it has deployed, open the Worker's address and press Connect it to OpenSing",
+                     done=int(seconds - (until - time.time())), total=int(seconds))
+            server.handle_request()
+    return found[0] if found else None
+
+
 def clean(address):
     """'party.example.workers.dev/' -> 'https://party.example.workers.dev', or '' if it isn't an address."""
     address = address.strip().rstrip("/")
     if address and "//" not in address:
         address = "https://" + address
-    parts = urlsplit(address)
+    try:
+        parts = urlsplit(address)
+        parts.port   # one that isn't a number is no address
+    except ValueError:
+        return ""
     local = parts.hostname in ("127.0.0.1", "localhost")   # plain http only for trying it on this computer
     if not parts.hostname or parts.path or parts.query or parts.scheme not in (("http", "https") if local else ("https",)):
         return ""
@@ -267,7 +329,7 @@ def setup(opensing):
         return f"The Worker accepted the pass. Guests can now join from anywhere at {address.split('//')[1]} while OpenSing is open."
 
     # --- Cloudflare's own "Deploy to Cloudflare" page does the work: the host signs in there and presses Deploy.
-    def button(values):
+    def button(values, progress):
         secret = saved_pass() if len(saved_pass()) >= 24 else random.token_hex(32)
         opensing.secrets.set("pass", secret)
         copy = ["clip"] if sys.platform == "win32" else ["pbcopy"] if sys.platform == "darwin" else ["xclip", "-selection", "clipboard"]
@@ -280,8 +342,16 @@ def setup(opensing):
             import webbrowser
             webbrowser.open(BUTTON)
         opensing.settings.set("deploying", True)   # until an address is saved, the card keeps saying what is left to do
-        return (f"Cloudflare has opened in your browser. Sign in, and when it asks for HOST_SECRET, give it your pass. {where}. "
-                "Press Deploy there. Then come back: type the address it gives you (it ends in workers.dev) in the box above and press Save and check.")
+        progress(f"Cloudflare has opened in your browser. When it asks for HOST_SECRET, give it your pass. {where}. Then press Deploy")
+        time.sleep(4)   # long enough to read that before the waiting line replaces it
+        # The new Worker's own page has a link that tells this computer where it is, so nothing has to be typed.
+        address = wait_for_worker(secret, float(os.environ.get("OPENSING_CONNECT_WAIT", 900)), progress)
+        if not address:
+            return (f"At Cloudflare, give HOST_SECRET your pass ({where[0].lower()}{where[1:]}) and press Deploy. Then type the address it "
+                    "gives you (it ends in workers.dev) in the box above and press Save and check.")
+        opensing.settings.set("address", address)
+        opensing.settings.set("deploying", False)
+        return f"Connected. Guests can now join from anywhere at {address.split('//')[1]} while OpenSing is open."
 
     # --- The same, done for the host: with an API token of theirs, the Worker is put on their account and connected.
     def deploy(values, progress):
