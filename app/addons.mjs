@@ -45,7 +45,9 @@ export function addons({ data, root, ipcMain, mine, confirm, runPython, chooseFo
     const url = address(source);
     if (!/^https:\/\//.test(url)) throw new Error('That isn’t a marketplace. It looks like owner/repo on GitHub, or an https address of an addons.json.');
     const r = await fetch(url, { headers: { 'User-Agent': 'OpenSing' } }).catch(() => null);
-    if (!r?.ok) throw new Error('Couldn’t read that marketplace. Check the address and the internet connection.');
+    if (!r) throw new Error('Couldn’t reach that marketplace. Check the internet connection.');
+    if (r.status === 404) throw new Error(REPO.test(source) ? 'That repo has no add-on list. It needs an addons.json at its top, and to exist and be public.' : 'There is no add-on list at that address.');
+    if (!r.ok) throw new Error('Couldn’t read that marketplace just now. Try again in a minute.');
     const list = await r.json().catch(() => null);
     if (!Array.isArray(list?.addons)) throw new Error('That address has no list of add-ons.');
     const found = { at: Date.now(), base: new URL('.', url).href, name: text(list.name, 60) || source,
