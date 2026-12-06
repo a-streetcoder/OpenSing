@@ -172,7 +172,7 @@ try {
 
   // A newer helper takes over from the old one.
   const newer = await client({ role: 'helper', key: KEY, busy: null, gpu: 'Test card', modal: true,
-    addons: { hello: { title: 'Hello', status: { text: 'Hi' } } } });
+    addons: { hello: { title: 'Hello', status: { text: 'Hi' } } }, makers: [{ id: 'far-away', label: 'Far away' }, { id: 'Bad Id', label: 'x' }] });
   await until(() => helper.closed === 4000, 'old helper replaced');
   await until(() => newer.log.some((m) => m.type === 'job' && m.id === A), 'job handed over');
 
@@ -187,6 +187,18 @@ try {
   await until(() => newer.log.filter((m) => m.type === 'job').length === 2, 'Try again on Modal');
   assert.equal(newer.log.findLast((m) => m.type === 'job').where, 'modal');
   await until(() => admin.state.modalUsed === 1, 'Modal song counted');
+  // An add-on of the helper's may make songs somewhere else: the host can choose it, and the next song goes there.
+  assert.deepEqual(admin.state.machine.makers, [{ id: 'far-away', label: 'Far away' }], 'admin sees the helper’s other makers');
+  admin.send({ type: 'set', maker: 'somewhere-unknown' });
+  admin.send({ type: 'set', maker: 'far-away' });
+  await until(() => admin.state.set.maker === 'far-away', 'an add-on’s maker is chosen, and no other name is taken');
+  newer.send({ type: 'failed', id: A, error: 'Modal was down' });
+  await until(() => admin.state.queue.find((q) => q.song === A)?.job?.stage === 'failed', 'failed on Modal');
+  admin.send({ type: 'retry', id: A });
+  await until(() => newer.log.filter((m) => m.type === 'job').length === 3, 'tried again');
+  assert.equal(newer.log.findLast((m) => m.type === 'job').where, 'far-away', 'the job says where to make it');
+  admin.send({ type: 'set', maker: 'computer' });
+  await until(() => admin.state.set.maker === 'computer', 'back to this computer');
 
   // The host controls playback, and admin sees what the TV is doing.
   const { take, current } = tv.state;

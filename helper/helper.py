@@ -199,6 +199,11 @@ def run_job(job, progress):
             put(song, "graphics.cdg", disc[1])
         elif job.get("where") == "modal":
             done = on_modal(folder, progress, original, info, **names)
+        elif job.get("where") in addons.makers():  # somewhere an add-on makes songs
+            maker = addons.makers()[job["where"]]
+            done = {"original": str(original), **maker["make"](folder, progress, original, info, **names)}
+            if not all((folder / name).is_file() for name in PARTS):
+                raise make.SongError(f"{maker['label']} didn't hand back a whole song")
         else:
             done = make.make(folder, progress, original, info, **names)
         # Add-ons' last steps, on the finished files, before they are saved.
@@ -452,6 +457,7 @@ class Helper:
                 async with websockets.connect(url, max_size=64_000) as ws:
                     await ws.send(json.dumps({"type": "hello", "role": "helper", "key": KEY, "busy": self.busy,
                                               "gpu": GPU, "modal": MODAL, "search": "on" if addons.sources() else "", "stores": addons.stores(),
+                                              "makers": [{"id": k, "label": v["label"]} for k, v in addons.makers().items()],
                                               "addons": await asyncio.to_thread(addons.report)}))
                     self.ws = ws
                     wait = 1

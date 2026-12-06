@@ -295,7 +295,7 @@ export class Party extends DurableObject {
     if (next && (set.maker === 'modal' || jobs[next.song].modal) && this.who(helper).machine?.modal) {
       where = 'modal';
       this.s.session.modal = (this.s.session.modal ?? 0) + 1;
-    }
+    } else if (next && this.who(helper).machine?.makers?.some((x) => x.id === set.maker)) where = set.maker; // an add-on's maker; without it, this computer
     this.ctx.storage.kv.put('state', this.s);
     if (next) {
       this.send(helper, {
@@ -389,7 +389,8 @@ export class Party extends DurableObject {
     ws.serializeAttachment({ ...this.who(ws), role: m.role, remote, cast: m.role === 'screen' && m.cast === true,
       // What the helper can make songs with: its graphics card, and whether Modal is set up there. And what each of its
       // add-ons (helper/addons.py) says about itself, for that add-on's card in Settings.
-      ...(m.role === 'helper' && { machine: { gpu: clean(m.gpu, 80), modal: m.modal === true, search: clean(m.search, 40), stores: m.stores === true, addons: addons(m.addons) } }) });
+      ...(m.role === 'helper' && { machine: { gpu: clean(m.gpu, 80), modal: m.modal === true, search: clean(m.search, 40), stores: m.stores === true, addons: addons(m.addons),
+        makers: Array.isArray(m.makers) ? m.makers.slice(0, 10).filter((x) => /^[a-z0-9][a-z0-9-]{0,39}$/.test(x?.id)).map((x) => ({ id: x.id, label: clean(x.label, 30) || x.id })) : [] } }) });
     this.commit();
   }
 
@@ -609,6 +610,8 @@ export class Party extends DurableObject {
         if (Number.isFinite(m[k])) s.set[k] = Math.max(low, Math.min(high, Math.round(m[k])));
       }
       for (const [k, allowed] of Object.entries(CHOICES)) if (allowed.includes(m[k])) s.set[k] = m[k];
+      // Songs can also be made wherever an add-on of the helper's makes them.
+      if (this.helper() && this.who(this.helper()).machine?.makers?.some((x) => x.id === m.maker)) s.set.maker = m.maker;
       // The music folder on the helper's computer, chosen in the app. Only the helper reads it.
       if (typeof m.folder === 'string') s.set.folder = m.folder.trim().slice(0, 400);
       if (s.rest && (s.set.auto !== auto || s.set.gap !== gap)) this.rest(); // starts, stops or restarts the countdown

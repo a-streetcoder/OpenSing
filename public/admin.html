@@ -1424,6 +1424,15 @@ $('version').onclick = () => {
 
 function showMaker() {
   const m = state.machine;
+  // Add-ons may bring more places to make songs: each is one more choice, for as long as its add-on is there.
+  const more = m?.makers ?? [];
+  for (const b of [...$('maker').children]) if (b.dataset.addon && !more.some((x) => x.id === b.dataset.where)) b.remove();
+  for (const x of more) {
+    if ([...$('maker').children].some((b) => b.dataset.where === x.id)) continue;
+    const b = button(x.label, () => send({ type: 'set', maker: x.id }));
+    Object.assign(b.dataset, { where: x.id, addon: '1' });
+    $('maker').append(b);
+  }
   for (const b of $('maker').children) {
     b.setAttribute('aria-pressed', b.dataset.where === state.set.maker);
     b.disabled = b.dataset.where === 'modal' && !state.machine?.modal;
@@ -1861,7 +1870,7 @@ async function voice(send = mics) {
   meters(r);
   voiceAdvice();
   $('micsNote').textContent = r.error ? `Couldn’t turn the microphones on: ${r.error}` : !r.on ? ''
-    : `${r.mics === 1 ? 'This card has one input.' : `Inputs 1 to ${r.mics} of this card are one microphone each.`} ` + (r.ms <= 25 ? `The voice comes out about ${r.ms} ms late, which feels instant.`
+    : `${r.layout?.from ? `Inputs ${r.layout.inputs.join(', ')} of this card are the microphones and the voices go to outputs ${r.layout.outputs.join(', ')}, as the add-on ${r.layout.from} lays it out.` : r.mics === 1 ? 'This card has one input.' : `Inputs 1 to ${r.mics} of this card are one microphone each.`}${r.layout?.problem ? ` ${r.layout.problem}.` : ''} ` + (r.ms <= 25 ? `The voice comes out about ${r.ms} ms late, which feels instant.`
     : `The voice comes out about ${r.ms} ms late, which sounds like an echo. ${/ASIO/.test(r.device) ? 'Choose a smaller buffer size in the sound card’s own settings.' : navigator.platform.startsWith('Win') ? 'On Windows, only a sound card with an ASIO driver is quick enough.' : 'A USB sound card with the microphone and the speakers on it is much quicker.'}`);
 }
 if (!remote) {

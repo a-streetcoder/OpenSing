@@ -15,6 +15,8 @@ add-on as it starts and calls its setup(opensing) once. There the add-on says wh
     opensing.format(extensions, read, name)      a kind of file in the music folder that OpenSing can then play
     opensing.lyrics(find)                        somewhere a song's words come from, when one is made
     opensing.finish(function)                    a last step when a song is made, before it is saved
+    opensing.maker(name, label, make)            somewhere else songs are made: another machine, or a service
+    opensing.sound_card(match, inputs, outputs)  how a sound card is laid out: which inputs are microphones
     opensing.effect(name, label, create, tip)    an effect on the microphones, with a slider of its own
     opensing.preset(name, amounts)               a ready-made mix of effects
     opensing.on(event, function)                 "ready" and "song_made"
@@ -115,6 +117,7 @@ class Addon:
         self.closed = False  # True once this add-on has been loaded again: a thread it started should then stop
         self._source, self._store, self._handlers, self._card = None, None, {}, None
         self._formats, self._lyrics, self._finish, self._effects, self._presets = [], [], [], [], {}
+        self._makers, self._cards = [], []
 
     def source(self, search, get, details=None):
         """Somewhere songs come from. search(text) returns a list of {"id", "title", "artist", "duration"}, or
@@ -148,6 +151,26 @@ class Addon:
         finished files in folder (backing.m4a, lead.m4a, lyrics.json, and bvox.m4a if it has one) and
         song = {"id", "title", "artist", "duration", "lyrics"}. It may change those files in place."""
         self._finish.append(function)
+
+    def maker(self, name, label, make):
+        """Somewhere songs are made, besides this computer: another machine, or a service. It becomes a choice under
+        Making songs in Settings. name: lower-case letters, digits and hyphens.
+        make(folder, progress, original, info, title, artist) is given the song's audio (original, a path) and what
+        is known about it (info: a dict or None; title and artist: text, maybe empty). It writes backing.m4a, lead.m4a
+        and lyrics.json into folder (and bvox.m4a if it separates backing vocals), and returns
+        {"title", "artist", "duration", "lyrics", "stats"}: the same as OpenSing's own maker does."""
+        if not NAME.fullmatch(str(name)) or name in ("computer", "modal"):
+            raise Problem("A maker's name must be lower-case letters, digits and hyphens, and not computer or modal")
+        self._makers.append({"id": name, "label": str(label)[:30], "make": make})
+
+    def sound_card(self, match, inputs=None, outputs=None, latency=None, blocksize=None, rate=None):
+        """How a sound card is laid out, for the voice mix. match: text in the card's name, in any case.
+        inputs: the card's input numbers that are microphones, counted from 1 as printed on it, four at most
+        (without this, its first four). outputs: the output numbers the voices are sent to (without this, 1 and 2).
+        latency, blocksize, rate: what the card needs to open with a low delay, if the usual tries don't work:
+        latency is "low", "high" or seconds; blocksize is samples, 0 for the card's own choice; rate is in Hz."""
+        self._cards.append({"match": str(match).lower(), "inputs": [int(n) for n in inputs or []][:4], "outputs": [int(n) for n in outputs or []][:8],
+                            "latency": latency, "blocksize": blocksize, "rate": rate, "from": self.title})
 
     def effect(self, name, label, create, tip=""):
         """An effect on the microphones. It gets a slider on every microphone, under Effects in the Sound tab.
@@ -221,6 +244,7 @@ def load_folder(folder, off=(), only=None):
         addon.error = str(e)[:200] or type(e).__name__
         addon._source = addon._store = addon._card = None
         addon._handlers, addon._formats, addon._lyrics, addon._finish, addon._effects, addon._presets = {}, [], [], [], [], {}
+        addon._makers, addon._cards = [], []
         logging.warning("The %s add-on didn't load: %s", name, e)
     return addon
 
@@ -333,6 +357,20 @@ def finish(folder, song):
                 logging.warning("%s: its last step failed: %s", a.title, e)
 
 
+def makers():
+    """Every place add-ons can make songs, by id. The first add-on to use an id has it."""
+    found = {}
+    for a in loaded.values():
+        for m in a._makers:
+            found.setdefault(m["id"], m)
+    return found
+
+
+def sound_cards():
+    """Every sound card layout add-ons know, in the order they were loaded. The first that matches a card is used."""
+    return [c for a in loaded.values() for c in a._cards]
+
+
 def effects():
     """Every effect add-ons offer, as {"id", "label", "tip", "create"}. The first add-on to use a name has it."""
     found = {}
@@ -370,7 +408,9 @@ def adds(a):
     """What an add-on brings, in a few words each, so its card can say."""
     return ([("somewhere to find songs")] if a._source else []) + (["somewhere to keep songs"] if a._store else []) \
         + [f"{f['name']} files ({', '.join(f['extensions'])})" for f in a._formats] + (["a place to find lyrics"] if a._lyrics else []) \
-        + (["a last step when a song is made"] if a._finish else []) + [f"the effect {e['label']} (in the Sound tab, under each microphone's Effects)" for e in a._effects] \
+        + (["a last step when a song is made"] if a._finish else []) \
+        + [f"{m['label']}, a place to make songs (choose it under Making songs, in Settings)" for m in a._makers] \
+        + [f"the layout of sound cards named {c['match']}" for c in a._cards] + [f"the effect {e['label']} (in the Sound tab, under each microphone's Effects)" for e in a._effects] \
         + [f"the preset {name} (in the Sound tab's preset list)" for name in a._presets]
 
 
@@ -530,7 +570,7 @@ def try_out(folder, what=None, arg=None):
             [k for k, v in (("a source", addon._source), ("a store", addon._store), ("a card", addon._card)) if v]
             + adds(addon)[bool(addon._source) + bool(addon._store):] + [f"a handler for {e}" for e in addon._handlers]) or "nothing yet"))
         out.append("Try: " + ", ".join((["search <text>", "get <id>"] if addon._source else []) + (["find <text>", "fetch <id>"] if addon._store else [])
-                                        + (["read <file>"] if addon._formats else []) + (["lyrics <audio file>"] if addon._lyrics else []) + (["effect"] if addon._effects else []) + (["card"] + [f"{a} field=value" for a in actions] if addon._card else [])))
+                                        + (["make <audio file>"] if addon._makers else []) + (["read <file>"] if addon._formats else []) + (["lyrics <audio file>"] if addon._lyrics else []) + (["effect"] if addon._effects else []) + (["card"] + [f"{a} field=value" for a in actions] if addon._card else [])))
     elif what in ("search", "find"):
         have = addon._source if what == "search" else addon._store
         if not have:
@@ -573,6 +613,21 @@ def try_out(folder, what=None, arg=None):
             show(got)
             faults = faults_in_song(got, tmp)
             out.append("It wrote: " + ", ".join(sorted(f"{p.name} ({p.stat().st_size} bytes)" for p in tmp.iterdir())))
+    elif what == "make":
+        path = Path(text)
+        mine = next(iter(addon._makers), None)
+        if not mine or not path.is_file():
+            return ["There's no such audio file, or this add-on has no maker"], False
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            try:
+                got = mine["make"](tmp, lambda step: out.append(f"progress: {step}"), path, None, path.stem, "")
+            except Problem as e:
+                return out + [f"It refused, in its own words: {e}", "That has the right shape."], True
+            show(got)
+            wrote = sorted(p.name for p in tmp.iterdir())
+            faults = faults_in_song({**got, "files": [n for n in wrote if n.endswith((".m4a", ".json", ".mp4", ".cdg"))]} if isinstance(got, dict) else got, tmp)
+            out.append("It wrote: " + ", ".join(wrote))
     elif what == "lyrics":
         if not addon._lyrics:
             return ["This add-on has no place to find lyrics"], False
@@ -743,6 +798,24 @@ def check():
         STATE.write_text(json.dumps({"off": ["off", "sloppy"], "local": [str(example)]}))
         loaded.clear()
         load()
+        # A maker and a sound card's layout, from an add-on made here.
+        (tmp / "addons" / "wide").mkdir()
+        (tmp / "addons" / "wide" / "addon.json").write_text('{"name": "wide", "title": "Wide", "api": 1}')
+        (tmp / "addons" / "wide" / "addon.py").write_text(
+            "import shutil, pathlib\n"
+            "def make(folder, progress, original, info, title, artist):\n"
+            "    progress('Sending it away')\n"
+            "    for n in ('backing.m4a', 'lead.m4a', 'lyrics.json'):\n"
+            f"        shutil.copyfile(pathlib.Path(r'{example}') / ('hello-' + n), folder / n)\n"
+            "    return {'title': title, 'artist': artist, 'duration': 12, 'lyrics': 'aligned', 'stats': {}}\n"
+            "def setup(o):\n"
+            "    o.maker('far-away', 'Far away', make)\n"
+            "    o.sound_card('BIG Desk', inputs=[9, 10], outputs=[3, 4], latency='low', blocksize=64)\n")
+        lines, ok = try_out(tmp / "addons" / "wide", "make", str(example / "hello-backing.m4a"))
+        assert ok and "progress: Sending it away" in lines and "It wrote: backing.m4a, lead.m4a, lyrics.json" in lines, lines
+        assert list(makers()) == ["far-away"] and sound_cards()[0] == {"match": "big desk", "inputs": [9, 10], "outputs": [3, 4], "latency": "low",
+                                                                       "blocksize": 64, "rate": None, "from": "Wide"}
+        assert "Far away, a place to make songs" in try_out(tmp / "addons" / "wide")[0][0]
         # A new add-on from the template, with every part, loads, and each part answers in the right shape.
         import addon_template
         assert addon_template.write(tmp / "My New One", list(addon_template.PARTS))[1] and not addon_template.write(tmp / "x", ["nonsense"])[1]

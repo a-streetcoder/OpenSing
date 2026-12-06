@@ -50,14 +50,35 @@ stream = opened = None
 count, peaks = 0, [0.0] * MICS
 extras, broken = [], {}  # add-ons' effects, and why any of them was switched off
 added = []  # those effects for each microphone that is on: added[microphone] = [Extra, ...]
+layouts, layout = [], None  # what add-ons know about sound cards, and the plan for the card that is open
+
+
+def plan(name, ins, outs, api):
+    """Which of a card's inputs are microphones, which outputs the voices go to, and how to open it. An add-on that
+    knows the card says (addons.py: opensing.sound_card); otherwise its first four inputs and first two outputs.
+    Channel numbers here count from 0. A layout that asks for a channel the card hasn't got is left unused."""
+    usual = [("low", 0)] if api == "ASIO" else [(0.0, 128), (0.0, 128), ("low", 0)]
+    found = {"inputs": list(range(min(MICS, ins))), "outputs": [0, 1][:max(1, min(2, outs))], "tries": usual, "rates": [], "from": "", "problem": ""}
+    known = next((c for c in layouts if c["match"] in name.lower()), None)
+    if not known:
+        return found
+    want_in = [n - 1 for n in known["inputs"]] or found["inputs"]
+    want_out = [n - 1 for n in known["outputs"]] or found["outputs"]
+    if min(want_in + want_out) < 0 or max(want_in) >= ins or max(want_out) >= outs:
+        return {**found, "problem": f"{known['from']} describes a card with more inputs or outputs than this one has, so its layout isn't used"}
+    first = [(known["latency"] if known["latency"] is not None else usual[0][0], known["blocksize"] if known["blocksize"] is not None else usual[0][1])] \
+        if known["latency"] is not None or known["blocksize"] is not None else []
+    return {"inputs": want_in[:MICS], "outputs": want_out, "tries": first + usual, "rates": [float(known["rate"])] if known["rate"] else [],
+            "from": known["from"], "problem": ""}
 
 
 def load_extras():
     """Add-ons' effects and presets. An add-on that can't be loaded here is left out; the voices carry on."""
-    global extras, added
+    global extras, added, layouts
     try:
         import addons
         addons.reload()
+        layouts = addons.sound_cards()  # used the next time the microphones are turned on
         extras = addons.effects()
         for e in extras:
             for k in range(1, MICS + 1):
@@ -232,9 +253,10 @@ def open_card(name, card):
     global stream, opened
     close()
     mic, speakers, api = card
-    global count
-    count = min(MICS, sd.query_devices(mic)["max_input_channels"])
-    global added
+    global count, added, layout
+    layout = plan(name, sd.query_devices(mic)["max_input_channels"], sd.query_devices(speakers)["max_output_channels"], api)
+    ins, outs = layout["inputs"], layout["outputs"]
+    count = len(ins)
     mics, hall, repeat, tones, radios = count, None, None, None, None
 
     def play(heard, out, frames, time, status):
@@ -242,7 +264,7 @@ def open_card(name, card):
         vol, retro = get("mic") * (get("mute") == 0), get("retro")
         clean = np.empty((frames, mics), np.float32)
         for k in range(mics):
-            x = heard[:, k]
+            x = heard[:, ins[k]]
             peaks[k] = max(peaks[k], float(np.abs(x).max()))
             if retro[k]:
                 x = x * (1 - retro[k]) + radios[k](x) * retro[k]
@@ -254,15 +276,16 @@ def open_card(name, card):
             clean[:, k] = x
         # One hall and one echo for everyone. Each microphone sends them its share.
         voice = clean @ vol + hall(clean @ (vol * get("rev"))) + repeat(clean @ (vol * get("echo")))
-        out[:] = np.clip(voice, -1, 1)[:, None]  # the same in both speakers
+        out[:] = 0
+        out[:, outs] = np.clip(voice, -1, 1)[:, None]  # the same in each of the outputs the voices go to
 
-    tries = [("low", 0)] if api == "ASIO" else [(0.0, 128), (0.0, 128), ("low", 0)]
+    tries = layout["tries"]
     # The rate the card says it uses, then the two usual ones: a virtual card (Voicemeeter) named one it refused.
-    rates = list(dict.fromkeys([sd.query_devices(speakers)["default_samplerate"], 48000.0, 44100.0]))
+    rates = list(dict.fromkeys(layout["rates"] + [sd.query_devices(speakers)["default_samplerate"], 48000.0, 44100.0]))
     problem = None
     for rate, (latency, pieces) in [(r, t) for r in rates for t in tries]:
         try:
-            stream = sd.Stream(device=(mic, speakers), samplerate=rate, channels=(mics, 2), dtype="float32",
+            stream = sd.Stream(device=(mic, speakers), samplerate=rate, channels=(max(ins) + 1, max(outs) + 1), dtype="float32",
                                latency=latency, blocksize=pieces, callback=play,
                                extra_settings=sd.WasapiSettings(auto_convert=True) if api == "Windows WASAPI" else None)
             break
@@ -318,6 +341,9 @@ def apply(want):
             "ms": round(sum(stream.latency) * 1000) if stream else None,
             "effects": [{"id": e["id"], "label": e["label"], "tip": e["tip"], "error": broken.get(e["id"], "")} for e in extras],
             "presets": PRESETS, "doing": doing,
+            # Which inputs are the microphones and where the voices go, counted from 1, and the add-on that said so.
+            "layout": {"inputs": [n + 1 for n in layout["inputs"]], "outputs": [n + 1 for n in layout["outputs"]], "from": layout["from"],
+                       "problem": layout["problem"]} if stream and layout else None,
             **{k: round(v * 100) for k, v in levels.items()}}
 
 
@@ -376,6 +402,16 @@ def demo():
     assert loud(Tone(rate, True)(high, 0.0)) < loud(high) / 3
     mid = np.sin(2 * np.pi * 1200 * t).astype(np.float32) * 0.1
     assert loud(Radio(rate)(mid)) > loud(mid) and loud(Radio(rate)(low * 0.1)) < loud(low * 0.1) / 3  # the middle only
+    # A card's layout: the first four inputs and two outputs, unless an add-on that knows the card says otherwise.
+    assert plan("Any Card", 8, 8, "ASIO") == {"inputs": [0, 1, 2, 3], "outputs": [0, 1], "tries": [("low", 0)], "rates": [], "from": "", "problem": ""}
+    assert plan("USB Mic", 1, 2, "Windows WASAPI")["inputs"] == [0] and plan("Mono Out", 2, 1, "ASIO")["outputs"] == [0]
+    layouts[:] = [{"match": "big desk", "inputs": [9, 10], "outputs": [3, 4], "latency": "low", "blocksize": 64, "rate": 96000, "from": "Wide"}]
+    desk = plan("BIG Desk 1820 ASIO", 18, 20, "ASIO")
+    assert desk["inputs"] == [8, 9] and desk["outputs"] == [2, 3] and desk["tries"][0] == ("low", 64) and desk["rates"] == [96000.0] and desk["from"] == "Wide"
+    small = plan("Big Desk Mini", 4, 4, "ASIO")
+    assert small["inputs"] == [0, 1, 2, 3] and "isn't used" in small["problem"], "a layout for a bigger card is left alone"
+    assert plan("Other", 18, 20, "ASIO")["from"] == ""
+    layouts[:] = []
     # An add-on's effect is used while it behaves, and switched off when it fails, answers wrongly, or is too slow.
     block = low[:128]
     half = Extra({"id": "fx-half", "create": lambda rate: lambda x, amount: x * (1 - amount / 2)}, rate)

@@ -75,6 +75,21 @@ PARTS = {
 
     opensing.source(search, get)
 ''',
+    "maker": '''
+    # --- A maker: somewhere else songs are made (another machine, a service). It becomes a choice under Making
+    # songs, in Settings. make() gets the song's audio and writes the finished song into folder.
+    def make(folder, progress, original, info, title, artist):
+        # Write backing.m4a, lead.m4a and lyrics.json into folder, then return
+        # {"title", "artist", "duration", "lyrics", "stats"} (docs/addons.md, "A finished song").
+        raise opensing.Problem("make() in this add-on isn't written yet")
+
+    opensing.maker("my-maker", label="My maker", make=make)
+''',
+    "soundcard": '''
+    # --- A sound card's layout, for the voice mix: which of its inputs are microphones and which outputs the voices
+    # go to, counted from 1 as printed on the card. match is text in the card's name as the Sound tab lists it.
+    opensing.sound_card("Name Of The Card", inputs=[1, 2], outputs=[1, 2])
+''',
     "events": '''
     # --- Events. ready: the helper has started, and opensing.server and opensing.auth are set.
     opensing.on("ready", lambda: opensing.log("ready"))
