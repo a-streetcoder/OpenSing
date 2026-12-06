@@ -16,3 +16,4 @@ __pycache__/
 dist-old/
 dist-full/
 helper/addon/
+public/extra.js

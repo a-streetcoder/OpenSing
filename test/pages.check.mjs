@@ -151,7 +151,7 @@ try {
   await admin.shot('admin-settings');
   // The three cards on the first row are the same height, at every width. External search is hidden until the
   // version has been clicked 16 times, then sits under Modal.
-  const cardTops = () => admin.js(`[...document.querySelectorAll('.card:not([hidden])')].map((c) => { const r = c.getBoundingClientRect(); return [Math.round(r.left), Math.round(r.top), Math.round(r.height)]; })`);
+  const cardTops = () => admin.js(`[...document.querySelectorAll('#settingsPanel .card:not([hidden])')].map((c) => { const r = c.getBoundingClientRect(); return [Math.round(r.left), Math.round(r.top), Math.round(r.height)]; })`);
   assert.equal(await admin.js(`document.getElementById('searchCard').hidden`), true, 'External search is hidden');
   await admin.js(`for (let i = 0; i < 16; i++) document.getElementById('version').click(); 1`);
   await admin.until(`!document.getElementById('searchCard').hidden`);

@@ -667,12 +667,28 @@ function tab(name, focus) {
   if (focus) $(`tab-${name}`).focus();
   store.set('adminTab', name);
 }
-for (const t of TABS) {
+function wire(t) {
   $(`tab-${t}`).onclick = () => tab(t);
   $(`tab-${t}`).onkeydown = (e) => {
     const step = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
     if (step) tab(TABS[(TABS.indexOf(t) + step + TABS.length) % TABS.length], true);
   };
+}
+for (const t of TABS) wire(t);
+// Another tab after these, for an add-on script. Returns its empty panel.
+function addTab(name, label) {
+  const button = Object.assign(document.createElement('button'), { type: 'button', id: `tab-${name}`, textContent: label });
+  button.setAttribute('role', 'tab');
+  button.setAttribute('aria-controls', `${name}Panel`);
+  const panel = Object.assign(document.createElement('section'), { id: `${name}Panel`, hidden: true });
+  panel.setAttribute('role', 'tabpanel');
+  panel.setAttribute('aria-labelledby', button.id);
+  document.querySelector('[role=tablist]').append(button);
+  $(`${TABS.at(-1)}Panel`).after(panel);
+  TABS.push(name);
+  wire(name);
+  if ($('settingsPanel').hidden) tab(lastTab());
+  return panel;
 }
 const lastTab = () => (!remote && TABS.includes(store.get('adminTab')) ? store.get('adminTab') : 'live');
 tab(lastTab());
@@ -1534,6 +1550,8 @@ const sound = soundPlayer(key, () => state && show());
 const wake = () => { if (!remote && party && state?.set.out === 'computer' && sound.phase === 'off') sound.start(); };
 addEventListener('pointerdown', wake);
 addEventListener('keydown', wake);
+// An optional add-on script for this computer's admin. Nothing ships one.
+if (!remote) import('/extra.js').then((m) => m.default?.({ addTab })).catch(() => {});
 
 refused = unlock($('unlock'), key, () => {
   if (!remote) startPreview(); // the TV page, like the sound, only opens on this computer
