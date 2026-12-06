@@ -463,6 +463,7 @@ class Helper:
                                               "gpu": GPU, "modal": MODAL, "search": "on" if addons.sources() else "", "stores": addons.stores(),
                                               "makers": [{"id": k, "label": v["label"]} for k, v in addons.makers().items()],
                                               "guest": addons.guest_cards(),
+                                              "request": addons.request_fields(), "colours": addons.colours(),
                                               "addons": await asyncio.to_thread(addons.report)}))
                     self.ws = ws
                     wait = 1
@@ -481,6 +482,8 @@ class Helper:
                             self.spawn(self.search(m))
                         elif m["type"] == "files":
                             self.spawn(self.files(m))
+                        elif m["type"] == "requested":  # a guest asked for a song: add-ons that listen are told
+                            self.spawn(asyncio.to_thread(addons.requested, m.get("request") or {}))
                         elif m["type"] == "guest":  # a guest pressed a button on an add-on's card
                             self.spawn(self.guest(m))
                         elif m["type"] == "job" and (not self.busy or self.unsent):

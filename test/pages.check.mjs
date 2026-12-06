@@ -113,6 +113,7 @@ try {
   const helper = new WebSocket(`${BASE.replace('http', 'ws')}/api/party`);
   await new Promise((r) => { helper.onopen = r; });
   helper.send(JSON.stringify({ type: 'hello', role: 'helper', key: KEY, busy: null, search: 'on',
+    request: [{ name: 'extras.note', label: 'A note for the host', placeholder: 'Anything to say?' }], colours: [{ name: 'Hot pink', c: '#ff4fa3', deep: '#3a0a22', pale: '#ffe6f2' }],
     guest: [{ id: 'vote', title: 'Cheer', note: 'Cheer for whoever is singing.', fields: [{ name: 'for', label: 'Who for', placeholder: 'A name' }], actions: [{ name: 'cheer', label: 'Cheer', primary: true }] }],
     addons: { hello: { title: 'Hello', version: '1.0.0', error: '', look: true, note: 'An example.', adds: ['the effect Tremolo', 'XYZ files (.xyz)'],
       fields: [{ name: 'greeting', label: 'Greeting' }, { name: 'mode', label: 'Mode', kind: 'choice', options: ['one', { value: 'two', label: 'Two' }] },
@@ -808,6 +809,19 @@ try {
   assert.equal(await phone.overflow(), 0, 'the More tab fits a phone');
   await phone.shot('phone-more');
   await phone.click(`document.getElementById('tabAdd')`);
+
+  // Add-ons also sit inside the pages. Asking for a song has the add-on's extra field and one more colour to choose,
+  // and the host sees what was filled in on that song in the queue.
+  await phone.click(btn('Add: Respect'));
+  await phone.until(`document.getElementById('ask').open && document.querySelectorAll('#askForm .colours input').length === 7`);
+  assert.equal(await phone.js(`document.querySelector('#askMore label').textContent`), 'A note for the host');
+  await phone.js(`document.querySelectorAll('#askForm .colours input')[6].click(); 1`);
+  await phone.type('#askMore input', 'For my nonna');
+  await phone.shot('phone-ask-more');
+  await phone.click(`document.getElementById('askGo')`);
+  await tab(admin, 'live');
+  await admin.until(`[...document.querySelectorAll('#queue li, #pending li')].some((li) => li.textContent.includes('A note for the host: For my nonna'))`);
+  assert.equal(await admin.js(`getComputedStyle([...document.querySelectorAll('#queue li, #pending li')].find((li) => li.textContent.includes('For my nonna'))).getPropertyValue('--c').trim()`), '#ff4fa3', 'in the add-on’s colour');
 
   // A look from an add-on restyles the TV, logo and all, wherever the TV page is shown: there is no setting for it, the
   // TV wears it while the add-on is on. The join code stays: a look that hides it, or shrinks it too far, comes off

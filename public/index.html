@@ -172,6 +172,7 @@
       <input id="askName" name="who" maxlength="24" autocomplete="off" required pattern=".*\S.*" title="Enter a name">
     </div>
     <fieldset class="colours"><legend>Colour on the TV</legend></fieldset>
+    <div id="askMore"></div><!-- more to fill in, from the host's add-ons -->
     <div class="acts">
       <button type="button" class="plain big" id="askCancel">Cancel</button>
       <button class="big" id="askGo" autofocus></button>
@@ -181,7 +182,7 @@
 <p id="status" role="status"></p>
 
 <script type="module">
-import { $, el, button, connect, status, store, mins, songList, versions, GELS } from '/party.js';
+import { $, el, button, connect, status, store, mins, songList, versions, GELS, moreGels } from '/party.js';
 
 // getRandomValues also works on a phone using plain http, where randomUUID doesn't.
 const gid = store.get('gid') || [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join('');
@@ -207,15 +208,20 @@ function say(text, keep) {
 }
 const offline = () => say('You’re offline. Try again when you’ve reconnected.');
 
-/* ---- colours ---- */
-for (const box of document.querySelectorAll('.colours')) {
-  box.append(...GELS.map((g, n) => {
-    const r = Object.assign(el('input'), { type: 'radio', name: 'colour', value: n, required: true });
-    r.setAttribute('aria-label', g.name);
-    r.style.setProperty('--c', g.c);
-    return r;
-  }));
+/* ---- colours: OpenSing's six, and any that the host's add-ons bring ---- */
+function colourBoxes() {
+  for (const box of document.querySelectorAll('.colours')) {
+    const had = box.querySelector('input:checked')?.value;
+    box.querySelectorAll('input').forEach((r) => r.remove());
+    box.append(...GELS.map((g, n) => {
+      const r = Object.assign(el('input'), { type: 'radio', name: 'colour', value: n, required: true, checked: String(n) === had });
+      r.setAttribute('aria-label', g.name);
+      r.style.setProperty('--c', g.c);
+      return r;
+    }));
+  }
 }
+colourBoxes();
 function paint(node, n) {
   for (const [k, v] of [['--gel', GELS[n].c], ['--deep', GELS[n].deep], ['--pale', GELS[n].pale]]) node.style.setProperty(k, v);
   if (node === document.documentElement) document.querySelector('meta[name="theme-color"]').content = GELS[n].deep;
@@ -268,10 +274,21 @@ function ask(song) {
   $('askTitle').textContent = song.title;
   $('askArtist').textContent = song.artist;
   fill($('askForm'), $('ask'), colour ?? 0);
+  // What the host's add-ons ask for with a request (a note, a dedication), drawn here like the rest of the form.
+  $('askMore').replaceChildren(...(state.requestFields ?? []).map((f) => {
+    const box = f.kind === 'choice' ? document.createElement('select') : Object.assign(document.createElement('input'), { maxLength: 200, placeholder: f.placeholder, autocomplete: 'off' });
+    if (f.kind === 'choice') box.append(new Option(''), ...f.options.map((o) => new Option(o)));
+    box.dataset.note = f.name;
+    const wrap = document.createElement('div'), label = el('label', f.label);
+    box.id = label.htmlFor = `note-${f.name.replace('.', '-')}`;
+    wrap.append(label, box);
+    return wrap;
+  }));
   $('askForm').onsubmit = (e) => {
     e.preventDefault();
     const { who, colour } = $('askForm').elements;
-    if (!party.send({ type: 'add', id: song.id, title: song.title, artist: song.artist, name: who.value.trim(), colour: Number(colour.value) })) return offline();
+    const notes = Object.fromEntries([...$('askMore').querySelectorAll('[data-note]')].map((b) => [b.dataset.note, b.value]));
+    if (!party.send({ type: 'add', id: song.id, title: song.title, artist: song.artist, name: who.value.trim(), colour: Number(colour.value), notes })) return offline();
     $('ask').close();
   };
   $('ask').showModal();
@@ -326,6 +343,7 @@ $('q').addEventListener('input', type);
 
 function receive(m) {
   if (m.type === 'state') {
+    if (moreGels(m.gels)) colourBoxes();
     if (!letIn) { letIn = true; saved.load(); }
     state = m;
     if (colour === null) {

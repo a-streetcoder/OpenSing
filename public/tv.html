@@ -134,7 +134,7 @@
 
 <script type="module">
 import { renderSVG } from '/uqr.js';
-import { $, el, connect, status, mins, hostLink, unlock, second, GELS } from '/party.js';
+import { $, el, connect, status, mins, hostLink, unlock, second, GELS, moreGels } from '/party.js';
 import { cdg } from '/cdg.js';
 import { soundPlayer } from '/player.js';
 
@@ -416,6 +416,7 @@ function receive(m) {
   }
   if (m.type === 'look') return wear(m);
   if (m.type !== 'state') return;
+  moreGels(m.gels);
   state = m;
   // An add-on's look was put on, changed or taken off: ask for it.
   if ((m.lookStamp ?? 0) !== look.stamp) {

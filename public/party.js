@@ -8,6 +8,14 @@ export const GELS = [
   { name: 'Blue', c: '#8fb4ff', deep: '#15306e', pale: '#e2ebff' },
 ];
 
+// Add-ons may bring more colours (the party's state lists them, in an order that never changes). They join the list
+// here, on every page, so a singer's colour means the same everywhere. True if any were new.
+export function moreGels(list) {
+  let grew = false;
+  for (const g of list ?? []) if (!GELS.some((x) => x.name === g.name)) { GELS.push(g); grew = true; }
+  return grew;
+}
+
 // The second singer in a duet is blue or amber, whichever is easier to tell apart, including for colour-blind guests.
 export const second = (colour) => GELS[[5, 2, 5, 5, 2, 2][colour] ?? 5].c;
 

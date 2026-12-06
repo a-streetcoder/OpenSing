@@ -46,7 +46,7 @@ const guestCards = (cards) => (Array.isArray(cards) ? cards : []).slice(0, 4).fi
 }));
 const clean = (v, n) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, n) : '');
 // A colour someone chose, or undefined.
-const chosen = (v) => (Number.isInteger(v) && v >= 0 && v < COLOURS ? v : undefined);
+const chosen = (v, more = 0) => (Number.isInteger(v) && v >= 0 && v < COLOURS + more ? v : undefined); // more: colours add-ons brought
 // A session's code: what the host chose, as capitals and digits. Guests may type it in any case, with spaces.
 const CODE = /^[A-Z0-9]{4,12}$/;
 const codeOf = (v) => (typeof v === 'string' ? v.toUpperCase().replace(/[^A-Z0-9]/g, '') : '');
@@ -230,6 +230,7 @@ export class Party extends DurableObject {
       singer: singer.name,
       colour: q.colour ?? singer.colour,
       mine: belongs(q, gid),
+      ...(q.notes && (!gid || belongs(q, gid)) && { notes: q.notes }), // what was filled in with the request: for the host, and whoever asked
       you: !!gid && q.gid === gid,
       job: jobView(job),
     };
@@ -259,6 +260,7 @@ export class Party extends DurableObject {
         external,
         folder: helper && (!!set.folder || !!this.who(this.helper()).machine?.stores), // there is a music folder, or an add-on's store, to search
         rest: wait,
+        gels: this.s.gels ?? [], // colours beyond OpenSing's six
         current: current && this.view(current, gid),
         queue: list.map((q) => this.view(q, gid)),
       };
@@ -268,6 +270,7 @@ export class Party extends DurableObject {
         msg.pending = pending.filter((q) => belongs(q, gid)).map((q) => this.view(q, gid));
         msg.colour = singers[gid].colour;
         msg.extras = (helper && this.who(this.helper()).machine?.guest) || []; // more to do, from the helper's add-ons
+        msg.requestFields = (helper && this.who(this.helper()).machine?.request) || []; // more to fill in with a request
       } else Object.assign(msg, { set, playing, take, session: this.s.session, lookStamp: this.s.lookStamp ?? 0 });
       if (role === 'admin') {
         msg.pending = pending.map((q) => this.view(q));
@@ -371,7 +374,7 @@ export class Party extends DurableObject {
         return refuse(code ? 'That code isn’t right. Check the code on the TV.' : 'Enter the code from the TV.');
       }
       if (this.s.set.requests === 'closed' && !known) return refuse('The host has closed requests, so no one new can join right now.');
-      const colour = chosen(m.colour) ?? known?.colour ?? this.nextColour();
+      const colour = chosen(m.colour, this.s.gels?.length) ?? known?.colour ?? this.nextColour();
       this.s.singers[gid] = { last: 0, ...known, colour, name };
       ws.serializeAttachment({ ...this.who(ws), role: 'guest', gid });
       return this.commit();
@@ -407,8 +410,19 @@ export class Party extends DurableObject {
       // add-ons (helper/addons.py) says about itself and brings.
       this.machine = { gpu: clean(m.gpu, 80), modal: m.modal === true, search: clean(m.search, 40), stores: m.stores === true, addons: addons(m.addons),
         guest: guestCards(m.guest),
+        // More to fill in when someone asks for a song, as fields like a card's.
+        request: guestCards([{ id: 'request', fields: (Array.isArray(m.request) ? m.request : []).map((f) => ({ ...f, name: String(f?.name ?? '').replace('.', '--') })) }])[0].fields
+          .map((f) => ({ ...f, name: f.name.replace('--', '.') })),
         makers: Array.isArray(m.makers) ? m.makers.slice(0, 10).filter((x) => /^[a-z0-9][a-z0-9-]{0,39}$/.test(x?.id)).map((x) => ({ id: x.id, label: clean(x.label, 30) || x.id })) : [] };
       this.ctx.storage.kv.put('machine', this.machine);
+      // Colours add-ons bring are kept for good, in the order they came: singers and songs remember a colour by its
+      // place in the list, so one mustn't move or go when its add-on does.
+      const hex = (v) => typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v);
+      for (const c of (Array.isArray(m.colours) ? m.colours : []).slice(0, 12)) {
+        const name = clean(c?.name, 24);
+        this.s.gels ??= [];
+        if (name && hex(c.c) && hex(c.deep) && hex(c.pale) && this.s.gels.length < 12 && !this.s.gels.some((g) => g.name === name)) this.s.gels.push({ name, c: c.c, deep: c.deep, pale: c.pale });
+      }
     }
     this.commit();
   }
@@ -463,10 +477,10 @@ export class Party extends DurableObject {
   }
 
   // by is the guest who added the song. colour is only for this song.
-  enqueue(gid, { song, title, artist, saved }, { by, colour } = {}) {
+  enqueue(gid, { song, title, artist, saved }, { by, colour, notes } = {}) {
     const singer = this.s.singers[gid];
     singer.last = roundFor(this.s.current?.round ?? this.lowestRound(), singer.last);
-    this.s.queue.push({ qid: ++this.s.seq, gid, by, colour, song, title, artist, round: singer.last });
+    this.s.queue.push({ qid: ++this.s.seq, gid, by, colour, notes, song, title, artist, round: singer.last });
     if (!saved) this.s.jobs[song] ??= { stage: 'waiting' };
     this.commit();
   }
@@ -494,12 +508,20 @@ export class Party extends DurableObject {
         return this.send(ws, { type: 'error', text: `You can have up to ${MAX_WAITING} songs waiting, including songs for other people.` });
       }
       // Their own name always means them, even if someone else has the same name.
-      const own = s.singers[me.gid].name, name = clean(m.name, 24) || own, colour = chosen(m.colour);
+      const own = s.singers[me.gid].name, name = clean(m.name, 24) || own, colour = chosen(m.colour, s.gels?.length);
       const gid = name.toLowerCase() === own.toLowerCase() ? me.gid : this.singer(name, colour);
       const ask = s.set.requests === 'ask';
+      // What they filled in for the fields add-ons added to the request, kept with it and told to those add-ons.
+      const helper = this.helper(), fields = (helper && this.who(helper).machine?.request) || [];
+      const filled = fields.map((f) => [f, clean(m.notes?.[f.name], 200)]).filter(([, text]) => text);
+      const notes = filled.length ? filled.map(([f, text]) => ({ label: f.label, text })) : undefined;
+      if (helper && fields.length) {
+        this.send(helper, { type: 'requested', request: { song: found.song, title: found.title, artist: found.artist, singer: s.singers[gid].name, by: own,
+          notes: Object.fromEntries(filled.map(([f, text]) => [f.name, text])) } });
+      }
       this.send(ws, { type: 'added', title: found.title, name: s.singers[gid].name, ask });
-      if (!ask) return this.enqueue(gid, found, { by: me.gid, colour });
-      s.pending.push({ qid: ++s.seq, gid, by: me.gid, colour, song: found.song, title: found.title, artist: found.artist });
+      if (!ask) return this.enqueue(gid, found, { by: me.gid, colour, notes });
+      s.pending.push({ qid: ++s.seq, gid, by: me.gid, colour, notes, song: found.song, title: found.title, artist: found.artist });
       this.commit();
     } else if (m.type === 'remove') {
       const mine = (q) => q.qid === m.qid && belongs(q, me.gid);

@@ -694,7 +694,7 @@
 </form>
 
 <script type="module">
-import { $, el, button, connect, status, mins, hostLink, unlock, songList, matching, versions, second, store, GELS } from '/party.js';
+import { $, el, button, connect, status, mins, hostLink, unlock, songList, matching, versions, second, store, GELS, moreGels } from '/party.js';
 import { renderSVG } from '/uqr.js';
 import { soundPlayer } from '/player.js';
 
@@ -817,12 +817,15 @@ function fixes(q) {
   ];
 }
 
+// What the guest filled in for the fields add-ons added to a request, after the row's own line.
+const withNotes = (q, text) => [text, ...(q.notes ?? []).map((n) => `${n.label}: ${n.text}`)].filter(Boolean).join(' · ');
+
 function queueRow(q, n, list) {
   const about = `${q.singer}, ${q.title}`;
   const top = button('Top', () => send({ type: 'move', qid: q.qid, to: 0 }), `Move to the top: ${about}`);
   top.disabled = n === 0;
   const li = line({
-    name: q.singer, colour: q.colour, title: full(q), detail: status(q), bad: q.job?.stage === 'failed',
+    name: q.singer, colour: q.colour, title: full(q), detail: withNotes(q, status(q)), bad: q.job?.stage === 'failed',
     acts: [...fixes(q), top, button('Remove', () => send({ type: 'remove', qid: q.qid }), `Remove: ${about}`)],
   });
   li.dataset.qid = q.qid;
@@ -879,7 +882,7 @@ function pendingRow(q) {
   const yes = button('Accept', () => send({ type: 'approve', qid: q.qid }), `Accept: ${q.singer}, ${q.title}`);
   yes.className = 'primary';
   return line({
-    name: q.singer, colour: q.colour, title: full(q), detail: 'Wants to sing this',
+    name: q.singer, colour: q.colour, title: full(q), detail: withNotes(q, 'Wants to sing this'),
     acts: [yes, button('Decline', () => send({ type: 'decline', qid: q.qid }), `Decline: ${q.singer}, ${q.title}`)],
   });
 }
@@ -1590,6 +1593,7 @@ function receive(m) {
     return refused();
   }
   if (m.type === 'state') {
+    moreGels(m.gels); // colours add-ons brought, so every row can show them
     state = m;
     heard = performance.now();
     if (state.set.out === 'tv') sound.stop();

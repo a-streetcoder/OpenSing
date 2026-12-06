@@ -173,6 +173,7 @@ try {
   // A newer helper takes over from the old one.
   const newer = await client({ role: 'helper', key: KEY, busy: null, gpu: 'Test card', modal: true,
     addons: { hello: { title: 'Hello', status: { text: 'Hi' } } }, makers: [{ id: 'far-away', label: 'Far away' }, { id: 'Bad Id', label: 'x' }],
+    request: [{ name: 'extras.note', label: 'A note for the host' }], colours: [{ name: 'Hot pink', c: '#ff4fa3', deep: '#3a0a22', pale: '#ffe6f2' }, { name: 'Bad', c: 'red' }],
     guest: [{ id: 'vote', title: 'Cheer', note: 'Cheer for a singer.', fields: [{ name: 'for', label: 'Who' }], actions: [{ name: 'cheer', label: 'Cheer', primary: true, run: 'no' }] }] });
   await until(() => helper.closed === 4000, 'old helper replaced');
   await until(() => newer.log.some((m) => m.type === 'job' && m.id === A), 'job handed over');
@@ -204,6 +205,20 @@ try {
   ann.send({ type: 'extra', addon: 'vote', action: 'no-such-button', values: {} });
   await until(() => ann.log.filter((m) => m.type === 'extra').length === 2, 'a button that isn’t there');
   assert.equal(ann.log.findLast((m) => m.type === 'extra').ok, false);
+  // Add-ons can also sit inside the pages: more to fill in when asking for a song, and more colours to choose.
+  assert.deepEqual(ann.state.requestFields.map((f) => [f.name, f.label]), [['extras.note', 'A note for the host']], 'guests see the extra field');
+  assert.deepEqual(tv.state.gels, [{ name: 'Hot pink', c: '#ff4fa3', deep: '#3a0a22', pale: '#ffe6f2' }], 'every page gets the extra colours, and only real ones');
+  const logged = newer.log.length;
+  ann.send({ type: 'add', id: B, name: 'Ann', colour: 6, notes: { 'extras.note': '  for Bob  ', 'other.thing': 'x' } });
+  await until(() => admin.state.queue.some((q) => q.notes), 'the request is in the queue with what was filled in');
+  const noted = admin.state.queue.find((q) => q.notes);
+  assert.deepEqual([noted.notes, noted.colour], [[{ label: 'A note for the host', text: 'for Bob' }], 6], 'the host sees the note, and the new colour was taken');
+  assert.deepEqual(ann.state.queue.find((q) => q.qid === noted.qid).notes, noted.notes, 'whoever noted sees it too');
+  assert.ok(!bob.state.queue.find((q) => q.qid === noted.qid).notes, 'other guests don’t');
+  const told = newer.log.slice(logged).find((m) => m.type === 'requested');
+  assert.deepEqual([told.request.singer, told.request.notes], ['Ann', { 'extras.note': 'for Bob' }], 'the helper’s add-ons are told');
+  admin.send({ type: 'remove', qid: noted.qid });
+  await until(() => !admin.state.queue.some((q) => q.qid === noted.qid), 'taken out again');
   // An add-on of the helper's may make songs somewhere else: the host can choose it, and the next song goes there.
   assert.deepEqual(admin.state.machine.makers, [{ id: 'far-away', label: 'Far away' }], 'admin sees the helper’s other makers');
   admin.send({ type: 'set', maker: 'somewhere-unknown' });

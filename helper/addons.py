@@ -19,6 +19,8 @@ add-on as it starts and calls its setup(opensing) once. There the add-on says wh
     opensing.sound_card(match, inputs, outputs)  how a sound card is laid out: which inputs are microphones
     opensing.tv_look(css, logo)                  how the TV page looks: everything but the join code
     opensing.guest_card(title, note, fields, actions)  something more for guests to do, on their phones
+    opensing.request_fields(fields)              more to fill in when someone asks for a song: a note, a dedication
+    opensing.colours(colours)                    more colours for singers to choose from
     opensing.effect(name, label, create, tip)    an effect on the microphones, with a slider of its own
     opensing.preset(name, amounts)               a ready-made mix of effects
     opensing.on(event, function)                 "ready" and "song_made"
@@ -119,7 +121,7 @@ class Addon:
         self.closed = False  # True once this add-on has been loaded again: a thread it started should then stop
         self._source, self._store, self._handlers, self._card = None, None, {}, None
         self._formats, self._lyrics, self._finish, self._effects, self._presets = [], [], [], [], {}
-        self._makers, self._cards, self._looks, self._guest = [], [], [], None
+        self._makers, self._cards, self._looks, self._guest, self._request, self._colours = [], [], [], None, [], []
 
     def source(self, search, get, details=None):
         """Somewhere songs come from. search(text) returns a list of {"id", "title", "artist", "duration"}, or
@@ -183,6 +185,23 @@ class Addon:
         opensing.Problem. Guests can press often: be quick, and don't trust what they type."""
         self._guest = {"title": str(title)[:40], "note": str(note)[:300], "fields": list(fields)[:6], "actions": list(actions)[:4]}
 
+    def request_fields(self, fields):
+        """More to fill in when someone asks for a song, on the guests' phones: a note for the host, a dedication,
+        the key they want. fields: [{"name", "label", "placeholder"}], "text" or "choice" as for card(). What a guest
+        fills in is kept with their request: the host sees it on that song in the queue, and the "song_requested"
+        event carries it."""
+        self._request = [dict(f) for f in list(fields)[:4]]
+
+    def colours(self, colours):
+        """More colours for singers to choose from, wherever the colours are offered and shown: the guests' phones,
+        the queue, the TV. colours: [{"name": "Hot pink", "c": "#ff4fa3", "deep": "#3a0a22", "pale": "#ffe6f2"}]:
+        the colour itself, a dark shade of it for backgrounds, and a pale one for text on that dark."""
+        hexa = __import__("re").compile(r"#[0-9a-fA-F]{6}")
+        for c in colours:
+            if not all(isinstance(c.get(k), str) and hexa.fullmatch(c[k]) for k in ("c", "deep", "pale")) or not str(c.get("name", "")).strip():
+                raise Problem('A colour needs a "name", and "c", "deep" and "pale" as #rrggbb')
+        self._colours = [{"name": str(c["name"])[:24], "c": c["c"], "deep": c["deep"], "pale": c["pale"]} for c in list(colours)[:6]]
+
     def tv_look(self, css, logo=None):
         """How the TV page looks, wherever it is shown: the TV window, a Chromecast, admin's preview. There is no
         setting for it: the TV wears the look while this add-on is on. css is added to the page after its own
@@ -221,7 +240,9 @@ class Addon:
         self._presets[str(name)[:30]] = {str(k): max(0, min(100, int(v))) for k, v in dict(amounts).items()}
 
     def on(self, event, function):
-        """ready(): the helper has started, and opensing.server and opensing.auth are set.
+        """song_requested(request): someone asked for a song. request is {"song", "title", "artist", "singer", "by",
+        "notes": {field: text}}, with what they filled in for this add-on's request_fields.
+        ready(): the helper has started, and opensing.server and opensing.auth are set.
         song_made(song): a song was just made or added on this computer, also one a store supplied. song is
         {"id", "title", "artist", "duration", "lyrics"}, and its files can be read from opensing.server."""
         self._handlers.setdefault(event, []).append(function)
@@ -277,7 +298,7 @@ def load_folder(folder, off=(), only=None):
         addon.error = str(e)[:200] or type(e).__name__
         addon._source = addon._store = addon._card = None
         addon._handlers, addon._formats, addon._lyrics, addon._finish, addon._effects, addon._presets = {}, [], [], [], [], {}
-        addon._makers, addon._cards, addon._looks, addon._guest = [], [], [], None
+        addon._makers, addon._cards, addon._looks, addon._guest, addon._request, addon._colours = [], [], [], None, [], []
         logging.warning("The %s add-on didn't load: %s", name, e)
     return addon
 
@@ -399,6 +420,28 @@ def makers():
     return found
 
 
+def request_fields():
+    """What add-ons ask for with a song request. A field's name is prefixed with its add-on's, so two can't clash."""
+    return [{"name": f"{name}.{f['name']}", **{k: f[k] for k in ("label", "placeholder", "kind", "options") if k in f}}
+            for name, a in loaded.items() for f in a._request if isinstance(f.get("name"), str)]
+
+
+def colours():
+    return [c for a in loaded.values() for c in a._colours]
+
+
+def requested(request):
+    """A guest asked for a song. Each add-on is told, with only what was filled in for its own fields."""
+    notes = request.get("notes") or {}
+    for name, a in loaded.items():
+        mine = {k.split(".", 1)[1]: v for k, v in notes.items() if k.startswith(f"{name}.")}
+        for function in a._handlers.get("song_requested", []):
+            try:
+                function({**request, "notes": mine})
+            except Exception as e:
+                logging.warning("%s: song_requested failed: %s", a.title, e)
+
+
 def guest_cards():
     """What add-ons put on the guests' phones: only what a page needs to draw each card."""
     return [{"id": name, "title": a._guest["title"], "note": a._guest["note"],
@@ -473,7 +516,9 @@ def adds(a):
         + [f"{m['label']}, a place to make songs (choose it under Making songs, in Settings)" for m in a._makers] \
         + [f"the layout of sound cards named {c['match']}" for c in a._cards] \
         + ["a look for the TV, worn while this add-on is on" for x in a._looks] \
-        + ([f"{a._guest['title']}, on the guests' phones (under More)"] if a._guest else []) + [f"the effect {e['label']} (in the Sound tab, under each microphone's Effects)" for e in a._effects] \
+        + ([f"{a._guest['title']}, on the guests' phones (under More)"] if a._guest else []) \
+        + ([f"{', '.join(str(f.get('label') or f['name']) for f in a._request)}, to fill in when asking for a song"] if a._request else []) \
+        + ([f"the colours {', '.join(c['name'] for c in a._colours)}"] if a._colours else []) + [f"the effect {e['label']} (in the Sound tab, under each microphone's Effects)" for e in a._effects] \
         + [f"the preset {name} (in the Sound tab's preset list)" for name in a._presets]
 
 
@@ -911,6 +956,18 @@ def check():
         assert guest_run("vote", "cheer", {"for": "Nonna"}, {"name": "Ale"}) == (True, "Ale cheers for Nonna")
         assert guest_run("vote", "cheer", {}, {"name": "Ale"}) == (False, "Say who for.") and guest_run("vote", "nope", {}, {})[0] is False
         assert try_out(tmp / "addons" / "vote", "guest", ["cheer", "for=Nonna"])[0] == ["It answered: A guest cheers for Nonna", "That has the right shape."]
+        # Places on the guests' page: more to fill in with a request, and more colours.
+        (tmp / "addons" / "extras").mkdir()
+        (tmp / "addons" / "extras" / "addon.json").write_text('{"name": "extras", "title": "Extras", "api": 1}')
+        (tmp / "addons" / "extras" / "addon.py").write_text(
+            "def setup(o):\n"
+            "    o.request_fields([{'name': 'note', 'label': 'A note for the host'}])\n"
+            "    o.colours([{'name': 'Hot pink', 'c': '#ff4fa3', 'deep': '#3a0a22', 'pale': '#ffe6f2'}])\n"
+            "    o.on('song_requested', lambda r: o.settings.set('last', [r['singer'], r['notes']]))\n")
+        assert "A note for the host, to fill in when asking for a song, the colours Hot pink" in try_out(tmp / "addons" / "extras")[0][0]
+        assert request_fields() == [{"name": "extras.note", "label": "A note for the host"}] and colours()[0]["c"] == "#ff4fa3"
+        requested({"song": "AAAAAAAAAAA", "title": "T", "artist": "A", "singer": "Ann", "by": "Ann", "notes": {"extras.note": "for Bob", "other.x": "no"}})
+        assert loaded["extras"].settings.get("last") == ["Ann", {"note": "for Bob"}]
         # A new add-on from the template, with every part, loads, and each part answers in the right shape.
         import addon_template
         assert addon_template.write(tmp / "My New One", list(addon_template.PARTS))[1] and not addon_template.write(tmp / "x", ["nonsense"])[1]
