@@ -15,6 +15,15 @@ as OpenSing itself: files, the internet, the keychain. There is no sandbox. That
 its own, asks before installing one, and checks every downloaded file against a fingerprint. Tell your users what
 yours does, and keep it readable.
 
+## Who is in charge: the host
+
+Add-ons are the host's. Only the host adds, switches off, updates or removes one, and only in the OpenSing app on
+their own computer: not from admin on another device, and never from a guest's phone.
+
+So when this guide says an add-on changes a page, it means the host chose an add-on that does. A guest can't add
+anything to the guests' page, and nobody can add anything to the TV from the TV. Guests only see and use what the
+host's add-ons put in front of them: a card under More, a different look on the TV.
+
 ## Try the example
 
 There are three, each a complete add-on:

@@ -18,6 +18,10 @@ This page is complete: you need nothing else to build one. The longer guide for 
    [roadmap](addons-roadmap.md), not built. Say so if asked for one.
 
 The parts below are things to build with, not kinds of add-on: one add-on may register any number of them.
+
+Add-ons belong to the host. Only the host installs, switches or removes one, in the OpenSing app on their own
+computer. Guests never can: a part that shows on the guests' page or the TV is the host's add-on changing that
+page, not a way for the people using that page to add to it.
 5. Check every change with the `try` command (**Check your work**). Don't say it works until `try` says
    `That has the right shape.`
 6. Passwords, tokens and passes go in `opensing.secrets`, never in `opensing.settings`, a file, or the log.
