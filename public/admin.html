@@ -94,6 +94,7 @@
   #micsMix .mix { align-content: start; }
   #micsMix .mini { justify-self: start; }
   #micsMix details { display: grid; gap: 8px; }
+  #micsMix select { display: block; width: 100%; min-height: 36px; margin-top: 10px; padding: 4px 8px; background: var(--pale); color: #000; border: 3px solid #000; font: inherit; font-weight: 700; }
   #micsMix summary { cursor: pointer; font-weight: 600; font-size: .88rem; line-height: 1.2; color: var(--muted); }
   #micsMix summary span { color: var(--pale); }
   #micsMix details label { margin-top: 10px; }
@@ -1597,12 +1598,15 @@ const EFFECTS = {
 };
 const KNOBS = MICS.flatMap((k) => Object.keys(STRIP).map((id) => id + k)), tone = (id) => /^(bass|treble)/.test(id);
 const mics = { on: false, device: '', ...Object.fromEntries(MICS.flatMap((k) => [...Object.entries(STRIP).map(([id, v]) => [id + k, v]), [`mute${k}`, 0]])), ...JSON.parse(store.get('mics') || '{}') };
+// Ready-made mixes of the effects, in their order above. Moving a slider afterwards makes it "My own mix".
+const PRESETS = { Dry: [0, 0, 0, 50, 50], Karaoke: [25, 30, 0, 50, 50], 'Big hall': [60, 10, 0, 50, 50], 'Long echo': [5, 55, 0, 50, 50], 'Warm voice': [20, 10, 0, 65, 45], 'Retro radio': [15, 20, 80, 50, 50] };
+const preset = (k) => Object.keys(PRESETS).find((name) => PRESETS[name].every((v, i) => mics[Object.keys(EFFECTS)[i] + k] === v)) || '';
 // A row for each microphone: its volume, its effects (a list that opens, to mix any of them), and a bar showing how
 // loud its input is, which also tells the host which input a microphone is on.
 const knob = (id, k, name, tip) => `<label for="${id}${k}" title="${tip}">${name} <output id="${id}${k}Out"></output></label><input id="${id}${k}" type="range" min="0" max="100" title="${tip}">`;
 $('micsMix').innerHTML = MICS.map((k) => `<div class="mixrow" id="micRow${k}">
   <div class="mix">${knob('mic', k, `Mic ${k}`, 'How loud this microphone is with the song.')}<button type="button" class="mini" id="mute${k}" title="Silence this microphone and keep its settings.">Mute</button></div>
-  <div class="mix"><details><summary title="Open to mix this microphone’s effects.">Effects <span id="fx${k}"></span></summary>${Object.entries(EFFECTS).map(([id, [name, tip]]) => knob(id, k, name, tip)).join('')}</details></div>
+  <div class="mix"><details><summary title="Open to mix this microphone’s effects.">Effects <span id="fx${k}"></span></summary><select id="preset${k}" aria-label="Preset for microphone ${k}" title="A ready-made mix of the effects below. Move any slider to make your own."><option value="">My own mix</option>${Object.keys(PRESETS).map((name) => `<option>${name}</option>`).join('')}</select>${Object.entries(EFFECTS).map(([id, [name, tip]]) => knob(id, k, name, tip)).join('')}</details></div>
   <div class="mix"><span class="name" title="How loud this input is right now. Speak into a microphone to see which input it is on.">Input ${k} hears</span><div class="meter" role="img" aria-label="How loud input ${k} is"><i id="meter${k}"></i></div></div>
 </div>`).join('');
 // What to expect from the way the party is set up now, and what would make it better.
@@ -1642,8 +1646,9 @@ async function voice(send = mics) {
     $(`micRow${k}`).classList.toggle('muted', !!mics[`mute${k}`]);
     $(`mute${k}`).setAttribute('aria-pressed', !!mics[`mute${k}`]);
     $(`mute${k}`).textContent = mics[`mute${k}`] ? 'Muted' : 'Mute';
-    // The closed list says which effects this microphone has.
-    $(`fx${k}`).textContent = Object.entries(EFFECTS).filter(([id]) => mics[id + k] !== (tone(id) ? 50 : 0)).map(([, [name]]) => name).join(', ') || 'none';
+    $(`preset${k}`).value = preset(k);
+    // The closed list says the preset, or which effects this microphone has.
+    $(`fx${k}`).textContent = preset(k) || Object.entries(EFFECTS).filter(([id]) => mics[id + k] !== (tone(id) ? 50 : 0)).map(([, [name]]) => name).join(', ') || 'none';
   }
   for (const id of KNOBS) {
     const v = mics[id], db = Math.round((v - 50) / 50 * 12);
@@ -1662,6 +1667,10 @@ if (!remote) {
   $('micsOn').onchange = () => { mics.on = $('micsOn').checked; voice(); };
   $('micsDevice').onchange = () => { mics.device = $('micsDevice').value; voice(); };
   for (const id of KNOBS) $(id).oninput = () => { mics[id] = +$(id).value; voice(); };
+  for (const k of MICS) $(`preset${k}`).onchange = () => {
+    (PRESETS[$(`preset${k}`).value] || []).forEach((v, i) => { mics[Object.keys(EFFECTS)[i] + k] = v; });
+    voice();
+  };
   for (const k of MICS) $(`mute${k}`).onclick = () => { mics[`mute${k}`] = mics[`mute${k}`] ? 0 : 100; voice(); };
   voice({}); // only asks
   // The input levels, while the tab is being looked at.
