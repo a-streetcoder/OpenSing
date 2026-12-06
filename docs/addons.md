@@ -64,7 +64,7 @@ python helper/addons.py new my-addon card effect
 ```
 
 writes a working add-on into a new folder `my-addon`, with the parts you name: any of `card`, `effect`, `format`,
-`lyrics`, `finish`, `store`, `source`, `maker`, `soundcard`, `look`, `events`. Each part is a few lines, ready to change. Then try it:
+`lyrics`, `finish`, `store`, `source`, `maker`, `soundcard`, `look`, `guest`, `events`. Each part is a few lines, ready to change. Then try it:
 
 ```
 python helper/addons.py try my-addon
@@ -129,6 +129,7 @@ all around one idea. Its card says what it adds.
 | [A maker](#somewhere-else-to-make-songs) | Where songs are made |
 | [A sound card's layout](#a-sound-cards-layout) | Which inputs are microphones |
 | [A look for the TV](#a-look-for-the-tv) | Everything on the TV but the join code |
+| [A guests' card](#something-more-for-guests-to-do) | What guests can do on their phones |
 | [A voice effect](#a-voice-effect) and [a preset](#a-preset) | The microphones |
 | [Events](#events) | Things that happen at the party |
 | [A card](#a-card) | Its own settings |
@@ -286,6 +287,29 @@ The page's parts:
 
 `body:has(.singing)` is true while a song plays, when the join box moves to its corner; `.duet` is on during a duet.
 A look reloads on the TV as soon as its add-on's file is saved.
+
+### Something more for guests to do
+
+```python
+opensing.guest_card("Cheer", note="Cheer for whoever is singing.",
+                    fields=[{"name": "for", "label": "Who for"}],
+                    actions=[{"name": "cheer", "label": "Cheer", "run": cheer, "primary": True}])
+
+def cheer(values, guest):     # values: the fields; guest: {"name": the name they joined with}
+    return f"{guest['name']} cheers for {values['for']}!"
+```
+
+The guests' page gets a **More** tab with the card on it: a vote, a dedication, a request to the bar, a quiz. A
+field is `text` or `choice`. When a guest presses a button, `run` is called in the helper, and what it returns is
+shown to that guest alone. Raise `opensing.Problem` to refuse.
+
+The guests' page and the admin page keep OpenSing's own look: an add-on describes what it wants there and OpenSing
+draws it. That is the hook for adding features to those two pages. On the guests' page it is this card; on the admin
+page it is [the add-on's own card](#a-card), with its fields, buttons and status. Neither page can be restyled, and no
+code of an add-on runs on them.
+
+Guests are whoever has the party's code: treat what they type as you would anything from a stranger, and keep `run`
+quick, because many can press at once.
 
 ### A voice effect
 

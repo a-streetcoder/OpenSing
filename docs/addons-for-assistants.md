@@ -13,7 +13,8 @@ This page is complete: you need nothing else to build one. The longer guide for 
 3. It is Python 3.10+, running inside OpenSing's helper process, on the host's computer, with full access. No sandbox.
 4. It can only do what is listed under **The API**. It cannot add sound-card drivers, change the party's rules
    (turns, requests), run its own code on the TV, phone or admin pages, or restyle the phone and admin pages, which
-   keep OpenSing's look. (It can restyle the TV page with CSS.) Those are on the
+   keep OpenSing's look. (It can restyle the TV page with CSS, add a card for guests on their phones, and has its
+   own card in admin.) Those are on the
    [roadmap](addons-roadmap.md), not built. Say so if asked for one.
 
 The parts below are things to build with, not kinds of add-on: one add-on may register any number of them.
@@ -151,6 +152,25 @@ the css from them in `setup`. Only the TV page can be restyled: never the admin 
   pictures with `opensing.image`.
 - `try <folder> look` checks the css is there; how it looks can only be seen on the TV page, with the add-on added
   in OpenSing. A problem with the join code shows on the add-on's row in the Add-ons tab.
+
+### `opensing.guest_card(title, note="", fields=(), actions=())`: more for guests to do, on their phones
+
+```python
+def cheer(values, guest):   # values: {field: text}; guest: {"name": "Ann"}; -> a line shown to that guest only
+    if not values.get("for"):
+        raise opensing.Problem("Say who for.")
+    return f"{guest['name']} cheers for {values['for']}!"
+
+opensing.guest_card("Cheer", note="Cheer for whoever is singing.", fields=[{"name": "for", "label": "Who for"}],
+                    actions=[{"name": "cheer", "label": "Cheer", "run": cheer, "primary": True}])
+```
+
+One per add-on. The guests' page shows it under a More tab, drawn by OpenSing. Fields: `text` (default) or `choice`
+(with `options`: a list of strings); at most 6 fields and 4 actions; values arrive as text, 300 characters at most.
+`run` executes in the helper (not a separate process, unlike the admin card's actions), in a thread, possibly for
+several guests at once: keep it fast and thread-safe, and never trust the values. There is no way to push something
+to all guests or to the TV from here yet: the answer goes to the guest who pressed.
+Try it: `try <folder> guest` (the card) and `try <folder> guest <action> field=value`.
 
 ### `opensing.effect(name, label, create, tip="")`: a voice effect
 
@@ -294,7 +314,7 @@ Read only. Never write to these addresses.
 ## Start from the template
 
 `python helper/addons.py new <folder> <parts...>` writes a working add-on with the parts named (`card`, `effect`,
-`format`, `lyrics`, `finish`, `store`, `source`, `maker`, `soundcard`, `look`, `events`). Start there and change it, so the shape is right from
+`format`, `lyrics`, `finish`, `store`, `source`, `maker`, `soundcard`, `look`, `guest`, `events`). Start there and change it, so the shape is right from
 the first line.
 
 ## Check your work

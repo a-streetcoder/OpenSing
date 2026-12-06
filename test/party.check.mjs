@@ -172,7 +172,8 @@ try {
 
   // A newer helper takes over from the old one.
   const newer = await client({ role: 'helper', key: KEY, busy: null, gpu: 'Test card', modal: true,
-    addons: { hello: { title: 'Hello', status: { text: 'Hi' } } }, makers: [{ id: 'far-away', label: 'Far away' }, { id: 'Bad Id', label: 'x' }] });
+    addons: { hello: { title: 'Hello', status: { text: 'Hi' } } }, makers: [{ id: 'far-away', label: 'Far away' }, { id: 'Bad Id', label: 'x' }],
+    guest: [{ id: 'vote', title: 'Cheer', note: 'Cheer for a singer.', fields: [{ name: 'for', label: 'Who' }], actions: [{ name: 'cheer', label: 'Cheer', primary: true, run: 'no' }] }] });
   await until(() => helper.closed === 4000, 'old helper replaced');
   await until(() => newer.log.some((m) => m.type === 'job' && m.id === A), 'job handed over');
 
@@ -187,6 +188,22 @@ try {
   await until(() => newer.log.filter((m) => m.type === 'job').length === 2, 'Try again on Modal');
   assert.equal(newer.log.findLast((m) => m.type === 'job').where, 'modal');
   await until(() => admin.state.modalUsed === 1, 'Modal song counted');
+  // An add-on of the helper's may give guests more to do. A guest's page gets its description, a press goes to the
+  // helper with their name and only the fields the card has, and the answer comes back to that guest alone.
+  await until(() => ann.state.extras?.[0]?.title === 'Cheer', 'guests see the card');
+  assert.deepEqual(ann.state.extras[0].actions, [{ name: 'cheer', label: 'Cheer', primary: true }], 'only what a page needs to draw it');
+  assert.ok(!('extras' in tv.state) && !('extras' in admin.state), 'only guests get it');
+  ann.send({ type: 'extra', addon: 'vote', action: 'cheer', values: { for: '  Bob  ', sneaky: 'x' } });
+  await until(() => newer.log.some((m) => m.type === 'guest'), 'the helper is asked');
+  const press = newer.log.find((m) => m.type === 'guest');
+  assert.deepEqual([press.addon, press.action, press.values, press.name], ['vote', 'cheer', { for: 'Bob' }, 'Ann']);
+  newer.send({ type: 'guestDone', rid: press.rid, addon: 'vote', ok: true, text: 'Ann cheers for Bob' });
+  await until(() => ann.log.some((m) => m.type === 'extra'), 'the guest hears back');
+  assert.deepEqual(ann.log.find((m) => m.type === 'extra'), { type: 'extra', addon: 'vote', ok: true, text: 'Ann cheers for Bob' });
+  assert.ok(!bob.log.some((m) => m.type === 'extra'), 'nobody else does');
+  ann.send({ type: 'extra', addon: 'vote', action: 'no-such-button', values: {} });
+  await until(() => ann.log.filter((m) => m.type === 'extra').length === 2, 'a button that isn’t there');
+  assert.equal(ann.log.findLast((m) => m.type === 'extra').ok, false);
   // An add-on of the helper's may make songs somewhere else: the host can choose it, and the next song goes there.
   assert.deepEqual(admin.state.machine.makers, [{ id: 'far-away', label: 'Far away' }], 'admin sees the helper’s other makers');
   admin.send({ type: 'set', maker: 'somewhere-unknown' });

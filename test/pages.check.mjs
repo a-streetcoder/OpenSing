@@ -113,6 +113,7 @@ try {
   const helper = new WebSocket(`${BASE.replace('http', 'ws')}/api/party`);
   await new Promise((r) => { helper.onopen = r; });
   helper.send(JSON.stringify({ type: 'hello', role: 'helper', key: KEY, busy: null, search: 'on',
+    guest: [{ id: 'vote', title: 'Cheer', note: 'Cheer for whoever is singing.', fields: [{ name: 'for', label: 'Who for', placeholder: 'A name' }], actions: [{ name: 'cheer', label: 'Cheer', primary: true }] }],
     addons: { hello: { title: 'Hello', version: '1.0.0', error: '', look: true, note: 'An example.', adds: ['the effect Tremolo', 'XYZ files (.xyz)'],
       fields: [{ name: 'greeting', label: 'Greeting' }, { name: 'mode', label: 'Mode', kind: 'choice', options: ['one', { value: 'two', label: 'Two' }] },
         { name: 'loud', label: 'Loud', kind: 'switch' }, { name: 'speed', label: 'Speed', kind: 'slider', min: 1, max: 12 }],
@@ -791,6 +792,22 @@ try {
   assert.ok(small.every((n) => n >= 0), `the search window fits a phone: ${small}`);
   await admin.click(`document.getElementById('closeFind')`);
   await admin.until(`!document.getElementById('find').open`);
+
+  // An add-on may give guests more to do: their page gets a More tab with its card, in OpenSing's own look. A press
+  // goes to the helper's add-on, and its answer comes back to that phone.
+  helper.addEventListener('message', (e) => {
+    const m = JSON.parse(e.data);
+    if (m.type === 'guest') helper.send(JSON.stringify({ type: 'guestDone', rid: m.rid, addon: m.addon, ok: true, text: `${m.name} cheers for ${m.values.for}!` }));
+  });
+  await phone.until(`!document.getElementById('tabMore').hidden`);
+  await phone.click(`document.getElementById('tabMore')`);
+  assert.match(await phone.js(`document.getElementById('viewMore').innerText`), /Cheer[\s\S]*Cheer for whoever is singing\.[\s\S]*Who for/);
+  await phone.type('#viewMore input', 'Nonna');
+  await phone.click(`[...document.querySelectorAll('#viewMore button')].find((b) => b.textContent === 'Cheer')`);
+  await phone.until(`/ cheers for Nonna!$/.test(document.getElementById('said-vote').textContent)`);
+  assert.equal(await phone.overflow(), 0, 'the More tab fits a phone');
+  await phone.shot('phone-more');
+  await phone.click(`document.getElementById('tabAdd')`);
 
   // A look from an add-on restyles the TV, logo and all, wherever the TV page is shown: there is no setting for it, the
   // TV wears it while the add-on is on. The join code stays: a look that hides it, or shrinks it too far, comes off

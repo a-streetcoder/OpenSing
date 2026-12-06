@@ -99,6 +99,18 @@ PARTS = {
         #lyrics { font-family: Georgia, serif; }
     """)
 ''',
+    "guest": '''
+    # --- Something more for guests to do, on their phones (a More tab on their page). OpenSing draws the card in
+    # its own look; a press runs here, in the helper, and the answer goes back to that guest.
+    def cheer(values, guest):   # guest: {"name": the name they joined with}
+        who = values.get("for", "").strip()
+        if not who:
+            raise opensing.Problem("Say who for.")
+        return f"{guest['name']} cheers for {who}!"
+
+    opensing.guest_card("Cheer", note="Cheer for whoever is singing.", fields=[{"name": "for", "label": "Who for"}],
+                        actions=[{"name": "cheer", "label": "Cheer", "run": cheer, "primary": True}])
+''',
     "events": '''
     # --- Events. ready: the helper has started, and opensing.server and opensing.auth are set.
     opensing.on("ready", lambda: opensing.log("ready"))

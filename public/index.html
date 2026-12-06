@@ -86,7 +86,13 @@
   #queue button:active { translate: none; background: #000; color: #fff; }
   #queue :focus-visible { outline-color: #000; }
 
-  nav { position: fixed; inset: auto 0 0; z-index: 2; display: grid; grid-template-columns: 1fr 1fr; background: #0d1714; border-top: 3px solid #000; }
+  nav { position: fixed; inset: auto 0 0; z-index: 2; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; background: #0d1714; border-top: 3px solid #000; }
+  /* More: what the host's add-ons give guests to do, drawn here in OpenSing's own look. */
+  #viewMore { display: grid; gap: 32px; }
+  #viewMore[hidden] { display: none; }
+  #viewMore form { display: grid; gap: 12px; }
+  #viewMore label { display: grid; gap: 6px; font-weight: 600; }
+  #viewMore .said { min-height: 1.4em; font-weight: 600; }
   nav button { min-height: var(--nav); padding-bottom: calc(8px + env(safe-area-inset-bottom)); background: transparent; color: var(--pale); border: 0; box-shadow: none; font-size: 1.1rem; }
   nav button:active:not(:disabled) { translate: none; box-shadow: none; }
   nav button[aria-pressed="true"] { background: var(--gel); color: #000; }
@@ -148,10 +154,12 @@
     </section>
 
     <section id="viewQueue" hidden><ul id="queue"></ul></section>
+    <section id="viewMore" hidden></section>
 
     <nav aria-label="View">
       <button type="button" id="tabAdd" aria-pressed="true">Add a song</button>
       <button type="button" id="tabQueue" aria-pressed="false">Queue</button>
+      <button type="button" id="tabMore" aria-pressed="false" hidden>More</button>
     </nav>
   </div>
 </main>
@@ -325,6 +333,7 @@ function receive(m) {
       if ($('join').hidden) paint(document.documentElement, colour);
     }
     show();
+    showExtras();
     saved.setLists(m.lists);
   }
   else if (m.type === 'catalogue') saved.load();
@@ -336,6 +345,7 @@ function receive(m) {
     saved.show();
     tab('queue');
   }
+  else if (m.type === 'extra') { const said = $(`said-${m.addon}`); if (said) said.textContent = m.text; }
   else if (m.type === 'error') say(m.text);
   else if (m.type === 'refused') say(m.text, true);
   else if (m.type === 'files') showFiles(m);
@@ -383,16 +393,57 @@ function show() {
   $('queue').replaceChildren(...items);
 }
 
+// More: a card for each thing the host's add-ons give guests to do (state.extras). The page draws them from their
+// descriptions; pressing a button asks the party, and the add-on's answer comes back to this phone alone.
+let extrasDrawn = '';
+function showExtras() {
+  const extras = state.extras ?? [];
+  $('tabMore').hidden = !extras.length;
+  if (!extras.length && !$('viewMore').hidden) tab('add');
+  if (JSON.stringify(extras) === extrasDrawn) return;
+  extrasDrawn = JSON.stringify(extras);
+  $('viewMore').replaceChildren(...extras.map((card) => {
+    const form = document.createElement('form'), said = el('p', '', 'said');
+    said.id = `said-${card.id}`;
+    said.setAttribute('aria-live', 'polite');
+    const boxes = card.fields.map((f) => {
+      const box = f.kind === 'choice' ? document.createElement('select') : Object.assign(document.createElement('input'), { maxLength: 300, placeholder: f.placeholder, autocomplete: 'off' });
+      if (f.kind === 'choice') box.append(...f.options.map((o) => new Option(o)));
+      box.name = f.name;
+      const label = el('label', `${f.label} `);
+      label.append(box);
+      return label;
+    });
+    const buttons = card.actions.map((a) => {
+      const b = button(a.label, () => {
+        const values = Object.fromEntries([...form.elements].filter((x) => x.name).map((x) => [x.name, x.value]));
+        if (!party.send({ type: 'extra', addon: card.id, action: a.name, values })) return offline();
+        said.textContent = '…';
+      });
+      if (a.primary) b.className = 'big';
+      return b;
+    });
+    form.onsubmit = (e) => { e.preventDefault(); buttons.find((b) => b.className === 'big')?.click(); };
+    form.append(...boxes, ...buttons);
+    const section = document.createElement('section');
+    section.append(el('h2', card.title), ...(card.note ? [el('p', card.note)] : []), form, said);
+    return section;
+  }));
+}
+
 function tab(which) {
   $('viewAdd').hidden = which !== 'add';
   $('viewQueue').hidden = which !== 'queue';
+  $('viewMore').hidden = which !== 'more';
   $('tabAdd').setAttribute('aria-pressed', which === 'add');
   $('tabQueue').setAttribute('aria-pressed', which === 'queue');
+  $('tabMore').setAttribute('aria-pressed', which === 'more');
   scrollTo(0, 0);
 }
 
 $('tabAdd').onclick = () => tab('add');
 $('tabQueue').onclick = () => tab('queue');
+$('tabMore').onclick = () => tab('more');
 $('search').onsubmit = (e) => {
   e.preventDefault();
   const q = $('q').value.trim();

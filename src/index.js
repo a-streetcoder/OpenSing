@@ -35,6 +35,15 @@ const PHASES = ['locked', 'idle', 'loading', 'playing', 'paused', 'error'];
 const addons = (all) => {
   try { return all && typeof all === 'object' && JSON.stringify(all).length < 40_000 ? all : {}; } catch { return {}; }
 };
+// What add-ons put on the guests' phones (helper/addons.py: opensing.guest_card): a title, a note, a few fields and
+// buttons each. Only text gets through, and little of it.
+const guestCards = (cards) => (Array.isArray(cards) ? cards : []).slice(0, 4).filter((c) => /^[a-z0-9][a-z0-9-]{0,39}$/.test(c?.id)).map((c) => ({
+  id: c.id, title: clean(c.title, 40) || c.id, note: clean(c.note, 300),
+  fields: (Array.isArray(c.fields) ? c.fields : []).slice(0, 6).filter((f) => /^[a-z0-9_-]{1,30}$/i.test(f?.name)).map((f) => ({
+    name: f.name, label: clean(f.label, 60) || f.name, placeholder: clean(f.placeholder, 60), kind: f.kind === 'choice' ? 'choice' : 'text',
+    options: (Array.isArray(f.options) ? f.options : []).slice(0, 12).map((o) => clean(typeof o === 'string' ? o : o?.value, 60)).filter(Boolean) })),
+  actions: (Array.isArray(c.actions) ? c.actions : []).slice(0, 4).filter((a) => /^[a-z0-9-]{1,30}$/.test(a?.name)).map((a) => ({ name: a.name, label: clean(a.label, 30) || a.name, primary: a.primary === true })),
+}));
 const clean = (v, n) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, n) : '');
 // A colour someone chose, or undefined.
 const chosen = (v) => (Number.isInteger(v) && v >= 0 && v < COLOURS ? v : undefined);
@@ -187,8 +196,11 @@ export class Party extends DurableObject {
   }
 
   // ---- who is connected ----
+  // What is known about a connection. A connection can carry only a little with it, and what the helper says about
+  // itself and its add-ons can be a lot, so that is kept in storage ('machine') and joined on here.
   who(ws) {
-    return ws.deserializeAttachment();
+    const me = ws.deserializeAttachment();
+    return me?.role === 'helper' ? { ...me, machine: (this.machine ??= this.ctx.storage.kv.get('machine') ?? {}) } : me;
   }
 
   byRole(role) {
@@ -255,6 +267,7 @@ export class Party extends DurableObject {
       if (role === 'guest') {
         msg.pending = pending.filter((q) => belongs(q, gid)).map((q) => this.view(q, gid));
         msg.colour = singers[gid].colour;
+        msg.extras = (helper && this.who(this.helper()).machine?.guest) || []; // more to do, from the helper's add-ons
       } else Object.assign(msg, { set, playing, take, session: this.s.session, lookStamp: this.s.lookStamp ?? 0 });
       if (role === 'admin') {
         msg.pending = pending.map((q) => this.view(q));
@@ -388,11 +401,15 @@ export class Party extends DurableObject {
       }
     }
     // A TV page being cast says so, so admin can show it and stop it from anywhere, even after the page that cast it closed.
-    ws.serializeAttachment({ ...this.who(ws), role: m.role, remote, cast: m.role === 'screen' && m.cast === true,
+    ws.serializeAttachment({ ...ws.deserializeAttachment(), role: m.role, remote, cast: m.role === 'screen' && m.cast === true });
+    if (m.role === 'helper') {
       // What the helper can make songs with: its graphics card, and whether Modal is set up there. And what each of its
-      // add-ons (helper/addons.py) says about itself, for that add-on's card in Settings.
-      ...(m.role === 'helper' && { machine: { gpu: clean(m.gpu, 80), modal: m.modal === true, search: clean(m.search, 40), stores: m.stores === true, addons: addons(m.addons),
-        makers: Array.isArray(m.makers) ? m.makers.slice(0, 10).filter((x) => /^[a-z0-9][a-z0-9-]{0,39}$/.test(x?.id)).map((x) => ({ id: x.id, label: clean(x.label, 30) || x.id })) : [] } }) });
+      // add-ons (helper/addons.py) says about itself and brings.
+      this.machine = { gpu: clean(m.gpu, 80), modal: m.modal === true, search: clean(m.search, 40), stores: m.stores === true, addons: addons(m.addons),
+        guest: guestCards(m.guest),
+        makers: Array.isArray(m.makers) ? m.makers.slice(0, 10).filter((x) => /^[a-z0-9][a-z0-9-]{0,39}$/.test(x?.id)).map((x) => ({ id: x.id, label: clean(x.label, 30) || x.id })) : [] };
+      this.ctx.storage.kv.put('machine', this.machine);
+    }
     this.commit();
   }
 
@@ -462,6 +479,13 @@ export class Party extends DurableObject {
       this.search(ws, me, m);
     } else if (m.type === 'files') {
       this.files(ws, me, m);
+    } else if (m.type === 'extra') { // a button on an add-on's card: the helper's add-on answers, and only this guest hears
+      const helper = this.helper(), card = helper && this.who(helper).machine?.guest?.find((c) => c.id === m.addon);
+      if (!card?.actions.some((a) => a.name === m.action)) return this.send(ws, { type: 'extra', addon: clean(m.addon, 40), ok: false, text: 'That isn’t there any more.' });
+      const values = Object.fromEntries(card.fields.map((f) => [f.name, clean(m.values?.[f.name], 300)]));
+      const xid = crypto.randomUUID();
+      ws.serializeAttachment({ ...me, xid });
+      this.send(helper, { type: 'guest', rid: xid, addon: card.id, action: m.action, values, name: s.singers[me.gid]?.name ?? '' });
     } else if (m.type === 'add') {
       const found = await this.song(m.id, m);
       if (!found) return;
@@ -747,6 +771,10 @@ export class Party extends DurableObject {
       const ws = [...this.byRole('guest'), ...this.byRole('admin')].find((w) => this.who(w).rid === m.rid);
       const items = (Array.isArray(m.items) ? m.items : []).filter((i) => ID.test(i?.id)).slice(0, 8);
       return this.send(ws, { type: 'results', items, error: clean(m.error, 200) || undefined });
+    }
+    if (m.type === 'guestDone') {
+      const ws = this.byRole('guest').find((w) => this.who(w).xid === m.rid);
+      return ws && this.send(ws, { type: 'extra', addon: clean(m.addon, 40), ok: m.ok === true, text: clean(m.text, 300) });
     }
     if (m.type === 'looks') { // its add-ons' looks for the TV. The first is worn; it is kept apart from the party's state because it is big
       const first = (Array.isArray(m.looks) ? m.looks : []).find((x) => /^[a-z0-9][a-z0-9-]{0,39}$/.test(x?.id) && typeof x.css === 'string' && x.css.length <= 300_000);

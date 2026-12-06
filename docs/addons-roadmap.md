@@ -95,8 +95,8 @@ step is one fixed method today.
 | How lyrics are shown | Lines with a wipe | A **lyric style** | 4 |
 | On top of the TV | The join code | An **overlay**: scores, a camera, a message wall | 4 |
 | Between songs on the TV | Who's next | A **between-songs screen** | 4 |
-| Admin | Live, Songs, Sound | A **tab** | 4 |
-| Phones | Queue and search | A **panel**: a game, a vote, a request form | 4 |
+| Admin | Live, Songs, Sound, Add-ons | An add-on's **card** in the Add-ons tab. In OpenSing's own look | Built; buttons on songs and on the queue in 4 |
+| Phones | Queue and search | A **guests' card**, under a More tab: a vote, a dedication, a request form. In OpenSing's own look | Built; answers to everyone, and to the TV, in 4 |
 | Language | English | A translation **pack** | 4 |
 
 ### Settings
@@ -123,6 +123,8 @@ Each stage ends with real add-ons using it, a documented API, and an example tha
 - Where songs are made: a maker, chosen in Settings like the built-in ones.
 - Sound cards: a layout, for cards wired unlike ours.
 - The TV: a look, which restyles everything but the join code.
+- Guests' phones: a card of the add-on's own under a More tab. The guests' page and admin keep OpenSing's look: an
+  add-on describes what it wants there, and OpenSing draws it.
 - Three examples, one of which changes four parts of the app at once.
 
 ### Stage 2: the things we can't test ourselves

@@ -18,6 +18,7 @@ add-on as it starts and calls its setup(opensing) once. There the add-on says wh
     opensing.maker(name, label, make)            somewhere else songs are made: another machine, or a service
     opensing.sound_card(match, inputs, outputs)  how a sound card is laid out: which inputs are microphones
     opensing.tv_look(css, logo)                  how the TV page looks: everything but the join code
+    opensing.guest_card(title, note, fields, actions)  something more for guests to do, on their phones
     opensing.effect(name, label, create, tip)    an effect on the microphones, with a slider of its own
     opensing.preset(name, amounts)               a ready-made mix of effects
     opensing.on(event, function)                 "ready" and "song_made"
@@ -118,7 +119,7 @@ class Addon:
         self.closed = False  # True once this add-on has been loaded again: a thread it started should then stop
         self._source, self._store, self._handlers, self._card = None, None, {}, None
         self._formats, self._lyrics, self._finish, self._effects, self._presets = [], [], [], [], {}
-        self._makers, self._cards, self._looks = [], [], []
+        self._makers, self._cards, self._looks, self._guest = [], [], [], None
 
     def source(self, search, get, details=None):
         """Somewhere songs come from. search(text) returns a list of {"id", "title", "artist", "duration"}, or
@@ -172,6 +173,15 @@ class Addon:
         latency is "low", "high" or seconds; blocksize is samples, 0 for the card's own choice; rate is in Hz."""
         self._cards.append({"match": str(match).lower(), "inputs": [int(n) for n in inputs or []][:4], "outputs": [int(n) for n in outputs or []][:8],
                             "latency": latency, "blocksize": blocksize, "rate": rate, "from": self.title})
+
+    def guest_card(self, title, note="", fields=(), actions=()):
+        """Something more for guests to do, on their phones: a vote, a dedication, a request to the bar. The guests'
+        page gets a More tab with this card on it, drawn by OpenSing in its own look; no code of the add-on runs
+        on the phones. fields: as for card(), "text" or "choice". actions: [{"name", "label", "run", "primary"}].
+        run(values, guest) is called in the helper when a guest presses the button, with the fields as a dict and
+        guest = {"name": the name they joined with}. It returns a line to show that guest, or raises
+        opensing.Problem. Guests can press often: be quick, and don't trust what they type."""
+        self._guest = {"title": str(title)[:40], "note": str(note)[:300], "fields": list(fields)[:6], "actions": list(actions)[:4]}
 
     def tv_look(self, css, logo=None):
         """How the TV page looks, wherever it is shown: the TV window, a Chromecast, admin's preview. There is no
@@ -267,7 +277,7 @@ def load_folder(folder, off=(), only=None):
         addon.error = str(e)[:200] or type(e).__name__
         addon._source = addon._store = addon._card = None
         addon._handlers, addon._formats, addon._lyrics, addon._finish, addon._effects, addon._presets = {}, [], [], [], [], {}
-        addon._makers, addon._cards, addon._looks = [], [], []
+        addon._makers, addon._cards, addon._looks, addon._guest = [], [], [], None
         logging.warning("The %s add-on didn't load: %s", name, e)
     return addon
 
@@ -389,6 +399,29 @@ def makers():
     return found
 
 
+def guest_cards():
+    """What add-ons put on the guests' phones: only what a page needs to draw each card."""
+    return [{"id": name, "title": a._guest["title"], "note": a._guest["note"],
+             "fields": [{k: f[k] for k in ("name", "label", "placeholder", "kind", "options") if k in f} for f in a._guest["fields"]],
+             "actions": [{k: x[k] for k in ("name", "label", "primary") if k in x} for x in a._guest["actions"]]}
+            for name, a in loaded.items() if a._guest]
+
+
+def guest_run(name, action, values, guest):
+    """A guest pressed a button on an add-on's card. Returns (whether it worked, the line to show them)."""
+    addon = loaded.get(name)
+    todo = next((x["run"] for x in (addon._guest or {}).get("actions", []) if x["name"] == action), None) if addon else None
+    if not todo:
+        return False, "That isn't there any more."
+    try:
+        return True, str(todo(values, guest) or "Done.")[:300]
+    except Problem as e:
+        return False, str(e)[:300]
+    except Exception as e:
+        logging.warning("%s: a guest's %s failed: %s", addon.title, action, e)
+        return False, "That didn't work."
+
+
 def looks():
     """The looks add-ons bring for the TV page, in the order they were loaded. The TV wears the first."""
     return [look for a in loaded.values() for look in a._looks]
@@ -439,7 +472,8 @@ def adds(a):
         + (["a last step when a song is made"] if a._finish else []) \
         + [f"{m['label']}, a place to make songs (choose it under Making songs, in Settings)" for m in a._makers] \
         + [f"the layout of sound cards named {c['match']}" for c in a._cards] \
-        + ["a look for the TV, worn while this add-on is on" for x in a._looks] + [f"the effect {e['label']} (in the Sound tab, under each microphone's Effects)" for e in a._effects] \
+        + ["a look for the TV, worn while this add-on is on" for x in a._looks] \
+        + ([f"{a._guest['title']}, on the guests' phones (under More)"] if a._guest else []) + [f"the effect {e['label']} (in the Sound tab, under each microphone's Effects)" for e in a._effects] \
         + [f"the preset {name} (in the Sound tab's preset list)" for name in a._presets]
 
 
@@ -599,7 +633,7 @@ def try_out(folder, what=None, arg=None):
             [k for k, v in (("a source", addon._source), ("a store", addon._store), ("a card", addon._card)) if v]
             + adds(addon)[bool(addon._source) + bool(addon._store):] + [f"a handler for {e}" for e in addon._handlers]) or "nothing yet"))
         out.append("Try: " + ", ".join((["search <text>", "get <id>"] if addon._source else []) + (["find <text>", "fetch <id>"] if addon._store else [])
-                                        + (["look"] if addon._looks else []) + (["make <audio file>"] if addon._makers else []) + (["read <file>"] if addon._formats else []) + (["lyrics <audio file>"] if addon._lyrics else []) + (["effect"] if addon._effects else []) + (["card"] + [f"{a} field=value" for a in actions] if addon._card else [])))
+                                        + (["guest", "guest <action> field=value"] if addon._guest else []) + (["look"] if addon._looks else []) + (["make <audio file>"] if addon._makers else []) + (["read <file>"] if addon._formats else []) + (["lyrics <audio file>"] if addon._lyrics else []) + (["effect"] if addon._effects else []) + (["card"] + [f"{a} field=value" for a in actions] if addon._card else [])))
     elif what in ("search", "find"):
         have = addon._source if what == "search" else addon._store
         if not have:
@@ -642,6 +676,15 @@ def try_out(folder, what=None, arg=None):
             show(got)
             faults = faults_in_song(got, tmp)
             out.append("It wrote: " + ", ".join(sorted(f"{p.name} ({p.stat().st_size} bytes)" for p in tmp.iterdir())))
+    elif what == "guest":
+        if not addon._guest:
+            return ["This add-on puts nothing on the guests' phones"], False
+        words = text.split()
+        if not words:
+            show(guest_cards()[0])
+        else:
+            ok, said = guest_run(addon.name, words[0], values_from(words[1:]), {"name": "A guest"})
+            out.append(("It answered: " if ok else "It refused, in its own words: ") + said)
     elif what == "look":
         if not addon._looks:
             return ["This add-on has no look for the TV"], False
@@ -853,6 +896,21 @@ def check():
         assert list(makers()) == ["far-away"] and sound_cards()[0] == {"match": "big desk", "inputs": [9, 10], "outputs": [3, 4], "latency": "low",
                                                                        "blocksize": 64, "rate": None, "from": "Wide"}
         assert "Far away, a place to make songs" in try_out(tmp / "addons" / "wide")[0][0]
+        # Something for guests to do: the page gets a description, and a press runs in the helper.
+        (tmp / "addons" / "vote").mkdir()
+        (tmp / "addons" / "vote" / "addon.json").write_text('{"name": "vote", "title": "Vote", "api": 1}')
+        (tmp / "addons" / "vote" / "addon.py").write_text(
+            "def setup(o):\n"
+            "    def cheer(values, guest):\n"
+            "        if not values.get('for'): raise o.Problem('Say who for.')\n"
+            "        return f\"{guest['name']} cheers for {values['for']}\"\n"
+            "    o.guest_card('Cheer', 'Cheer for a singer.', [{'name': 'for', 'label': 'Who'}], [{'name': 'cheer', 'label': 'Cheer', 'run': cheer, 'primary': True}])\n")
+        assert "Cheer, on the guests' phones" in try_out(tmp / "addons" / "vote")[0][0]
+        assert guest_cards() == [{"id": "vote", "title": "Cheer", "note": "Cheer for a singer.", "fields": [{"name": "for", "label": "Who"}],
+                                  "actions": [{"name": "cheer", "label": "Cheer", "primary": True}]}]
+        assert guest_run("vote", "cheer", {"for": "Nonna"}, {"name": "Ale"}) == (True, "Ale cheers for Nonna")
+        assert guest_run("vote", "cheer", {}, {"name": "Ale"}) == (False, "Say who for.") and guest_run("vote", "nope", {}, {})[0] is False
+        assert try_out(tmp / "addons" / "vote", "guest", ["cheer", "for=Nonna"])[0] == ["It answered: A guest cheers for Nonna", "That has the right shape."]
         # A new add-on from the template, with every part, loads, and each part answers in the right shape.
         import addon_template
         assert addon_template.write(tmp / "My New One", list(addon_template.PARTS))[1] and not addon_template.write(tmp / "x", ["nonsense"])[1]

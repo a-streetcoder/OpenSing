@@ -380,6 +380,10 @@ class Helper:
             items, error = [], "That search isn't working right now. Try again soon."
         await self.send({"type": "results", "rid": m["rid"], "items": items, "error": error})
 
+    async def guest(self, m):
+        ok, text = await asyncio.to_thread(addons.guest_run, str(m.get("addon")), str(m.get("action")), m.get("values") or {}, {"name": str(m.get("name") or "")})
+        await self.send({"type": "guestDone", "rid": m["rid"], "addon": m.get("addon"), "ok": ok, "text": text})
+
     async def files(self, m):
         """Admin's Add song, as the host types: songs in the music folder, found by their tags."""
         try:
@@ -458,6 +462,7 @@ class Helper:
                     await ws.send(json.dumps({"type": "hello", "role": "helper", "key": KEY, "busy": self.busy,
                                               "gpu": GPU, "modal": MODAL, "search": "on" if addons.sources() else "", "stores": addons.stores(),
                                               "makers": [{"id": k, "label": v["label"]} for k, v in addons.makers().items()],
+                                              "guest": addons.guest_cards(),
                                               "addons": await asyncio.to_thread(addons.report)}))
                     self.ws = ws
                     wait = 1
@@ -476,6 +481,8 @@ class Helper:
                             self.spawn(self.search(m))
                         elif m["type"] == "files":
                             self.spawn(self.files(m))
+                        elif m["type"] == "guest":  # a guest pressed a button on an add-on's card
+                            self.spawn(self.guest(m))
                         elif m["type"] == "job" and (not self.busy or self.unsent):
                             # A job that arrives while a result is being sent means the server has that result.
                             self.unsent, self.step, self.busy = None, None, m["id"]
