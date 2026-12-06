@@ -172,7 +172,8 @@ try {
 
   // A newer helper takes over from the old one.
   const newer = await client({ role: 'helper', key: KEY, busy: null, gpu: 'Test card', modal: true,
-    addons: { hello: { title: 'Hello', status: { text: 'Hi' } } }, makers: [{ id: 'far-away', label: 'Far away' }, { id: 'Bad Id', label: 'x' }],
+    addons: { hello: { title: 'Hello', status: { text: 'Hi' } }, quiz: { title: 'Quiz' } },
+    hostButtons: [{ id: 'quiz', label: 'Star' }], host: [{ id: 'quiz', title: 'Announce', note: 'Tell everyone.', fields: [{ name: 'say', label: 'What' }], actions: [{ name: 'go', label: 'Announce', primary: true }] }], makers: [{ id: 'far-away', label: 'Far away' }, { id: 'Bad Id', label: 'x' }],
     request: [{ name: 'extras.note', label: 'A note for the host' }], colours: [{ name: 'Hot pink', c: '#ff4fa3', deep: '#3a0a22', pale: '#ffe6f2' }, { name: 'Bad', c: 'red' }],
     queue: [{ id: 'votes', label: 'Vote' }],
     guest: [{ id: 'vote', title: 'Cheer', note: 'Cheer for a singer.', fields: [{ name: 'for', label: 'Who' }], actions: [{ name: 'cheer', label: 'Cheer', primary: true, run: 'no' }] }] });
@@ -182,7 +183,7 @@ try {
   // Modal: only when the helper has it set up and the host asks, and counted for the session.
   assert.equal(newer.log.findLast((m) => m.type === 'job').where, 'computer', 'Modal is never chosen by itself');
   await until(() => admin.state.machine?.gpu === 'Test card' && admin.state.machine.modal, 'admin sees the helper’s machine');
-  assert.deepEqual(admin.state.machine.addons, { hello: { title: 'Hello', status: { text: 'Hi' } } }, 'and what its add-ons say');
+  assert.deepEqual(admin.state.machine.addons, { hello: { title: 'Hello', status: { text: 'Hi' } }, quiz: { title: 'Quiz' } }, 'and what its add-ons say');
   assert.ok(!('machine' in tv.state), 'only admin sees the helper’s machine');
   newer.send({ type: 'failed', id: A, error: 'Out of memory' });
   await until(() => admin.state.queue.find((q) => q.song === A)?.job?.stage === 'failed', 'failed on this computer');
@@ -244,6 +245,33 @@ try {
   admin.send({ type: 'remove', qid: wanted.qid });
   await until(() => !admin.state.queue.some((q) => q.qid === wanted.qid), 'taken out again');
   assert.ok(order.length > 0);
+  // For the host: an add-on's button on each song in the queue, its card on the Live tab, and words it shows to
+  // everybody: a line for the guests, a box on the TV, words on its card.
+  assert.deepEqual([admin.state.hostButtons, admin.state.hostCards[0].title, admin.state.hostCards[0].shown], [[{ id: 'quiz', label: 'Star' }], 'Announce', '']);
+  assert.ok(!('hostCards' in ann.state) && !('hostButtons' in tv.state), 'only the host gets them');
+  const row = admin.state.queue[0], hostBefore = newer.log.filter((m) => m.type === 'guest').length;
+  admin.send({ type: 'hostPress', addon: 'quiz', qid: row.qid });
+  await until(() => newer.log.filter((m) => m.type === 'guest').length === hostBefore + 1, 'a button on a song');
+  const star = newer.log.findLast((m) => m.type === 'guest');
+  assert.deepEqual([star.host, star.entry.qid, star.entry.title], [true, row.qid, row.title]);
+  newer.send({ type: 'guestDone', rid: star.rid, addon: 'quiz', ok: true, text: 'Starred', toast: true });
+  await until(() => admin.log.some((m) => m.type === 'extra' && m.text === 'Starred'), 'the host is told');
+  admin.send({ type: 'hostPress', addon: 'quiz', action: 'go', values: { say: '  The bar is open  ', other: 'x' } });
+  await until(() => newer.log.filter((m) => m.type === 'guest').length === hostBefore + 2, 'a button on its card');
+  const go = newer.log.findLast((m) => m.type === 'guest');
+  assert.deepEqual([go.host, go.action, go.values], [true, 'go', { say: 'The bar is open' }]);
+  admin.send({ type: 'hostPress', addon: 'quiz', action: 'no-such', values: {} });
+  ann.send({ type: 'hostPress', addon: 'quiz', action: 'go', values: { say: 'I am a guest' } });
+  newer.send({ type: 'show', addon: 'quiz', where: 'guests', text: 'The bar is open' });
+  newer.send({ type: 'show', addon: 'quiz', where: 'tv', text: 'Ann 3\nBob 2\n3\n4\n5\n6\n7' });
+  newer.send({ type: 'show', addon: 'quiz', where: 'host', text: 'Announced.' });
+  newer.send({ type: 'show', addon: 'quiz', where: 'everywhere', text: 'no' });
+  await until(() => admin.state.hostCards[0].shown === 'Announced.', 'words on the host’s card');
+  assert.deepEqual([ann.state.news, bob.state.news], [['The bar is open'], ['The bar is open']], 'a line for every guest');
+  assert.deepEqual(tv.state.tvBox, ['Ann 3\nBob 2\n3\n4\n5\n6'], 'a box on the TV, six lines at most');
+  assert.equal(newer.log.filter((m) => m.type === 'guest').length, hostBefore + 2, 'a guest can’t press the host’s buttons, and a button that isn’t there does nothing');
+  newer.send({ type: 'show', addon: 'quiz', where: 'guests', text: '' });
+  await until(() => ann.state.news.length === 0, 'taken away again');
   // An add-on of the helper's may make songs somewhere else: the host can choose it, and the next song goes there.
   assert.deepEqual(admin.state.machine.makers, [{ id: 'far-away', label: 'Far away' }], 'admin sees the helper’s other makers');
   admin.send({ type: 'set', maker: 'somewhere-unknown' });

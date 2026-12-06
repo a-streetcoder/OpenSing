@@ -23,6 +23,9 @@ add-on as it starts and calls its setup(opensing) once. There the add-on says wh
     opensing.colours(colours)                    more colours for singers to choose from
     opensing.queue_button(label, run)            a button on each song in the queue, on the guests' phones
     opensing.label(qid, text)                    a few words on a song in the queue, for the host and the guests
+    opensing.host_button(label, run)             a button for the host on each song in the queue, in admin
+    opensing.host_card(title, note, fields, actions)  a card for the host on the Live tab, also on their phone
+    opensing.show(where, text)                   words for everybody: "guests", "tv", or "host"
     opensing.effect(name, label, create, tip)    an effect on the microphones, with a slider of its own
     opensing.preset(name, amounts)               a ready-made mix of effects
     opensing.on(event, function)                 "ready" and "song_made"
@@ -125,6 +128,7 @@ class Addon:
         self._source, self._store, self._handlers, self._card = None, None, {}, None
         self._formats, self._lyrics, self._finish, self._effects, self._presets = [], [], [], [], {}
         self._makers, self._cards, self._looks, self._guest, self._request, self._colours, self._queue = [], [], [], None, [], [], None
+        self._host_button, self._host_card = None, None
 
     def source(self, search, get, details=None):
         """Somewhere songs come from. search(text) returns a list of {"id", "title", "artist", "duration"}, or
@@ -201,6 +205,30 @@ class Addon:
         Only from the helper (an event, a guest's press): a card's own actions run elsewhere and can't."""
         if outbox:
             outbox({"type": "label", "addon": self.name, "qid": qid, "text": str(text)[:30]})
+
+    def host_button(self, label, run):
+        """A button for the host on each song in the queue, in admin (on their phone too). run(entry) is called in
+        the helper with entry = {"qid", "song", "title", "artist", "singer"} and returns a line to show the host,
+        or raises opensing.Problem."""
+        self._host_button = {"label": str(label)[:20], "run": run}
+
+    def host_card(self, title, note="", fields=(), actions=()):
+        """A card for the host to use during the party, on the Live tab, and so also in admin on their phone.
+        (The add-on's card in the Add-ons tab is for setting it up, on the computer.) fields: "text" or "choice".
+        actions: [{"name", "label", "run", "primary"}]; run(values) is called in the helper and returns a line to
+        show the host, or raises opensing.Problem. opensing.show("host", text) puts words on the card."""
+        self._host_card = {"title": str(title)[:40], "note": str(note)[:300], "fields": list(fields)[:6], "actions": list(actions)[:4]}
+
+    def show(self, where, text):
+        """Words for everybody, drawn by OpenSing, until changed. "" takes them away.
+        where: "guests": a line at the top of every guest's page;
+               "tv": a box on the TV, up to six short lines (separate them with a new line): a score, a tally;
+               "host": words on this add-on's host card.
+        Only from the helper (an event, a press): not from the Add-ons tab's own card actions."""
+        if where not in ("guests", "tv", "host"):
+            raise Problem('show() goes to "guests", "tv" or "host"')
+        if outbox:
+            outbox({"type": "show", "addon": self.name, "where": where, "text": str(text)[:300]})
 
     def request_fields(self, fields):
         """More to fill in when someone asks for a song, on the guests' phones: a note for the host, a dedication,
@@ -316,6 +344,7 @@ def load_folder(folder, off=(), only=None):
         addon._source = addon._store = addon._card = None
         addon._handlers, addon._formats, addon._lyrics, addon._finish, addon._effects, addon._presets = {}, [], [], [], [], {}
         addon._makers, addon._cards, addon._looks, addon._guest, addon._request, addon._colours, addon._queue = [], [], [], None, [], [], None
+        addon._host_button, addon._host_card = None, None
         logging.warning("The %s add-on didn't load: %s", name, e)
     return addon
 
@@ -437,6 +466,37 @@ def makers():
     return found
 
 
+def host_buttons():
+    return [{"id": name, "label": a._host_button["label"]} for name, a in loaded.items() if a._host_button]
+
+
+def host_cards():
+    return [{"id": name, "title": a._host_card["title"], "note": a._host_card["note"],
+             "fields": [{k: f[k] for k in ("name", "label", "placeholder", "kind", "options") if k in f} for f in a._host_card["fields"]],
+             "actions": [{k: x[k] for k in ("name", "label", "primary") if k in x} for x in a._host_card["actions"]]}
+            for name, a in loaded.items() if a._host_card]
+
+
+def host_run(name, action, values, entry):
+    """The host pressed an add-on's button: on a song in the queue (entry), or on its host card (action, values)."""
+    addon = loaded.get(name)
+    todo = None
+    if addon and entry:
+        todo = addon._host_button and (lambda: addon._host_button["run"](entry))
+    elif addon and addon._host_card:
+        run = next((x["run"] for x in addon._host_card["actions"] if x["name"] == action), None)
+        todo = run and (lambda: run(values))
+    if not todo:
+        return False, "That isn't there any more."
+    try:
+        return True, str(todo() or "Done.")[:300]
+    except Problem as e:
+        return False, str(e)[:300]
+    except Exception as e:
+        logging.warning("%s: the host's press failed: %s", addon.title, e)
+        return False, "That didn't work."
+
+
 def queue_buttons():
     return [{"id": name, "label": a._queue["label"]} for name, a in loaded.items() if a._queue]
 
@@ -554,7 +614,9 @@ def adds(a):
         + ([f"{a._guest['title']}, on the guests' phones (under More)"] if a._guest else []) \
         + ([f"{', '.join(str(f.get('label') or f['name']) for f in a._request)}, to fill in when asking for a song"] if a._request else []) \
         + ([f"the colours {', '.join(c['name'] for c in a._colours)}"] if a._colours else []) \
-        + ([f"a {a._queue['label']} button on each song in the queue, on the guests' phones"] if a._queue else []) + [f"the effect {e['label']} (in the Sound tab, under each microphone's Effects)" for e in a._effects] \
+        + ([f"a {a._queue['label']} button on each song in the queue, on the guests' phones"] if a._queue else []) \
+        + ([f"a {a._host_button['label']} button for you on each song in the queue"] if a._host_button else []) \
+        + ([f"{a._host_card['title']}, a card for you on the Live tab"] if a._host_card else []) + [f"the effect {e['label']} (in the Sound tab, under each microphone's Effects)" for e in a._effects] \
         + [f"the preset {name} (in the Sound tab's preset list)" for name in a._presets]
 
 
@@ -1026,6 +1088,16 @@ def check():
         assert queue_run("votes", entry, {"name": "Ann"}) == (True, "Voted for Nonna") and queue_run("votes", entry, {"name": "Bob"})[0]
         assert queue_run("votes", entry, {"name": "Ann"}) == (False, "You voted for this one already.")
         assert sent == [{"type": "label", "addon": "votes", "qid": 7, "text": "1 vote"}, {"type": "label", "addon": "votes", "qid": 7, "text": "2 votes"}]
+        # For the host: a button on each song, a card on the Live tab, and words for everybody.
+        sent.clear()
+        (tmp / "addons" / "quiz").mkdir()
+        (tmp / "addons" / "quiz" / "addon.json").write_text('{"name": "quiz", "title": "Quiz", "api": 1}')
+        (tmp / "addons" / "quiz" / "addon.py").write_text("def setup(o):\n    def announce(values):\n        if not values.get('say'): raise o.Problem('Say what.')\n        o.show('guests', values['say']); o.show('tv', values['say']); o.show('host', 'Announced.')\n        return 'Everyone can see it.'\n    o.host_card('Announce', 'Tell everyone something.', [{'name': 'say', 'label': 'What'}], [{'name': 'go', 'label': 'Announce', 'run': announce, 'primary': True}])\n    o.host_button('Star', lambda entry: 'Starred ' + entry['title'])\n")
+        assert "a Star button for you on each song in the queue, Announce, a card for you on the Live tab" in try_out(tmp / "addons" / "quiz")[0][0]
+        assert host_buttons() == [{"id": "quiz", "label": "Star"}] and host_cards()[0]["actions"] == [{"name": "go", "label": "Announce", "primary": True}]
+        assert host_run("quiz", None, None, {"qid": 1, "title": "T"}) == (True, "Starred T")
+        assert host_run("quiz", "go", {"say": "Bar is open"}, None) == (True, "Everyone can see it.") and host_run("quiz", "go", {}, None) == (False, "Say what.")
+        assert [(m["where"], m["text"]) for m in sent] == [("guests", "Bar is open"), ("tv", "Bar is open"), ("host", "Announced.")]
         outbox = None
         # A new add-on from the template, with every part, loads, and each part answers in the right shape.
         import addon_template

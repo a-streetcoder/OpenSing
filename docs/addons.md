@@ -74,7 +74,7 @@ python helper/addons.py new my-addon card effect
 
 writes a working add-on into a new folder `my-addon`, with the parts you name: any of `card`, `effect`, `format`,
 `lyrics`, `finish`, `store`, `source`, `maker`, `soundcard`, `look`, `request`, `colours`, `vote`, `guest`,
-`events`. Each part is a few lines, ready to change. Then try it:
+`host`, `events`. Each part is a few lines, ready to change. Then try it:
 
 ```
 python helper/addons.py try my-addon
@@ -340,6 +340,43 @@ A few words on a song in the queue, shown to the host in admin and to the guests
 a vote on who sings next: guests press, the add-on counts and labels, and the host moves a song up if they agree.
 The order of the queue stays the host's: an add-on can inform it, not change it.
 
+### A button for the host on each song
+
+```python
+opensing.host_button("Star", run)
+def run(entry):      # {"qid", "song", "title", "artist", "singer"}
+    return f"Starred {entry['title']}"
+```
+
+In admin, each song in the queue gets the button, next to the host's own. What `run` returns is shown to the host.
+
+### A card for the host, on the Live tab
+
+```python
+opensing.host_card("Quiz", note="Run a quiz between songs.",
+                   fields=[{"name": "question", "label": "Question"}],
+                   actions=[{"name": "ask", "label": "Ask everyone", "run": ask, "primary": True}])
+def ask(values):
+    opensing.show("guests", values["question"])
+    return "Asked."
+```
+
+A card for the host to use during the party. It is on the Live tab, so it is also in admin on the host's phone,
+which the add-on's card in the Add-ons tab is not: that one is for setting the add-on up, on the computer.
+
+### Words for everybody
+
+```python
+opensing.show("guests", "Voting closes in 2 minutes")   # a line at the top of every guest's page
+opensing.show("tv", "Votes\nNonna 3\nLuca 1")           # a box on the TV, six short lines at most
+opensing.show("host", "12 votes so far")                # words on this add-on's host card
+opensing.show("tv", "")                                 # takes it away
+```
+
+How an add-on tells everyone something: a score, a tally, the question of a quiz. OpenSing draws it, and it stays
+until the add-on changes it or is switched off. On the TV the box sits clear of the lyrics and the join code, and a
+[look](#a-look-for-the-tv) can restyle it as `#extra`.
+
 ### Something more for guests to do
 
 ```python
@@ -478,16 +515,19 @@ add-on uses whichever it needs. OpenSing draws what goes there, in its own look 
 | | Each song in the queue | [A button](#a-button-on-each-song-in-the-queue): a vote, a cheer | Built |
 | | Each song in the queue | [A label](#a-label-on-a-song-in-the-queue): "3 votes" | Built |
 | | A tab of its own, More | [A card](#something-more-for-guests-to-do): anything else to do | Built |
-| | The top of the page, the song lists | A line of news, a list of songs | Later |
+| | The top of the page | [A line for everybody](#words-for-everybody) | Built |
+| | The song lists | A list of songs | Later |
 | Admin | Each song in the queue | What was filled in with the request, and add-ons' labels | Built |
 | | The Add-ons tab | [The add-on's own card](#a-card) | Built |
 | | Settings, Making songs | [A maker](#somewhere-else-to-make-songs) as one more choice | Built |
 | | The Sound tab, each microphone | [An effect](#a-voice-effect)'s slider, [a preset](#a-preset) | Built |
-| | Each song in the queue and in Songs | A button | Later |
-| | The Live tab, and admin on a phone | A card for the host to use during the party | Later |
+| | Each song in the queue | [A button for the host](#a-button-for-the-host-on-each-song) | Built |
+| | The Live tab, and admin on a phone | [A card for the host](#a-card-for-the-host-on-the-live-tab) to use during the party | Built |
+| | Each song in Songs | A button | Later |
 | The TV | The whole page but the join code | [A look](#a-look-for-the-tv) | Built |
 | | Colours of the singers | [More colours](#more-colours) | Built |
-| | On top of the page | Something drawn over it: scores, a message wall | Later |
+| | On top of the page | [A box of words](#words-for-everybody): scores, a tally | Built |
+| | On top of the page | Pictures, or anything that moves | Later |
 
 If the place you need isn't here, that is worth an issue: places are added as real add-ons need them.
 

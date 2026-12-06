@@ -126,6 +126,21 @@ PARTS = {
 
     opensing.queue_button("Vote", vote)
 ''',
+    "host": '''
+    # --- For the host, during the party: a card on admin's Live tab (it is on their phone too), a button on each
+    # song in the queue, and words shown to everybody.
+    def announce(values):
+        text = values.get("say", "").strip()
+        opensing.show("guests", text)   # a line at the top of every guest's page; "" takes it away
+        opensing.show("tv", text)       # a box on the TV
+        opensing.show("host", f"Showing: {text}" if text else "Nothing is showing.")
+        return "Everyone can see it." if text else "Taken away."
+
+    opensing.host_card("Announce", note="Tell everyone something. Leave it empty to take it away.",
+                       fields=[{"name": "say", "label": "What to say"}],
+                       actions=[{"name": "go", "label": "Announce", "run": announce, "primary": True}])
+    opensing.host_button("Shout out", lambda entry: (opensing.show("tv", f"Next up: {entry['singer']}!"), "On the TV.")[1])
+''',
     "guest": '''
     # --- Something more for guests to do, on their phones (a More tab on their page). OpenSing draws the card in
     # its own look; a press runs here, in the helper, and the answer goes back to that guest.

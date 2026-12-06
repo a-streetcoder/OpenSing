@@ -481,6 +481,9 @@
     <h2 id="queueTitle">Queue</h2>
     <ul id="queue"></ul>
   </div>
+  <!-- Cards from the host's add-ons, to use during the party (helper/addons.py: opensing.host_card). Here, and so in
+       admin on a phone too. -->
+  <div id="hostCards"></div>
   <div class="group">
     <h2>Played and removed</h2>
     <ul id="history"></ul>
@@ -817,6 +820,36 @@ function fixes(q) {
   ];
 }
 
+// Cards from add-ons for the host, on the Live tab: each is drawn from its description, and a press goes to its add-on.
+let hostDrawn = '';
+function showHostCards() {
+  const cards = state.hostCards ?? [];
+  for (const c of cards) { const said = $(`hostSaid-${c.id}`); if (said) said.textContent = c.shown; } // its words change often
+  const drawn = JSON.stringify(cards.map(({ shown, ...card }) => card));
+  if (drawn === hostDrawn) return;
+  hostDrawn = drawn;
+  $('hostCards').replaceChildren(...cards.map((c) => {
+    const form = document.createElement('form');
+    form.className = 'row';
+    form.append(...c.fields.map((f) => {
+      const box = f.kind === 'choice' ? document.createElement('select') : Object.assign(document.createElement('input'), { maxLength: 300, placeholder: f.placeholder || f.label, autocomplete: 'off' });
+      if (f.kind === 'choice') box.append(...f.options.map((o) => new Option(o)));
+      box.name = f.name;
+      box.setAttribute('aria-label', f.label);
+      return box;
+    }), ...c.actions.map((a) => {
+      const b = button(a.label, () => send({ type: 'hostPress', addon: c.id, action: a.name, values: Object.fromEntries([...form.elements].filter((x) => x.name).map((x) => [x.name, x.value])) }));
+      if (a.primary) b.className = 'primary';
+      return b;
+    }));
+    form.onsubmit = (e) => { e.preventDefault(); form.querySelector('.primary')?.click(); };
+    const group = el('div', null, 'group'), said = el('p', c.shown);
+    said.id = `hostSaid-${c.id}`;
+    group.append(el('h2', c.title), ...(c.note ? [el('p', c.note, 'note')] : []), said, form);
+    return group;
+  }));
+}
+
 // What the guest filled in for the fields add-ons added to a request, after the row's own line.
 const withNotes = (q, text) => [text, ...(q.labels ?? []), ...(q.notes ?? []).map((n) => `${n.label}: ${n.text}`)].filter(Boolean).join(' · ');
 
@@ -826,7 +859,9 @@ function queueRow(q, n, list) {
   top.disabled = n === 0;
   const li = line({
     name: q.singer, colour: q.colour, title: full(q), detail: withNotes(q, status(q)), bad: q.job?.stage === 'failed',
-    acts: [...fixes(q), top, button('Remove', () => send({ type: 'remove', qid: q.qid }), `Remove: ${about}`)],
+    // then a button from each add-on that has one for the host, and the host's own
+    acts: [...fixes(q), ...(state.hostButtons ?? []).map((b) => button(b.label, () => send({ type: 'hostPress', addon: b.id, qid: q.qid }), `${b.label}: ${about}`)),
+      top, button('Remove', () => send({ type: 'remove', qid: q.qid }), `Remove: ${about}`)],
   });
   li.dataset.qid = q.qid;
   li.tabIndex = 0;
@@ -1460,6 +1495,7 @@ const REQUESTS = {
 };
 
 function show() {
+  showHostCards();
   // The app may always play sound; Chrome may once the page has had a click (such as the one on "Sound here").
   if (inApp || navigator.userActivation?.hasBeenActive) wake();
   const { current: cur, queue, pending, set, playing, rest } = state;
@@ -1602,6 +1638,7 @@ function receive(m) {
     if (!sessionAsked) { sessionAsked = true; if (state.queue.length || state.current || state.singers.length || state.history.length || state.pending.length || state.wishes.length) openSession(true); }
   }
   else if (m.type === 'catalogue') loadSongs();
+  else if (m.type === 'extra') say(m.text); // an add-on's answer to a button the host pressed
   else if (m.type === 'added') {
     say(`${m.title} is in the queue for ${m.name}.`);
   } else if (m.type === 'files') {

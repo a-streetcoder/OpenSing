@@ -95,10 +95,10 @@ step is one fixed method today.
 |---|---|---|---|
 | How the TV looks | One look | A **look**: CSS for everything but the join code, which always stays. No setting of ours: it is worn while its add-on is on | Built |
 | How lyrics are shown | Lines with a wipe | A **lyric style** | 4 |
-| On top of the TV | The join code | An **overlay**: scores, a camera, a message wall | 4 |
+| On top of the TV | The join code | A **box of words** an add-on shows: scores, a tally. Pictures and anything that moves in 4 | Built for words |
 | Between songs on the TV | Who's next | A **between-songs screen** | 4 |
-| Admin | Live, Songs, Sound, Add-ons | An add-on's **card** in the Add-ons tab. In OpenSing's own look | Built; buttons on songs and on the queue in 4 |
-| Phones | Queue and search | A **guests' card**, under a More tab: a vote, a dedication, a request form. In OpenSing's own look | Built; answers to everyone, and to the TV, in 4 |
+| Admin | Live, Songs, Sound, Add-ons | An add-on's **card** in the Add-ons tab, a **card for the host** on the Live tab (and so on their phone), a **button** on each song in the queue. In OpenSing's own look | Built; buttons in Songs in 4 |
+| Phones | Queue and search | In the page's own places: fields on the request, colours, a button and a label on each song, a **line for everybody** at the top; and a **card** under a More tab. In OpenSing's own look | Built |
 | Language | English | A translation **pack** | 4 |
 
 ### Settings

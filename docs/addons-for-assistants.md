@@ -169,13 +169,28 @@ opensing.queue_button("Vote", run)        # a button on each waiting song on gue
 opensing.label(qid, "3 votes")            # a few words (30 characters) on a queue entry, for host and guests; "" removes it
 ```
 
+```python
+opensing.host_button("Star", run)         # a button for the host on each queue row in admin; run(entry) -> a line for the host
+opensing.host_card("Quiz", note="...", fields=[...], actions=[{"name", "label", "run", "primary"}])
+                                          # a card on admin's Live tab (also on the host's phone); run(values) -> a line for the host
+opensing.show("guests", "text")           # a line at the top of every guest's page
+opensing.show("tv", "line 1\nline 2")     # a box on the TV: 6 short lines at most
+opensing.show("host", "text")             # words on this add-on's host_card
+```
+
+- `show` text stays until changed; `""` removes it; 300 characters at most; it goes away when the add-on is
+  switched off. Like `label`, `show` only works in the helper (a `run` of a guest or host button, an event handler).
+- Use `host_card` for what the host does during the party (it reaches their phone). Use `card` (the Add-ons tab,
+  computer only) for setting the add-on up. Their actions differ: a `host_card` action runs in the helper; a `card`
+  action runs in a separate process.
 - `entry` is `{"qid", "song", "title", "artist", "singer"}`; `guest` is `{"name"}`. `qid` identifies that place in
   the queue while the song waits.
 - What a guest filled in for `request_fields` is shown to the host on that song in the queue automatically.
 - `opensing.label` only works in the helper (inside `run` of a queue button or guest card, or an event handler),
   not inside a card action, which runs in another process, and not under `try` (there it does nothing).
 - An add-on cannot reorder the queue, skip songs, or remove them: only the host can. To build "vote for who sings
-  next", count presses in `run`, show the count with `label`, and let the host move the song.
+  next", count presses in `run`, show the count with `label` (and a tally with `show("tv", ...)`), and let the
+  host move the song.
 - `run` is called from several threads at once: guard shared state with a `threading.Lock`.
 - Colours are permanent for a party once added. `c` must be readable as text on `deep`, and `pale` on `deep`.
 
@@ -341,7 +356,7 @@ Read only. Never write to these addresses.
 
 `python helper/addons.py new <folder> <parts...>` writes a working add-on with the parts named (`card`, `effect`,
 `format`, `lyrics`, `finish`, `store`, `source`, `maker`, `soundcard`, `look`, `request`, `colours`, `vote`,
-`guest`, `events`). Start there and change it, so the shape is right from
+`guest`, `host`, `events`). Start there and change it, so the shape is right from
 the first line.
 
 ## Check your work

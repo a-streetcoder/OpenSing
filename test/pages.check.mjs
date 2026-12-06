@@ -114,6 +114,8 @@ try {
   await new Promise((r) => { helper.onopen = r; });
   helper.send(JSON.stringify({ type: 'hello', role: 'helper', key: KEY, busy: null, search: 'on',
     request: [{ name: 'extras.note', label: 'A note for the host', placeholder: 'Anything to say?' }], colours: [{ name: 'Hot pink', c: '#ff4fa3', deep: '#3a0a22', pale: '#ffe6f2' }],
+    queue: [{ id: 'hello', label: 'Vote' }], hostButtons: [{ id: 'hello', label: 'Star' }],
+    host: [{ id: 'hello', title: 'Announce', note: 'Tell everyone something.', fields: [{ name: 'say', label: 'What to say' }], actions: [{ name: 'go', label: 'Announce', primary: true }] }],
     guest: [{ id: 'vote', title: 'Cheer', note: 'Cheer for whoever is singing.', fields: [{ name: 'for', label: 'Who for', placeholder: 'A name' }], actions: [{ name: 'cheer', label: 'Cheer', primary: true }] }],
     addons: { hello: { title: 'Hello', version: '1.0.0', error: '', look: true, note: 'An example.', adds: ['the effect Tremolo', 'XYZ files (.xyz)'],
       fields: [{ name: 'greeting', label: 'Greeting' }, { name: 'mode', label: 'Mode', kind: 'choice', options: ['one', { value: 'two', label: 'Two' }] },
@@ -266,7 +268,7 @@ try {
   assert.equal(await sheet(), 'true,Ann,0,askGo');
   await phone.shot('phone-ask');
   await phone.click(`document.getElementById('askGo')`);
-  await admin.until(`document.querySelectorAll('#queue button').length === 2`);
+  await admin.until(`document.querySelectorAll('#queue button').length === 3`); // Top, Remove, and the stand-in add-on's Star
 
   // The host adds songs for people without phones, by typing part of a name.
   await admin.cdp('Page.bringToFront');
@@ -822,6 +824,30 @@ try {
   await tab(admin, 'live');
   await admin.until(`[...document.querySelectorAll('#queue li, #pending li')].some((li) => li.textContent.includes('A note for the host: For my nonna'))`);
   assert.equal(await admin.js(`getComputedStyle([...document.querySelectorAll('#queue li, #pending li')].find((li) => li.textContent.includes('For my nonna'))).getPropertyValue('--c').trim()`), '#ff4fa3', 'in the add-on’s colour');
+
+  // The places for the host and for everybody. On the guests' phones each waiting song has the add-on's Vote button;
+  // in admin each has its Star button, and the Live tab has its card. What it shows reaches the guests' page, the TV
+  // and the host's card.
+  await phone.click(`document.getElementById('tabQueue')`);
+  await phone.until(`[...document.querySelectorAll('#queue button')].some((b) => b.textContent === 'Vote')`);
+  await phone.shot('phone-queue-vote');
+  await phone.click(`document.getElementById('tabAdd')`);
+  await admin.until(`[...document.querySelectorAll('#queue button')].some((b) => b.textContent === 'Star') && document.querySelector('#hostCards h2')?.textContent === 'Announce'`);
+  await admin.js(`(() => { const f = document.querySelector('#hostCards form'); f.elements.say.value = 'The bar is open'; f.querySelector('.primary').click(); })()`);
+  await sleep(500);
+  helper.send(JSON.stringify({ type: 'show', addon: 'hello', where: 'guests', text: 'The bar is open' }));
+  helper.send(JSON.stringify({ type: 'show', addon: 'hello', where: 'tv', text: 'Votes\nNonna 3\nLuca 1' }));
+  helper.send(JSON.stringify({ type: 'show', addon: 'hello', where: 'host', text: 'Announced to 1 guest.' }));
+  await phone.until(`!document.getElementById('news').hidden && document.getElementById('news').textContent === 'The bar is open'`);
+  await tv.until(`!document.getElementById('extra').hidden && document.getElementById('extra').innerText.includes('Nonna 3')`);
+  await admin.until(`document.getElementById('hostSaid-hello').textContent === 'Announced to 1 guest.'`);
+  assert.equal(await phone.overflow(), 0, 'the news fits a phone');
+  await phone.shot('phone-news');
+  await tv.shot('tv-extra');
+  await admin.js(`document.getElementById('hostCards').scrollIntoView(); 1`);
+  await admin.shot('admin-host-card');
+  for (const where of ['guests', 'tv', 'host']) helper.send(JSON.stringify({ type: 'show', addon: 'hello', where, text: '' }));
+  await tv.until(`document.getElementById('extra').hidden`);
 
   // A look from an add-on restyles the TV, logo and all, wherever the TV page is shown: there is no setting for it, the
   // TV wears it while the add-on is on. The join code stays: a look that hides it, or shrinks it too far, comes off

@@ -66,7 +66,7 @@ const BURST_MS = 10_000; // ...in this long
 
 // Admin on another device (the host's phone): off until the host turns it on in Settings and sets a password of
 // their own. It only gets the live controls below; the host key itself still only works on this computer.
-const REMOTE_TYPES = new Set(['search', 'next', 'play', 'restart', 'set', 'move', 'remove', 'add', 'again', 'approve', 'decline', 'files']);
+const REMOTE_TYPES = new Set(['search', 'next', 'play', 'restart', 'set', 'move', 'remove', 'add', 'again', 'approve', 'decline', 'files', 'hostPress']);
 const REMOTE_SET = new Set(['type', 'volume', 'lead', 'lead1', 'lead2', 'bvox', 'sync', 'gap', 'screenDelay', 'requests', 'auto']);
 // ponytail: one salted SHA-256, because it's only reachable on the host's Wi-Fi and wrong tries are limited per device.
 // Use PBKDF2 if this password is ever accepted from the internet.
@@ -272,8 +272,9 @@ export class Party extends DurableObject {
         msg.colour = singers[gid].colour;
         msg.extras = (helper && this.who(this.helper()).machine?.guest) || []; // more to do, from the helper's add-ons
         msg.queueButtons = (helper && this.who(this.helper()).machine?.queue) || []; // a button on each song in the queue
+        msg.news = Object.values(this.s.shown?.guests ?? {}); // a line from each add-on that has something to tell everyone
         msg.requestFields = (helper && this.who(this.helper()).machine?.request) || []; // more to fill in with a request
-      } else Object.assign(msg, { set, playing, take, session: this.s.session, lookStamp: this.s.lookStamp ?? 0 });
+      } else Object.assign(msg, { set, playing, take, session: this.s.session, lookStamp: this.s.lookStamp ?? 0, tvBox: Object.values(this.s.shown?.tv ?? {}) });
       if (role === 'admin') {
         msg.pending = pending.map((q) => this.view(q));
         msg.wishes = wishes.map((w) => ({ ...w, job: jobView(jobs[w.song]) }));
@@ -284,6 +285,9 @@ export class Party extends DurableObject {
         msg.machine = this.helper() && this.who(this.helper()).machine;
         msg.modalUsed = this.s.session.modal ?? 0; // songs sent to Modal this session
         msg.version = VERSION;
+        const machine = helper ? this.who(this.helper()).machine : null;
+        msg.hostCards = (machine?.host ?? []).map((c) => ({ ...c, shown: this.s.shown?.host?.[c.id] ?? '' })); // add-ons' cards for the host
+        msg.hostButtons = machine?.hostButtons ?? [];
         msg.look = this.s.look ?? null; // which add-on's look the TV wears, and why it was taken off if it was
         msg.limited = !!this.who(ws).remote; // admin on another device: the live controls only
         msg.remote = { on: !!this.s.remote?.on, set: !!this.s.remote?.hash };
@@ -412,6 +416,9 @@ export class Party extends DurableObject {
       // add-ons (helper/addons.py) says about itself and brings.
       this.machine = { gpu: clean(m.gpu, 80), modal: m.modal === true, search: clean(m.search, 40), stores: m.stores === true, addons: addons(m.addons),
         guest: guestCards(m.guest),
+        // For the host: a card from each add-on on the Live tab, and a button on each song in the queue.
+        host: guestCards(m.host),
+        hostButtons: (Array.isArray(m.hostButtons) ? m.hostButtons : []).slice(0, 3).filter((b) => /^[a-z0-9][a-z0-9-]{0,39}$/.test(b?.id)).map((b) => ({ id: b.id, label: clean(b.label, 20) || b.id })),
         // A button on each song in the guests' queue, one for each add-on that wants one.
         queue: (Array.isArray(m.queue) ? m.queue : []).slice(0, 3).filter((b) => /^[a-z0-9][a-z0-9-]{0,39}$/.test(b?.id)).map((b) => ({ id: b.id, label: clean(b.label, 20) || b.id })),
         // More to fill in when someone asks for a song, as fields like a card's.
@@ -419,6 +426,8 @@ export class Party extends DurableObject {
           .map((f) => ({ ...f, name: f.name.replace('--', '.') })),
         makers: Array.isArray(m.makers) ? m.makers.slice(0, 10).filter((x) => /^[a-z0-9][a-z0-9-]{0,39}$/.test(x?.id)).map((x) => ({ id: x.id, label: clean(x.label, 30) || x.id })) : [] };
       this.ctx.storage.kv.put('machine', this.machine);
+      // Words an add-on is showing stay only while that add-on is there.
+      for (const where of Object.values(this.s.shown ?? {})) for (const addon of Object.keys(where)) if (!Object.hasOwn(this.machine.addons, addon)) delete where[addon];
       // Colours add-ons bring are kept for good, in the order they came: singers and songs remember a colour by its
       // place in the list, so one mustn't move or go when its add-on does.
       const hex = (v) => typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v);
@@ -641,6 +650,19 @@ export class Party extends DurableObject {
   }
 
   async admin(ws, me, m) {
+    if (m.type === 'hostPress') { // the host pressed an add-on's button: on a song in the queue, or on its card
+      const helper = this.helper(), machine = helper && this.who(helper).machine;
+      const q = this.s.queue.find((x) => x.qid === m.qid), card = machine?.host?.find((c) => c.id === m.addon);
+      const xid = crypto.randomUUID();
+      if (q && machine?.hostButtons?.some((b) => b.id === m.addon)) {
+        ws.serializeAttachment({ ...me, xid });
+        this.send(helper, { type: 'guest', rid: xid, addon: m.addon, host: true, entry: { qid: q.qid, song: q.song, title: q.title, artist: q.artist, singer: this.s.singers[q.gid].name } });
+      } else if (m.qid === undefined && card?.actions.some((a) => a.name === m.action)) {
+        ws.serializeAttachment({ ...me, xid });
+        this.send(helper, { type: 'guest', rid: xid, addon: card.id, host: true, action: m.action, values: Object.fromEntries(card.fields.map((f) => [f.name, clean(m.values?.[f.name], 300)])) });
+      }
+      return;
+    }
     if (m.type === 'look') return this.screen(ws, { type: 'look' }); // the TV preview in admin wears the look too
     const { s } = this;
     if (me.remote) {
@@ -806,8 +828,17 @@ export class Party extends DurableObject {
       return this.send(ws, { type: 'results', items, error: clean(m.error, 200) || undefined });
     }
     if (m.type === 'guestDone') {
-      const ws = this.byRole('guest').find((w) => this.who(w).xid === m.rid);
+      const ws = [...this.byRole('guest'), ...this.byRole('admin')].find((w) => this.who(w).xid === m.rid);
       return ws && this.send(ws, { type: 'extra', addon: clean(m.addon, 40), ok: m.ok === true, text: clean(m.text, 300), toast: m.toast === true });
+    }
+    if (m.type === 'show') { // an add-on's words for everybody: the guests, the TV, or the host's card
+      const addon = clean(m.addon, 40), text = typeof m.text === 'string' ? m.text.replace(/[^\S\n]+/g, ' ').trim().slice(0, 300) : '';
+      if (!['guests', 'tv', 'host'].includes(m.where) || !/^[a-z0-9][a-z0-9-]{0,39}$/.test(addon)) return;
+      this.s.shown ??= {};
+      this.s.shown[m.where] ??= {};
+      if (text) this.s.shown[m.where][addon] = m.where === 'tv' ? text.split('\n').slice(0, 6).join('\n') : text.replace(/\n/g, ' ');
+      else delete this.s.shown[m.where][addon];
+      return this.commit();
     }
     if (m.type === 'label') { // an add-on's few words on a song in the queue, until that song leaves it
       const here = new Set([...this.s.queue, ...this.s.pending, this.s.current].filter(Boolean).map((q) => String(q.qid)));
