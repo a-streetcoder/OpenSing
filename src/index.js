@@ -30,12 +30,11 @@ const DEFAULTS = { lead: 15, lead1: 15, lead2: 15, bvox: 100, volume: 100, sync:
 // OpenSing turns the host's own audio files into karaoke songs. Searching elsewhere (the banana) is a secret: hidden
 // everywhere until the host unlocks it in Settings, and only there if the helper has the add-on.
 const PHASES = ['locked', 'idle', 'loading', 'playing', 'paused', 'error'];
-// What the helper's add-ons report: a few plain values each, and nothing else gets through.
-const addons = (all) => Object.fromEntries(Object.entries(all ?? {}).slice(0, 10)
-  .filter(([name, says]) => /^\w{1,30}$/.test(name) && says && typeof says === 'object')
-  .map(([name, says]) => [name, Object.fromEntries(Object.entries(says).slice(0, 10)
-    .filter(([k, v]) => /^\w{1,30}$/.test(k) && ['string', 'number', 'boolean'].includes(typeof v))
-    .map(([k, v]) => [k, typeof v === 'string' ? clean(v, 100) : v]))]));
+// What the helper's add-ons say about themselves, for their cards in Settings (helper/addons.py report): passed on
+// to admin as it is, unless it's too much. Admin shows it as text only.
+const addons = (all) => {
+  try { return all && typeof all === 'object' && JSON.stringify(all).length < 40_000 ? all : {}; } catch { return {}; }
+};
 const clean = (v, n) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, n) : '');
 // A colour someone chose, or undefined.
 const chosen = (v) => (Number.isInteger(v) && v >= 0 && v < COLOURS ? v : undefined);

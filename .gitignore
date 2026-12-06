@@ -17,3 +17,6 @@ dist-old/
 dist-full/
 helper/addon/
 public/extra.js
+helper/addons/
+helper/addons.json
+helper/addon-settings/

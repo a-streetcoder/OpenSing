@@ -16,9 +16,16 @@ contextBridge.exposeInMainWorld('opensing', {
   onModalSetup: (show) => ipcRenderer.on('modal-setup', (e, update) => show(update)),
   removeModalKey: () => ipcRenderer.invoke('modal-key-remove'),
   chooseFolder: () => ipcRenderer.invoke('choose-folder'),
-  // Add-ons (helper/addons.py): install one from the app's list, or ask an installed one to do something for its card.
-  addon: {
-    install: (name) => ipcRenderer.invoke('addon-install', String(name)),
-    run: (name, word, text) => ipcRenderer.invoke('addon-run', String(name), String(word), String(text ?? '')),
+  // Add-ons (docs/addons.md): what's installed and what the host's marketplaces offer, and changing that. run is a
+  // button on an add-on's card.
+  addons: {
+    list: () => ipcRenderer.invoke('addons-list'),
+    addMarket: (source, sure) => ipcRenderer.invoke('addons-market-add', String(source), sure === true),
+    removeMarket: (source) => ipcRenderer.invoke('addons-market-remove', String(source)),
+    install: (source, name) => ipcRenderer.invoke('addons-install', String(source), String(name)),
+    remove: (name) => ipcRenderer.invoke('addons-remove', String(name)),
+    turn: (name, on) => ipcRenderer.invoke('addons-switch', String(name), !!on),
+    folder: () => ipcRenderer.invoke('addons-folder'),
+    run: (name, action, values) => ipcRenderer.invoke('addons-run', String(name), String(action), values),
   },
 });

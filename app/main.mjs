@@ -7,11 +7,12 @@
 import { app, BrowserWindow, dialog, ipcMain, Notification, powerSaveBlocker, shell } from 'electron';
 import { spawn, execFileSync } from 'node:child_process';
 import { appendFileSync, createWriteStream, existsSync, mkdirSync, readdirSync, renameSync, rm, writeFileSync } from 'node:fs';
-import { createHash, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { Readable, Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { basePython, data, installed, node, python } from '../runtime-paths.mjs';
+import { addons } from './addons.mjs';
 
 const root = path.join(import.meta.dirname, '..');
 // Chrome is optional: without it, pages open in the default browser and admin has no Cast to a TV.
@@ -24,23 +25,7 @@ const log = path.join(data, 'helper/.tmp/app.log');
 const note = (text) => { try { appendFileSync(log, text); } catch { /* skipped */ } };
 const icon = (ext) => path.join(import.meta.dirname, `icon.${ext}`);
 const loading = path.join(import.meta.dirname, 'loading.html');
-// Add-ons: optional files for the helper (helper/addons.py says what one can do). OpenSing ships none. This is the
-// whole list of those the app will fetch: one Python file each, from this address, and only if it has this SHA-256,
-// so nothing else can be slipped in. It goes in the data folder (ADDON), never the install folder. pip is a package
-// the add-on needs, brought up to date each time its card asks. A new version of a file is a new address and
-// SHA-256 here: a file already out is never replaced, or every installed app would refuse it.
-const ADDON = path.join(data, 'helper/addon');
-const BUILDS = 'https://github.com/almoretti/robinsing-builds/releases/download';
-const ADDONS = {
-  banana: { url: `${BUILDS}/addon-1/banana.py`, sha256: '6c37c5c369c0ed01f04213c455ccff1c53d38e5c61e225b9c7e4fa1e73483af8', pip: 'yt-dlp[default]' },
-  cloud: { url: `${BUILDS}/fruit-bowl-1/cloud.py`, sha256: '16701f2af273e673751ecd63d6e67197ac8f9b8e735a9628ff2659f12c1d7dc3' },
-};
-const has = (name) => [ADDON, path.join(root, 'helper')].some((dir) => existsSync(path.join(dir, `${name}.py`)));
-// Two versions share this code: the public one (github.com/a-streetcoder/OpenSing) and the full one, which also has
-// the banana add-on, in the install folder or added later. Each updates from its own repo.
-let FULL = has('banana');
-const FULL_FEED = 'almoretti/robinsing-builds';
-const FEED = FULL ? FULL_FEED : 'a-streetcoder/OpenSing';
+const FEED = 'a-streetcoder/OpenSing';
 const latest = async (repo) => {
   const r = await fetch(`https://api.github.com/repos/${repo}/releases/latest`, { headers: { 'User-Agent': 'OpenSing' } });
   if (!r.ok) throw new Error('Couldn’t reach GitHub. Check the internet connection and try again.');
@@ -175,28 +160,6 @@ function run() {
       });
     });
     ipcMain.handle('modal-key-remove', (e) => mine(e) && runPython([path.join(root, 'helper/helper.py'), '--modal-key-remove']));
-    // A card in Settings installs its add-on: the file, after a warning, then the package it needs, brought up to date
-    // (the banana's goes off often). Installed already, only the package.
-    ipcMain.handle('addon-install', async (e, name) => {
-      if (!mine(e) || !Object.hasOwn(ADDONS, name)) return false;
-      if (!has(name)) {
-        if (!(await unofficial(name))) return { ok: false, text: 'Nothing was changed.' };
-        try { await addAddon(name); } catch (err) { note(`\nAdd-on ${name}: ${err.message}\n`); return { ok: false, text: err.message }; }
-      }
-      return ADDONS[name].pip ? runPython(['-m', 'pip', 'install', '--upgrade', ADDONS[name].pip]) : { ok: true };
-    });
-    // A card asks its add-on to do something (the add-on's ACTIONS), with the card's text on stdin, never on the
-    // command line. The answer is the last line it prints.
-    ipcMain.handle('addon-run', (e, name, word, text) => (mine(e) && Object.hasOwn(ADDONS, name) && has(name) && /^[a-z-]{1,30}$/.test(word)
-      ? runPython([path.join(root, 'helper/addons.py'), name, word], `${text}\n`) : { ok: false }));
-    // An add-on isn't OpenSing's, so it says so plainly first. The banana also turns this into the personal version.
-    const unofficial = (name) => confirm('This isn’t the official OpenSing', name === 'banana'
-      ? 'This turns OpenSing into a personal version that one person made for their own parties. We’re not sure how you got '
-        + 'here. It isn’t the official app, it isn’t supported, and it isn’t meant to be used by anyone else. From then on, '
-        + 'OpenSing updates to that personal version. You use it at your own risk.'
-      : 'This adds something one person made for their own parties. We’re not sure how you got here. It isn’t part of the '
-        + 'official app, it isn’t supported, and it isn’t meant to be used by anyone else. You use it at your own risk.',
-    'I take full responsibility', 'Cancel');
     // A question in admin's own style (its notice dialog, through preload.cjs onConfirm): true for yes. With no second
     // answer, a message with one button. lead is the highlighted answer: the safe one, unless it's yes.
     const confirm = (title, text, yes, no, lead = 'no') => new Promise((done) => {
@@ -205,20 +168,13 @@ function run() {
       ipcMain.on('confirm-answer', answer);
       win.webContents.send('confirm', { id, title, text, yes, no, lead });
     });
-    async function addAddon(name) {
-      const r = await fetch(ADDONS[name].url);
-      if (!r.ok) throw new Error('Couldn’t download it. Check the internet connection and try again.');
-      const bytes = Buffer.from(await r.arrayBuffer());
-      if (createHash('sha256').update(bytes).digest('hex') !== ADDONS[name].sha256) throw new Error('The download didn’t match, so it wasn’t added.');
-      mkdirSync(ADDON, { recursive: true });
-      writeFileSync(path.join(ADDON, `${name}.py`), bytes);
-      FULL = has('banana');
-    }
-    ipcMain.handle('choose-folder', async (e) => {
-      if (!mine(e)) return null;
-      const r = await dialog.showOpenDialog(win, { title: 'Choose your music folder', properties: ['openDirectory'] });
+    const chooseFolder = async (title) => {
+      const r = await dialog.showOpenDialog(win, { title, properties: ['openDirectory'] });
       return r.canceled ? null : r.filePaths[0];
-    });
+    };
+    ipcMain.handle('choose-folder', (e) => (mine(e) ? chooseFolder('Choose your music folder') : null));
+    // Add-ons: Settings lists, installs and removes them (addons.mjs).
+    const migrateAddons = addons({ data, root, ipcMain, mine, confirm, runPython, chooseFolder, note });
     // Admin's Restart button and the error screen's Start again. Only this window may ask.
     ipcMain.on('restart', async (e) => {
       if (e.sender !== win.webContents) return;
@@ -365,6 +321,9 @@ function run() {
     }
 
     async function start() {
+    await migrateAddons().catch((err) => note(`
+Add-ons, moving the old one: ${err.message}
+`));
     const local = await firewall();
     call('step', local ? 'Starting the party on this computer only…' : 'Starting the party…');
     // The installed Node runs start.mjs. Electron's own Node breaks Wrangler, which starts Node again with its arguments.

@@ -252,9 +252,9 @@
   #makingAll { display: grid; gap: 6px; align-content: start; overflow: auto; padding-top: 10px; border-top: 2px solid var(--line); }
   #makingAll li { padding: 8px 0; }
   /* ---- Setting up Modal: the same kind of box, at the bottom left, while the key is saved and the song maker goes on ---- */
-  #libraryToast { left: auto; right: 20px; }
-  #modalSetup, #libraryToast { position: fixed; z-index: 5; left: 20px; bottom: 20px; width: min(420px, calc(100vw - 32px)); display: grid; gap: 10px; padding: 14px 16px; background: var(--ground); border: 3px solid #000; box-shadow: 5px 5px 0 var(--pale); }
-  #modalSetup h2, #libraryToast h2 { font-size: 1.1rem; }
+  #addonToast { left: auto; right: 20px; }
+  #modalSetup, #addonToast { position: fixed; z-index: 5; left: 20px; bottom: 20px; width: min(420px, calc(100vw - 32px)); display: grid; gap: 10px; padding: 14px 16px; background: var(--ground); border: 3px solid #000; box-shadow: 5px 5px 0 var(--pale); }
+  #modalSetup h2, #addonToast h2 { font-size: 1.1rem; }
   #modalSetupText { font-weight: 600; }
   #modalSetupAmount { font-variant-numeric: tabular-nums; }
   #modalSetup .bar i { transform: none; width: 100%; transition: width .8s; background-image: repeating-linear-gradient(-45deg, transparent 0 7px, rgb(0 0 0 / .2) 7px 14px); background-size: 19.8px 19.8px; animation: crawl 1s linear infinite; }
@@ -339,7 +339,13 @@
   #settingsTitle { margin-right: 0; }
   /* Three equal columns at any width: Making songs, Music folder, Modal. Admin on another device goes under them, then External search, when shown. */
   .cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; }
-  #searchCard, #remoteCard { align-self: start; }
+  #remoteCard { align-self: start; }
+  /* Add-ons: a card each, drawn from what the add-on says about itself, then the card that finds more. */
+  .addon h2 span { margin-left: 8px; font: 600 .8rem/1 var(--body, inherit); color: var(--muted); }
+  .addon form { display: grid; gap: 10px; }
+  .addon .manage { padding-top: 10px; border-top: 2px solid #000; }
+  .market { display: grid; gap: 8px; padding-top: 10px; border-top: 2px solid #000; }
+  .market .row > span { flex: 1; min-width: 12em; }
   @media (max-width: 999px) { .cards { grid-template-columns: minmax(0, 1fr); } }
   .card { display: grid; gap: 12px; align-content: start; padding: 16px 18px 18px; background: var(--ground); border: 3px solid #000; box-shadow: 4px 4px 0 var(--pale); min-width: 0; }
   .card .row { gap: 10px; }
@@ -559,36 +565,30 @@
     <div id="remoteQr" role="img" aria-label="QR code for the admin address" hidden></div>
   </div>
 
-  <!-- The secret: clicking the version 16 times shows it, for the whole party, until Hide it again. -->
-  <div class="card" id="searchCard" hidden>
-    <h2>External search 🍌</h2>
-    <p class="note">A banana that fetches bananas from wherever bananas grow. Without the banana, you only get the bananas you already have. Bananas go off, so when the banana stops bringing bananas, get a fresh banana. Don’t ask what the banana is. It’s a banana.</p>
-    <p id="searchText"></p>
-    <div class="row"><button type="button" id="searchInstall" class="app-only"></button><button type="button" id="searchHide">Hide it again</button></div>
-    <p id="searchNote" class="note" aria-live="polite"></p>
   </div>
 
-  <!-- Part of the secret too: the cloud add-on (helper/addons.py), a song library of the host's own, told the banana's way. -->
-  <div class="card" id="libraryCard" hidden>
-    <h2>Fruit bowl 🍌</h2>
-    <p class="note">A bowl of your own, up on a cloud you rent. Every banana peeled in this kitchen goes in the bowl, and your other kitchens help themselves instead of peeling it again. A doorman minds the bowl, and he forgets faces after a month, so show him yours now and then. Don’t ask where the bowl is. It’s your bowl.</p>
-    <p id="libraryText"></p>
-    <div class="row app-only"><button type="button" id="libraryInstall">Get a bowl</button></div>
-    <form id="libraryForm" class="newList app-only" style="grid-template-columns: minmax(0, 1fr) auto auto">
-      <input id="libraryAt" spellcheck="false" autocomplete="off" placeholder="bowl.example.com" aria-label="Where your bowl is" required>
-      <button class="primary" id="librarySignIn">Sign in</button>
-      <button type="button" id="librarySignOut">Sign out</button>
-    </form>
-    <p id="libraryNote" class="note" aria-live="polite"></p>
-  </div>
+  <!-- Add-ons (docs/addons.md): extras other people make. Each one's card is drawn from what it says about itself. -->
+  <div class="head"><h2 id="addonsTitle">Add-ons</h2></div>
+  <div class="cards" id="addonCards">
+    <div class="card" id="addonsCard">
+      <h2>Get add-ons</h2>
+      <p class="note">Add-ons are extras that other people make: more places to find songs, somewhere to keep them, and more to come. They come from marketplaces, which are lists that people publish. OpenSing has none of its own, so add the ones you trust.</p>
+      <div id="marketList"></div>
+      <form id="marketForm" class="newList app-only">
+        <input id="marketAt" spellcheck="false" autocomplete="off" placeholder="owner/repo on GitHub" aria-label="A marketplace’s address" required>
+        <button id="marketAdd">Add a marketplace</button>
+      </form>
+      <div class="row"><button type="button" id="addonFolder" class="app-only" data-tip="For building your own: it’s loaded from where it is">Load from a folder</button><button type="button" id="secretHide" hidden>Hide the secret again</button></div>
+      <p id="addonsNote" class="note" aria-live="polite"></p>
+    </div>
   </div>
 
 </section>
 
-<aside id="libraryToast" hidden aria-labelledby="libraryToastTitle" aria-live="polite">
-  <h2 id="libraryToastTitle">The doorman has forgotten your face</h2>
-  <p id="libraryToastText" class="note"></p>
-  <div class="row"><button type="button" class="primary" id="libraryToastYes">Sign in</button><button type="button" id="libraryToastNo">Later</button></div>
+<aside id="addonToast" hidden aria-labelledby="addonToastTitle" aria-live="polite">
+  <h2 id="addonToastTitle"></h2>
+  <p id="addonToastText" class="note"></p>
+  <div class="row"><button type="button" class="primary" id="addonToastYes"></button><button type="button" id="addonToastNo">Later</button></div>
 </aside>
 <aside id="modalSetup" hidden aria-labelledby="modalSetupTitle" aria-live="polite">
   <div class="head"><h2 id="modalSetupTitle">Setting up Modal</h2><button type="button" id="modalSetupClose">Close</button></div>
@@ -751,6 +751,7 @@ function settings(open) {
   document.querySelector('[role=tablist]').hidden = open;
   if (open) for (const t of TABS) $(`${t}Panel`).hidden = true;
   else tab(lastTab());
+  if (open) loadAddons();
 }
 $('gear').onclick = () => settings($('settingsPanel').hidden);
 $('settingsDone').onclick = () => settings(false);
@@ -1166,13 +1167,13 @@ function showTime() {
 const MAKERS = { computer: 'This computer', modal: 'Modal' };
 // Settings that change files or programs on this computer run in the app (preload.cjs), never through the server.
 // When one works, the helper looks again and tells admin what it has now.
-async function appTask(note, buttons, waiting, run) {
+async function appTask(note, buttons, waiting, run, say) {
   for (const b of buttons) b.disabled = true;
   $(note).textContent = waiting;
   $(note).className = 'note busy';
   try {
     const r = await run();
-    $(note).textContent = r?.ok ? 'Done.' : r?.text || 'That didn’t work. The app’s log has the details.';
+    $(note).textContent = r?.ok ? (say && r.text) || 'Done.' : r?.text || 'That didn’t work. The app’s log has the details.';
     if (r?.ok) send({ type: 'reloadHelper' });
     return r?.ok;
   } finally {
@@ -1191,30 +1192,8 @@ function showSettings() {
   $('folderText').textContent = state.set.folder ? `Using ${state.set.folder}` : inApp ? 'No folder chosen yet. Choose the folder with your music.' : 'No folder chosen yet. Choose it in the OpenSing app.';
   $('folderClear').hidden = !state.set.folder;
   $('folderChoose').textContent = state.set.folder ? 'Choose another folder' : 'Choose a folder';
-  $('searchText').textContent = !m ? 'The helper is off, so nobody can check on the banana.' : m.search ? `Banana on board (banana ${m.search}).` : 'No banana yet.';
-  $('searchInstall').textContent = m?.search ? 'Update' : 'Install';
-  if (!inApp) $('searchNote').textContent = 'Install or update it in the OpenSing app.';
   for (const el of document.querySelectorAll('.app-only')) el.hidden = !inApp;
-  $('searchCard').hidden = !state.set.banana;
-  // The host's own song library: its name, and whether this computer's sign-in still works. Signed out, the app says
-  // so once each time it opens, in a box at the bottom right.
-  const lib = m?.addons?.cloud, signedIn = !!lib && lib.until * 1000 > Date.now();
-  $('libraryCard').hidden = !state.set.banana;
-  $('libraryText').textContent = !m ? 'The helper is off, so nobody can check on the bowl.' : !lib ? 'No bowl in this kitchen yet.'
-    : !lib.at ? 'The bowl is ready. Say where yours is and sign in.'
-    : signedIn ? `The doorman at ${lib.at} knows you until ${new Date(lib.until * 1000).toLocaleDateString(undefined, { day: 'numeric', month: 'long' })}.` : `The doorman at ${lib.at} has forgotten your face. Sign in again.`;
-  $('libraryInstall').parentElement.hidden = !inApp || !m || !!lib;
-  $('libraryForm').hidden = !inApp || !lib;
-  $('librarySignOut').hidden = !lib?.at;
-  $('librarySignIn').textContent = signedIn ? 'Sign in again' : 'Sign in';
-  if (lib?.at && !$('libraryAt').value && document.activeElement !== $('libraryAt')) $('libraryAt').value = lib.at;
-  if (!inApp) $('libraryNote').textContent = 'Set it up in the OpenSing app.';
-  if (inApp && lib?.at && !signedIn && !libraryAsked) {
-    libraryAsked = true;
-    $('libraryToastText').textContent = `Sign in to ${lib.at} again, so this kitchen can reach the bowl.`;
-    $('libraryToast').hidden = false;
-  }
-  if (signedIn || !lib?.at) $('libraryToast').hidden = true;
+  showAddons();
   $('bananaState').hidden = !state.set.banana;
   $('remoteOn').checked = state.remote.on;
   $('remoteQr').hidden = !state.remote.on;
@@ -1226,7 +1205,7 @@ function showSettings() {
   $('remoteOn').disabled = !state.remote.set;
   $('remoteSave').textContent = state.remote.set ? 'Change the password' : 'Save the password';
   $('remoteText').textContent = !state.remote.set ? 'Set a password first.' : state.remote.on ? `On: scan this with your phone, on the same Wi-Fi, or open http://${joinAt}/admin. Then type the password.` : 'Off: only this computer can open admin.';
-  $('searchMore').hidden = !state.external; // the secret, unlocked, with the add-on installed
+  $('searchMore').hidden = !state.external; // the secret, unlocked, with an add-on that searches
   // A folder chosen, or the helper back, while Add song is open: search the folder again.
   const reach = `${state.set.folder}|${state.helper}`;
   if (reach !== folderReach) { folderReach = reach; if ($('find').open) askFiles(); }
@@ -1261,20 +1240,107 @@ $('folderChoose').onclick = async () => {
   if (folder) send({ type: 'set', folder });
 };
 $('folderClear').onclick = () => send({ type: 'set', folder: '' });
-let libraryAsked = false;
-const librarySignIn = (at) => appTask('libraryNote', [$('librarySignIn'), $('librarySignOut')], 'Finish signing in in the browser that opened…', () => window.opensing.addon.run('cloud', 'sign-in', at));
-$('libraryForm').onsubmit = (e) => { e.preventDefault(); librarySignIn($('libraryAt').value); };
-$('librarySignOut').onclick = () => appTask('libraryNote', [$('librarySignIn'), $('librarySignOut')], 'Signing out…', () => window.opensing.addon.run('cloud', 'sign-out'));
-$('libraryInstall').onclick = () => appTask('libraryNote', [$('libraryInstall')], 'Fetching a bowl…', () => window.opensing.addon.install('cloud'));
-$('libraryToastYes').onclick = () => { $('libraryToast').hidden = true; librarySignIn(state.machine.addons.cloud.at); };
-$('libraryToastNo').onclick = () => { $('libraryToast').hidden = true; };
+
+// Add-ons (docs/addons.md). The app knows what's installed and what the marketplaces offer (addons.list); the helper
+// says how each loaded one is and what its card has (state.machine.addons). Everything from an add-on is shown as
+// text. In a browser there's no app to ask, so the cards only show.
+const SECRET_MARKET = 'almoretti/robinsing-builds'; // only shown once the version has given up its secret
+let addonList = { here: [], markets: [] }, addonDrawn = '', addonAsked = false;
+const addonNotes = {};
+async function loadAddons() {
+  if (!inApp) return;
+  addonList = (await window.opensing.addons.list()) ?? addonList;
+  if (state?.set.banana && !addonList.markets.some((m) => m.source === SECRET_MARKET)) {
+    if ((await window.opensing.addons.addMarket(SECRET_MARKET, true))?.ok) addonList = (await window.opensing.addons.list()) ?? addonList;
+  }
+  showAddons();
+}
+const part = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
+const addonTask = (name, buttons, waiting, run, say) => appTask(`addonNote-${name}`, buttons, waiting, run, say)
+  .finally(() => { addonNotes[name] = $(`addonNote-${name}`)?.textContent ?? ''; loadAddons(); });
+function showAddons() {
+  if (!state) return; // the party hasn't said hello yet
+  const live = state.machine?.addons ?? {}, secret = state.set.banana;
+  const here = (inApp ? addonList.here : Object.entries(live).map(([name, a]) => ({ name, title: a.title, version: a.version, description: '' })))
+    .filter((a) => secret || a.source !== SECRET_MARKET);
+  const markets = addonList.markets.filter((m) => secret || m.source !== SECRET_MARKET);
+  $('secretHide').hidden = !secret;
+  if (!inApp) $('addonsNote').textContent = 'Add and change add-ons in the OpenSing app.';
+  // Signed out, out of date: an add-on that needs the host says so once each time OpenSing opens, at the bottom right.
+  const needy = inApp && !addonAsked && here.find((a) => !a.off && live[a.name]?.status?.attention?.text);
+  if (needy) {
+    const l = live[needy.name], action = l.actions?.find((x) => x.name === l.status.attention.action);
+    addonAsked = true;
+    $('addonToastTitle').textContent = needy.title;
+    $('addonToastText').textContent = l.status.attention.text;
+    $('addonToastYes').hidden = !action;
+    $('addonToastYes').textContent = action ? l.status.labels?.[action.name] ?? action.label : '';
+    $('addonToastYes').onclick = () => { $('addonToast').hidden = true; addonTask(needy.name, [], 'Working on it…', () => window.opensing.addons.run(needy.name, action.name, l.status.values ?? {}), true); };
+    $('addonToast').hidden = false;
+  }
+  const drawn = JSON.stringify([here, markets, live, secret, !!state.machine]);
+  if (drawn === addonDrawn) return;
+  addonDrawn = drawn;
+  const typed = Object.fromEntries([...$('addonCards').querySelectorAll('input[data-key]')].map((i) => [i.dataset.key, i.value]));
+  for (const card of [...$('addonCards').querySelectorAll('.addon')]) card.remove();
+  for (const a of here) {
+    const l = a.off ? null : live[a.name], status = l?.status ?? {}, hide = status.hide ?? [];
+    const inputs = (l?.fields ?? []).map((f) => part('label', {}, `${f.label ?? f.name} `, Object.assign(part('input', {
+      type: f.secret ? 'password' : 'text', spellcheck: false, autocomplete: 'off', placeholder: f.placeholder ?? '',
+      value: typed[`${a.name}.${f.name}`] || status.values?.[f.name] || '' }), { name: f.name })));
+    for (const i of inputs) i.lastChild.dataset.key = `${a.name}.${i.lastChild.name}`;
+    const values = () => Object.fromEntries(inputs.map((i) => [i.lastChild.name, i.lastChild.value]));
+    const buttons = (l?.actions ?? []).filter((x) => !hide.includes(x.name)).map((x) => part('button', { type: 'button', className: x.primary ? 'primary' : '', textContent: status.labels?.[x.name] ?? x.label ?? x.name }));
+    (l?.actions ?? []).filter((x) => !hide.includes(x.name)).forEach((x, i) => {
+      buttons[i].onclick = () => addonTask(a.name, buttons, 'Working on it…', () => window.opensing.addons.run(a.name, x.name, values()), true);
+    });
+    const says = a.off ? 'Switched off.' : !state.machine ? 'The helper is off, so this can’t be checked.' : !l ? 'It starts the next time the helper does.'
+      : l.error ? `It didn’t start: ${l.error}` : status.text ?? '';
+    const update = markets.find((m) => m.source === a.source)?.addons.find((x) => x.name === a.name && x.version && x.version !== a.version);
+    const on = part('input', { type: 'checkbox', className: 'switch', checked: !a.off });
+    on.setAttribute('aria-label', `${a.title}: on`);
+    on.onchange = () => addonTask(a.name, [on], on.checked ? 'Switching it on…' : 'Switching it off…', () => window.opensing.addons.turn(a.name, on.checked));
+    const fresh = update && part('button', { type: 'button', textContent: `Update to ${update.version}` });
+    if (fresh) fresh.onclick = () => addonTask(a.name, [fresh], 'Updating…', () => window.opensing.addons.install(a.source, a.name));
+    const gone = part('button', { type: 'button', textContent: a.folder ? 'Forget it' : 'Remove' });
+    gone.onclick = () => addonTask(a.name, [gone], 'Removing…', () => window.opensing.addons.remove(a.name));
+    const form = part('form', { hidden: !inApp || (!inputs.length && !buttons.length) }, ...inputs, part('div', { className: 'row' }, ...buttons));
+    form.onsubmit = (e) => { e.preventDefault(); buttons.find((b) => b.className === 'primary')?.click(); };
+    $('addonsCard').before(part('div', { className: 'card addon' },
+      part('h2', {}, a.title, part('span', { textContent: [a.version, a.folder && 'from a folder'].filter(Boolean).join(', ') })),
+      part('p', { className: 'note', textContent: l?.note || a.description }), part('p', { textContent: says }), form,
+      part('p', { className: 'note', id: `addonNote-${a.name}`, textContent: addonNotes[a.name] ?? '' }),
+      part('div', { className: 'row manage', hidden: !inApp }, part('label', { className: 'check' }, on, ' On'), ...(fresh ? [fresh] : []), gone)));
+  }
+  $('marketList').replaceChildren(...markets.map((m) => {
+    const drop = part('button', { type: 'button', textContent: 'Remove' });
+    drop.onclick = () => appTask('addonsNote', [drop], 'Removing…', () => window.opensing.addons.removeMarket(m.source)).finally(loadAddons);
+    return part('div', { className: 'market' },
+      part('div', { className: 'row' }, part('span', {}, part('strong', { textContent: m.name }), part('span', { className: 'note', textContent: m.name === m.source ? '' : `  ${m.source}` })), drop),
+      ...(m.error ? [part('p', { className: 'note', textContent: m.error })] : []),
+      ...m.addons.map((x) => {
+        const mine = here.find((a) => a.name === x.name);
+        const get = part('button', { type: 'button', textContent: 'Install', hidden: !!mine });
+        get.onclick = () => appTask('addonsNote', [get], 'Installing. This can take a minute…', () => window.opensing.addons.install(m.source, x.name)).finally(loadAddons);
+        return part('div', { className: 'row' }, part('span', {}, part('strong', { textContent: x.title }), ` ${x.version}`, part('br'), part('span', { className: 'note', textContent: x.description })),
+          mine ? part('span', { className: 'note', textContent: 'Installed' }) : get);
+      }));
+  }));
+}
+$('marketForm').onsubmit = (e) => {
+  e.preventDefault();
+  appTask('addonsNote', [$('marketAdd')], 'Looking at that marketplace…', () => window.opensing.addons.addMarket($('marketAt').value))
+    .then((ok) => { if (ok) $('marketAt').value = ''; }).finally(loadAddons);
+};
+$('addonFolder').onclick = () => appTask('addonsNote', [$('addonFolder')], 'Choose the add-on’s folder…', () => window.opensing.addons.folder()).finally(loadAddons);
+$('addonToastNo').onclick = () => { $('addonToast').hidden = true; };
+$('secretHide').onclick = () => { send({ type: 'set', banana: false }); settings(true); };
 // Tickling the version: it tries very hard to keep its secret, then gives in on the 16th click.
 const TICKLES = {
   2: 'Hey! That tickles.', 4: 'Please stop tickling me.', 6: 'I don’t want to spill it…', 8: 'I’m not allowed, you know.',
   10: 'When you tickle me I can’t hold myself!', 12: 'Stop it, I’m going to crack…', 14: 'Hahaha, no, no, NO!', 15: 'One more and I’ll tell you everything!',
 };
 let versionClicks = 0, tickleTimer;
-$('searchHide').onclick = () => { send({ type: 'set', banana: false }); settings(true); };
 function tickle(text) {
   $('tickle').textContent = text;
   $('tickle').hidden = false;
@@ -1307,9 +1373,9 @@ $('version').onclick = () => {
   send({ type: 'set', banana: true });
   tickle('Fine, fine! Here’s my secret setting.');
   bananaRain();
-  setTimeout(() => $('searchCard').scrollIntoView({ block: 'nearest' }), 300);
+  loadAddons();
+  setTimeout(() => $('addonsCard').scrollIntoView({ block: 'nearest' }), 300);
 };
-$('searchInstall').onclick = () => appTask('searchNote', [$('searchInstall')], 'Installing. This takes a minute…', () => window.opensing.addon.install('banana'));
 
 function showMaker() {
   const m = state.machine;

@@ -172,14 +172,14 @@ try {
 
   // A newer helper takes over from the old one.
   const newer = await client({ role: 'helper', key: KEY, busy: null, gpu: 'Test card', modal: true,
-    addons: { cloud: { at: 'bowl.example.com', until: 5, deep: { no: 1 } }, 'bad name': { x: 1 }, text: 'no' } });
+    addons: { hello: { title: 'Hello', status: { text: 'Hi' } } } });
   await until(() => helper.closed === 4000, 'old helper replaced');
   await until(() => newer.log.some((m) => m.type === 'job' && m.id === A), 'job handed over');
 
   // Modal: only when the helper has it set up and the host asks, and counted for the session.
   assert.equal(newer.log.findLast((m) => m.type === 'job').where, 'computer', 'Modal is never chosen by itself');
   await until(() => admin.state.machine?.gpu === 'Test card' && admin.state.machine.modal, 'admin sees the helper’s machine');
-  assert.deepEqual(admin.state.machine.addons, { cloud: { at: 'bowl.example.com', until: 5 } }, 'and what its add-ons say, plain values only');
+  assert.deepEqual(admin.state.machine.addons, { hello: { title: 'Hello', status: { text: 'Hi' } } }, 'and what its add-ons say');
   assert.ok(!('machine' in tv.state), 'only admin sees the helper’s machine');
   newer.send({ type: 'failed', id: A, error: 'Out of memory' });
   await until(() => admin.state.queue.find((q) => q.song === A)?.job?.stage === 'failed', 'failed on this computer');

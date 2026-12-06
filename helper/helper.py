@@ -19,12 +19,8 @@ import addons
 import library
 import make
 
-# The public version gets the add-on from the app (main.mjs), into the data folder rather than the install folder.
-sys.path.append(str(make.DATA / "addon"))
-
-# The external search add-on (banana.py) needs yt-dlp. Without it, songs come from uploaded files only.
-banana = __import__("banana") if importlib.util.find_spec("yt_dlp") and importlib.util.find_spec("banana") else None
-NO_SEARCH = "External search isn't installed. Add songs from audio files instead"
+# Songs come from the host's own files. An add-on (addons.py) may bring another place to search.
+NO_SEARCH = "There's nowhere else to search. Add songs from audio files instead"
 
 # Modal (requirements-modal.txt) makes songs on its graphics cards. Its key is kept encrypted by the operating system
 # (Windows Credential Manager, the Mac's Keychain) and only ever used here, never sent to the server or the pages.
@@ -106,18 +102,6 @@ def deploy_modal(report):
     MODAL_DEPLOYED.write_text(modal_version())
 
 
-def search_addon():
-    """The add-on's yt-dlp version, or "" if it isn't installed."""
-    global banana
-    importlib.invalidate_caches()
-    if importlib.util.find_spec("yt_dlp") is None or importlib.util.find_spec("banana") is None:
-        banana = None
-        return ""
-    banana = banana or __import__("banana")
-    from importlib.metadata import version
-    return version("yt-dlp")
-
-
 def graphics_card():
     import torch
     if torch.cuda.is_available():
@@ -171,10 +155,11 @@ def run_job(job, progress):
             raise make.SongError("That isn't a valid song ID")
         shutil.rmtree(folder, ignore_errors=True)  # leftovers from an earlier try
         folder.mkdir(parents=True)
-        ready = next((r for _, r in addons.call("fetch", song, folder, progress)), None)  # an add-on may have it made already
+        ready = addons.fetch(song, folder, progress)  # an add-on may keep it made already
         if ready:
             for name in ready.pop("files"):
                 put(song, name, folder / name)
+            addons.emit("song_made", song)
             return {"type": "done", "id": song, **ready}
         progress("Getting the audio")
         local = library.path_of(job.get("folder"), song)
@@ -182,8 +167,8 @@ def run_job(job, progress):
             original, info = local, None
         elif job.get("upload"):
             original, info = get(song, "upload", folder / "upload.bin"), None
-        elif banana:
-            original, info = banana.download(song, folder)
+        elif addons.sources():
+            original, info = addons.sources()[0]["get"](song, folder)
         else:
             raise make.SongError(NO_SEARCH)
         names = {"title": job.get("title", ""), "artist": job.get("artist", "")}
@@ -206,6 +191,7 @@ def run_job(job, progress):
             else:  # a song made again may have had one before
                 requests.delete(f"{SERVER}/api/files/{song}/{name}", timeout=60, headers=AUTH).raise_for_status()
         put(song, "original", done.pop("original"))
+        addons.emit("song_made", song)
         return {"type": "done", "id": song, **done}
     except make.SongError as e:
         return {"type": "failed", "id": song, "error": str(e)}
@@ -297,7 +283,8 @@ def recheck(song):
     because new lines would lose them."""
     folder = make.WORK / f"recheck-{song['id']}"
     try:
-        if not make.VIDEO_ID.fullmatch(song["id"]) or not banana:  # rechecking needs YouTube's details
+        details = next((x["details"] for x in addons.sources() if x["details"]), None)
+        if not make.VIDEO_ID.fullmatch(song["id"]) or not details:  # rechecking needs the song's details from its source
             return None
         shutil.rmtree(folder, ignore_errors=True)
         folder.mkdir(parents=True)
@@ -313,7 +300,7 @@ def recheck(song):
             if e.response.status_code != 404:
                 raise
             (folder / "bvox.m4a").unlink(missing_ok=True)
-        better = make.recheck(folder, song["duration"], banana.details(song["id"]))
+        better = make.recheck(folder, song["duration"], details(song["id"]))
         if better:
             backups = make.WORK / "timing-backups"
             backups.mkdir(exist_ok=True)
@@ -357,25 +344,23 @@ class Helper:
 
     async def search(self, m):
         try:
-            if not banana:
+            if not addons.sources():
                 raise make.SongError(NO_SEARCH)
-            items = await asyncio.to_thread(banana.search, str(m["q"]))
-            error = "" if items else "No official audio with matching lyrics found. Try adding the artist's name."
-            if items and "youtu" not in m["q"] and not any(banana.closeness(m["q"], x["title"], x["artist"]) for x in items):
-                error = "No song or artist matches what you typed. These are the closest results."
+            found = await asyncio.to_thread(addons.sources()[0]["search"], str(m["q"]))
+            items, error = (found["items"], found.get("note", "")) if isinstance(found, dict) else (found, "")
+            error = error if items else "Nothing found. Try adding the artist's name."
         except make.SongError as e:
             items, error = [], f"{e}."
         except Exception as e:
             logging.warning("Search failed: %s", e)
-            items, error = [], "The external search isn't working right now. Try again soon."
+            items, error = [], "That search isn't working right now. Try again soon."
         await self.send({"type": "results", "rid": m["rid"], "items": items, "error": error})
 
     async def files(self, m):
         """Admin's Add song, as the host types: songs in the music folder, found by their tags."""
         try:
             items = await asyncio.to_thread(library.search, str(m["folder"]), str(m["q"]))
-            for _, more in await asyncio.to_thread(addons.call, "find", str(m["q"])):
-                items = (items + more)[:20]
+            items = (items + await asyncio.to_thread(addons.find, str(m["q"])))[:20]
         except Exception as e:  # a folder that's gone or can't be read
             logging.warning("Couldn't search the music folder: %s", e)
             items = None
@@ -413,14 +398,15 @@ class Helper:
                 await asyncio.sleep(5)
 
     async def run(self):
-        global MODAL, SEARCH
+        global MODAL
         url = SERVER.replace("http", "ws", 1) + "/api/party"
         wait = 1
         while True:
             try:
                 async with websockets.connect(url, max_size=64_000) as ws:
                     await ws.send(json.dumps({"type": "hello", "role": "helper", "key": KEY, "busy": self.busy,
-                                              "gpu": GPU, "modal": MODAL, "search": SEARCH, "addons": dict(addons.call("status"))}))
+                                              "gpu": GPU, "modal": MODAL, "search": "on" if addons.sources() else "",
+                                              "addons": await asyncio.to_thread(addons.report)}))
                     self.ws = ws
                     wait = 1
                     print("Connected to the party", flush=True)
@@ -441,13 +427,14 @@ class Helper:
                             # A job that arrives while a result is being sent means the server has that result.
                             self.unsent, self.step, self.busy = None, None, m["id"]
                             self.spawn(self.job(m))
-                        elif m["type"] == "reload":  # the app installed the add-on or saved the Modal key
+                        elif m["type"] == "reload":  # the app changed an add-on or saved the Modal key
                             if not self.busy:
-                                # A fresh helper (start.mjs starts it again) loads what pip just installed: this one
-                                # loaded its web libraries before brotli was there, and YouTube's answers then fail.
+                                # A fresh helper (start.mjs starts it again) loads the add-ons as they are now, and
+                                # what pip just installed for them.
                                 raise SystemExit(0)
-                            # ponytail: while a song is being made, it only looks again; restart OpenSing if search fails.
-                            MODAL, SEARCH = modal_key(), search_addon()
+                            # ponytail: while a song is being made, it only loads new add-ons; a changed or removed one
+                            # waits for OpenSing to start again.
+                            MODAL = modal_key()
                             addons.load()
                             await ws.close()  # says hello again with the news
                         elif m["type"] == "denied":
@@ -467,15 +454,15 @@ if __name__ == "__main__":
     sys.stdout.reconfigure(encoding="utf-8")
     if "--modal-key" in sys.argv or "--modal-key-remove" in sys.argv:
         raise SystemExit(save_modal_key())
-    GPU, MODAL, SEARCH = graphics_card(), modal_key(), search_addon()
+    GPU, MODAL = graphics_card(), modal_key()
     # The voice mix is its own program, so making a song can't make a voice stutter. It stops when its pipe closes.
     VOICE = subprocess.Popen([sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), "voice.py")],
                              stdin=subprocess.PIPE, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
-    print(f"Graphics card: {GPU}. Modal: {'ready' if MODAL else 'not set up'}. "
-          f"External search: {SEARCH or 'not installed'}", flush=True)
+    print(f"Graphics card: {GPU}. Modal: {'ready' if MODAL else 'not set up'}.", flush=True)
     logging.basicConfig(level=logging.WARNING)
-    addons.load()  # optional extra files (addons.py); OpenSing ships none
-    addons.call("start", SERVER, AUTH)
+    addons.load()  # optional extras (addons.py); OpenSing ships none
+    addons.ready(SERVER, AUTH)
+    print(f"Add-ons: {', '.join(addons.loaded) or 'none'}", flush=True)
     try:
         asyncio.run(Helper().run())
     except KeyboardInterrupt:

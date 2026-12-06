@@ -112,7 +112,9 @@ try {
   // A stand-in helper, so nothing is really made.
   const helper = new WebSocket(`${BASE.replace('http', 'ws')}/api/party`);
   await new Promise((r) => { helper.onopen = r; });
-  helper.send(JSON.stringify({ type: 'hello', role: 'helper', key: KEY, busy: null, search: '2026.11.23' }));
+  helper.send(JSON.stringify({ type: 'hello', role: 'helper', key: KEY, busy: null, search: 'on',
+    addons: { hello: { title: 'Hello', version: '1.0.0', error: '', note: 'An example.', fields: [{ name: 'greeting', label: 'Greeting' }],
+      actions: [{ name: 'save', label: 'Save', primary: true }], status: { text: 'It says: <b>Hello</b>' } } } }));
   helper.onmessage = (e) => {
     const m = JSON.parse(e.data);
     if (m.type === 'files') helper.send(JSON.stringify({ type: 'files', rid: m.rid, q: m.q, items: m.q === 'zombie' ? [{ id: 'fAbCdEfGhIj', title: 'Zombie', artist: 'The Cranberries', duration: 306 }] : m.q === 'the' ? SITE_SONGS : [] }));
@@ -149,12 +151,14 @@ try {
   await admin.until(`!document.getElementById('settingsPanel').hidden && document.getElementById('livePanel').hidden`);
   assert.match(await admin.text('version'), /^OpenSing \d+\.\d+\.\d+$/);
   await admin.shot('admin-settings');
-  // The three cards on the first row are the same height, at every width. External search is hidden until the
-  // version has been clicked 16 times, then sits under Modal.
+  // The three cards on the first row are the same height, at every width. The secret stays hidden until the version
+  // has been clicked 16 times. Add-ons have their own section at the end.
   const cardTops = () => admin.js(`[...document.querySelectorAll('#settingsPanel .card:not([hidden])')].map((c) => { const r = c.getBoundingClientRect(); return [Math.round(r.left), Math.round(r.top), Math.round(r.height)]; })`);
-  assert.equal(await admin.js(`document.getElementById('searchCard').hidden`), true, 'External search is hidden');
+  assert.equal(await admin.js(`document.getElementById('secretHide').hidden`), true, 'the secret is hidden');
+  assert.equal(await admin.js(`document.querySelectorAll('#addonCards .card').length`), 2, 'the add-on the helper loaded has a card, before the card that finds more');
+  assert.match(await admin.js(`document.querySelector('#addonCards .addon').textContent`), /Hello1\.0\.0An example\.It says: <b>Hello<\/b>/, 'drawn from what it says, as text');
   await admin.js(`for (let i = 0; i < 16; i++) document.getElementById('version').click(); 1`);
-  await admin.until(`!document.getElementById('searchCard').hidden`);
+  await admin.until(`!document.getElementById('secretHide').hidden`);
   assert.equal(await admin.text('tickle'), 'Fine, fine! Here’s my secret setting.');
   assert.ok(await admin.js(`document.querySelectorAll('.banana').length`) > 0, 'bananas rain');
   await sleep(1200);
@@ -162,17 +166,17 @@ try {
   for (const [w, h] of [[2560, 1300], [1269, 800], [1440, 900]]) {
     await admin.cdp('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile: false });
     await sleep(300);
-    const [making, folder, modal, phone, search] = await cardTops();
+    const [making, folder, modal, phone, addons] = await cardTops();
     assert.ok(making[1] === folder[1] && folder[1] === modal[1] && making[2] === folder[2] && folder[2] === modal[2], `the first row's cards line up at ${w}px: ${JSON.stringify([making, folder, modal])}`);
     assert.ok(phone[0] === making[0] && phone[1] > making[1], `Admin on another device starts the second row at ${w}px`);
-    assert.ok(search[1] === phone[1] && search[0] > phone[0], `External search comes after it at ${w}px`);
+    assert.ok(addons[1] > phone[1] && addons[0] === making[0], `Add-ons start below, on the left, at ${w}px`);
     await admin.shot(`admin-settings-${w}`);
   }
   // Hide it again locks the secret for the whole party; the later checks need it unlocked, so it's unlocked again.
-  await admin.click(`document.getElementById('searchHide')`);
-  await admin.until(`document.getElementById('searchCard').hidden`);
+  await admin.click(`document.getElementById('secretHide')`);
+  await admin.until(`document.getElementById('secretHide').hidden`);
   await admin.js(`for (let i = 0; i < 16; i++) document.getElementById('version').click(); 1`);
-  await admin.until(`!document.getElementById('searchCard').hidden`);
+  await admin.until(`!document.getElementById('secretHide').hidden`);
   await admin.js(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })); 1`);
   await admin.until(`document.getElementById('settingsPanel').hidden && !document.getElementById('livePanel').hidden`);
 
@@ -799,6 +803,44 @@ try {
   assert.ok(topBar.iconsOff <= 1.5, 'the gear and + line up with the logo');
   await admin.shot('admin-app-1269');
   await admin.js(`document.documentElement.classList.remove('app'); 1`);
+
+  // Add-ons, as the app shows them: the app says what's installed and what a marketplace offers (a stand-in here), the
+  // helper says how each is. A card's button sends the card's values to its add-on and shows the answer.
+  const inApp = await page(null, 1440, 1000);
+  await inApp.cdp('Emulation.setUserAgentOverride', { userAgent: 'Mozilla/5.0 Chrome/140 Electron/45' });
+  await inApp.cdp('Page.addScriptToEvaluateOnNewDocument', { source: `(() => {
+    const nothing = () => {}, ok = async () => ({ ok: true }), calls = [];
+    const did = (what) => async (...args) => { calls.push([what, ...args]); return { ok: true, text: 'Saved.' }; };
+    window.opensing = { calls, chrome: false, restart: nothing, answer: nothing, playing: nothing, close: nothing, onClose: nothing, onConfirm: nothing,
+      onModalSetup: nothing, modalKey: ok, removeModalKey: ok, chooseFolder: async () => null,
+      addons: { run: did('run'), install: did('install'), remove: did('remove'), turn: did('turn'), folder: did('folder'), addMarket: did('addMarket'), removeMarket: did('removeMarket'),
+        list: async () => ({
+          here: [{ name: 'hello', title: 'Hello', description: 'An example.', version: '1.0.0', source: 'someone/addons', off: false },
+            { name: 'sleepy', title: 'Sleepy', description: 'One that is switched off.', version: '0.1.0', folder: 'C:/sleepy', off: true }],
+          markets: [{ source: 'someone/addons', name: 'Someone’s add-ons', addons: [{ name: 'hello', title: 'Hello', description: 'An example.', version: '1.1.0' },
+            { name: 'other', title: 'Other', description: 'Another one.', version: '2.0.0' }] }] }) } };
+  })()` });
+  await inApp.cdp('Page.navigate', { url: `${BASE}/admin#key=${KEY}&join=127.0.0.1:8798` });
+  await inApp.until(`document.getElementById('gear') && document.getElementById('helperState')`);
+  await inApp.click(`document.getElementById('gear')`);
+  await inApp.until(`document.querySelectorAll('#addonCards .addon').length === 2`);
+  const words = (find) => inApp.js(`${find}.innerText`).then((t) => t.split(/\s+/).join(' '));
+  const has = (text, parts, what) => { for (const part of parts) assert.ok(text.includes(part), `${what}: “${part}” in “${text}”`); };
+  has(await words(`document.querySelectorAll('#addonCards .addon')[0]`), ['Hello', '1.0.0', 'An example.', 'It says: <b>Hello</b>', 'Greeting', 'Save', 'On', 'Update to 1.1.0', 'Remove'], 'an add-on’s card');
+  has(await words(`document.querySelectorAll('#addonCards .addon')[1]`), ['Sleepy', '0.1.0, from a folder', 'One that is switched off.', 'Switched off.', 'Forget it'], 'one that is off, from a folder');
+  has(await words(`document.getElementById('marketList')`), ['Someone’s add-ons', 'someone/addons', 'Hello 1.1.0', 'Installed', 'Other 2.0.0', 'Another one.', 'Install'], 'what a marketplace offers');
+  await inApp.type('#addonCards .addon input[type=text]', 'Ciao');
+  await inApp.click(`[...document.querySelectorAll('#addonCards .addon button')].find((b) => b.textContent === 'Save')`);
+  await inApp.until(`document.getElementById('addonNote-hello').textContent === 'Saved.'`);
+  assert.deepEqual(await inApp.js(`window.opensing.calls[0]`), ['run', 'hello', 'save', { greeting: 'Ciao' }]);
+  await inApp.click(`[...document.querySelectorAll('#marketList button')].find((b) => b.textContent === 'Install' && !b.hidden)`);
+  await inApp.until(`window.opensing.calls.some((c) => c[0] === 'install')`);
+  assert.deepEqual(await inApp.js(`window.opensing.calls.find((c) => c[0] === 'install')`), ['install', 'someone/addons', 'other']);
+  await inApp.js(`document.getElementById('addonsTitle').scrollIntoView(); 1`);
+  await sleep(300);
+  await inApp.shot('admin-addons-app');
+  // Only the section is measured: this stand-in for the app has no window buttons, which the top bar leaves room for.
+  assert.equal(await inApp.js(`(() => { const p = document.getElementById('settingsPanel'); return Math.max(0, ...[...p.querySelectorAll('.card')].map((c) => Math.round(c.getBoundingClientRect().right - p.getBoundingClientRect().right))); })()`), 0, 'the Add-ons section fits');
 
   for (const [w, h] of [[1100, 700], [800, 900], [390, 844]]) {
     await admin.cdp('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile: w < 500 });

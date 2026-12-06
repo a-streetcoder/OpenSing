@@ -1,82 +1,292 @@
-"""Add-ons: optional Python files that give the helper more to do. OpenSing ships none, and works without any.
+"""Add-ons: folders of code that give OpenSing more to do. It ships none, and works without any.
+docs/addons.md is the guide for building one; this file is what loads and runs them.
 
-An add-on is one file in the add-on folder: helper/addon in a development copy, or the same folder in OpenSing's data
-folder once installed. The app puts it there (app/main.mjs has the list: each add-on's name, where its file is
-downloaded from, and the SHA-256 it must have), or you copy one in yourself while you build it. The helper loads every
-file there when it starts, and calls whichever of these the file has:
+An add-on is a folder with two files:
 
-    find(query)                     More songs for Add a song, as the host types. Returns a list of
-                                    {"id", "title", "artist", "duration", "kind"}; kind is audio, cdg or video.
-    fetch(song, folder, progress)   A song's finished files, so it needn't be made. Writes them into folder and returns
-                                    {"title", "artist", "duration", "lyrics", "stats", "files": [their names]}.
-                                    Returns None for a song it doesn't have; the helper then makes it as usual.
-                                    progress("a few words") shows on screen meanwhile.
-    start(server, auth)             Called once as the helper starts, with the address of OpenSing on this computer
-                                    and the headers its requests need. For work of its own, in its own thread.
-    status()                        A few plain values (text, numbers, yes or no) for the add-on's card in Settings.
-                                    Admin gets them as state.machine.addons[name], each time the helper connects.
-    ACTIONS = {"word": function}    What its card can ask for. The app runs  python addons.py <name> <word>  with the
-                                    card's text on stdin. The function prints its answer, or returns what went wrong.
+    addon.json   {"name": "hello", "title": "Hello", "description": "...", "version": "1.0.0", "api": 1}
+    addon.py     def setup(opensing): ...
 
-The names are the file's: cloud.py is the add-on "cloud". An add-on that fails is logged and skipped, so the party
-carries on without it. Its card is in public/admin.html, and talks to it through window.opensing.addon (preload.cjs).
+The app installs add-ons into the data folder (helper/addons/<name>) and keeps helper/addons.json, which says which
+are switched off and which folders are loaded straight from disk while someone builds one. The helper loads each
+add-on as it starts and calls its setup(opensing) once. There the add-on says what it offers:
 
-    python addons.py --check
+    opensing.source(search, get, details=None)   somewhere songs come from
+    opensing.store(find, fetch)                  somewhere finished songs are kept
+    opensing.on(event, function)                 "ready" and "song_made"
+    opensing.card(note, fields, actions, status) its card in Settings, drawn by the app
+    opensing.settings, opensing.secrets          its own saved values, and the computer's keychain
+    opensing.server, opensing.auth               OpenSing on this computer, once "ready"
+    opensing.Problem("words for the host")       raise it when something goes wrong
+    opensing.log("for the helper's log")
+
+An add-on that fails is switched off for this run, with the reason on its card, and the party carries on.
+
+    python addons.py --check                     tests this file with the example add-on
+    python addons.py run <name> <action>         what the app runs for a card's button (the card's values on stdin)
 """
-import importlib
+import importlib.util
+import json
 import logging
 import sys
 from pathlib import Path
 
 import make
 
-FOLDERS = list(dict.fromkeys([Path(__file__).resolve().parent / "addon", make.DATA / "addon"]))
+API = 1  # goes up when an add-on written for this file would no longer work
+ROOT = make.DATA / "addons"
+STATE = make.DATA / "addons.json"
+NAME = __import__("re").compile(r"[a-z0-9][a-z0-9-]{0,39}")
+Problem = make.SongError  # its text is shown to the host or the guest as it is
 loaded = {}
 
 
-def load():
-    """Imports the add-ons that aren't loaded yet. Returns them all, by name."""
-    importlib.invalidate_caches()
-    for folder in FOLDERS:
-        if str(folder) not in sys.path:
-            sys.path.append(str(folder))
-        for file in sorted(folder.glob("*.py")):
-            if file.stem not in loaded:
-                try:
-                    loaded[file.stem] = importlib.import_module(file.stem)
-                except Exception as e:
-                    logging.warning("The %s add-on didn't load: %s", file.stem, e)
+class Settings:
+    """A few values the add-on wants kept, in a file of its own in the data folder."""
+
+    def __init__(self, name):
+        self.file = make.DATA / "addon-settings" / f"{name}.json"
+
+    def all(self):
+        try:
+            return json.loads(self.file.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return {}
+
+    def get(self, key, default=None):
+        return self.all().get(key, default)
+
+    def set(self, key, value):
+        self.file.parent.mkdir(parents=True, exist_ok=True)
+        self.file.write_text(json.dumps({**self.all(), key: value}, indent=1), encoding="utf-8")
+
+
+class Secrets:
+    """Passwords and passes, kept by the operating system (Windows Credential Manager, the Mac's Keychain)."""
+    PART = 1000  # Windows keeps at most 1280 characters under one name, so a long value is kept in parts
+
+    def __init__(self, name):
+        self.service = f"OpenSing add-on: {name}"
+
+    def get(self, key):
+        import keyring
+        parts = []
+        while (part := keyring.get_password(self.service, f"{key}.{len(parts)}")):
+            parts.append(part)
+        return "".join(parts)
+
+    def set(self, key, value):
+        import keyring
+        self.delete(key)
+        for i in range(0, len(value), self.PART):
+            keyring.set_password(self.service, f"{key}.{i // self.PART}", value[i:i + self.PART])
+
+    def delete(self, key):
+        import keyring
+        n = 0
+        while keyring.get_password(self.service, f"{key}.{n}"):
+            keyring.delete_password(self.service, f"{key}.{n}")
+            n += 1
+
+
+class Addon:
+    """What setup(opensing) is given. One per add-on."""
+    Problem = Problem
+
+    def __init__(self, folder, about):
+        self.folder, self.name = folder, about["name"]
+        self.title, self.version = str(about.get("title") or self.name)[:60], str(about.get("version") or "")[:20]
+        self.settings, self.secrets = Settings(self.name), Secrets(self.name)
+        self.server, self.auth = None, None
+        self.error = ""
+        self._source, self._store, self._handlers, self._card = None, None, {}, None
+
+    def source(self, search, get, details=None):
+        """Somewhere songs come from. search(text) returns a list of {"id", "title", "artist", "duration"}, or
+        {"items": that list, "note": "a line shown above them"}. An id is 11 letters, digits, - or _.
+        get(id, folder) saves the song's audio in folder and returns (its path, details or None).
+        details(id) returns those details alone: what make.py reads to find the song's lyrics."""
+        self._source = {"search": search, "get": get, "details": details}
+
+    def store(self, find, fetch):
+        """Somewhere finished songs are kept. find(text) returns songs it has that this computer may not:
+        {"id", "title", "artist", "duration", "kind"}, kind being audio, cdg or video.
+        fetch(id, folder, progress) writes one song's finished files into folder and returns
+        {"title", "artist", "duration", "lyrics", "stats", "files": [their names]}, or None if it hasn't got it."""
+        self._store = {"find": find, "fetch": fetch}
+
+    def on(self, event, function):
+        """ready(): the helper has started, and opensing.server and opensing.auth are set.
+        song_made(id): a song was just made or added on this computer."""
+        self._handlers.setdefault(event, []).append(function)
+
+    def card(self, note="", fields=(), actions=(), status=None):
+        """The add-on's card in Settings. The app draws it; no code of the add-on runs in the page.
+        fields: [{"name", "label", "placeholder", "secret": True for a password}]
+        actions: [{"name", "label", "run": function, "primary": True for the main one}]. run(values) gets the
+        fields as a dict and returns a line to show, or raises opensing.Problem.
+        status() returns {"text": a line, "values": {field: text}, "hide": [action names], "labels": {action: label},
+        "attention": {"text": ..., "action": name}}, all optional. attention is shown when OpenSing opens."""
+        self._card = {"note": str(note), "fields": list(fields), "actions": list(actions), "status": status}
+
+    def log(self, text):
+        logging.warning("%s: %s", self.title, text)
+
+
+def folders():
+    """Each add-on's folder: those installed, then those loaded from where they are being built. Not the ones off."""
+    try:
+        state = json.loads(STATE.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        state = {}
+    found = [p for p in sorted(ROOT.glob("*")) if p.is_dir()] + [Path(p) for p in state.get("local", [])]
+    return [p for p in found if (p / "addon.json").is_file()], set(state.get("off", []))
+
+
+def load(only=None):
+    """Loads the add-ons that aren't loaded yet. Returns them all, by name."""
+    found, off = folders()
+    for folder in found:
+        try:
+            about = json.loads((folder / "addon.json").read_text(encoding="utf-8"))
+            name = about.get("name")
+            if not isinstance(name, str) or not NAME.fullmatch(name):
+                raise ValueError("its name must be lower-case letters, digits and hyphens")
+        except (OSError, ValueError, AttributeError) as e:
+            logging.warning("The add-on in %s has no usable addon.json: %s", folder, e)
+            continue
+        if name in loaded or name in off or (only and name != only):
+            continue
+        addon = loaded[name] = Addon(folder, about)
+        try:
+            if about.get("api") != API:
+                raise Problem(f"It was made for another version of OpenSing (add-on API {about.get('api')}, this is {API})")
+            spec = importlib.util.spec_from_file_location(f"opensing_addon_{name.replace('-', '_')}", folder / "addon.py")
+            module = importlib.util.module_from_spec(spec)
+            sys.path.append(str(folder))  # so the add-on can keep code in files of its own next to addon.py
+            sys.modules[spec.name] = module
+            spec.loader.exec_module(module)
+            module.setup(addon)
+        except Exception as e:
+            addon.error = str(e)[:200] or type(e).__name__
+            addon._source = addon._store = addon._card = None
+            addon._handlers = {}
+            logging.warning("The %s add-on didn't load: %s", name, e)
     return loaded
 
 
-def call(hook, *args):
-    """Asks every add-on that has this hook. Returns [(name, answer)], without those that answered None or failed."""
-    answers = []
-    for name, module in loaded.items():
-        if callable(getattr(module, hook, None)):
+def sources():
+    return [a._source for a in loaded.values() if a._source]
+
+
+def find(query):
+    """Songs from every add-on's store."""
+    items = []
+    for a in loaded.values():
+        if a._store:
             try:
-                answer = getattr(module, hook)(*args)
+                items += a._store["find"](query) or []
             except Exception as e:
-                logging.warning("The %s add-on's %s failed: %s", name, hook, e)
+                logging.warning("%s: its search failed: %s", a.title, e)
+    return items
+
+
+def fetch(song, folder, progress):
+    """The first store that has this song supplies its files. None if no store has it."""
+    for a in loaded.values():
+        if a._store:
+            try:
+                ready = a._store["fetch"](song, folder, progress)
+            except Exception as e:
+                logging.warning("%s: couldn't supply %s: %s", a.title, song, e)
                 continue
-            if answer is not None:
-                answers.append((name, answer))
-    return answers
+            if ready:
+                return ready
+    return None
+
+
+def emit(event, *args):
+    for a in loaded.values():
+        for function in a._handlers.get(event, []):
+            try:
+                function(*args)
+            except Exception as e:
+                logging.warning("%s: %s failed: %s", a.title, event, e)
+
+
+def ready(server, auth):
+    for a in loaded.values():
+        a.server, a.auth = server, auth
+    emit("ready")
+
+
+def report():
+    """For admin: each add-on's card and what it says now. Only text, numbers and yes or no leave here."""
+    out = {}
+    for name, a in loaded.items():
+        says = {"title": a.title, "version": a.version, "error": a.error}
+        if a._card:
+            c = a._card
+            says["note"] = c["note"][:1000]
+            says["fields"] = [{k: f[k] for k in ("name", "label", "placeholder", "secret") if k in f} for f in c["fields"][:8]]
+            says["actions"] = [{k: x[k] for k in ("name", "label", "primary") if k in x} for x in c["actions"][:6]]
+            try:
+                says["status"] = (c["status"]() if c["status"] else None) or {}
+            except Exception as e:
+                says["status"] = {"text": f"It couldn't say how it is: {e}"[:200]}
+        out[name] = says
+    return out
+
+
+def run(name, action, values):
+    """A card's button. Returns the line to show."""
+    addon = load(only=name).get(name)
+    if not addon or addon.error:
+        raise Problem(addon.error if addon else "That add-on isn't installed or is switched off")
+    todo = next((x["run"] for x in (addon._card or {}).get("actions", []) if x["name"] == action), None)
+    if not todo:
+        raise Problem("That add-on can't do that")
+    return todo(values)
 
 
 def check():
     import tempfile
+    global ROOT, STATE
+    example = Path(__file__).resolve().parent.parent / "examples" / "addons" / "hello"
     with tempfile.TemporaryDirectory() as tmp:
-        Path(tmp, "zz_good.py").write_text("def find(q):\n    return [q]\ndef fetch(*a):\n    return None\ndef status():\n    return {'on': True}\n")
-        Path(tmp, "zz_bad.py").write_text("raise RuntimeError('broken')\n")
-        Path(tmp, "zz_fails.py").write_text("def find(q):\n    raise RuntimeError('no')\n")
-        FOLDERS[:] = [Path(tmp)]
+        tmp = Path(tmp)
+        for name, about, code in [
+            ("broken", '{"name": "broken", "api": 1}', "def setup(opensing):\n    raise RuntimeError('no')\n"),
+            ("newer", '{"name": "newer", "api": 99}', "def setup(opensing):\n    pass\n"),
+            ("off", '{"name": "off", "api": 1}', "def setup(opensing):\n    pass\n"),
+            ("Bad Name", '{"name": "Bad Name", "api": 1}', "def setup(opensing):\n    pass\n"),
+        ]:
+            (tmp / "addons" / name).mkdir(parents=True)
+            (tmp / "addons" / name / "addon.json").write_text(about)
+            (tmp / "addons" / name / "addon.py").write_text(code)
+        ROOT, STATE = tmp / "addons", tmp / "addons.json"
+        STATE.write_text(json.dumps({"off": ["off"], "local": [str(example)]}))
+        make.DATA = tmp
         loaded.clear()
         logging.disable(logging.WARNING)
-        assert sorted(load()) == ["zz_fails", "zz_good"], "a broken add-on is skipped"
-        assert call("find", "abba") == [("zz_good", ["abba"])], "a failing hook is skipped"
-        assert call("fetch", "id", tmp, print) == [] and dict(call("status")) == {"zz_good": {"on": True}}
-        assert call("start", "http://x", {}) == [], "a hook nobody has"
+        assert sorted(load()) == ["broken", "hello", "newer"], sorted(loaded)
+        assert loaded["broken"].error == "no" and "another version" in loaded["newer"].error and not loaded["hello"].error
+        hello = loaded["hello"]
+        assert [s["title"] for s in find("hello")] == ["Hello from an add-on"] and find("zzz") == []
+        assert fetch("AAAAAAAAAAA", tmp, print) is None and sources() == []
+        said = report()["hello"]
+        assert said["title"] == "Hello" and said["fields"][0]["name"] == "greeting" and said["actions"][0] == {"name": "save", "label": "Save", "primary": True}
+        assert said["status"]["text"] == "It says: Hello" and "run" not in json.dumps(report())
+        assert run("hello", "save", {"greeting": "Ciao"}) == "Saved." and report()["hello"]["status"]["text"] == "It says: Ciao"
+        assert hello.settings.get("greeting") == "Ciao" and Settings("hello").file.parent == tmp / "addon-settings"
+        for bad in (("hello", "nothing"), ("broken", "save"), ("missing", "save")):
+            try:
+                run(*bad, {})
+                raise AssertionError(bad)
+            except Problem:
+                pass
+        ready("http://127.0.0.1:1", {})
+        emit("song_made", "AAAAAAAAAAA")
+        assert hello.server == "http://127.0.0.1:1" and hello.settings.get("made") == 1
     print("addons.py: ok")
 
 
@@ -84,6 +294,7 @@ if __name__ == "__main__":
     sys.stdout.reconfigure(encoding="utf-8")
     if "--check" in sys.argv:
         raise SystemExit(check())
-    name, word = sys.argv[1:3]
-    action = getattr(load().get(name), "ACTIONS", {}).get(word)
-    raise SystemExit(action() if action else f"The {name} add-on can't do that.")
+    try:
+        print(run(sys.argv[2], sys.argv[3], json.loads(sys.stdin.readline() or "{}")) or "Done.")
+    except Problem as e:
+        raise SystemExit(f"{e}")
