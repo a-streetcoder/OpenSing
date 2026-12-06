@@ -585,12 +585,35 @@ def finish(folder, song):
                 logging.warning("%s: its last step failed: %s", a.title, e)
 
 
+def answered(ask, seconds=8):
+    """What an add-on answers to a question OpenSing asks while it says hello to the party (is your maker ready? how
+    is your card?), without letting a slow answer hold the helper up: a keychain that puts a question on the screen
+    can take as long as the host does. One that hasn't answered in time is asked again when it has."""
+    import threading
+    got = {}
+
+    def work():
+        try:
+            got["value"] = ask()
+        except Exception as e:
+            got["error"] = e
+    t = threading.Thread(target=work, daemon=True)
+    t.start()
+    t.join(seconds)
+    if t.is_alive():
+        threading.Thread(target=lambda: (t.join(), outbox and outbox({"type": "refresh"})), daemon=True).start()
+        raise TimeoutError("it hasn't answered yet. If this computer is asking to use its keychain, answer that")
+    if "error" in got:
+        raise got["error"]
+    return got["value"]
+
+
 def maker_list():
     """For admin: each maker, and whether it can be used now."""
     found = []
     for name, m in makers().items():
         try:
-            said = m["ready"]() if m["ready"] else True
+            said = answered(m["ready"]) if m["ready"] else True
         except Exception as e:
             said = f"It couldn't say whether it is ready: {e}"
         found.append({"id": name, "label": m["label"], "ready": said is True, "why": "" if said is True else str(said or "It isn't ready")[:120]})
@@ -808,7 +831,7 @@ def report():
             if c.get("guide", "").startswith("https://"):
                 says["guide"] = c["guide"][:300]
             try:
-                says["status"] = (c["status"]() if c["status"] else None) or {}
+                says["status"] = (answered(c["status"]) if c["status"] else None) or {}
             except Exception as e:
                 says["status"] = {"text": f"It couldn't say how it is: {e}"[:200]}
         out[name] = says
