@@ -52,7 +52,10 @@ page, not a way for the people using that page to add to it.
   party: count "one vote each" by `id`.
 - **`qid`** is a number, unique for the whole party and never reused. `label` on one that has left the queue does
   nothing.
-- **There is no "new party" event yet.** Settings last until you clear them: give the host a button for that.
+- **An entry** (a song in the queue or being sung) is `{"qid", "song", "title", "artist", "singer", "singer_id"}`.
+  `singer_id` is the singer's guest id: it equals `guest["id"]` when that guest is the one singing, so "no voting
+  for yourself" is `guest["id"] == entry["singer_id"]`.
+- **A new party** is the `party_started` event. Settings last until you clear them: clear scores there.
 - **`needs`** are installed into the helper's own Python when the add-on is added from a marketplace, and
   `sys.executable -m <package>` then works in the helper and in card actions. They are *not* installed for an
   add-on loaded from a folder: install them yourself while building, or its card will show the import error. The helper already has `requests`,
@@ -60,6 +63,9 @@ page, not a way for the people using that page to add to it.
 - **`opensing.closed`** becomes `True` when the add-on is loaded again because its files changed. The old threads
   and the new `setup` overlap for a moment, so anything that must be single (a tunnel) should expect to be replaced.
   When OpenSing quits or the helper restarts, the process simply ends.
+- **`opensing.refresh()`** asks OpenSing to look at the add-on again now: `status()` and every maker's `ready()`
+  are asked afresh and admin redraws. Use it when something changed by itself (a link dropped, a download ended).
+  From the helper only; calls closer than a few seconds apart are dropped.
 - **`status()`** is asked when the helper connects: as OpenSing starts, and after a `card` action that succeeded
   (the helper restarts then). Not after one that raised. For anything that changes on its own, use
   `opensing.show("card", "...")`: a line on the add-on's row, updated whenever you call it.
@@ -246,7 +252,7 @@ opensing.now_buttons(["1", "2", "3", "4", "5"], run, title="Rate")   # choices o
 - To rate or react to the song being sung, use `now_buttons` (the guest sees them while someone sings) with
   `song_started` / `song_ended` to open and close the count. `queue_button` is for songs still waiting.
   The buttons don't show which one a guest pressed, and the singer sees them too: say so in your answer, and
-  refuse a self-vote if you want to (by name only: `entry` has no id for the singer). `run` is only called while
+  refuse a self-vote if you want to (`guest["id"] == entry["singer_id"]`). `run` is only called while
   that song is the one being sung. A song skipped before it started gets `song_ended` without a `song_started`.
 - A guest card or host card may have no fields and no actions: then it is only its title, note and `show` words.
 - Before `ready`, `show` and `label` do nothing (no error). Several add-ons' TV boxes are shown one under another.
@@ -345,7 +351,8 @@ def create(rate):                    # once per microphone, each time the microp
 | Event | Arguments | When |
 |---|---|---|
 | `"ready"` | none | The helper has started. `opensing.server` and `opensing.auth` are now set. |
-| `"song_started"` | `entry`: `{"qid", "song", "title", "artist", "singer"}` | A song has begun to play. Also sent when the helper starts in the middle of one, so the same `qid` can come twice: it is the same performance. |
+| `"party_started"` | none | The host began a new party: the queue, the singers and everything add-ons were showing are gone. Clear your scores and votes here. |
+| `"song_started"` | `entry`: `{"qid", "song", "title", "artist", "singer", "singer_id"}` | A song has begun to play. Also sent when the helper starts in the middle of one, so the same `qid` can come twice: it is the same performance. |
 | `"song_ended"` | `entry`, plus `"how"`: `"sung"` or `"skipped"` | It is over. |
 | `"song_requested"` | `request`: `{"song", "title", "artist", "singer", "by", "notes"}` | A guest asked for a song. `singer` and `by` (who asked) are names. It has no `qid` yet. `notes` has what was filled in for this add-on's `request_fields`. |
 | `"song_made"` | `song`: `{"id", "title", "artist", "duration", "lyrics"}` | A song was just made (here, on Modal, or by an add-on's maker), or supplied by a store's `fetch` (your own included). Its files can be read from `opensing.server` now. It appears in `/api/songs` a moment later, so use the dict you are given. |
@@ -400,6 +407,7 @@ opensing.Problem     # the exception whose text is shown to the host
 opensing.log("text") # the helper's log
 opensing.name, opensing.title, opensing.version, opensing.folder   # from addon.json; folder is a pathlib.Path
 opensing.closed      # True once this add-on has been loaded again: threads you started should stop
+opensing.refresh()   # have status() and ready() asked again now
 opensing.helper      # the folder of OpenSing's own helper (see maker)
 opensing.image("logo.png")   # a picture in the add-on's folder (png, jpg, svg, webp, gif) as a data: address, for css
 ```

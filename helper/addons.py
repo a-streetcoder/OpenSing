@@ -291,6 +291,13 @@ class Addon:
         if outbox:
             outbox({"type": "join", "addon": self.name, "url": str(url)[:200], "shown": str(shown or "")[:60]})
 
+    def refresh(self):
+        """Asks OpenSing to look at this add-on again now: its card's status() and its makers' ready() are asked
+        afresh and admin is told. For when something changed by itself (a connection dropped, a download ended).
+        Only from the helper; at most once every few seconds."""
+        if outbox:
+            outbox({"type": "refresh"})
+
     def request_fields(self, fields):
         """More to fill in when someone asks for a song, on the guests' phones: a note for the host, a dedication,
         the key they want. fields: [{"name", "label", "placeholder"}], "text" or "choice" as for card(). What a guest
@@ -346,7 +353,10 @@ class Addon:
         self._presets[str(name)[:30]] = {str(k): max(0, min(100, int(v))) for k, v in dict(amounts).items()}
 
     def on(self, event, function):
-        """song_started(entry): a song has begun to play. entry is {"qid", "song", "title", "artist", "singer"}.
+        """party_started(): the host began a new party: the queue, the singers and what add-ons were showing are
+        gone. The moment to clear scores and votes.
+        song_started(entry): a song has begun to play. entry is {"qid", "song", "title", "artist", "singer",
+        "singer_id"}; singer_id is the singer's guest id, the same as guest["id"] when that guest presses something.
         song_ended(entry): it is over; entry also has "how": "sung" or "skipped".
         song_requested(request): someone asked for a song. request is {"song", "title", "artist", "singer", "by",
         "notes": {field: text}}, with what they filled in for this add-on's request_fields.
@@ -871,7 +881,7 @@ def try_out(folder, what=None, arg=None):
         Secrets.trying = Path(tempfile.gettempdir()) / "opensing-try-secrets.json"
     # What the add-on shows and labels is printed, since nothing is there to draw it.
     global outbox
-    outbox = lambda m: out.append(f"show({m['where']!r}): {m['text']}" if m["type"] == "show" else f"label({m['qid']!r}): {m['text']}" if m["type"] == "label"
+    outbox = lambda m: out.append("refresh()" if m["type"] == "refresh" else f"show({m['where']!r}): {m['text']}" if m["type"] == "show" else f"label({m['qid']!r}): {m['text']}" if m["type"] == "label"
                                   else f"join_address: {m['url']} (shown as {m['shown'] or 'the address'})" if m["type"] == "join" else str(m))
     words = [arg] if isinstance(arg, str) else list(arg or [])
     who = {"name": "A guest", "id": "g1"}
@@ -947,6 +957,7 @@ def try_out(folder, what=None, arg=None):
         if not part:
             return [f"This add-on has nothing of that kind ({what})"], False
         entry.update(given([w for w in words if "=" in w]))
+        entry.setdefault("singer_id", "g-" + str(entry["singer"]).lower())  # so as=Ann singer=Ann is the singer themself
         words = [w for w in words if "=" not in w]
         ok, said = runner()
         out.append(("It answered: " if ok else "It refused, in its own words: ") + said)
@@ -970,10 +981,10 @@ def try_out(folder, what=None, arg=None):
         elif words[0] == "song_made":
             data = {"id": "AAAAAAAAAAA", "title": "A Song", "artist": "An Artist", "duration": 200, "lyrics": "aligned", **more}
         else:
-            data = {**entry, **({"how": "sung"} if words[0] == "song_ended" else {}), **more}
+            data = {**entry, "singer_id": "g-" + str(more.get("singer", entry["singer"])).lower(), **({"how": "sung"} if words[0] == "song_ended" else {}), **more}
         for function in addon._handlers[words[0]]:
-            function(*([] if words[0] == "ready" else [data]))
-        out.append(f"{words[0]} was sent to it" + ("" if words[0] == "ready" else f": {json.dumps(data, ensure_ascii=False)}"))
+            function(*([] if words[0] in ("ready", "party_started") else [data]))
+        out.append(f"{words[0]} was sent to it" + ("" if words[0] in ("ready", "party_started") else f": {json.dumps(data, ensure_ascii=False)}"))
     elif what == "guest":
         if not addon._guest:
             return ["This add-on puts nothing on the guests' phones"], False

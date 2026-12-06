@@ -613,7 +613,9 @@ export class Party extends DurableObject {
 
   // A song as add-ons are told of it.
   entry(q) {
-    return { qid: q.qid, song: q.song, title: q.title, artist: q.artist, singer: this.s.singers[q.gid]?.name ?? '' };
+    // singer_id: the id of whoever is singing, the same one a guest has when they press something, so an add-on can
+    // tell that a guest is the singer (no voting for yourself) even when two people share a name.
+    return { qid: q.qid, song: q.song, title: q.title, artist: q.artist, singer: this.s.singers[q.gid]?.name ?? '', singer_id: guestId(q.gid) };
   }
 
   // Tells the helper's add-ons that something happened at the party (helper/addons.py: opensing.on).
@@ -733,7 +735,9 @@ export class Party extends DurableObject {
       if (!CODE.test(code)) return;
       // Closed requests would keep everyone out of the new session, so they open again.
       if (s.set.requests === 'closed') s.set.requests = 'open';
-      Object.assign(s, { session: { code, started: Date.now() }, current: null, queue: [], pending: [], singers: {}, history: [], playing: false, rest: null });
+      Object.assign(s, { session: { code, started: Date.now() }, current: null, queue: [], pending: [], singers: {}, history: [], playing: false, rest: null,
+        labels: {}, shown: {}, started: null }); // what add-ons were showing belonged to the last party
+      this.tell('party_started', {}); // so add-ons can start afresh too: scores, votes
       s.take++;
       // Phones from the last session must not add to this one. 4003 tells them to ask for the new code.
       for (const w of this.byRole('guest')) {

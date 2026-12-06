@@ -342,7 +342,8 @@ def vote(entry, guest):     # entry: {"qid", "song", "title", "artist", "singer"
 
 On the guests' phones, each song waiting in the queue gets the button. A press calls `run` in the helper, and what it
 returns is shown to that guest. `qid` is that song's place in the queue: it stays the same while the song waits.
-A guest's `id` is theirs for the whole party, which their name need not be: count "one each" by `id`.
+A guest's `id` is theirs for the whole party, which their name need not be: count "one each" by `id`. An entry's
+`singer_id` is the singer's id, so a guest is the singer when the two are equal.
 
 ### Choices on the song being sung
 
@@ -496,7 +497,8 @@ A ready-made mix in the Sound tab's preset list: amounts from 0 to 100 for the b
 
 ```python
 opensing.on("ready", lambda: ...)            # the helper has started; opensing.server and opensing.auth are set
-opensing.on("song_started", lambda entry: ...)   # a song has begun: {"qid", "song", "title", "artist", "singer"}
+opensing.on("party_started", lambda: ...)        # the host began a new party: clear scores and votes
+opensing.on("song_started", lambda entry: ...)   # a song has begun: {"qid", "song", "title", "artist", "singer", "singer_id"}
 opensing.on("song_ended", lambda entry: ...)     # it is over; entry also has "how": "sung" or "skipped"
 opensing.on("song_requested", lambda request: ...)   # a guest asked for one (see the request, below)
 opensing.on("song_made", lambda song: ...)   # a song was just made, or supplied by a store
@@ -531,6 +533,7 @@ three, `True` or `False` for a switch, and a number for a slider.
   it may take minutes (waiting for someone to sign in, say), and it shares nothing with the helper except
   `settings` and `secrets`. When it succeeds, the helper starts again and loads the add-on afresh, so `ready`
   happens again.
+- `opensing.refresh()` has `status()` asked again now, for when something changed by itself.
 - `status()` runs when the helper connects to the party: as OpenSing starts and after an action that succeeded.
   Keep it quick. For something that changes by itself, `opensing.show("card", "...")` puts a line under it that
   you can change at any time.

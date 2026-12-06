@@ -463,7 +463,16 @@ class Helper:
         global MODAL
         loop = asyncio.get_running_loop()
         threading.Thread(target=self.watch, args=(loop,), daemon=True).start()
-        addons.outbox = lambda message: asyncio.run_coroutine_threadsafe(self.send(message), loop)  # for opensing.label
+        self.refreshed = 0
+
+        def outbox(message):  # what add-ons send the party: labels, words to show, a way in
+            if message.get("type") != "refresh":
+                return asyncio.run_coroutine_threadsafe(self.send(message), loop)
+            # opensing.refresh(): say hello again, so every card's status and every maker's readiness is asked afresh
+            if time.time() - self.refreshed > 3 and self.ws:
+                self.refreshed = time.time()
+                asyncio.run_coroutine_threadsafe(self.ws.close(), loop)
+        addons.outbox = outbox
         url = SERVER.replace("http", "ws", 1) + "/api/party"
         wait = 1
         while True:
@@ -495,6 +504,8 @@ class Helper:
                             self.spawn(self.files(m))
                         elif m["type"] == "event" and m.get("name") in ("song_started", "song_ended"):  # from the party
                             self.spawn(asyncio.to_thread(addons.emit, m["name"], m.get("data") or {}))
+                        elif m["type"] == "event" and m.get("name") == "party_started":
+                            self.spawn(asyncio.to_thread(addons.emit, "party_started"))
                         elif m["type"] == "requested":  # a guest asked for a song: add-ons that listen are told
                             self.spawn(asyncio.to_thread(addons.requested, m.get("request") or {}))
                         elif m["type"] == "guest":  # a guest pressed a button on an add-on's card

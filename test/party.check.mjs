@@ -232,7 +232,9 @@ try {
   bob.send({ type: 'queueButton', addon: 'votes', qid: wanted.qid });
   await until(() => newer.log.filter((m) => m.type === 'guest').length > pressesBefore, 'the add-on is asked');
   const vote = newer.log.findLast((m) => m.type === 'guest');
-  assert.deepEqual([vote.addon, vote.name, vote.entry], ['votes', 'Bob', { qid: wanted.qid, song: B, title: wanted.title, artist: wanted.artist, singer: 'Ann' }]);
+  const { singer_id: annId, ...votedFor } = vote.entry;
+  assert.deepEqual([vote.addon, vote.name, votedFor], ['votes', 'Bob', { qid: wanted.qid, song: B, title: wanted.title, artist: wanted.artist, singer: 'Ann' }]);
+  assert.ok(/^g[0-9a-z]+$/.test(annId) && annId !== vote.id, 'with the singer’s id, which isn’t the voter’s');
   newer.send({ type: 'label', addon: 'votes', qid: wanted.qid, text: '1 vote' });
   newer.send({ type: 'label', addon: 'votes', qid: 999999, text: 'nowhere' });
   newer.send({ type: 'guestDone', rid: vote.rid, addon: 'votes', ok: true, text: 'Voted for Ann', toast: true });
@@ -276,7 +278,7 @@ try {
   // The song being sung: add-ons are told when it starts and ends, and guests get an add-on's choices on it.
   const singingNow = admin.state.current;
   assert.ok(newer.log.some((m) => m.type === 'event' && m.name === 'song_started'), 'add-ons were told a song started');
-  assert.deepEqual(Object.keys(newer.log.findLast((m) => m.type === 'event' && m.name === 'song_started').data), ['qid', 'song', 'title', 'artist', 'singer']);
+  assert.deepEqual(Object.keys(newer.log.findLast((m) => m.type === 'event' && m.name === 'song_started').data), ['qid', 'song', 'title', 'artist', 'singer', 'singer_id']);
   assert.deepEqual(ann.state.nowButtons, [{ id: 'quiz', title: 'Rate', labels: ['1', '2', '3'] }]);
   const rated = newer.log.filter((m) => m.type === 'guest').length;
   ann.send({ type: 'nowButton', addon: 'quiz', choice: '3' });
@@ -571,6 +573,7 @@ try {
   assert.equal(admin.state.session.code, CODE, 'a code must be 4 to 12 letters or numbers');
   const lastStarted = admin.state.session.started;
   admin.send({ type: 'newSession', code: 'sing night 2' });
+  await until(() => newer.log.some((m) => m.type === 'event' && m.name === 'party_started'), 'add-ons are told a new party began');
   await until(() => admin.state.session.code === 'SINGNIGHT2', 'new session');
   assert.deepEqual([admin.state.set.requests, admin.state.queue.length, admin.state.current, admin.state.singers.length, admin.state.history.length, admin.state.pending.length],
     ['open', 0, null, 0, 0, 0], 'a new session starts empty, with requests open');
