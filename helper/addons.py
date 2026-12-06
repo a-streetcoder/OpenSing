@@ -94,8 +94,10 @@ class Secrets:
     """Passwords and passes, kept by the operating system (Windows Credential Manager, the Mac's Keychain)."""
     PART = 1000  # Windows keeps at most 1280 characters under one name, so a long value is kept in parts
     trying = None  # only under `try` on a Python without the keychain library: a plain file to keep them in
+    used = False
 
     def _file(self, change=None):
+        Secrets.used = True
         try:
             kept = json.loads(Secrets.trying.read_text(encoding="utf-8"))
         except (OSError, ValueError):
@@ -867,7 +869,6 @@ def try_out(folder, what=None, arg=None):
     out, faults = [], []
     if importlib.util.find_spec("keyring") is None:  # OpenSing has it; a plain Python may not
         Secrets.trying = Path(tempfile.gettempdir()) / "opensing-try-secrets.json"
-        out.append(f"Note: this Python has no keychain library, so under try secrets are kept in a plain file, {Secrets.trying}. Use made-up ones.")
     # What the add-on shows and labels is printed, since nothing is there to draw it.
     global outbox
     outbox = lambda m: out.append(f"show({m['where']!r}): {m['text']}" if m["type"] == "show" else f"label({m['qid']!r}): {m['text']}" if m["type"] == "label"
@@ -885,10 +886,12 @@ def try_out(folder, what=None, arg=None):
         out.append(f"{addon.title} {addon.version} loaded. It offers: " + (", ".join(
             [k for k, v in (("a source", addon._source), ("a store", addon._store), ("a card", addon._card)) if v]
             + adds(addon)[bool(addon._source) + bool(addon._store):] + [f"a handler for {e}" for e in addon._handlers]) or "nothing yet"))
+        for m in maker_list():  # whether each maker can be used now, as admin would be told
+            out.append(f"The maker {m['label']} says it is ready." if m["ready"] else f"The maker {m['label']} says it isn't ready: {m['why']}")
         out.append("Try: " + ", ".join((["search <text>", "get <id>"] if addon._source else []) + (["find <text>", "fetch <id>"] if addon._store else [])
                                         + (["guest", "guest <action> field=value [as=Name]"] if addon._guest else []) + (["host", "host <action> field=value"] if addon._host_card else []) \
             + (["now <choice> [singer=Name] [as=Name]"] if addon._now else []) + (["queue [singer=Name] [as=Name]"] if addon._queue else []) \
-            + (["host-button [singer=Name]"] if addon._host_button else []) + [f"event {e} [singer=Name]" for e in addon._handlers] + (["look"] if addon._looks else []) + (["make <audio file>"] if addon._makers else []) + (["read <file>"] if addon._formats else []) + (["lyrics <audio file>"] if addon._lyrics else []) + (["effect"] if addon._effects else []) + (["card"] + [f"{a} field=value" for a in actions] if addon._card else [])))
+            + (["host-button [singer=Name]"] if addon._host_button else []) + [f"event {e} [singer=Name]" for e in addon._handlers] + (["look"] if addon._looks else []) + (["make <audio file>"] if addon._makers else []) + (["read <file>"] if addon._formats else []) + (["lyrics <audio file>"] if addon._lyrics else []) + (["effect"] if addon._effects else []) + (["card"] + [f"{a} [field=value ...]" for a in actions] if addon._card else [])))
     elif what in ("search", "find"):
         have = addon._source if what == "search" else addon._store
         if not have:
@@ -995,6 +998,8 @@ def try_out(folder, what=None, arg=None):
                 got = mine["make"](tmp, lambda step: out.append(f"progress: {step}"), path, None, path.stem, "")
             except Problem as e:
                 return out + [f"It refused, in its own words: {e}", "That has the right shape."], True
+            if got is None:
+                return out + ["WRONG: make returned None. A maker has no way to pass: it returns the song, or raises opensing.Problem"], False
             show(got)
             wrote = sorted(p.name for p in tmp.iterdir())
             faults = faults_in_song({**got, "files": [n for n in wrote if n.endswith((".m4a", ".json", ".mp4", ".cdg"))]} if isinstance(got, dict) else got, tmp)
@@ -1061,7 +1066,8 @@ def try_out(folder, what=None, arg=None):
                     values[f["name"]] = str(values[f["name"]]).lower() in ("1", "true", "yes", "on")
                 elif f["name"] in values and f.get("kind") == "slider":
                     values[f["name"]] = float(values[f["name"]])
-            out.append(str(run_action(addon, what, values)))
+            said = lambda words, done=None, total=None: out.append(f"progress: {words}" + (f" ({done} of {total})" if total else ""))
+            out.append(str(run_action(addon, what, values, said)))
         except Problem as e:
             out.append(f"It refused, in its own words: {e}")
         except ValueError as e:
@@ -1069,6 +1075,8 @@ def try_out(folder, what=None, arg=None):
     else:
         return [f"There's no {what!r} to try. Without anything after the folder, it lists what this add-on offers."], False
     outbox = None
+    if Secrets.trying and Secrets.used:
+        out.append(f"Note: this Python has no keychain library, so under try secrets were kept in a plain file, {Secrets.trying}. Use made-up ones.")
     out += [f"WRONG: {fault}" for fault in faults]
     if what and not faults:
         out.append("That has the right shape.")

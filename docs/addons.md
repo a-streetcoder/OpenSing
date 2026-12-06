@@ -59,6 +59,10 @@ python helper/addons.py try examples/addons/hello save greeting=Ciao            
 python helper/addons.py try examples/addons/tremolo effect                       a voice effect, timed on small blocks
 python helper/addons.py try examples/addons/lrc-songs read "Artist - Song.lrc"   a file type
 python helper/addons.py try examples/addons/lrc-songs lyrics "Artist - Song.mp3" a place to find lyrics
+python helper/addons.py try my-addon guest vote for=Ann as=Bob                   a guests' card button, as the guest Bob
+python helper/addons.py try my-addon host go say=Hello                           a host card button
+python helper/addons.py try my-addon now 5 singer=Ann as=Bob                     a choice on the song being sung
+python helper/addons.py try my-addon event song_started singer=Ann               as if it happened at the party
 ```
 
 A source has `search <text>` and `get <id>` in the same way. Each one prints what the add-on answered and checks its
@@ -224,13 +228,21 @@ store or a file type supplied.
 ### Somewhere else to make songs
 
 ```python
-opensing.maker("my-server", label="My server", make=make)
+opensing.maker("my-server", label="My server", make=make, ready=ready)
 def make(folder, progress, original, info, title, artist):
     ...
+def ready():          # optional
+    return True if opensing.secrets.get("key") else "Paste your key first"
 ```
 
-OpenSing makes songs on this computer, or on Modal. A maker is another choice: a machine of your own, another
-service. It appears under Making songs in Settings, and gets each new song while it is chosen.
+OpenSing makes songs on this computer. A maker is another choice: a machine of your own, a service that rents
+graphics cards. It appears under Making songs in Settings, and gets each new song while it is chosen.
+
+- `ready()` says whether it can be used now: `True`, or a line saying why not. While it can't, the choice is greyed
+  out with that line, and songs are made on this computer.
+- When a song fails, admin offers "Try again on" each maker that is ready, as well as on this computer.
+- `opensing.helper` is the folder of OpenSing's own helper, for a maker that runs OpenSing's own song making
+  somewhere else: `make.py`, `firstrun.py` and `requirements.txt` are in it.
 
 `make` is given the song's audio (`original`, a path), what is known about it (`info`, a dict or `None`; `title` and
 `artist`, which may be empty), and `progress("a few words")`. It writes the finished song into `folder`
@@ -324,12 +336,24 @@ party has it, even if the add-on goes, because singers may be wearing it.
 
 ```python
 opensing.queue_button("Vote", vote)
-def vote(entry, guest):     # entry: {"qid", "song", "title", "artist", "singer"}; guest: {"name"}
+def vote(entry, guest):     # entry: {"qid", "song", "title", "artist", "singer"}; guest: {"name", "id"}
     return f"Voted for {entry['singer']}"
 ```
 
 On the guests' phones, each song waiting in the queue gets the button. A press calls `run` in the helper, and what it
 returns is shown to that guest. `qid` is that song's place in the queue: it stays the same while the song waits.
+A guest's `id` is theirs for the whole party, which their name need not be: count "one each" by `id`.
+
+### Choices on the song being sung
+
+```python
+opensing.now_buttons(["1", "2", "3", "4", "5"], rate, title="Rate this singer")
+def rate(entry, guest, choice):
+    return f"You gave {entry['singer']} {choice}."
+```
+
+While someone sings, every guest's page shows these buttons with the singer's name: a rating, a cheer or a boo.
+With `song_started` and `song_ended`, that is everything a "rate the performance" add-on needs.
 
 ### A label on a song in the queue
 
@@ -370,12 +394,15 @@ which the add-on's card in the Add-ons tab is not: that one is for setting the a
 ```python
 opensing.show("guests", "Voting closes in 2 minutes")   # a line at the top of every guest's page
 opensing.show("tv", "Votes\nNonna 3\nLuca 1")           # a box on the TV, six short lines at most
-opensing.show("host", "12 votes so far")                # words on this add-on's host card
+opensing.show("host", "12 votes so far")                # words on this add-on's host card: up to twenty lines
+opensing.show("more", "Ann 14\nBob 9")                  # words on this add-on's guests' card, for every guest
+opensing.show("card", "3 songs made")                   # a line on this add-on's row in the Add-ons tab
 opensing.show("tv", "")                                 # takes it away
 ```
 
 How an add-on tells everyone something: a score, a tally, the question of a quiz. OpenSing draws it, and it stays
-until the add-on changes it or is switched off. On the TV the box sits clear of the lyrics and the join code, and a
+until the add-on changes it or is switched off. Call it from anywhere in the helper: an event, a press, a maker at
+work, a thread of your own. On the TV the box sits clear of the lyrics and the join code, and a
 [look](#a-look-for-the-tv) can restyle it as `#extra`.
 
 ### Something more for guests to do
@@ -422,7 +449,9 @@ anywhere it likes, and say where:
   than the address itself. `""` gives the Wi-Fi address back.
 
 What OpenSing does on its side: everyone who comes through the door is a guest from outside. They need the party's
-code like any guest, and the host's controls can't be reached that way. Everything else is the add-on's: how guests
+code like any guest. Nobody can be admin through it, not with the host's key and not with the password for admin on
+another device, and the host's pages aren't served there. Wrong guesses at the code are limited for each visitor;
+send the header `X-OpenSing-Guest` with each guest's address so they are told apart. Everything else is the add-on's: how guests
 get to the door, who can, and how that connection is kept safe. Say so plainly on its card, because whoever installs
 it is opening their party beyond their Wi-Fi and is trusting you with that.
 
@@ -467,7 +496,10 @@ A ready-made mix in the Sound tab's preset list: amounts from 0 to 100 for the b
 
 ```python
 opensing.on("ready", lambda: ...)            # the helper has started; opensing.server and opensing.auth are set
-opensing.on("song_made", lambda song: ...)   # a song was just made here, or supplied by a store
+opensing.on("song_started", lambda entry: ...)   # a song has begun: {"qid", "song", "title", "artist", "singer"}
+opensing.on("song_ended", lambda entry: ...)     # it is over; entry also has "how": "sung" or "skipped"
+opensing.on("song_requested", lambda request: ...)   # a guest asked for one (see the request, below)
+opensing.on("song_made", lambda song: ...)   # a song was just made, or supplied by a store
 # song is {"id", "title", "artist", "duration", "lyrics"}; its files can be read from opensing.server now
 ```
 
@@ -499,7 +531,11 @@ three, `True` or `False` for a switch, and a number for a slider.
   it may take minutes (waiting for someone to sign in, say), and it shares nothing with the helper except
   `settings` and `secrets`. When it succeeds, the helper starts again and loads the add-on afresh, so `ready`
   happens again.
-- `status()` runs when the helper connects to the party: as OpenSing starts and after an action. Keep it quick.
+- `status()` runs when the helper connects to the party: as OpenSing starts and after an action that succeeded.
+  Keep it quick. For something that changes by itself, `opensing.show("card", "...")` puts a line under it that
+  you can change at any time.
+- An action that takes minutes can say how far it has got: write it as `run(values, progress)` and call
+  `progress("Getting the models ready", done=3, total=10)`. It shows under the card as it goes.
 - `status()` returns a dict, every key optional:
 
 | Key | What it does |
@@ -535,11 +571,12 @@ add-on uses whichever it needs. OpenSing draws what goes there, in its own look 
 
 | Page | Place | What an add-on puts there | |
 |---|---|---|---|
-| Guests' phones | The request, when someone asks for a song | [More to fill in](#more-to-fill-in-with-a-request): a note, a dedication | Built |
+| Guests' phones | The song being sung | [Choices](#choices-on-the-song-being-sung): a rating, a cheer | Built |
+| | The request, when someone asks for a song | [More to fill in](#more-to-fill-in-with-a-request): a note, a dedication | Built |
 | | The colours to choose from | [More colours](#more-colours) | Built |
 | | Each song in the queue | [A button](#a-button-on-each-song-in-the-queue): a vote, a cheer | Built |
 | | Each song in the queue | [A label](#a-label-on-a-song-in-the-queue): "3 votes" | Built |
-| | A tab of its own, More | [A card](#something-more-for-guests-to-do): anything else to do | Built |
+| | A tab of its own, More | [A card](#something-more-for-guests-to-do): anything else to do, and [words it keeps there](#words-for-everybody) | Built |
 | | The top of the page | [A line for everybody](#words-for-everybody) | Built |
 | | The song lists | A list of songs | Later |
 | Admin | Each song in the queue | What was filled in with the request, and add-ons' labels | Built |

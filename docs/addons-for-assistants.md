@@ -25,10 +25,10 @@ page, not a way for the people using that page to add to it.
 5. Check every change with the `try` command (**Check your work**). Don't say it works until `try` says
    `That has the right shape.`
 6. Passwords, tokens and passes go in `opensing.secrets`, never in `opensing.settings`, a file, or the log.
-7. To tell the host something went wrong, `raise opensing.Problem("Plain words.")`: a card's action, a source's
-   `search` and `get`, and a store's `fetch` may all do that, and the host sees those words. Any other exception is
-   logged and treated as no answer: from `find`, no results; from `fetch`, as if the store didn't have the song; from
-   an event handler, nothing.
+7. To tell someone something went wrong, `raise opensing.Problem("Plain words.")` from any function you register:
+   whoever was waiting sees those words. Any other exception is logged and treated as no answer: from `find`, no
+   results; from `fetch`, as if the store didn't have the song; from an event handler, nothing; from a button, a
+   plain "That didn't work".
 
 ## How it behaves (read this once)
 
@@ -55,7 +55,7 @@ page, not a way for the people using that page to add to it.
 - **There is no "new party" event yet.** Settings last until you clear them: give the host a button for that.
 - **`needs`** are installed into the helper's own Python when the add-on is added from a marketplace, and
   `sys.executable -m <package>` then works in the helper and in card actions. They are *not* installed for an
-  add-on loaded from a folder: install them yourself while building. The helper already has `requests`,
+  add-on loaded from a folder: install them yourself while building, or its card will show the import error. The helper already has `requests`,
   `websockets`, `keyring` and (in the voice mix) `numpy`.
 - **`opensing.closed`** becomes `True` when the add-on is loaded again because its files changed. The old threads
   and the new `setup` overlap for a moment, so anything that must be single (a tunnel) should expect to be replaced.
@@ -138,8 +138,8 @@ def find(song):   # {"title", "artist", "duration", "file": path of the audio or
 
 Asked first, before OpenSing looks the words up. Return one line of the song per line of text. Lines may start with a
 time, `[mm:ss.xx]` (the `.lrc` way): then OpenSing uses your line times as its guide and places each word by
-listening to the singer. Without times it times the words itself. Only used for songs made on this computer (not on
-Modal).
+listening to the singer. Without times it times the words itself. Only used for songs OpenSing makes itself on this
+computer: not on Modal, and not for a song an add-on's maker made.
 
 ### `opensing.finish(function)`: a last step when a song is made
 
@@ -167,12 +167,15 @@ under Making songs in Settings and gets every new song while chosen.
   and return the dict: there is no "pass". Extra keys in the dict are ignored. On failure raise `opensing.Problem`:
   the song is marked failed with those words, and the host can try again, here or on another maker.
 - `ready()`, optional, returns `True` or a line saying why not (`"Paste your key first"`). While it isn't ready the
-  choice is greyed out with that line and songs are made on this computer. It is asked when the helper connects.
+  choice is greyed out with that line and songs are made on this computer. It is asked when the helper connects
+  (so after a `card` action that succeeded); keep it quick, like `status()`. If `make` fails while `ready()` says
+  `True`, that song is marked failed with your words, and nothing else changes.
 - For a failed song, admin offers "Try again on <label>" for every maker that is ready.
 - `info` is whatever the song's source knew about it, or `None`: treat it as opaque and pass it on.
 - `opensing.helper` is the folder of OpenSing's own helper (a `pathlib.Path`), for a maker that runs OpenSing's own
   song making somewhere else: `make.py` (`make.make(folder, progress, original, info, title=, artist=)` is what makes
-  a song here), `firstrun.py` (the models) and `requirements.txt` are in it. Read them; don't change them.
+  a song here), `firstrun.py` (the models) and `requirements.txt` are in it, as plain files, in the installed app
+  too. Read them; don't change them.
 - `finish` steps and `song_made` happen for a maker's songs too. `lyrics` providers don't: the maker finds its own.
 - Try it with `try <folder> make <audio file>`.
 
@@ -237,7 +240,7 @@ opensing.now_buttons(["1", "2", "3", "4", "5"], run, title="Rate")   # choices o
 - Use `host_card` for what the host does during the party (it reaches their phone). Use `card` (the Add-ons tab,
   computer only) for setting the add-on up. Their actions differ: a `host_card` action runs in the helper; a `card`
   action runs in a separate process.
-- `entry` is `{"qid", "song", "title", "artist", "singer"}`; `guest` is `{"name"}`. `qid` identifies that place in
+- `entry` is `{"qid", "song", "title", "artist", "singer"}`; `guest` is `{"name", "id"}`. `qid` identifies that place in
   the queue while the song waits.
 - What a guest filled in for `request_fields` is shown to the host on that song in the queue automatically.
 - To rate or react to the song being sung, use `now_buttons` (the guest sees them while someone sings) with
@@ -285,7 +288,7 @@ builder's own server). OpenSing only provides the door and shows the address; yo
 ### `opensing.guest_card(title, note="", fields=(), actions=())`: more for guests to do, on their phones
 
 ```python
-def cheer(values, guest):   # values: {field: text}; guest: {"name": "Ann"}; -> a line shown to that guest only
+def cheer(values, guest):   # values: {field: text}; guest: {"name": "Ann", "id": "g1x2y3"}; -> a line shown to that guest only
     if not values.get("for"):
         raise opensing.Problem("Say who for.")
     return f"{guest['name']} cheers for {values['for']}!"
@@ -340,7 +343,7 @@ def create(rate):                    # once per microphone, each time the microp
 | `"song_started"` | `entry`: `{"qid", "song", "title", "artist", "singer"}` | A song has begun to play. Also sent when the helper starts in the middle of one, so the same `qid` can come twice: it is the same performance. |
 | `"song_ended"` | `entry`, plus `"how"`: `"sung"` or `"skipped"` | It is over. |
 | `"song_requested"` | `request`: `{"song", "title", "artist", "singer", "by", "notes"}` | A guest asked for a song. `singer` and `by` (who asked) are names. It has no `qid` yet. `notes` has what was filled in for this add-on's `request_fields`. |
-| `"song_made"` | `song`: `{"id", "title", "artist", "duration", "lyrics"}` | A song was just made on this computer, or supplied by a store's `fetch` (your own included). Its files can be read from `opensing.server` now. It appears in `/api/songs` a moment later, so use the dict you are given. |
+| `"song_made"` | `song`: `{"id", "title", "artist", "duration", "lyrics"}` | A song was just made (here, on Modal, or by an add-on's maker), or supplied by a store's `fetch` (your own included). Its files can be read from `opensing.server` now. It appears in `/api/songs` a moment later, so use the dict you are given. |
 
 Handlers are called from the helper's threads. Start your own `threading.Thread(daemon=True)` for anything slow or
 repeating.
@@ -360,7 +363,7 @@ opensing.card(
 )
 def save(values):   # {"address": "text", "password": "text", "quality": "big", "backup": True, "keep": 7}; -> a line to show, or raise opensing.Problem
 def save(values, progress):   # or take a second argument for work that takes minutes: progress("Deploying", done=3, total=10)
-                              # shows under the card as it goes (done and total are optional)
+                              # shows under the card as it goes; done and total are optional and may be None
 def status():       # -> {"text", "values", "hide", "labels", "attention"}, every key optional
 ```
 
@@ -371,8 +374,10 @@ def status():       # -> {"text", "values", "hide", "labels", "attention"}, ever
 - The line an action returns is shown under the card. Then, if the action succeeded, the helper restarts: `setup`
   runs afresh and `ready` happens again, so a setting an action saved is picked up there. (If a song is being made
   at that moment the helper doesn't restart, and the change waits for the next start of OpenSing.)
-- `status()` runs in the helper each time the helper connects to the party: when OpenSing starts, after a card's
-  action, and after a lost connection. Not on a timer. Keep it under a second (cache anything slow). Keys: `text` (the line under the note), `values`
+- `status()` runs in the helper each time the helper connects to the party: when OpenSing starts, after a card
+  action that succeeded, and after a lost connection. Not on a timer, and not after an action that raised. Keep it
+  under a second (cache anything slow). `opensing.show("card", ...)` adds a second line under it that you can
+  change at any time. Keys: `text` (the line under the note), `values`
   (`{field: text}` to fill the fields), `hide` (action names to leave out), `labels` (`{action: label}`),
   `attention` (`{"text": ..., "action": name}`, shown in a box when OpenSing opens).
 - Everything is shown as plain text. Field kinds: `text`, `secret`, `choice`, `switch`, `slider`. In `status()`,
@@ -485,7 +490,8 @@ Each prints the add-on's answer and checks its shape. `WRONG: ...` lines say wha
 An action that refuses with `opensing.Problem` prints its words and still counts as the right shape (exit code 0).
 
 Each `try` is a fresh process: state kept only in memory is gone by the next one, so keep what must last in
-`opensing.settings`. `try` prints every `show(...)`, `label(...)` and `join_address` the add-on calls. A `status()`
+`opensing.settings`. `try` prints every `show(...)`, `label(...)` and `join_address` the add-on calls, each `progress` line of a card
+action or a maker, and (with nothing after the folder) whether each maker says it is ready. A `status()`
 that fails, or an action name that doesn't exist, is reported as wrong.
 
 Under `try`, the add-on's settings are real and stay between runs: they are in `helper/addon-settings/<name>.json` of
@@ -514,7 +520,9 @@ Under `try`, a switch is given as `name=yes` or `name=no` and a slider as `name=
 - Making a request on every `find` call.
 - Subfolders in the add-on's folder, or files it writes there. Write to a folder the host chose, or keep small values
   in `opensing.settings`.
-- Importing the helper's own modules (`make`, `library`). They work today and are not part of the API.
+- Importing the helper's own modules (`make`, `library`) in `addon.py`. They work today and are not part of the
+  API. (A maker that sends OpenSing's song-making files somewhere else to run is different, and supported: see
+  `opensing.helper`.)
 
 ## Publishing
 
