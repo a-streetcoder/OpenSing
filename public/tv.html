@@ -84,11 +84,13 @@
   #warm b, #warm span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   #warm b { font-size: 1.3em; line-height: 1.2; }
 
-  /* A karaoke disc's own lyric pictures: small, so shown as large as fits, with sharp pixels. */
-  #disc { width: min(92vw, 118vh); aspect-ratio: 300 / 216; image-rendering: pixelated; border: max(3px, .3vw) solid #000; box-shadow: .6vw .6vw 0 var(--pale); }
-  #film { width: min(92vw, 150vh); aspect-ratio: 16 / 9; background: #000; border: max(3px, .3vw) solid #000; box-shadow: .6vw .6vw 0 var(--pale); }
+  /* A karaoke disc's own lyric pictures (small, so sharp pixels) or a karaoke video: as large as fits the stage,
+     laid out like a song being sung, with the logo below and the QR code in the corner. */
+  #disc, #film { width: 100%; height: 100%; min-height: 0; object-fit: contain; }
+  #disc { image-rendering: pixelated; }
   #disc[hidden], #film[hidden] { display: none; }
   #stage:has(#disc:not([hidden])) > :not(#disc), #stage:has(#film:not([hidden])) > :not(#film) { display: none; }
+  #stage:has(#film:not([hidden])) { padding-right: 14vw; } /* a wide picture leaves the corner to the QR code */
   #bar { height: 6px; background: var(--gel); transform: scaleX(0); transform-origin: left; }
   #status { position: fixed; top: 0; left: 50%; translate: -50% 0; padding: 8px 16px; background: #0d1714; color: #eef5f2; font-weight: 600; max-width: 90vw; }
   #status:empty { display: none; }
@@ -308,12 +310,14 @@ function draw() {
   if (disc) {
     const picture = disc.at(at + state.set.sync / 1000);
     $('disc').hidden = false;
+    $('stage').classList.add('singing');
     if (picture) $('disc').getContext('2d').putImageData(new ImageData(picture, 300, 216), 0, 0);
   }
   if (film) {
     // The video follows the sound: a jump when it is far out, and a slightly quicker or slower picture when near.
     const v = $('film'), want = at + state.set.sync / 1000, out = want - v.currentTime;
     v.hidden = false;
+    $('stage').classList.add('singing');
     if (Math.abs(out) > 0.3) v.currentTime = Math.max(0, want);
     v.playbackRate = Math.abs(out) > 0.3 ? 1 : Math.max(0.9, Math.min(1.1, 1 + out));
     if (phase === 'playing' && v.paused) v.play().catch(() => {});
