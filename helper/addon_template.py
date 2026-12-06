@@ -1,0 +1,101 @@
+"""What `python addons.py new <folder> <parts...>` writes: a working add-on with the parts asked for, each one small
+enough to read and ready to change. docs/addons.md says what each part is for."""
+import json
+
+PARTS = {
+    "card": '''
+    # --- A card in Settings. OpenSing draws it; status() fills it in each time the helper starts.
+    def save(values):
+        opensing.settings.set("note", values.get("note", "").strip())
+        return "Saved."
+
+    opensing.card(
+        note="What this add-on does, in a sentence or two.",
+        fields=[{"name": "note", "label": "A setting", "placeholder": "Type something"}],
+        actions=[{"name": "save", "label": "Save", "run": save, "primary": True}],
+        status=lambda: {"text": f"The setting is: {opensing.settings.get('note', '') or 'not set'}.",
+                        "values": {"note": opensing.settings.get("note", "")}},
+    )
+''',
+    "effect": '''
+    # --- A voice effect: a slider on every microphone, in the Sound tab. create(rate) runs once for each microphone;
+    # process runs for every small block of its sound, so it must be quick (numpy on the whole block, no files).
+    def create(rate):
+        import numpy as np
+
+        def process(samples, amount):   # amount is the slider: above 0, up to 1
+            return np.tanh(samples * (1 + amount * 20)) * 0.3   # a fuzzy, overdriven voice, held to a safe loudness
+
+        return process
+
+    opensing.effect("fuzz", label="Fuzz", create=create, tip="The voice breaks up, like a small speaker turned up too far.")
+    opensing.preset("Fuzzy", {"rev": 15, "fuzz": 50})   # a ready-made mix that uses it
+''',
+    "format": '''
+    # --- A file type: files with this extension in the music folder are listed, and play without being made.
+    def read(path, folder, progress):
+        # Write backing.m4a, lead.m4a and lyrics.json into folder, then say what the song is (docs/addons.md,
+        # "A finished song"). Until this is written, say why the file can't be used.
+        raise opensing.Problem(f"{path.name} can't be read yet: read() in this add-on isn't written")
+
+    opensing.format([".xyz"], read=read, name="XYZ karaoke")
+''',
+    "lyrics": '''
+    # --- A place to find lyrics, asked first when a song is made. Return the words as text, or None to pass.
+    def find(song):   # {"title", "artist", "duration", "file"}
+        return None
+
+    opensing.lyrics(find)
+''',
+    "finish": '''
+    # --- A last step when a song is made: its finished files are in folder and may be changed in place.
+    def last_step(folder, song):   # {"id", "title", "artist", "duration", "lyrics", "file"}
+        opensing.log(f"made {song['title']}: {sorted(p.name for p in folder.iterdir())}")
+
+    opensing.finish(last_step)
+''',
+    "store": '''
+    # --- A store: somewhere finished songs are kept. find is asked as the host types in Add a song; fetch when one
+    # of its songs is added. Return None from fetch for a song this store doesn't have.
+    def find(text):
+        return []   # [{"id", "title", "artist", "duration", "kind": "audio"}]; an id is 11 letters, digits, - or _
+
+    def fetch(song, folder, progress):
+        return None
+
+    opensing.store(find, fetch)
+''',
+    "source": '''
+    # --- A source: somewhere songs come from. search is asked when the host searches; get saves a song's audio.
+    def search(text):
+        return []   # [{"id", "title", "artist", "duration"}]; an id is 11 letters, digits, - or _
+
+    def get(song, folder):
+        raise opensing.Problem("get() in this add-on isn't written yet")   # save the audio in folder; return (its path, None)
+
+    opensing.source(search, get)
+''',
+    "events": '''
+    # --- Events. ready: the helper has started, and opensing.server and opensing.auth are set.
+    opensing.on("ready", lambda: opensing.log("ready"))
+    opensing.on("song_made", lambda song: opensing.log(f"a song was made: {song['title']}"))
+''',
+}
+
+
+def write(folder, parts):
+    """Writes addon.json and addon.py into a new folder. Returns the lines to print."""
+    unknown = [p for p in parts if p not in PARTS]
+    if unknown or not parts:
+        return [f"Choose parts from: {', '.join(PARTS)}. For example:  new my-addon card effect"], False
+    name = "".join(c if c.isalnum() else "-" for c in folder.name.lower()).strip("-")[:40] or "my-addon"
+    if folder.exists() and any(folder.iterdir()):
+        return [f"{folder} already has files in it. Choose a new folder."], False
+    folder.mkdir(parents=True, exist_ok=True)
+    title = name.replace("-", " ").capitalize()
+    (folder / "addon.json").write_text(json.dumps({"name": name, "title": title, "description": "One line that says what it does.",
+                                                   "version": "0.1.0", "api": 1}, indent=2) + "\n", encoding="utf-8")
+    (folder / "addon.py").write_text(f'"""{title}: an OpenSing add-on. docs/addons.md says what each part below is for."""\n\n\n'
+                                     "def setup(opensing):" + "".join(PARTS[p] for p in parts), encoding="utf-8")
+    return [f"Made {folder} with: {', '.join(parts)}.", f"Next:  python helper/addons.py try {folder}",
+            "In OpenSing: Settings, Add-ons, Load from a folder."], True

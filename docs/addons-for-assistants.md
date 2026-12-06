@@ -245,6 +245,12 @@ There is no list of which files a song has: ask for each optional name and treat
 
 Read only. Never write to these addresses.
 
+## Start from the template
+
+`python helper/addons.py new <folder> <parts...>` writes a working add-on with the parts named (`card`, `effect`,
+`format`, `lyrics`, `finish`, `store`, `source`, `events`). Start there and change it, so the shape is right from
+the first line.
+
 ## Check your work
 
 From a copy of the OpenSing repo, with any Python 3.10+ (OpenSing itself need not be installed or running):
@@ -257,7 +263,8 @@ python helper/addons.py try <your folder> find "some text"     a store
 python helper/addons.py try <your folder> fetch <id>
 python helper/addons.py try <your folder> read <a file>        a file type: what about() and read() give for that file
 python helper/addons.py try <your folder> lyrics <audio file>  a place to find lyrics
-python helper/addons.py try <your folder> effect [name]        a voice effect: shape, and time per block (needs numpy)
+python helper/addons.py try <your folder> effect [name]        a voice effect: shape, time per block, how much it changes
+                                                               the sound, and a .wav to listen to (needs numpy)
 python helper/addons.py try <your folder> card                 the card and its status, as the app gets them
 python helper/addons.py try <your folder> <action> field=value other="two words"
 ```
@@ -280,6 +287,8 @@ Under `try`, a switch is given as `name=yes` or `name=no` and a slider as `name=
 ## Common mistakes
 
 - Doing network or disk work at import time or in `setup`. Do it in a handler, a thread, or lazily.
+- An effect that changes nothing, or far too little to hear. `try ... effect` says by how much it changes the sound
+  with the slider at the top: aim for something a person would notice, and tell the person to listen to the file.
 - Returning ids that aren't 11 characters, or leaving `lead.m4a` out of a song.
 - Expecting `opensing.server` inside a card action, or inside `try`. It is only set in the helper, after `"ready"`.
 - Looking a new song up in `/api/songs` inside `song_made`. It may not be listed yet: use the dict the handler gets.

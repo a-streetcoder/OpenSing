@@ -29,6 +29,7 @@ One add-on may offer any number of these: they are parts to build with, not kind
 An add-on that fails is switched off for this run, with the reason on its card, and the party carries on.
 
     python addons.py --check                     tests this file with the example add-on
+    python addons.py new <folder> <parts...>     starts an add-on: a working one with the parts you name
     python addons.py try <folder> [...]          tries an add-on from its folder, without the app (docs/addons.md)
     python addons.py run <name> <action>         what the app runs for a card's button (the card's values on stdin)
 """
@@ -446,6 +447,35 @@ def values_from(args):
     return dict(a.split("=", 1) for a in args)
 
 
+def hear_effect(effect, rate, block, np):
+    """Runs a made-up voice through an effect, says in numbers what it did, and saves it to listen to: three seconds
+    as it was, then the same three seconds through the effect with its slider at the top."""
+    import wave
+    t = np.arange(rate * 3) / rate
+    # Something like a sung note: a low tone with overtones, in four "syllables".
+    voice = sum(np.sin(2 * np.pi * 165 * n * t) / n for n in range(1, 9)) * (0.5 + 0.5 * np.sin(2 * np.pi * 1.3 * t) ** 2)
+    voice = (0.25 * voice / np.abs(voice).max()).astype(np.float32)
+    process = effect["create"](rate)
+    wet = np.concatenate([np.asarray(process(voice[i:i + block], 1.0), np.float32) for i in range(0, len(voice) - block + 1, block)])
+    dry = voice[:len(wet)]
+    loud = lambda x: float(np.sqrt(np.mean(x ** 2)))
+    change = loud(wet - dry) / loud(dry)
+    tenths = [loud(wet[i:i + rate // 10]) / max(loud(dry[i:i + rate // 10]), 1e-6) for i in range(0, len(wet) - rate // 10, rate // 10)]
+    lines = [f"With its slider at the top it changes the sound by {change:.0%}: overall {loud(wet) / loud(dry):.0%} as loud, "
+             f"from {min(tenths):.0%} to {max(tenths):.0%} over time."]
+    file = Path(tempfile.gettempdir()) / f"opensing-try-{effect['name']}.wav"
+    with wave.open(str(file), "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(rate)
+        w.writeframes((np.clip(np.concatenate([dry, np.zeros(rate // 2, np.float32), wet]), -1, 1) * 32767).astype("<i2").tobytes())
+    lines.append(f"Listen: {file}  (three seconds as it was, a pause, then through the effect)")
+    faults = [f"{effect['name']}: with its slider at the top the sound comes back unchanged, so it does nothing"] if change < 0.02 else []
+    if np.abs(wet).max() > 4 * np.abs(dry).max():
+        faults.append(f"{effect['name']}: it makes the voice more than four times louder, which will distort")
+    return {"lines": lines, "faults": faults}
+
+
 def try_out(folder, what=None, arg=None):
     """Loads the add-on in a folder and tries one thing, checking the answer's shape. For building an add-on without
     the app: nothing here needs OpenSing to be running. Returns the lines to print; the last says whether it's right."""
@@ -555,6 +585,10 @@ def try_out(folder, what=None, arg=None):
                 faults.append(f"{e['name']}: it failed: {err!r}")
             share = worst / (block / rate)
             out.append(f"{e['label']}: its slowest block took {worst * 1000:.2f} ms, {share:.0%} of the time a block lasts.")
+            if not faults:  # does it do anything, and what does it sound like?
+                heard = hear_effect(e, rate, block, np)
+                out += heard["lines"]
+                faults += heard["faults"]
             if share > 0.5:
                 faults.append(f"{e['name']}: too slow for live sound. A block must take under half the time it lasts, or the effect is switched off")
     elif what == "card":
@@ -664,10 +698,23 @@ def check():
         loaded["lrc-songs"].settings.set("write", True)
         finish(tmp / "made", made)
         assert (music / "Made.lrc").read_text(encoding="utf-8").splitlines()[:3] == ["[ti:Made]", "[ar:Me]", "[00:01.00]Hello from an add-on"]
+        # A new add-on from the template, with every part, loads, and each part answers in the right shape.
+        import addon_template
+        assert addon_template.write(tmp / "My New One", list(addon_template.PARTS))[1] and not addon_template.write(tmp / "x", ["nonsense"])[1]
+        fresh = tmp / "My New One"
+        assert "Fuzz" in try_out(fresh)[0][0] and json.loads((fresh / "addon.json").read_text())["name"] == "my-new-one"
+        for args in (("search", "x"), ("find", "x"), ("fetch", "AAAAAAAAAAA"), ("lyrics", "a.mp3"), ("card",), ("save", ["note=hi"])):
+            assert try_out(fresh, *args)[1], args
         try:
             import numpy
+            assert try_out(fresh, "effect")[1], "the template's effect"
             lines, ok = try_out(tremolo, "effect", "tremolo")
-            assert ok and "of the time a block lasts" in lines[0], lines
+            assert ok and "of the time a block lasts" in lines[0] and "it changes the sound by" in lines[1] and "Listen:" in lines[2], lines
+            (tmp / "addons" / "idle").mkdir()
+            (tmp / "addons" / "idle" / "addon.json").write_text('{"name": "idle", "api": 1}')
+            (tmp / "addons" / "idle" / "addon.py").write_text("def setup(o):\n    o.effect('idle', 'Idle', lambda rate: lambda x, amount: x)\n")
+            lines, ok = try_out(tmp / "addons" / "idle", "effect")
+            assert not ok and "so it does nothing" in "\n".join(lines), lines
         except ImportError:
             pass  # this Python has no numpy: the effect itself is checked where the voice mix runs
     print("addons.py: ok")
@@ -677,6 +724,11 @@ if __name__ == "__main__":
     sys.stdout.reconfigure(encoding="utf-8")
     if "--check" in sys.argv:
         raise SystemExit(check())
+    if sys.argv[1:2] == ["new"]:
+        import addon_template
+        lines, right = addon_template.write(Path(sys.argv[2]), sys.argv[3:]) if len(sys.argv) > 2 else (["Say where:  new my-addon card effect"], False)
+        print("\n".join(lines))
+        raise SystemExit(0 if right else 1)
     if sys.argv[1:2] == ["try"]:
         lines, right = try_out(sys.argv[2], sys.argv[3] if len(sys.argv) > 3 else None, sys.argv[4:])
         print("\n".join(lines))

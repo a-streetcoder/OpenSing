@@ -56,6 +56,23 @@ shape: a line starting `WRONG:` says what to fix, and the command then ends with
 OpenSing, so `opensing.server` is not set and the `ready` event doesn't happen. The add-on's settings are real under
 `try` and stay between runs (`helper/addon-settings/<name>.json`).
 
+## Start one
+
+```
+python helper/addons.py new my-addon card effect
+```
+
+writes a working add-on into a new folder `my-addon`, with the parts you name: any of `card`, `effect`, `format`,
+`lyrics`, `finish`, `store`, `source`, `events`. Each part is a few lines, ready to change. Then try it:
+
+```
+python helper/addons.py try my-addon
+python helper/addons.py try my-addon effect
+```
+
+Trying an effect tells you how long it takes, how much it changes the sound (one that changes nothing is reported as
+wrong), and saves a short sound file to listen to: a voice as it was, then through the effect.
+
 ## The two files
 
 ```

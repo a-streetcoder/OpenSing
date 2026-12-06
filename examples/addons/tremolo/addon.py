@@ -12,7 +12,7 @@ def setup(opensing):
     # returns the function that changes that microphone's sound, one small block at a time.
     def create(rate):
         import numpy as np  # the voice mix has numpy; imported here so the rest of the add-on loads without it
-        speed = float(opensing.settings.get("speed", 5))  # read once, not for every block: this must be quick
+        speed = float(opensing.settings.get("speed", 6))  # read once, not for every block: this must be quick
         at = 0  # how many samples this microphone has had, so the wobble carries on from block to block
 
         def process(samples, amount):
@@ -32,12 +32,12 @@ def setup(opensing):
 
     # --- The card, with a slider of its own.
     def save(values):
-        opensing.settings.set("speed", max(1, min(12, float(values.get("speed", 5)))))
+        opensing.settings.set("speed", max(3, min(12, float(values.get("speed", 6)))))
         return "Saved. The new speed is used the next time the microphones are turned on."
 
     opensing.card(
         note="An example effect. Find its slider under Effects on each microphone, in the Sound tab.",
-        fields=[{"name": "speed", "label": "Wobbles a second", "kind": "slider", "min": 1, "max": 12, "step": 1}],
+        fields=[{"name": "speed", "label": "Wobbles a second", "kind": "slider", "min": 3, "max": 12, "step": 1}],
         actions=[{"name": "save", "label": "Save", "run": save, "primary": True}],
-        status=lambda: {"values": {"speed": opensing.settings.get("speed", 5)}},
+        status=lambda: {"text": f"{opensing.settings.get('speed', 6):g} wobbles a second.", "values": {"speed": opensing.settings.get("speed", 6)}},
     )
