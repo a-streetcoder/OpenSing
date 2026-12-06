@@ -7,6 +7,7 @@
   "scripts": {
     "check": "node addons/market.mjs --check && node --test test/turns.test.js && node test/party.check.mjs && node test/addons.check.mjs",
     "pages": "node test/pages.check.mjs",
+    "market": "node test/market.check.mjs",
     "start": "node start.mjs",
     "app": "electron .",
     "shortcut": "electron . --make-shortcut",
