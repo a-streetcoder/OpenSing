@@ -42,7 +42,7 @@ page, not a way for the people using that page to add to it.
   is text and forty empty `<i>` elements (`i:nth-of-type(n)`), then takes it away. Your styles draw and move it:
   fireworks, confetti, a curtain. One scene at a time; a new one replaces the last. No scripts, as for a look, and
   the join code must stay clear: styles or a scene that cover it take all added styles off. Prefix your class and
-  keyframe names with the add-on's name. `examples/addons/fireworks` is one, with applause when a song starts.
+  keyframe names with the add-on's name. `addons/fireworks` is one, with applause when a song starts.
 - **`opensing.show(where, text, seconds=8)`** takes the words away again by itself after that long.
 - **`opensing.burst(text, by=None, where="right", phones=False)`**: `where` is `"right"` (the strip beside the
   lyrics), `"left"` or `"across"` the whole width; `phones=True` floats it up every guest's phone too. It floats something up the TV that fades in about three seconds, like a reaction
@@ -547,7 +547,8 @@ otherwise `try` keeps them in a plain temporary file and says so. `try` writes n
 So code that needs the server can only be tried in the app: tell the person to open the Add-ons tab and choose **Add one
 from a folder**. After that, saving a file reloads the add-on in the running app within a second or two; no restart.
 
-Three working add-ons are in `examples/addons`: `hello` (a card, a setting, a store, an event; read it first),
+`examples/addons/hello` is the one to read first (a card, a setting, a store, an event). OpenSing's own add-ons,
+in the `addons` folder, are working examples of the rest:
 `fireworks` (events, bursts, and a scene of its own on the TV), `tremolo` (an effect, a preset, a slider field) and `lrc-songs` (a file type, lyrics, a last step and two switches in
 one add-on). A last step (`finish`) and `song_made` can't be run by `try`: they need a song being made in the app.
 Under `try`, a switch is given as `name=yes` or `name=no` and a slider as `name=7`.

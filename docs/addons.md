@@ -30,9 +30,9 @@ There are three, each a complete add-on:
 | Example | What it shows |
 |---|---|
 | `examples/addons/hello` | A card with a setting, a store with one short song, an event |
-| `examples/addons/fireworks` | Applause when a song starts and fireworks when it ends: events, bursts, an animation of its own on the TV |
-| `examples/addons/tremolo` | A voice effect, a preset that uses it, a slider on its card |
-| `examples/addons/lrc-songs` | Several parts in one: a file type, a place to find lyrics, a last step, two switches |
+| `addons/fireworks` | Applause when a song starts and fireworks when it ends: events, bursts, an animation of its own on the TV |
+| `addons/tremolo` | A voice effect, a preset that uses it, a slider on its card |
+| `addons/lrc-songs` | Several parts in one: a file type, a place to find lyrics, a last step, two switches |
 
 Start with `hello`.
 
@@ -56,9 +56,9 @@ python helper/addons.py try examples/addons/hello find hello            a store'
 python helper/addons.py try examples/addons/hello fetch hello-addon     a store's song, written to a temporary folder
 python helper/addons.py try examples/addons/hello card                  its card, as admin gets it
 python helper/addons.py try examples/addons/hello save greeting=Ciao             one of its card's buttons
-python helper/addons.py try examples/addons/tremolo effect                       a voice effect, timed on small blocks
-python helper/addons.py try examples/addons/lrc-songs read "Artist - Song.lrc"   a file type
-python helper/addons.py try examples/addons/lrc-songs lyrics "Artist - Song.mp3" a place to find lyrics
+python helper/addons.py try addons/tremolo effect                       a voice effect, timed on small blocks
+python helper/addons.py try addons/lrc-songs read "Artist - Song.lrc"   a file type
+python helper/addons.py try addons/lrc-songs lyrics "Artist - Song.mp3" a place to find lyrics
 python helper/addons.py try my-addon guest vote for=Ann as=Bob                   a guests' card button, as the guest Bob
 python helper/addons.py try my-addon host go say=Hello                           a host card button
 python helper/addons.py try my-addon now 5 singer=Ann as=Bob                     a choice on the song being sung
@@ -130,7 +130,7 @@ import them as usual.
 ## What an add-on can offer
 
 These are parts to build with, not kinds of add-on. One add-on may offer any number of them, and the best ones do:
-`examples/addons/lrc-songs` is a file type, a place to find lyrics, a last step in making a song and two settings,
+`addons/lrc-songs` is a file type, a place to find lyrics, a last step in making a song and two settings,
 all around one idea. Its card says what it adds.
 
 | Part | What it changes |
@@ -421,7 +421,7 @@ opensing.scene("fireworks", seconds=5, text="Bravo!")    # when the moment comes
 A scene is an empty layer OpenSing puts over the TV for a few seconds: `<div class="scene scene-fireworks">` with
 the text in a `<b>` and forty empty `<i>` elements. Your styles turn those into sparks, confetti or a curtain and
 move them with CSS animations. Nothing of the add-on's runs on the TV but CSS, and the join code stays on top: a
-scene that covers it takes the add-on's styles off. `examples/addons/fireworks` shows the whole thing.
+scene that covers it takes the add-on's styles off. `addons/fireworks` shows the whole thing.
 
 `burst` is for what happens in the moment: a reaction, a cheer. OpenSing draws and moves it, clear of the lyrics,
 and drops the extra ones when too many come at once, so the screen stays readable.
@@ -702,8 +702,9 @@ they check the shape of every answer. `python helper/addons.py --check` tests th
 ## Publishing: a marketplace
 
 OpenSing's own marketplace is the [`addons`](../addons) folder of its repo, and is in the Add-ons tab from the start:
-Modal as a place to make songs, a link for guests anywhere, live reactions, a banana party. They are built on the
-parts described here and nothing else, so each is also an example to read. `node addons/market.mjs` writes its list.
+Modal as a place to make songs, a link for guests anywhere, live reactions, a banana party. Also fireworks on the TV, a tremolo for the
+microphones and `.lrc` song files. They are built on the parts described here and nothing else, so each is also an
+example to read; `examples/addons/hello` is the one that is only an example. `node addons/market.mjs` writes its list.
 
 A marketplace is a file called `addons.json` that lists add-ons and the fingerprint (SHA-256) of each of their files.
 Put it at the top of a GitHub repo, and hosts add your marketplace as `owner/repo`. Any `https` address of such a file

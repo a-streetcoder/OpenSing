@@ -10,9 +10,9 @@ files of timed lyrics that many music collections have next to their songs ("Art
      song's file, for other players. Off until the host turns it on, because it writes into their music folder.
   4. A card with a switch for each.
 
-    python helper/addons.py try examples/addons/lrc-songs
-    python helper/addons.py try examples/addons/lrc-songs read "C:/Music/Artist - Song.lrc"
-    python helper/addons.py try examples/addons/lrc-songs lyrics "C:/Music/Artist - Song.mp3"
+    python helper/addons.py try addons/lrc-songs
+    python helper/addons.py try addons/lrc-songs read "C:/Music/Artist - Song.lrc"
+    python helper/addons.py try addons/lrc-songs lyrics "C:/Music/Artist - Song.mp3"
 """
 import json
 import re

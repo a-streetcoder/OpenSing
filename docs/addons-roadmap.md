@@ -130,7 +130,7 @@ Each stage ends with real add-ons using it, a documented API, and an example tha
 - Guests' phones, in the page's own places: more to fill in with a request, more colours, a button and a label on
   each song in the queue. And a card of the add-on's own under a More tab, for what fits nowhere else. The guests' page and admin keep OpenSing's look: an
   add-on describes what it wants there, and OpenSing draws it.
-- Three examples, one of which changes four parts of the app at once.
+- An example to learn from, and OpenSing's own add-ons, one of which changes four parts of the app at once.
 
 ### Stage 2: the things we can't test ourselves
 

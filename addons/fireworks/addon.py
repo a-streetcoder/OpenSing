@@ -4,7 +4,7 @@ OpenSing tells it when a song starts and ends (events). It answers with bursts (
 by OpenSing) and with a scene: an empty layer OpenSing puts over the TV for a few seconds, which this add-on's
 styles (tv_css) turn into fireworks. No code of the add-on's runs on the TV: only its CSS.
 
-Try it:  python helper/addons.py try examples/addons/fireworks event song_ended singer=Ann
+Try it:  python helper/addons.py try addons/fireworks event song_ended singer=Ann
 """
 import random
 

@@ -1,9 +1,9 @@
 """An example add-on with three parts that work together: a voice effect, a preset that uses it, and a card with
 the effect's own setting. See docs/addons.md.
 
-    python helper/addons.py try examples/addons/tremolo
-    python helper/addons.py try examples/addons/tremolo effect tremolo
-    python helper/addons.py try examples/addons/tremolo save speed=8
+    python helper/addons.py try addons/tremolo
+    python helper/addons.py try addons/tremolo effect tremolo
+    python helper/addons.py try addons/tremolo save speed=8
 """
 
 
