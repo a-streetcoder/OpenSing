@@ -338,8 +338,8 @@ def adds(a):
     """What an add-on brings, in a few words each, so its card can say."""
     return ([("somewhere to find songs")] if a._source else []) + (["somewhere to keep songs"] if a._store else []) \
         + [f"{f['name']} files ({', '.join(f['extensions'])})" for f in a._formats] + (["a place to find lyrics"] if a._lyrics else []) \
-        + (["a last step when a song is made"] if a._finish else []) + [f"the effect {e['label']}" for e in a._effects] \
-        + [f"the preset {name}" for name in a._presets]
+        + (["a last step when a song is made"] if a._finish else []) + [f"the effect {e['label']} (in the Sound tab, under each microphone's Effects)" for e in a._effects] \
+        + [f"the preset {name} (in the Sound tab's preset list)" for name in a._presets]
 
 
 def report():
@@ -636,7 +636,7 @@ def check():
         # The second example: an effect, a preset that uses it, and a slider on its card.
         tremolo = example.parent / "tremolo"
         lines, ok = try_out(tremolo)
-        assert ok and "the effect Tremolo, the preset Wobbly" in lines[0], lines
+        assert ok and "the effect Tremolo (in the Sound tab" in lines[0] and "the preset Wobbly" in lines[0], lines
         assert try_out(tremolo, "save", ["speed=8"]) == (["Saved. The new speed is used the next time the microphones are turned on.", "That has the right shape."], True)
         assert loaded["tremolo"].settings.get("speed") == 8.0 and report()["tremolo"]["fields"][0]["kind"] == "slider"
         assert effects()[0]["id"] == "fx-tremolo" and presets() == {"Wobbly": {"rev": 20, "fx-tremolo": 60}}

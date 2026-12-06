@@ -1831,8 +1831,13 @@ if (!remote) {
   };
   for (const k of MICS) $(`mute${k}`).onclick = () => { mics[`mute${k}`] = mics[`mute${k}`] ? 0 : 100; voice(); };
   voice({}); // only asks
-  // The input levels, while the tab is being looked at.
-  setInterval(() => { if (mics.on && !$('voicePanel').hidden && !document.hidden) ask({}).then(meters, () => {}); }, 300);
+  // The input levels, while the tab is being looked at. The voice mix starts again whenever the helper does (an
+  // add-on was added, say): then it may have new effects to show, and the microphones are turned back on.
+  setInterval(() => {
+    if (mics.on && !$('voicePanel').hidden && !document.hidden) ask({}).then((r) => { addEffects(r.effects, r.presets); return r.on ? meters(r) : voice(); }, () => {});
+  }, 300);
+  // Opening the tab asks afresh, so effects from an add-on installed since the page loaded are there.
+  $('tab-voice').addEventListener('click', () => voice(mics.on ? mics : {}));
 }
 
 // An optional add-on script for this computer's admin. Nothing ships one.
