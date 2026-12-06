@@ -184,10 +184,10 @@ def run_job(job, progress):
         else:
             raise make.SongError(NO_SEARCH)
         names = {"title": job.get("title", ""), "artist": job.get("artist", "")}
-        disc = library.graphics(local) if local else None
+        disc = library.pair(local, folder) if local else None
         if disc:
-            done = karaoke_disc(folder, progress, original, disc, **names)
-            put(song, "graphics.cdg", disc)
+            done = karaoke_disc(folder, progress, *disc, **names)
+            put(song, "graphics.cdg", disc[1])
         elif job.get("where") == "modal":
             done = on_modal(folder, progress, original, info, **names)
         else:
@@ -219,6 +219,8 @@ def karaoke_disc(folder, progress, original, disc, title, artist):
     Nothing is separated or timed. The music is saved as the backing track, and the TV draws the pictures."""
     progress("Saving the song")
     tags = library.read_tags(original)
+    if tags and original.stem == "disc":  # unpacked from a zip: the zip had the names
+        tags.update(title="", artist="")
     if not tags or not tags["duration"]:
         raise make.SongError("That audio file couldn't be read")
     make.ffmpeg("-i", original, "-vn", "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", folder / "backing.m4a")

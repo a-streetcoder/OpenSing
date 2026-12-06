@@ -1,6 +1,7 @@
 """The music folder: finds songs by the audio files' own tags (title, artist, album), wherever they are in the folder.
 
 An audio file with a .cdg file of the same name next to it is a karaoke song already (MP3+G): it has "kind": "cdg".
+So is a .zip that holds such a pair, which is how they are usually sold.
 
 Each file's tags are read once with ffprobe and kept in a cache file, so later searches are instant. Only new or
 changed files are read again. A file with no tags falls back to its name ("Artist - Title" or "01 - Title").
@@ -12,8 +13,10 @@ import json
 import re
 import subprocess
 import sys
+import tempfile
 import threading
 import time
+import zipfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -26,9 +29,32 @@ _lock = threading.Lock()
 _index = {"folder": None, "listed": 0, "songs": []}
 
 
-def graphics(path):
-    """The .cdg file next to a karaoke song's audio, or None."""
-    return next((p for p in (path.with_suffix(".cdg"), path.with_suffix(".CDG")) if p.is_file()), None)
+def zipped(path):
+    """The audio file and the .cdg file inside a karaoke .zip, as their names in it, or None."""
+    try:
+        with zipfile.ZipFile(path) as z:
+            names = [i.filename for i in z.infolist() if not i.is_dir()]
+    except (OSError, zipfile.BadZipFile):
+        return None
+    audio = [x for x in names if Path(x).suffix.lower() in AUDIO]
+    disc = [x for x in names if x.lower().endswith(".cdg")]
+    return (audio[0], disc[0]) if len(audio) == 1 and len(disc) == 1 else None
+
+
+def pair(path, folder=None):
+    """A karaoke song's audio file and .cdg file, or None if path isn't one. A .zip's pair is unpacked into folder;
+    without a folder, this only says whether there is one."""
+    if path.suffix.lower() == ".zip":
+        inside = zipped(path)
+        if not inside or not folder:
+            return inside
+        with zipfile.ZipFile(path) as z:  # under our own names: a name in a zip may point outside the folder
+            out = [folder / ("disc" + Path(inside[0]).suffix.lower()), folder / "disc.cdg"]
+            for name, to in zip(inside, out):
+                to.write_bytes(z.read(name))
+        return tuple(out)
+    disc = next((p for p in (path.with_suffix(".cdg"), path.with_suffix(".CDG")) if p.is_file()), None)
+    return (path, disc) if disc else None
 
 
 def song_id(path):
@@ -37,6 +63,13 @@ def song_id(path):
 
 
 def read_tags(path):
+    if path.suffix.lower() == ".zip":  # the tags of the audio inside, under the zip's name
+        with tempfile.TemporaryDirectory() as tmp:
+            inside = pair(path, Path(tmp))
+            tags = inside and read_tags(inside[0])
+        if tags and tags["title"] == "disc":
+            tags.update(named(path.stem, ""))
+        return tags
     try:
         out = subprocess.run(["ffprobe", "-v", "quiet", "-print_format", "json", "-show_format", str(path)],
                              capture_output=True, text=True, encoding="utf-8", timeout=20).stdout
@@ -44,13 +77,21 @@ def read_tags(path):
     except (OSError, ValueError, KeyError, subprocess.TimeoutExpired):
         return None  # not audio ffprobe can read
     tags = {k.lower(): str(v).strip() for k, v in fmt.get("tags", {}).items()}
-    name = re.sub(r"^\d+\s*[-._]\s*", "", path.stem).strip()
     title, artist = tags.get("title", ""), tags.get("artist") or tags.get("album_artist", "")
     if not title:  # no tags: the file's name
-        artist_part, sep, title_part = name.partition(" - ")
-        title, artist = (title_part, artist or artist_part) if sep else (name, artist)
+        title, artist = named(path.stem, artist).values()
     return {"title": title, "artist": artist, "album": tags.get("album", ""),
             "duration": round(float(fmt.get("duration") or 0), 1)}
+
+
+def named(stem, artist):
+    """Title and artist from a file's name: "Artist - Title", "01 - Title", or a karaoke disc's
+    "ZM04921 - Artist - Title"."""
+    name = re.sub(r"^\d+\s*[-._]\s*", "", stem).strip()
+    if name.count(" - ") >= 2:
+        name = re.sub(r"^[A-Za-z]{1,6}[\d-]{2,}\w*\s+-\s+", "", name)  # the disc's number
+    artist_part, sep, title_part = name.partition(" - ")
+    return {"title": title_part, "artist": artist or artist_part} if sep else {"title": name, "artist": artist}
 
 
 def songs(folder):
@@ -64,7 +105,7 @@ def songs(folder):
             cache = {}
         if not Path(folder).is_dir():  # unplugged, moved, or from another computer: not the same as no songs
             raise FileNotFoundError(f"No such folder: {folder}")
-        files = [p for p in Path(folder).rglob("*") if p.suffix.lower() in AUDIO and p.is_file()]
+        files = [p for p in Path(folder).rglob("*") if p.suffix.lower() in AUDIO | {".zip"} and p.is_file()]
         stamp = {str(p): f"{p.stat().st_mtime_ns}:{p.stat().st_size}" for p in files}
         new = [p for p in files if cache.get(str(p), {}).get("stamp") != stamp[str(p)]]
         with ThreadPoolExecutor(8) as pool:
@@ -74,7 +115,7 @@ def songs(folder):
         for p in sorted(files):
             tags = cache[str(p)]["tags"]
             if tags:
-                found.append({"id": song_id(p), "path": str(p), **tags, "kind": "cdg" if graphics(p) else "audio",
+                found.append({"id": song_id(p), "path": str(p), **tags, "kind": "cdg" if pair(p) else "audio",
                               "words": norm(" ".join((tags["title"], tags["artist"], tags["album"])))})
         if new:
             CACHE.parent.mkdir(parents=True, exist_ok=True)
@@ -115,6 +156,11 @@ def check():
         (music / "notes.txt").write_text("not audio")
         ffmpeg("-f", "lavfi", "-i", "anullsrc=r=44100:cl=mono", "-t", 1, music / "Abba - Waterloo.mp3")
         (music / "Abba - Waterloo.cdg").write_bytes(bytes(24))
+        with zipfile.ZipFile(music / "SF123-04 - Queen - Bohemian Rhapsody.zip", "w") as z:
+            z.write(music / "Abba - Waterloo.mp3", "track.mp3")
+            z.writestr("track.cdg", bytes(24))
+        with zipfile.ZipFile(music / "photos.zip", "w") as z:
+            z.writestr("a.txt", "x")
         # Found by its tags, not by its folder or file name.
         assert [s["title"] for s in search(str(music), "metallica")] == ["Enter Sandman"]
         assert search(str(music), "sandm")[0]["artist"] == "Metallica", "a word can be typed in part"
@@ -123,6 +169,12 @@ def check():
         assert search(str(music), "zombie")[0]["title"] == "Zombie"
         # A .cdg next to it makes it a karaoke song.
         assert search(str(music), "waterloo")[0]["kind"] == "cdg" and search(str(music), "zombie")[0]["kind"] == "audio"
+        # A zipped pair too, named from the zip when the audio has no tags. Any other zip is left out.
+        queen = search(str(music), "bohemian")[0]
+        assert (queen["artist"], queen["title"], queen["kind"]) == ("Queen", "Bohemian Rhapsody", "cdg") and search(str(music), "photos") == []
+        unpacked = pair(path_of(str(music), queen["id"]), tmp)
+        assert [p.name for p in unpacked] == ["disc.mp3", "disc.cdg"] and unpacked[1].read_bytes() == bytes(24)
+        assert named("Blink182 - Dammit", "") == {"title": "Dammit", "artist": "Blink182"}, "a band with a number is not a disc number"
         hit = search(str(music), "enter sandman")[0]
         assert len(hit["id"]) == 11 and path_of(str(music), hit["id"]) == tagged
         assert json.loads(CACHE.read_text(encoding="utf-8")), "tags are cached"
