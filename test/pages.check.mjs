@@ -863,7 +863,7 @@ try {
   await admin.until(`document.getElementById('hostSaid-four')?.textContent.includes('four')`);
   await phone.until(`document.querySelectorAll('#news div').length === 4`);
   assert.deepEqual(await apart(admin, '#hostCards .hostCard, #hostCards .hostCard > *'.split(', ')[0]), { parts: 4, clash: false, out: false }, 'the host’s cards keep apart');
-  assert.deepEqual(await apart(tv, '#extra, #join, #logo'), { parts: 3, clash: false, out: false }, 'the TV’s box stays clear of the join code and the logo');
+  assert.deepEqual(await apart(tv, '#extra, #join, #logo, #singer'), { parts: 4, clash: false, out: false }, 'the TV’s box stays clear of the join code and the logo');
   assert.ok(await tv.js(`(() => { const r = document.getElementById('extra').getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight && r.right <= innerWidth; })()`), 'and on the screen');
   assert.deepEqual(await apart(phone, '#news div'), { parts: 4, clash: false, out: false }, 'the guests’ lines keep apart');
   assert.equal(await phone.overflow(), 0, 'a crowd of add-ons fits a phone');

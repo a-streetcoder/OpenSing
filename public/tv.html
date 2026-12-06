@@ -95,7 +95,7 @@
   body:has(:is(#disc, #film):not([hidden])) #stage { padding: 1vh 1vw; }
   #stage:has(#film:not([hidden])) { padding-right: 14vw; } /* a wide picture leaves the corner to the QR code */
   #extra { position: absolute; left: 3vw; bottom: 8vw; max-width: 34vw; padding: .5em .8em; background: var(--pale); color: #000; border: max(3px, .3vw) solid #000; box-shadow: .5vw .5vw 0 var(--gel); font: 750 max(16px, 1.7vw)/1.3 "Anybody", "Arial Narrow", sans-serif; white-space: pre-line; overflow-wrap: anywhere;
-    display: grid; gap: .5em; max-height: 38vh; overflow: hidden; } /* each add-on's words in a part of their own; what doesn't fit is cut, never spilled */
+    display: grid; gap: .5em; overflow: hidden; } /* each add-on's words in a part of their own; what doesn't fit is cut, never spilled */
   #extra[hidden] { display: none; }
   #extra div + div { padding-top: .5em; border-top: max(2px, .2vw) solid #000; }
   /* One add-on has six lines; when several share the box, each has three, so one can't push the others out. */
