@@ -464,7 +464,7 @@
   </div>
   <div class="card">
     <h2>Microphones</h2>
-    <p class="note">Plug microphones into this computer and hear them with the song. It needs a quick sound card: an audio interface with an ASIO driver on Windows, or a Mac. Bluetooth is too slow.</p>
+    <p class="note">Plug microphones into this computer and hear them with the song. It needs a quick sound card: an audio interface (on Windows, one with an ASIO driver). A laptop’s own microphone and Bluetooth are too slow.</p>
     <label class="check"><input type="checkbox" class="switch" id="micsOn"> Play the microphones through this computer</label>
     <select id="micsDevice" aria-label="Microphone or sound card" hidden></select>
     <p class="note" id="micsNote" aria-live="polite"></p>
@@ -1618,7 +1618,7 @@ async function voice(send = mics) {
   voiceAdvice();
   $('micsNote').textContent = r.error ? `Couldn’t turn the microphones on: ${r.error}` : !r.on ? ''
     : r.ms <= 25 ? `The voice comes out about ${r.ms} ms late, which feels instant.`
-    : `The voice comes out about ${r.ms} ms late, which sounds like an echo. ${/ASIO/.test(r.device) ? 'Choose a smaller buffer size in the sound card’s own settings.' : navigator.platform.startsWith('Win') ? 'On Windows, only a sound card with an ASIO driver is quick enough.' : 'Try another microphone.'}`;
+    : `The voice comes out about ${r.ms} ms late, which sounds like an echo. ${/ASIO/.test(r.device) ? 'Choose a smaller buffer size in the sound card’s own settings.' : navigator.platform.startsWith('Win') ? 'On Windows, only a sound card with an ASIO driver is quick enough.' : 'A USB sound card with the microphone and the speakers on it is much quicker.'}`;
 }
 if (!remote) {
   $('micsOn').onchange = () => { mics.on = $('micsOn').checked; voice(); };
