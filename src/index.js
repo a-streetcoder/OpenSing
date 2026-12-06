@@ -26,7 +26,7 @@ const MAX_HISTORY = 50; // songs sung, skipped or removed, newest first
 // that much later or earlier, in ms, for a TV that shows the picture late, like a Chromecast.
 const RANGES = { lead: [0, 100], lead1: [0, 100], lead2: [0, 100], bvox: [0, 100], volume: [0, 100], sync: [-500, 500], gap: [0, 600], screenDelay: [0, 3000] };
 const CHOICES = { requests: ['open', 'ask', 'closed'], auto: [true, false], hold: [true, false], out: ['computer', 'tv'], maker: ['computer', 'modal'], banana: [true, false] };
-const DEFAULTS = { lead: 15, lead1: 15, lead2: 15, bvox: 100, volume: 100, sync: 0, gap: 60, screenDelay: 0, requests: 'open', auto: true, hold: false, out: 'computer', maker: 'computer', folder: '', banana: false };
+const DEFAULTS = { lead: 15, lead1: 15, lead2: 15, bvox: 100, volume: 100, sync: 0, gap: 60, screenDelay: 0, requests: 'open', auto: true, hold: false, out: 'computer', maker: 'computer', folder: '', banana: false, look: '' };
 // OpenSing turns the host's own audio files into karaoke songs. Searching elsewhere (the banana) is a secret: hidden
 // everywhere until the host unlocks it in Settings, and only there if the helper has the add-on.
 const PHASES = ['locked', 'idle', 'loading', 'playing', 'paused', 'error'];
@@ -255,7 +255,7 @@ export class Party extends DurableObject {
       if (role === 'guest') {
         msg.pending = pending.filter((q) => belongs(q, gid)).map((q) => this.view(q, gid));
         msg.colour = singers[gid].colour;
-      } else Object.assign(msg, { set, playing, take, session: this.s.session });
+      } else Object.assign(msg, { set, playing, take, session: this.s.session, lookStamp: this.s.lookStamp ?? 0 });
       if (role === 'admin') {
         msg.pending = pending.map((q) => this.view(q));
         msg.wishes = wishes.map((w) => ({ ...w, job: jobView(jobs[w.song]) }));
@@ -266,6 +266,7 @@ export class Party extends DurableObject {
         msg.machine = this.helper() && this.who(this.helper()).machine;
         msg.modalUsed = this.s.session.modal ?? 0; // songs sent to Modal this session
         msg.version = VERSION;
+        msg.lookProblem = this.s.lookProblem ?? '';
         msg.limited = !!this.who(ws).remote; // admin on another device: the live controls only
         msg.remote = { on: !!this.s.remote?.on, set: !!this.s.remote?.hash };
         msg.history = this.s.history.map((h) => ({ hid: h.hid, title: h.title, artist: h.artist, how: h.how, at: h.at, singer: singers[h.gid]?.name ?? '', colour: h.colour ?? singers[h.gid]?.colour }));
@@ -338,6 +339,7 @@ export class Party extends DurableObject {
     else if (me.role === 'tv') this.tv(ws, me, m);
     else if (me.role === 'admin') await this.admin(ws, me, m);
     else if (me.role === 'helper') await this.fromHelper(m);
+    else if (me.role === 'screen') this.screen(ws, m);
   }
 
   async hello(ws, m) {
@@ -390,6 +392,7 @@ export class Party extends DurableObject {
       // What the helper can make songs with: its graphics card, and whether Modal is set up there. And what each of its
       // add-ons (helper/addons.py) says about itself, for that add-on's card in Settings.
       ...(m.role === 'helper' && { machine: { gpu: clean(m.gpu, 80), modal: m.modal === true, search: clean(m.search, 40), stores: m.stores === true, addons: addons(m.addons),
+        looks: Array.isArray(m.looks) ? m.looks.slice(0, 10).filter((x) => /^[a-z0-9][a-z0-9-]{0,39}$/.test(x?.id)).map((x) => ({ id: x.id, label: clean(x.label, 30) || x.id })) : [],
         makers: Array.isArray(m.makers) ? m.makers.slice(0, 10).filter((x) => /^[a-z0-9][a-z0-9-]{0,39}$/.test(x?.id)).map((x) => ({ id: x.id, label: clean(x.label, 30) || x.id })) : [] } }) });
     this.commit();
   }
@@ -553,6 +556,19 @@ export class Party extends DurableObject {
     this.commit();
   }
 
+  // The TV page. A look is how an add-on of the helper's restyles it (helper/addons.py: opensing.tv_look). The page
+  // asks for the one the host chose, and says so if it had to refuse it because the join code no longer showed.
+  screen(ws, m) {
+    if (m.type === 'look') {
+      const look = (this.ctx.storage.kv.get('looks') ?? {})[this.s.set.look];
+      this.send(ws, { type: 'look', id: look ? this.s.set.look : '', css: look?.css ?? '', logo: look?.logo ?? '' });
+    } else if (m.type === 'lookRefused' && m.id === this.s.set.look && m.id) {
+      this.s.set.look = '';
+      this.s.lookProblem = `The TV went back to its own look: ${clean(m.why, 150) || 'that one hid the join code'}.`;
+      this.commit();
+    }
+  }
+
   tv(ws, me, m) {
     if (m.type === 'player' && PHASES.includes(m.phase)) {
       const time = (v, low = 0) => (Number.isFinite(v) ? Math.max(low, v) : 0);
@@ -567,6 +583,7 @@ export class Party extends DurableObject {
   }
 
   async admin(ws, me, m) {
+    if (m.type === 'look') return this.screen(ws, { type: 'look' }); // the TV preview in admin wears the look too
     const { s } = this;
     if (me.remote) {
       if (!REMOTE_TYPES.has(m.type)) return;
@@ -612,6 +629,8 @@ export class Party extends DurableObject {
       for (const [k, allowed] of Object.entries(CHOICES)) if (allowed.includes(m[k])) s.set[k] = m[k];
       // Songs can also be made wherever an add-on of the helper's makes them.
       if (this.helper() && this.who(this.helper()).machine?.makers?.some((x) => x.id === m.maker)) s.set.maker = m.maker;
+      // And the TV can wear a look one of them brings, or its own ('').
+      if (m.look === '' || (this.helper() && this.who(this.helper()).machine?.looks?.some((x) => x.id === m.look))) { s.set.look = m.look; s.lookProblem = ''; }
       // The music folder on the helper's computer, chosen in the app. Only the helper reads it.
       if (typeof m.folder === 'string') s.set.folder = m.folder.trim().slice(0, 400);
       if (s.rest && (s.set.auto !== auto || s.set.gap !== gap)) this.rest(); // starts, stops or restarts the countdown
@@ -729,6 +748,14 @@ export class Party extends DurableObject {
       const ws = [...this.byRole('guest'), ...this.byRole('admin')].find((w) => this.who(w).rid === m.rid);
       const items = (Array.isArray(m.items) ? m.items : []).filter((i) => ID.test(i?.id)).slice(0, 8);
       return this.send(ws, { type: 'results', items, error: clean(m.error, 200) || undefined });
+    }
+    if (m.type === 'looks') { // what its add-ons' looks are made of, kept apart from the party's state because they are big
+      const looks = Object.fromEntries((Array.isArray(m.looks) ? m.looks : []).slice(0, 10)
+        .filter((x) => /^[a-z0-9][a-z0-9-]{0,39}$/.test(x?.id) && typeof x.css === 'string' && x.css.length <= 300_000)
+        .map((x) => [x.id, { css: x.css, logo: clean(x.logo, 60) }]));
+      this.ctx.storage.kv.put('looks', looks);
+      this.s.lookStamp = Date.now(); // the TV asks again, so a look changed while it's on shows at once
+      return this.commit();
     }
     if (typeof m.id !== 'string' || !ID.test(m.id)) return;
     const job = this.s.jobs[m.id];

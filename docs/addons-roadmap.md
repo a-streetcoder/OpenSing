@@ -62,7 +62,7 @@ step is one fixed method today.
 | Part | Fixed today | What an add-on adds | Stage |
 |---|---|---|---|
 | Finding lyrics | One lyrics service | A **place to find lyrics**, asked first | Built |
-| Where songs are made | This computer, Modal | A **maker**: another machine or service that does the work | 3 |
+| Where songs are made | This computer, Modal | A **maker**: another machine or service that does the work | Built |
 | Separating voices | The built-in models | A **separator**: another model | 3 |
 | Timing the words | The built-in method | A **timer** | 3 |
 | After a song is made | Nothing | A **last step**: change the key or tempo, add a count-in, write other files | Built |
@@ -73,7 +73,7 @@ step is one fixed method today.
 |---|---|---|---|
 | Voice effects | Reverb, Echo, Retro, Bass, Treble | An **effect**: one more slider on every microphone | Built |
 | Effect presets | Six built-in | A **preset**, from code; as a pack with no code | Built; packs in 2 |
-| Sound cards | What the system's sound library finds | A card's settings as a **pack**; then a **driver** | 2 |
+| Sound cards | The first four inputs, the first two outputs | A card's **layout**: which inputs are microphones, where the voices go. Then a **driver**, for cards the sound library can't open | Layout built; driver in 2 |
 | Where the song plays | This computer, a TV | An **output**: other speakers, other rooms | 3 |
 | Listening to the singer | Nothing | A **listener**: pitch, scoring, applause | 3 |
 
@@ -91,7 +91,7 @@ step is one fixed method today.
 
 | Part | Fixed today | What an add-on adds | Stage |
 |---|---|---|---|
-| Colours and type on the TV | One look | A theme **pack** | 4 |
+| How the TV looks | One look | A **look**: CSS for everything but the join code, which always stays | Built |
 | How lyrics are shown | Lines with a wipe | A **lyric style** | 4 |
 | On top of the TV | The join code | An **overlay**: scores, a camera, a message wall | 4 |
 | Between songs on the TV | Who's next | A **between-songs screen** | 4 |
@@ -120,6 +120,9 @@ Each stage ends with real add-ons using it, a documented API, and an example tha
 - Two events.
 - Marketplaces, installing with fingerprints, loading an add-on from a folder, and a command to try every part
   without the app.
+- Where songs are made: a maker, chosen in Settings like the built-in ones.
+- Sound cards: a layout, for cards wired unlike ours.
+- The TV: a look, which restyles everything but the join code.
 - Three examples, one of which changes four parts of the app at once.
 
 ### Stage 2: the things we can't test ourselves

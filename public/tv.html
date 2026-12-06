@@ -107,6 +107,8 @@
   .preview #full, .cast #full { display: none; }
   #soundOn { position: fixed; left: 50%; bottom: 6vw; translate: -50% 0; font-size: max(22px, 2.2vw); padding: .6em 1.2em; }
 </style>
+<!-- A look from an add-on (helper/addons.py: opensing.tv_look) goes here, after the page's own styles. -->
+<style id="look"></style>
 </head>
 <body>
 <header>
@@ -412,8 +414,14 @@ function receive(m) {
       .finally(() => window.close());
     return;
   }
+  if (m.type === 'look') return wear(m);
   if (m.type !== 'state') return;
   state = m;
+  // The host chose another look, or the one that's on was changed: ask for it.
+  if ((m.set.look ?? '') !== look.id || (m.lookStamp ?? 0) !== look.stamp) {
+    look.stamp = m.lookStamp ?? 0;
+    party.send({ type: 'look' });
+  }
   showJoin(m.session, m.set.requests === 'closed');
   restEnd = m.rest?.left == null ? null : performance.now() + m.rest.left * 1000;
   // The host may choose to play the sound on the TV. Every TV page offers; the newest one plays it.
@@ -438,14 +446,61 @@ stayAwake();
 // Guests need the session's code. The QR code carries it, so scanning fills it in. Closed requests hide it all.
 $('join').hidden = true;
 let shownCode = '';
+// The QR code is drawn where a look's css can't reach, so its squares can't be recoloured or bent out of shape.
+// Without a look it is see-through, on the page's own yellow; under a look it brings its own white, to stay readable
+// on anything.
+const qrBox = $('qr').attachShadow({ mode: 'closed' });
+$('qr').textContent = 'QR'; // never shown; it keeps the box from counting as empty
 function showJoin({ code }, closed) {
   $('join').hidden = closed;
-  if (code === shownCode) return;
-  shownCode = code;
+  const shown = `${code}|${look.id}`;
+  if (shown === shownCode) return;
+  shownCode = shown;
   $('joinAt').textContent = joinAt;
   $('joinCode').textContent = `Code ${code}`;
-  $('qr').innerHTML = renderSVG(`${location.protocol}//${joinAt}/#code=${code}`, { border: 4, whiteColor: 'none' }); // scanners need the empty border
+  qrBox.innerHTML = `<style>svg { display: block; width: 100%; height: auto; }</style>${renderSVG(`${location.protocol}//${joinAt}/#code=${code}`, { border: 4, whiteColor: look.id ? '#fff' : 'none' })}`; // scanners need the empty border
 }
+
+// A look restyles everything on this page except that guests must still be able to join. If, with the look on, the QR
+// code is hidden, off the screen, faded, filtered, covered by something else, or smaller than it would be without the
+// look by more than a third, the look comes off and the host is told why.
+const look = { id: '', stamp: 0 };
+function joinShows() {
+  const box = $('qr'), r = box.getBoundingClientRect();
+  if (!r.width || !box.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })) return { shows: false, size: 0 };
+  let clear = r.left >= 0 && r.top >= 0 && r.right <= innerWidth + 1 && r.bottom <= innerHeight + 1;
+  for (let e = box; e && e !== document.documentElement; e = e.parentElement) {
+    const c = getComputedStyle(e);
+    if (+c.opacity < 0.95 || c.filter !== 'none' || c.mixBlendMode !== 'normal' || c.clipPath !== 'none') clear = false;
+  }
+  for (const [x, y] of [[0.5, 0.5], [0.2, 0.2], [0.8, 0.2], [0.2, 0.8], [0.8, 0.8]]) {
+    if (document.elementFromPoint(r.left + r.width * x, r.top + r.height * y) !== box) clear = false; // something is on top of it
+  }
+  return { shows: clear, size: Math.min(r.width, r.height) };
+}
+function wear({ id, css, logo }) {
+  const sheet = $('look');
+  sheet.textContent = id ? css : '';
+  $('logo').textContent = (id && logo) || 'OpenSing';
+  document.documentElement.classList.toggle('looked', !!id);
+  look.id = id;
+  shownCode = null;
+  if (state.session) showJoin(state.session, state.set.requests === 'closed');
+  if (id) setTimeout(checkLook, 1500); // once it has settled: fonts, pictures, a transition
+}
+function checkLook() {
+  if (!look.id || $('join').hidden) return;
+  const sheet = $('look');
+  sheet.disabled = true;
+  const plain = joinShows();
+  sheet.disabled = false;
+  const worn = joinShows();
+  if (!plain.shows || (worn.shows && worn.size >= plain.size * 0.66)) return;
+  const id = look.id;
+  wear({ id: '', css: '', logo: '' });
+  party.send({ type: 'lookRefused', id, why: worn.shows ? 'that one made the join code too small to scan' : 'that one hid the join code' });
+}
+setInterval(checkLook, 5000); // a song starting moves the join code to its corner: it must show there too
 
 // Hide the pointer and the full screen button when nobody touches anything.
 let quietTimer;

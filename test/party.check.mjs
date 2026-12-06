@@ -211,7 +211,7 @@ try {
   await until(() => tv.state.playing && tv.state.take === take + 1, 'restarted');
   admin.send({ type: 'set', lead: 500, lead2: -5, volume: 40, sync: 'x', requests: 'nonsense', auto: false });
   await until(() => tv.state.set.volume === 40, 'settings reach the TV');
-  assert.deepEqual(tv.state.set, { lead: 100, lead1: 15, lead2: 0, bvox: 100, volume: 40, sync: 0, gap: 60, screenDelay: 0, requests: 'open', auto: false, hold: false, out: 'computer', maker: 'computer', folder: '', banana: false });
+  assert.deepEqual(tv.state.set, { lead: 100, lead1: 15, lead2: 0, bvox: 100, volume: 40, sync: 0, gap: 60, screenDelay: 0, requests: 'open', auto: false, hold: false, out: 'computer', maker: 'computer', folder: '', banana: false, look: '' });
 
   // Only admin controls playback, not the TV. The break between songs stays between 0 and 10 minutes.
   tv.send({ type: 'play', qid: tv.state.current.qid, on: false });

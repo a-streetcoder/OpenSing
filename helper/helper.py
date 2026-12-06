@@ -458,9 +458,11 @@ class Helper:
                     await ws.send(json.dumps({"type": "hello", "role": "helper", "key": KEY, "busy": self.busy,
                                               "gpu": GPU, "modal": MODAL, "search": "on" if addons.sources() else "", "stores": addons.stores(),
                                               "makers": [{"id": k, "label": v["label"]} for k, v in addons.makers().items()],
+                                              "looks": [{"id": x["id"], "label": x["label"]} for x in addons.looks()],
                                               "addons": await asyncio.to_thread(addons.report)}))
                     self.ws = ws
                     wait = 1
+                    await ws.send(json.dumps({"type": "looks", "looks": addons.looks()}))  # what the TV's looks are made of
                     print("Connected to the party", flush=True)
                     if not self.rechecking:
                         self.rechecking = True

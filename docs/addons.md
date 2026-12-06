@@ -64,7 +64,7 @@ python helper/addons.py new my-addon card effect
 ```
 
 writes a working add-on into a new folder `my-addon`, with the parts you name: any of `card`, `effect`, `format`,
-`lyrics`, `finish`, `store`, `source`, `events`. Each part is a few lines, ready to change. Then try it:
+`lyrics`, `finish`, `store`, `source`, `maker`, `soundcard`, `look`, `events`. Each part is a few lines, ready to change. Then try it:
 
 ```
 python helper/addons.py try my-addon
@@ -126,6 +126,9 @@ all around one idea. Its card says what it adds.
 | [A file type](#a-file-type-a-kind-of-file-in-the-music-folder) | What the music folder can hold |
 | [A place to find lyrics](#a-place-to-find-lyrics) | How a song is made |
 | [A last step](#a-last-step-when-a-song-is-made) | How a song is made |
+| [A maker](#somewhere-else-to-make-songs) | Where songs are made |
+| [A sound card's layout](#a-sound-cards-layout) | Which inputs are microphones |
+| [A look for the TV](#a-look-for-the-tv) | Everything on the TV but the join code |
 | [A voice effect](#a-voice-effect) and [a preset](#a-preset) | The microphones |
 | [Events](#events) | Things that happen at the party |
 | [A card](#a-card) | Its own settings |
@@ -205,6 +208,77 @@ Called when a song has been made on this computer and before it is saved, with i
 (`backing.m4a`, `lead.m4a`, `lyrics.json`, and `bvox.m4a` if it has one). It may change those files in place: write
 the new file beside the old one and swap it in, so a failure leaves the song whole. Not called for songs that a
 store or a file type supplied.
+
+### Somewhere else to make songs
+
+```python
+opensing.maker("my-server", label="My server", make=make)
+def make(folder, progress, original, info, title, artist):
+    ...
+```
+
+OpenSing makes songs on this computer, or on Modal. A maker is another choice: a machine of your own, another
+service. It appears under Making songs in Settings, and gets each new song while it is chosen.
+
+`make` is given the song's audio (`original`, a path), what is known about it (`info`, a dict or `None`; `title` and
+`artist`, which may be empty), and `progress("a few words")`. It writes the finished song into `folder`
+(`backing.m4a`, `lead.m4a`, `lyrics.json`, and `bvox.m4a` if it separates backing vocals: see
+[A finished song](#a-finished-song)) and returns `{"title", "artist", "duration", "lyrics", "stats"}`. Raise
+`opensing.Problem` if it can't. If the add-on is removed, songs are made on this computer again.
+
+### A sound card's layout
+
+```python
+opensing.sound_card("UMC1820", inputs=[9, 10], outputs=[3, 4])
+```
+
+The voice mix takes a card's first four inputs as microphones and sends the voices to its first two outputs. That is
+wrong for many cards: the microphones are on other inputs, or the speakers on other outputs. A layout says how a card
+is wired, for anyone who has that card:
+
+- `match`: text in the card's name as the Sound tab lists it, in any case.
+- `inputs`: the input numbers that are microphones, counted from 1 as printed on the card, four at most.
+- `outputs`: the output numbers the voices go to.
+- `latency`, `blocksize`, `rate`, optional: what the card needs to open with a low delay, when the usual tries
+  don't manage it.
+
+The Sound tab says when a layout is in use and which add-on it came from. One that names an input or output the card
+doesn't have is left unused. A card that the system's sound library can't open at all needs more than a layout: that
+is on the [roadmap](addons-roadmap.md).
+
+### A look for the TV
+
+```python
+opensing.tv_look("neon", label="Neon", css=css, logo="Neon Bar")
+```
+
+A look is CSS that is added to the TV page after its own, so it can change anything: colours, type, sizes, where
+things are, the lyrics, the logo. It appears under The TV's look in Settings. `logo`, if given, replaces the word
+"OpenSing". To use a picture from the add-on's folder, put `opensing.image("logo.png")` into the CSS:
+`f'#logo {{ background: url("{opensing.image("logo.png")}") }}'`.
+
+**The join code is the one thing that stays.** The QR code is drawn where a look's CSS can't reach. If, with the look
+on, it is hidden, off the screen, faded, filtered, covered, or much smaller than it would otherwise be, the TV goes
+back to its own look and tells the host why.
+
+The page's parts:
+
+| Part | What it is |
+|---|---|
+| `body` | The background |
+| `#logo` | The logo, in the footer |
+| `#lyrics` | The lines of the song. Each word is a `.w`; a backing-vocal word is `.w.bg`. A word fills with `--fill` as it is sung |
+| `#stage` | The middle of the screen. `#now` and `#after` are who sings now and next between songs; `#label` and `#clock` sit above and below |
+| `#count` | The countdown before a line ("Sing in 6") |
+| `#guide` | The duet colours: 1, 2, Together |
+| `footer`, `#singer`, `#song` | Who is singing, and what |
+| `#bar` | The progress bar at the bottom |
+| `#join` | The join box: `#joinAt` and `#joinCode` can be restyled; `#qr` must stay visible |
+| `.box` | The boxed labels, with their offset shadow |
+| `--gel`, `--gel2`, `--both`, `--deep`, `--pale` | The colours: singer 1, singer 2, both, the dark ground, the pale text. Set on `:root` |
+
+`body:has(.singing)` is true while a song plays, when the join box moves to its corner; `.duet` is on during a duet.
+A look reloads on the TV as soon as its add-on's file is saved.
 
 ### A voice effect
 

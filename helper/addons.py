@@ -17,6 +17,7 @@ add-on as it starts and calls its setup(opensing) once. There the add-on says wh
     opensing.finish(function)                    a last step when a song is made, before it is saved
     opensing.maker(name, label, make)            somewhere else songs are made: another machine, or a service
     opensing.sound_card(match, inputs, outputs)  how a sound card is laid out: which inputs are microphones
+    opensing.tv_look(name, label, css, logo)     how the TV page looks: everything but the join code
     opensing.effect(name, label, create, tip)    an effect on the microphones, with a slider of its own
     opensing.preset(name, amounts)               a ready-made mix of effects
     opensing.on(event, function)                 "ready" and "song_made"
@@ -117,7 +118,7 @@ class Addon:
         self.closed = False  # True once this add-on has been loaded again: a thread it started should then stop
         self._source, self._store, self._handlers, self._card = None, None, {}, None
         self._formats, self._lyrics, self._finish, self._effects, self._presets = [], [], [], [], {}
-        self._makers, self._cards = [], []
+        self._makers, self._cards, self._looks = [], [], []
 
     def source(self, search, get, details=None):
         """Somewhere songs come from. search(text) returns a list of {"id", "title", "artist", "duration"}, or
@@ -171,6 +172,28 @@ class Addon:
         latency is "low", "high" or seconds; blocksize is samples, 0 for the card's own choice; rate is in Hz."""
         self._cards.append({"match": str(match).lower(), "inputs": [int(n) for n in inputs or []][:4], "outputs": [int(n) for n in outputs or []][:8],
                             "latency": latency, "blocksize": blocksize, "rate": rate, "from": self.title})
+
+    def tv_look(self, name, label, css, logo=None):
+        """How the TV page looks. It becomes a choice under The TV's look, in Settings. css is added to the page after
+        its own styles, so it can change anything: colours, type, where things are, the lyrics, the logo
+        (docs/addons.md lists the page's parts). logo, if given, is the words shown in place of "OpenSing".
+        Use opensing.image("file.png") to put a picture from the add-on's folder into the css.
+        The join code is the one thing that stays: it is drawn where the css can't reach, and if a look hides it,
+        covers it or shrinks it, the TV goes back to its own look and tells the host."""
+        if not NAME.fullmatch(str(name)):
+            raise Problem("A look's name must be lower-case letters, digits and hyphens")
+        if not isinstance(css, str) or len(css) > 300_000:
+            raise Problem("A look's css must be text, 300,000 characters at most")
+        self._looks.append({"id": name, "label": str(label)[:30], "css": css, "logo": str(logo or "")[:60]})
+
+    def image(self, file):
+        """A picture in the add-on's folder, as an address to use in css:  background: url("...")."""
+        import base64
+        path = self.folder / file
+        kind = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".svg": "image/svg+xml", ".webp": "image/webp", ".gif": "image/gif"}.get(path.suffix.lower())
+        if not kind:
+            raise Problem(f"{file} isn't a picture OpenSing can use (png, jpg, svg, webp or gif)")
+        return f"data:{kind};base64,{base64.b64encode(path.read_bytes()).decode()}"
 
     def effect(self, name, label, create, tip=""):
         """An effect on the microphones. It gets a slider on every microphone, under Effects in the Sound tab.
@@ -244,7 +267,7 @@ def load_folder(folder, off=(), only=None):
         addon.error = str(e)[:200] or type(e).__name__
         addon._source = addon._store = addon._card = None
         addon._handlers, addon._formats, addon._lyrics, addon._finish, addon._effects, addon._presets = {}, [], [], [], [], {}
-        addon._makers, addon._cards = [], []
+        addon._makers, addon._cards, addon._looks = [], [], []
         logging.warning("The %s add-on didn't load: %s", name, e)
     return addon
 
@@ -366,6 +389,15 @@ def makers():
     return found
 
 
+def looks():
+    """Every look add-ons bring for the TV page. The first add-on to use a name has it."""
+    found = {}
+    for a in loaded.values():
+        for look in a._looks:
+            found.setdefault(look["id"], look)
+    return list(found.values())
+
+
 def sound_cards():
     """Every sound card layout add-ons know, in the order they were loaded. The first that matches a card is used."""
     return [c for a in loaded.values() for c in a._cards]
@@ -410,7 +442,8 @@ def adds(a):
         + [f"{f['name']} files ({', '.join(f['extensions'])})" for f in a._formats] + (["a place to find lyrics"] if a._lyrics else []) \
         + (["a last step when a song is made"] if a._finish else []) \
         + [f"{m['label']}, a place to make songs (choose it under Making songs, in Settings)" for m in a._makers] \
-        + [f"the layout of sound cards named {c['match']}" for c in a._cards] + [f"the effect {e['label']} (in the Sound tab, under each microphone's Effects)" for e in a._effects] \
+        + [f"the layout of sound cards named {c['match']}" for c in a._cards] \
+        + [f"{x['label']}, a look for the TV (choose it under The TV's look, in Settings)" for x in a._looks] + [f"the effect {e['label']} (in the Sound tab, under each microphone's Effects)" for e in a._effects] \
         + [f"the preset {name} (in the Sound tab's preset list)" for name in a._presets]
 
 
@@ -570,7 +603,7 @@ def try_out(folder, what=None, arg=None):
             [k for k, v in (("a source", addon._source), ("a store", addon._store), ("a card", addon._card)) if v]
             + adds(addon)[bool(addon._source) + bool(addon._store):] + [f"a handler for {e}" for e in addon._handlers]) or "nothing yet"))
         out.append("Try: " + ", ".join((["search <text>", "get <id>"] if addon._source else []) + (["find <text>", "fetch <id>"] if addon._store else [])
-                                        + (["make <audio file>"] if addon._makers else []) + (["read <file>"] if addon._formats else []) + (["lyrics <audio file>"] if addon._lyrics else []) + (["effect"] if addon._effects else []) + (["card"] + [f"{a} field=value" for a in actions] if addon._card else [])))
+                                        + (["look"] if addon._looks else []) + (["make <audio file>"] if addon._makers else []) + (["read <file>"] if addon._formats else []) + (["lyrics <audio file>"] if addon._lyrics else []) + (["effect"] if addon._effects else []) + (["card"] + [f"{a} field=value" for a in actions] if addon._card else [])))
     elif what in ("search", "find"):
         have = addon._source if what == "search" else addon._store
         if not have:
@@ -613,6 +646,14 @@ def try_out(folder, what=None, arg=None):
             show(got)
             faults = faults_in_song(got, tmp)
             out.append("It wrote: " + ", ".join(sorted(f"{p.name} ({p.stat().st_size} bytes)" for p in tmp.iterdir())))
+    elif what == "look":
+        if not addon._looks:
+            return ["This add-on has no look for the TV"], False
+        for x in addon._looks:
+            out.append(f"{x['label']}: {len(x['css']):,} characters of css" + (f", and the logo says {x['logo']!r}" if x["logo"] else ""))
+            if x["css"].count("{") != x["css"].count("}"):
+                faults.append(f"{x['id']}: its css has {x['css'].count('{')} opening braces and {x['css'].count('}')} closing ones")
+        out.append("Whether the join code still shows can only be seen on the TV page: choose the look in Settings and open the TV.")
     elif what == "make":
         path = Path(text)
         mine = next(iter(addon._makers), None)

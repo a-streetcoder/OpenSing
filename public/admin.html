@@ -601,6 +601,14 @@
     <div id="remoteQr" role="img" aria-label="QR code for the admin address" hidden></div>
   </div>
 
+  <!-- Only when an add-on brings one: how the TV page looks (helper/addons.py: opensing.tv_look). -->
+  <div class="card" id="lookCard" hidden>
+    <h2>The TV’s look</h2>
+    <p class="note">An add-on can change how the TV page looks: its colours, its type, where things are. The join code always stays where guests can scan it.</p>
+    <div class="row" id="look" role="group" aria-label="How the TV page looks"></div>
+    <p id="lookText" class="note" aria-live="polite"></p>
+  </div>
+
   </div>
 
 </section>
@@ -1215,6 +1223,15 @@ function showSettings() {
   for (const el of document.querySelectorAll('.app-only')) el.hidden = !inApp;
   showAddons();
   $('bananaState').hidden = !state.set.banana;
+  // The TV's look: its own, or one an add-on of the helper's brings.
+  const looks = [{ id: '', label: 'OpenSing’s own' }, ...(m?.looks ?? [])];
+  $('lookCard').hidden = looks.length < 2 && !state.lookProblem;
+  if ($('look').dataset.sig !== JSON.stringify(looks)) {
+    $('look').dataset.sig = JSON.stringify(looks);
+    $('look').replaceChildren(...looks.map((x) => { const b = button(x.label, () => send({ type: 'set', look: x.id })); b.dataset.look = x.id; return b; }));
+  }
+  for (const b of $('look').children) b.setAttribute('aria-pressed', b.dataset.look === (state.set.look ?? ''));
+  $('lookText').textContent = state.lookProblem || '';
   $('remoteOn').checked = state.remote.on;
   $('remoteQr').hidden = !state.remote.on;
   const adminAt = `http://${joinAt}/admin`;

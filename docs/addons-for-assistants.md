@@ -12,7 +12,8 @@ This page is complete: you need nothing else to build one. The longer guide for 
    is registered there, by calling methods on `opensing`. Do nothing slow in `setup`.
 3. It is Python 3.10+, running inside OpenSing's helper process, on the host's computer, with full access. No sandbox.
 4. It can only do what is listed under **The API**. It cannot add sound-card drivers, change the party's rules
-   (turns, requests), or put anything on the TV, phone or admin pages beyond its own card. Those are on the
+   (turns, requests), run its own code on the TV, phone or admin pages, or change the phone and admin pages at all
+   beyond its own card. (It can restyle the TV page with CSS.) Those are on the
    [roadmap](addons-roadmap.md), not built. Say so if asked for one.
 
 The parts below are things to build with, not kinds of add-on: one add-on may register any number of them.
@@ -110,6 +111,42 @@ Called after a song is made on this computer and before it is saved. `folder` ho
 `lyrics.json`, and `bvox.m4a` if the song has one. Change them in place if you want (write a new file, then replace
 the old one). Not called for songs a store or a file type supplied. An exception is logged and the song is saved as
 it is.
+
+### `opensing.maker(name, label, make)`: somewhere else songs are made
+
+```python
+def make(folder, progress, original, info, title, artist):   # original: pathlib.Path of the audio; info: dict or None
+    # write backing.m4a, lead.m4a, lyrics.json (and bvox.m4a if you have it) into folder
+    return {"title": title, "artist": artist, "duration": 215.0, "lyrics": "aligned", "stats": {}}
+```
+
+`name`: lower-case letters, digits, hyphens; not `computer` or `modal`. It becomes a choice under Making songs in
+Settings and gets every new song while chosen. Runs in the helper, in a thread, and may take minutes. Raise
+`opensing.Problem` on failure. Try it with `try <folder> make <audio file>`.
+
+### `opensing.sound_card(match, inputs=None, outputs=None, latency=None, blocksize=None, rate=None)`
+
+`opensing.sound_card("UMC1820", inputs=[9, 10], outputs=[3, 4])`. Data only, no functions. `match` is text in the
+card's name (any case). `inputs`: which input numbers are microphones, counted from 1, four at most (default: the
+first four). `outputs`: where the voices go (default 1 and 2). The rest are optional opening settings: `latency`
+("low", "high" or seconds), `blocksize` (samples; 0 lets the card choose), `rate` (Hz). It can't be tried without the
+card: say so. It can't make a card work that the system's sound library can't open.
+
+### `opensing.tv_look(name, label, css, logo=None)`: how the TV page looks
+
+`css` is text (300,000 characters at most) added after the page's own styles. `logo` replaces the word "OpenSing".
+`opensing.image("file.png")` returns a `data:` address for a picture in the add-on's folder, to use in the css.
+
+- Parts to style: `body`, `#logo`, `#lyrics` (words are `.w`, backing-vocal words `.w.bg`, sung colour is `--fill`),
+  `#stage`, `#now`, `#after`, `#label`, `#clock`, `#count`, `#guide`, `footer`, `#singer`, `#song`, `#bar`, `#join`,
+  `#joinAt`, `#joinCode`, `.box`. Colours on `:root`: `--gel`, `--gel2`, `--both`, `--deep`, `--pale`.
+  `body:has(.singing)` while a song plays; `.duet` during a duet.
+- **Never hide, cover, fade, filter, clip or shrink `#qr` or `#join`.** The TV checks: if the QR code stops being
+  clearly visible, or gets a third smaller than without the look, the look is removed and the host is told. The QR
+  code's own squares can't be styled.
+- No scripts: only CSS. Don't load anything from the internet in it (fonts, pictures): the TV may be offline. Embed
+  pictures with `opensing.image`.
+- `try <folder> look` checks the css is there; how it looks can only be seen on the TV page (Settings, The TV's look).
 
 ### `opensing.effect(name, label, create, tip="")`: a voice effect
 
@@ -253,7 +290,7 @@ Read only. Never write to these addresses.
 ## Start from the template
 
 `python helper/addons.py new <folder> <parts...>` writes a working add-on with the parts named (`card`, `effect`,
-`format`, `lyrics`, `finish`, `store`, `source`, `events`). Start there and change it, so the shape is right from
+`format`, `lyrics`, `finish`, `store`, `source`, `maker`, `soundcard`, `look`, `events`). Start there and change it, so the shape is right from
 the first line.
 
 ## Check your work
@@ -268,6 +305,8 @@ python helper/addons.py try <your folder> find "some text"     a store
 python helper/addons.py try <your folder> fetch <id>
 python helper/addons.py try <your folder> read <a file>        a file type: what about() and read() give for that file
 python helper/addons.py try <your folder> lyrics <audio file>  a place to find lyrics
+python helper/addons.py try <your folder> make <audio file>    a maker: what it writes and returns
+python helper/addons.py try <your folder> look                 a TV look: that its css is there
 python helper/addons.py try <your folder> effect [name]        a voice effect: shape, time per block, how much it changes
                                                                the sound, and a .wav to listen to (needs numpy)
 python helper/addons.py try <your folder> card                 the card and its status, as the app gets them

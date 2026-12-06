@@ -112,7 +112,7 @@ try {
   // A stand-in helper, so nothing is really made.
   const helper = new WebSocket(`${BASE.replace('http', 'ws')}/api/party`);
   await new Promise((r) => { helper.onopen = r; });
-  helper.send(JSON.stringify({ type: 'hello', role: 'helper', key: KEY, busy: null, search: 'on',
+  helper.send(JSON.stringify({ type: 'hello', role: 'helper', key: KEY, busy: null, search: 'on', looks: [{ id: 'neon', label: 'Neon' }, { id: 'hider', label: 'Hider' }, { id: 'tiny', label: 'Tiny' }],
     addons: { hello: { title: 'Hello', version: '1.0.0', error: '', note: 'An example.', adds: ['the effect Tremolo', 'XYZ files (.xyz)'],
       fields: [{ name: 'greeting', label: 'Greeting' }, { name: 'mode', label: 'Mode', kind: 'choice', options: ['one', { value: 'two', label: 'Two' }] },
         { name: 'loud', label: 'Loud', kind: 'switch' }, { name: 'speed', label: 'Speed', kind: 'slider', min: 1, max: 12 }],
@@ -791,6 +791,25 @@ try {
   assert.ok(small.every((n) => n >= 0), `the search window fits a phone: ${small}`);
   await admin.click(`document.getElementById('closeFind')`);
   await admin.until(`!document.getElementById('find').open`);
+
+  // A look from an add-on restyles the TV, logo and all. The join code stays: one that hides it, or shrinks it too far,
+  // comes off again, and the host is told why.
+  helper.send(JSON.stringify({ type: 'looks', looks: [
+    { id: 'neon', css: 'body { background: rgb(40, 0, 60) !important; } #logo { color: rgb(0, 255, 255); } #qr { background: #000; filter: none; }', logo: 'Neon Bar' },
+    { id: 'hider', css: '#join { opacity: 0; }' }, { id: 'tiny', css: '#qr { width: 20px !important; }' }] }));
+  await admin.until(`!document.getElementById('lookCard').hidden && document.querySelectorAll('#look button').length === 4`);
+  await admin.js(`[...document.querySelectorAll('#look button')].find((b) => b.textContent === 'Neon').click(); 1`); // Settings may be shut: the card is there all the same
+  await tv.until(`document.getElementById('logo').textContent === 'Neon Bar' && getComputedStyle(document.body).backgroundColor === 'rgb(40, 0, 60)'`);
+  await sleep(7000); // long enough for the TV to have checked that the join code still shows
+  assert.equal(await tv.text('logo'), 'Neon Bar', 'a look that leaves the join code alone stays on');
+  assert.ok(await tv.js(`document.getElementById('qr').getBoundingClientRect().width > 40 && !document.querySelector('#qr svg')`), 'the QR code shows, drawn where the look can’t reach');
+  await tv.shot('tv-look');
+  for (const [name, why] of [['Hider', 'hid the join code'], ['Tiny', 'too small to scan']]) {
+    await admin.js(`[...document.querySelectorAll('#look button')].find((b) => b.textContent === '${name}').click(); 1`);
+    await admin.until(`document.getElementById('lookText').textContent.includes('${why}')`, 20000);
+    assert.equal(await admin.js(`document.querySelector('#look [aria-pressed=true]').textContent`), 'OpenSing’s own', `${name} was taken off`);
+    await tv.until(`document.getElementById('logo').textContent === 'OpenSing' && !document.getElementById('look').textContent`);
+  }
 
   // In the app at the owner's window size: the window buttons take the right of the top bar, the lights stay on one
   // line, and the join info stays in the middle.
