@@ -333,7 +333,8 @@ class Helper:
                 result = await asyncio.to_thread(run_job, {"id": song, "keep": True}, lambda step: None)
                 if result["type"] == "done":
                     _saved["ids"].add(song)
-                    await self.send(result)
+                    while not await self.send(result):  # the party is away for a moment: its files are there, so it waits
+                        await asyncio.sleep(3)
                     print(f"Kept {result.get('title')}", flush=True)
                 else:
                     logging.warning("Couldn't keep %s: %s", song, result.get("error"))
