@@ -29,7 +29,7 @@ The first start downloads about 4 GB. On Windows, OpenSing updates itself. On a 
 ## Add-ons
 
 OpenSing can be extended with add-ons: another place to find songs, somewhere to keep finished ones, and more to come
-(voice effects, karaoke file types, sound cards). It ships none. Settings has an Add-ons section for installing them
+(voice effects, karaoke file types, sound cards). It ships none. The Add-ons tab is for installing them
 from marketplaces you trust, or loading one from a folder while you build it.
 
 - [How to build an add-on](docs/addons.md), with an example in `examples/addons/hello`

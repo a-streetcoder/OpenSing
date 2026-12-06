@@ -4,7 +4,7 @@ import json
 
 PARTS = {
     "card": '''
-    # --- A card in Settings. OpenSing draws it; status() fills it in each time the helper starts.
+    # --- Its card, in the Add-ons tab. OpenSing draws it; status() fills it in each time the helper starts.
     def save(values):
         opensing.settings.set("note", values.get("note", "").strip())
         return "Saved."
@@ -98,4 +98,4 @@ def write(folder, parts):
     (folder / "addon.py").write_text(f'"""{title}: an OpenSing add-on. docs/addons.md says what each part below is for."""\n\n\n'
                                      "def setup(opensing):" + "".join(PARTS[p] for p in parts), encoding="utf-8")
     return [f"Made {folder} with: {', '.join(parts)}.", f"Next:  python helper/addons.py try {folder}",
-            "In OpenSing: Settings, Add-ons, Load from a folder."], True
+            "In OpenSing: the Add-ons tab, Add one from a folder."], True

@@ -103,7 +103,7 @@ step is one fixed method today.
 
 | Part | Fixed today | What an add-on adds | Stage |
 |---|---|---|---|
-| An add-on's own card | Text boxes, passwords, choices, switches, sliders, buttons | A folder picker, a list | Built; more in 2 |
+| An add-on's own card, in the Add-ons tab | Text boxes, passwords, choices, switches, sliders, buttons | A folder picker, a list | Built; more in 2 |
 | The built-in cards | Written by hand | Described the same way as an add-on's, so an add-on can add a field or a choice to any of them | 4 |
 | What a setting applies to | The whole party | A setting per singer, per song, or per microphone | 4 |
 

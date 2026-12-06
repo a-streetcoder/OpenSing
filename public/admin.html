@@ -300,7 +300,7 @@
     [role=tablist] { flex: 1 1 100%; }
     .tabsbar .acts { flex: 1 1 100%; padding: 8px 14px; }
     .tabsbar .acts button { flex: 1 1 auto; }
-    [role=tab] { flex: 1 1 0; justify-content: center; border-left: 0 !important; }
+    [role=tab] { flex: 1 1 0; min-width: 0; padding: 8px 6px; gap: 6px; font-size: 1rem; justify-content: center; border-left: 0 !important; } /* four tabs across a phone */
     [role=tab]:last-child { border-right: 0; }
     .play { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
     #play { grid-column: 1 / -1; }
@@ -320,7 +320,7 @@
   .app header .lights { margin-right: max(0px, calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, calc(100vw - 140px)) - 12px)); }
   .app header :is(button, a, input, label, #joinAt, #code, .state) { -webkit-app-region: no-drag; }
   /* Admin on another device has the live controls only (the server refuses the rest). */
-  .limited :is(#gear, #newSession, #controlsBtn, #soundHere, #tab-songs, #tab-voice, #stage figure, #restartApp) { display: none !important; }
+  .limited :is(#gear, #newSession, #controlsBtn, #soundHere, #tab-songs, #tab-voice, #tab-addons, #stage figure, #restartApp) { display: none !important; }
   #remoteText { overflow-wrap: anywhere; }
   #remoteQr { width: 160px; background: var(--pale); border: 3px solid #000; box-shadow: 4px 4px 0 var(--pale); }
   #remoteQr svg { display: block; }
@@ -341,12 +341,25 @@
   /* Three equal columns at any width: Making songs, Music folder, Modal. Admin on another device goes under them, then External search, when shown. */
   .cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; }
   #remoteCard { align-self: start; }
-  /* Add-ons: a card each, drawn from what the add-on says about itself, then the card that finds more. */
-  .addon h2 span { margin-left: 8px; font: 600 .8rem/1 var(--body, inherit); color: var(--muted); }
-  .addon form { display: grid; gap: 10px; }
-  .addon .manage { padding-top: 10px; border-top: 2px solid #000; }
-  .market { display: grid; gap: 8px; padding-top: 10px; border-top: 2px solid #000; }
-  .market .row > span { flex: 1; min-width: 12em; }
+  /* Add-ons: groups (single ones, then each marketplace), and in each a row per add-on that opens for its settings. */
+  #addonsPanel { max-width: 860px; }
+  #addonList { display: grid; gap: 28px; }
+  .group { gap: 10px; }
+  .group > .row:first-child > :first-child { margin-right: auto; }
+  .group h2 span { margin-left: 8px; font: 600 .8rem/1 inherit; color: var(--muted); }
+  details.addon, .offer { border: 3px solid #000; background: rgb(0 0 0 / .18); padding: 10px 14px; }
+  details.addon > summary { display: flex; gap: 10px; align-items: baseline; cursor: pointer; font-weight: 750; }
+  details.addon > summary small { font-weight: 600; color: var(--muted); }
+  details.addon > summary .says { margin-left: auto; font-weight: 500; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+  details.addon[open] > summary { margin-bottom: 12px; }
+  details.addon > :not(summary) { margin-top: 12px; }
+  details.addon form { display: grid; gap: 10px; }
+  details.addon form label:not(.check) { display: grid; gap: 6px; font-weight: 600; }
+  details.addon form select { min-height: 44px; padding: 6px 10px; font: inherit; }
+  details.addon form output { font-weight: 800; }
+  details.addon .manage { padding-top: 10px; border-top: 2px solid #000; }
+  .offer { display: flex; gap: 12px; align-items: center; border-style: dashed; }
+  .offer > span { flex: 1; min-width: 0; }
   @media (max-width: 999px) { .cards { grid-template-columns: minmax(0, 1fr); } }
   .card { display: grid; gap: 12px; align-content: start; padding: 16px 18px 18px; background: var(--ground); border: 3px solid #000; box-shadow: 4px 4px 0 var(--pale); min-width: 0; }
   .card .row { gap: 10px; }
@@ -392,6 +405,7 @@
     <button type="button" role="tab" id="tab-live" aria-controls="livePanel">Live <span class="count" id="liveCount"></span></button>
     <button type="button" role="tab" id="tab-songs" aria-controls="songsPanel">Songs</button>
     <button type="button" role="tab" id="tab-voice" aria-controls="voicePanel">Sound</button>
+    <button type="button" role="tab" id="tab-addons" aria-controls="addonsPanel">Add-ons</button>
   </nav>
   <div class="acts">
     <button type="button" id="soundHere" hidden></button>
@@ -493,6 +507,27 @@
   </div>
 </section>
 
+<!-- Add-ons (docs/addons.md): extras other people make. Single ones loaded from a folder come first, then each
+     marketplace with what is installed from it and what it offers. A row opens to show the add-on's own settings,
+     drawn from what the add-on says about itself. -->
+<section role="tabpanel" id="addonsPanel" aria-labelledby="tab-addons" hidden>
+  <div class="card">
+    <p class="note">Add-ons are extras that other people make: more places to find songs, somewhere to keep them, effects for the microphones, kinds of file. They come from marketplaces, which are lists that people publish, or one at a time from a folder. OpenSing has none of its own, so add the ones you trust.</p>
+    <div class="row"><button type="button" id="addonFolder" class="app-only" data-tip="A single add-on, loaded from where it is: for one you were given, or one you are building">Add one from a folder</button></div>
+    <p id="addonsNote" class="note" aria-live="polite"></p>
+  </div>
+  <div id="addonList"></div>
+  <div class="card">
+    <h2>Marketplaces</h2>
+    <p class="note">A marketplace is a list of add-ons that someone publishes. Add one by its address, and what it offers appears above.</p>
+    <form id="marketForm" class="newList app-only">
+      <input id="marketAt" spellcheck="false" autocomplete="off" placeholder="owner/repo on GitHub" aria-label="A marketplace’s address" required>
+      <button id="marketAdd">Add a marketplace</button>
+    </form>
+    <div class="row"><button type="button" id="secretHide" hidden>Hide the secret again</button></div>
+  </div>
+</section>
+
 <section role="tabpanel" id="songsPanel" aria-labelledby="tab-songs">
   <div class="group">
     <h2 id="songsTitle">Songs</h2>
@@ -566,22 +601,6 @@
     <div id="remoteQr" role="img" aria-label="QR code for the admin address" hidden></div>
   </div>
 
-  </div>
-
-  <!-- Add-ons (docs/addons.md): extras other people make. Each one's card is drawn from what it says about itself. -->
-  <div class="head"><h2 id="addonsTitle">Add-ons</h2></div>
-  <div class="cards" id="addonCards">
-    <div class="card" id="addonsCard">
-      <h2>Get add-ons</h2>
-      <p class="note">Add-ons are extras that other people make: more places to find songs, somewhere to keep them, and more to come. They come from marketplaces, which are lists that people publish. OpenSing has none of its own, so add the ones you trust.</p>
-      <div id="marketList"></div>
-      <form id="marketForm" class="newList app-only">
-        <input id="marketAt" spellcheck="false" autocomplete="off" placeholder="owner/repo on GitHub" aria-label="A marketplace’s address" required>
-        <button id="marketAdd">Add a marketplace</button>
-      </form>
-      <div class="row"><button type="button" id="addonFolder" class="app-only" data-tip="For building your own: it’s loaded from where it is">Load from a folder</button><button type="button" id="secretHide" hidden>Hide the secret again</button></div>
-      <p id="addonsNote" class="note" aria-live="polite"></p>
-    </div>
   </div>
 
 </section>
@@ -708,7 +727,7 @@ function send(msg) {
 }
 
 /* ---- tabs: arrow keys move between them, and the last one is remembered ---- */
-const TABS = ['live', 'songs', 'voice'];
+const TABS = ['live', 'songs', 'voice', 'addons'];
 function tab(name, focus) {
   for (const t of TABS) {
     const on = t === name;
@@ -752,8 +771,8 @@ function settings(open) {
   document.querySelector('[role=tablist]').hidden = open;
   if (open) for (const t of TABS) $(`${t}Panel`).hidden = true;
   else tab(lastTab());
-  if (open) loadAddons();
 }
+$('tab-addons').addEventListener('click', () => loadAddons());
 $('gear').onclick = () => settings($('settingsPanel').hidden);
 $('settingsDone').onclick = () => settings(false);
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('settingsPanel').hidden && !document.querySelector('dialog[open]')) settings(false); });
@@ -1282,8 +1301,9 @@ function showAddons() {
   const drawn = JSON.stringify([here, markets, live, secret, !!state.machine]);
   if (drawn === addonDrawn) return;
   addonDrawn = drawn;
-  const typed = Object.fromEntries([...$('addonCards').querySelectorAll('[data-key]')].filter((i) => i.dataset.dirty).map((i) => [i.dataset.key, i.type === 'checkbox' ? i.checked : i.value]));
-  for (const card of [...$('addonCards').querySelectorAll('.addon')]) card.remove();
+  const typed = Object.fromEntries([...$('addonList').querySelectorAll('[data-key]')].filter((i) => i.dataset.dirty).map((i) => [i.dataset.key, i.type === 'checkbox' ? i.checked : i.value]));
+  const open = new Set([...$('addonList').querySelectorAll('details.addon[open]')].map((d) => d.dataset.name));
+  const rows = {};
   for (const a of here) {
     const l = a.off ? null : live[a.name], status = l?.status ?? {}, hide = status.hide ?? [];
     // A field is a text box, a password, a choice, a switch or a slider. What the host typed and hasn't saved stays.
@@ -1322,27 +1342,36 @@ function showAddons() {
     const form = part('form', { hidden: !inApp || (!inputs.length && !buttons.length) }, ...inputs, part('div', { className: 'row' }, ...buttons));
     form.oninput = (e) => { if (e.target.dataset.key) e.target.dataset.dirty = '1'; };
     form.onsubmit = (e) => { e.preventDefault(); buttons.find((b) => b.className === 'primary')?.click(); };
-    $('addonsCard').before(part('div', { className: 'card addon' },
-      part('h2', {}, a.title, part('span', { textContent: [a.version, a.folder && 'from a folder'].filter(Boolean).join(', ') })),
+    // One row, closed until it's clicked: its name and how it is. Open, its own settings and the ways to manage it.
+    const row = rows[a.name] = part('details', { className: 'addon', open: open.has(a.name) },
+      part('summary', {}, a.title, part('small', { textContent: a.version }), part('span', { className: 'says', textContent: says })),
       part('p', { className: 'note', textContent: l?.note || a.description }),
       ...(l?.adds?.length ? [part('p', { className: 'note', textContent: `It adds: ${l.adds.join(', ')}.` })] : []), part('p', { textContent: says }), form,
       part('p', { className: 'note', id: `addonNote-${a.name}`, textContent: addonNotes[a.name] ?? '' }),
-      part('div', { className: 'row manage', hidden: !inApp }, part('label', { className: 'check' }, on, ' On'), ...(fresh ? [fresh] : []), gone)));
+      part('div', { className: 'row manage', hidden: !inApp }, part('label', { className: 'check' }, on, ' On'), ...(fresh ? [fresh] : []), gone));
+    row.dataset.name = a.name;
   }
-  $('marketList').replaceChildren(...markets.map((m) => {
-    const drop = part('button', { type: 'button', textContent: 'Remove' });
+  const group = (title, detail, extra, ...kids) => part('div', { className: 'card group' },
+    part('div', { className: 'row' }, part('h2', {}, title, part('span', { textContent: detail })), ...extra), ...kids);
+  // Single add-ons first: loaded from a folder, or (in a browser, where only the helper's word is known) all of them.
+  const single = here.filter((a) => !a.source || !markets.some((m) => m.source === a.source));
+  const groups = single.length ? [group(inApp ? 'On their own' : 'Add-ons', inApp ? 'added one at a time' : '', [], ...single.map((a) => rows[a.name]))] : [];
+  // Then each marketplace: what is installed from it, and what else it offers.
+  for (const m of markets) {
+    const drop = part('button', { type: 'button', textContent: 'Remove', title: 'Forget this marketplace. What is installed from it stays.' });
     drop.onclick = () => appTask('addonsNote', [drop], 'Removing…', () => window.opensing.addons.removeMarket(m.source)).finally(loadAddons);
-    return part('div', { className: 'market' },
-      part('div', { className: 'row' }, part('span', {}, part('strong', { textContent: m.name }), part('span', { className: 'note', textContent: m.name === m.source ? '' : `  ${m.source}` })), drop),
+    const from = here.filter((a) => a.source === m.source);
+    groups.push(group(m.name, m.name === m.source ? 'marketplace' : m.source, [drop],
       ...(m.error ? [part('p', { className: 'note', textContent: m.error })] : []),
-      ...m.addons.map((x) => {
-        const mine = here.find((a) => a.name === x.name);
-        const get = part('button', { type: 'button', textContent: 'Install', hidden: !!mine });
-        get.onclick = () => appTask('addonsNote', [get], 'Installing. This can take a minute…', () => window.opensing.addons.install(m.source, x.name)).finally(loadAddons);
-        return part('div', { className: 'row' }, part('span', {}, part('strong', { textContent: x.title }), ` ${x.version}`, part('br'), part('span', { className: 'note', textContent: x.description })),
-          mine ? part('span', { className: 'note', textContent: 'Installed' }) : get);
-      }));
-  }));
+      ...from.map((a) => rows[a.name]),
+      ...m.addons.filter((x) => !here.some((a) => a.name === x.name)).map((x) => {
+        const get = part('button', { type: 'button', className: 'primary', textContent: 'Add' });
+        get.onclick = () => appTask('addonsNote', [get], 'Adding it. This can take a minute…', () => window.opensing.addons.install(m.source, x.name)).finally(loadAddons);
+        return part('div', { className: 'offer' }, part('span', {}, part('strong', { textContent: x.title }), part('small', { textContent: ` ${x.version}` }), part('br'), part('span', { className: 'note', textContent: x.description })), get);
+      }),
+      ...(!m.error && !from.length && !m.addons.length ? [part('p', { className: 'note', textContent: 'This marketplace has no add-ons.' })] : [])));
+  }
+  $('addonList').replaceChildren(...groups);
 }
 $('marketForm').onsubmit = (e) => {
   e.preventDefault();
@@ -1351,7 +1380,7 @@ $('marketForm').onsubmit = (e) => {
 };
 $('addonFolder').onclick = () => appTask('addonsNote', [$('addonFolder')], 'Choose the add-on’s folder…', () => window.opensing.addons.folder()).finally(loadAddons);
 $('addonToastNo').onclick = () => { $('addonToast').hidden = true; };
-$('secretHide').onclick = () => { send({ type: 'set', banana: false }); settings(true); };
+$('secretHide').onclick = () => send({ type: 'set', banana: false });
 // Tickling the version: it tries very hard to keep its secret, then gives in on the 16th click.
 const TICKLES = {
   2: 'Hey! That tickles.', 4: 'Please stop tickling me.', 6: 'I don’t want to spill it…', 8: 'I’m not allowed, you know.',
@@ -1388,10 +1417,9 @@ $('version').onclick = () => {
   if (versionClicks < 16) return TICKLES[versionClicks] && tickle(TICKLES[versionClicks]);
   versionClicks = 0;
   send({ type: 'set', banana: true });
-  tickle('Fine, fine! Here’s my secret setting.');
+  tickle('Fine, fine! Look in Add-ons.');
   bananaRain();
   loadAddons();
-  setTimeout(() => $('addonsCard').scrollIntoView({ block: 'nearest' }), 300);
 };
 
 function showMaker() {

@@ -152,7 +152,7 @@ def create(rate):                    # once per microphone, each time the microp
 Handlers are called from the helper's threads. Start your own `threading.Thread(daemon=True)` for anything slow or
 repeating.
 
-### `opensing.card(note="", fields=(), actions=(), status=None)`: the add-on's card in Settings
+### `opensing.card(note="", fields=(), actions=(), status=None)`: the add-on's card, in the Add-ons tab
 
 ```python
 opensing.card(
@@ -281,8 +281,8 @@ Under `try`, the add-on's settings are real and stay between runs: they are in `
 the repo copy (delete it to start clean), and secrets go to this computer's keychain. `try` writes nothing into the
 add-on's folder.
 `try` does not start OpenSing: `"ready"` never happens, `opensing.server` is `None`, and `song_made` is never sent.
-So code that needs the server can only be tried in the app: tell the person to use Settings, Add-ons, **Load from a
-folder**. After that, saving a file reloads the add-on in the running app within a second or two; no restart.
+So code that needs the server can only be tried in the app: tell the person to open the Add-ons tab and choose **Add one
+from a folder**. After that, saving a file reloads the add-on in the running app within a second or two; no restart.
 
 Three working add-ons are in `examples/addons`: `hello` (a card, a setting, a store, an event; read it first),
 `tremolo` (an effect, a preset, a slider field) and `lrc-songs` (a file type, lyrics, a last step and two switches in

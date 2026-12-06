@@ -21,7 +21,7 @@ There are three, each a complete add-on:
 
 | Example | What it shows |
 |---|---|
-| `examples/addons/hello` | A card in Settings, one saved value, a store with one short song, an event |
+| `examples/addons/hello` | A card with a setting, a store with one short song, an event |
 | `examples/addons/tremolo` | A voice effect, a preset that uses it, a slider on its card |
 | `examples/addons/lrc-songs` | Several parts in one: a file type, a place to find lyrics, a last step, two switches |
 
@@ -29,9 +29,9 @@ Start with `hello`.
 
 In OpenSing:
 
-1. Open Settings and go to **Add-ons** at the end.
-2. Choose **Load from a folder** and pick `examples/addons/hello`.
-3. A card called Hello appears. Type a greeting and choose Save.
+1. Open the **Add-ons** tab.
+2. Choose **Add one from a folder** and pick `examples/addons/hello`.
+3. Hello appears under "On their own". Click it to open it, type a greeting and choose Save.
 4. Open Add a song, search for "hello", and add the result. It plays, with its words.
 
 A folder loaded this way is read from where it is, and OpenSing watches it: save a change to any of its files and
@@ -128,7 +128,7 @@ all around one idea. Its card says what it adds.
 | [A last step](#a-last-step-when-a-song-is-made) | How a song is made |
 | [A voice effect](#a-voice-effect) and [a preset](#a-preset) | The microphones |
 | [Events](#events) | Things that happen at the party |
-| [A card](#a-card-in-settings) | Settings |
+| [A card](#a-card) | Its own settings |
 
 ### A source: somewhere songs come from
 
@@ -253,7 +253,9 @@ opensing.on("song_made", lambda song: ...)   # a song was just made here, or sup
 
 Handlers run in the helper's own threads, so start a thread of your own for anything slow.
 
-### A card in Settings
+### A card
+
+Each add-on has a row in the Add-ons tab that opens to show its card: what it is, its settings and its buttons.
 
 ```python
 opensing.card(

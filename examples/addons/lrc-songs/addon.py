@@ -8,7 +8,7 @@ files of timed lyrics that many music collections have next to their songs ("Art
      words and their timing, not the ones it would look up.
   3. A last step. After OpenSing has made a song and timed its words, it can write them as an .lrc next to the
      song's file, for other players. Off until the host turns it on, because it writes into their music folder.
-  4. A card in Settings with a switch for each.
+  4. A card with a switch for each.
 
     python helper/addons.py try examples/addons/lrc-songs
     python helper/addons.py try examples/addons/lrc-songs read "C:/Music/Artist - Song.lrc"

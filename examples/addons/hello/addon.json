@@ -1,7 +1,7 @@
 {
   "name": "hello",
   "title": "Hello",
-  "description": "The smallest add-on that does something: a card in Settings, one saved value, and one extra result in Add a song.",
+  "description": "The smallest add-on that does something: a card with one saved value, and a store with one short song.",
   "version": "1.0.0",
   "api": 1
 }

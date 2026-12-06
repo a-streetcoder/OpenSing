@@ -157,25 +157,24 @@ try {
   // has been clicked 16 times. Add-ons have their own section at the end.
   const cardTops = () => admin.js(`[...document.querySelectorAll('#settingsPanel .card:not([hidden])')].map((c) => { const r = c.getBoundingClientRect(); return [Math.round(r.left), Math.round(r.top), Math.round(r.height)]; })`);
   assert.equal(await admin.js(`document.getElementById('secretHide').hidden`), true, 'the secret is hidden');
-  assert.equal(await admin.js(`document.querySelectorAll('#addonCards .card').length`), 2, 'the add-on the helper loaded has a card, before the card that finds more');
-  assert.match(await admin.js(`document.querySelector('#addonCards .addon').textContent`), /Hello1\.0\.0An example\.It adds: the effect Tremolo, XYZ files \(\.xyz\)\.It says: <b>Hello<\/b>/, 'drawn from what it says, as text');
+  const rowText = await admin.js(`document.querySelector('#addonList details.addon').textContent`);
+  for (const part of ['Hello', '1.0.0', 'An example.', 'It adds: the effect Tremolo, XYZ files (.xyz).', 'It says: <b>Hello</b>']) assert.ok(rowText.includes(part), `the add-on the helper loaded has a row in the Add-ons tab, drawn from what it says, as text: ${part}`);
   await admin.js(`for (let i = 0; i < 16; i++) document.getElementById('version').click(); 1`);
   await admin.until(`!document.getElementById('secretHide').hidden`);
-  assert.equal(await admin.text('tickle'), 'Fine, fine! Here’s my secret setting.');
+  assert.equal(await admin.text('tickle'), 'Fine, fine! Look in Add-ons.');
   assert.ok(await admin.js(`document.querySelectorAll('.banana').length`) > 0, 'bananas rain');
   await sleep(1200);
   await admin.shot('admin-bananas');
   for (const [w, h] of [[2560, 1300], [1269, 800], [1440, 900]]) {
     await admin.cdp('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile: false });
     await sleep(300);
-    const [making, folder, modal, phone, addons] = await cardTops();
+    const [making, folder, modal, phone] = await cardTops();
     assert.ok(making[1] === folder[1] && folder[1] === modal[1] && making[2] === folder[2] && folder[2] === modal[2], `the first row's cards line up at ${w}px: ${JSON.stringify([making, folder, modal])}`);
     assert.ok(phone[0] === making[0] && phone[1] > making[1], `Admin on another device starts the second row at ${w}px`);
-    assert.ok(addons[1] > phone[1] && addons[0] === making[0], `Add-ons start below, on the left, at ${w}px`);
     await admin.shot(`admin-settings-${w}`);
   }
   // Hide it again locks the secret for the whole party; the later checks need it unlocked, so it's unlocked again.
-  await admin.click(`document.getElementById('secretHide')`);
+  await admin.js(`document.getElementById('secretHide').click(); 1`); // it is in the Add-ons tab
   await admin.until(`document.getElementById('secretHide').hidden`);
   await admin.js(`for (let i = 0; i < 16; i++) document.getElementById('version').click(); 1`);
   await admin.until(`!document.getElementById('secretHide').hidden`);
@@ -824,25 +823,30 @@ try {
   })()` });
   await inApp.cdp('Page.navigate', { url: `${BASE}/admin#key=${KEY}&join=127.0.0.1:8798` });
   await inApp.until(`document.getElementById('gear') && document.getElementById('helperState')`);
-  await inApp.click(`document.getElementById('gear')`);
-  await inApp.until(`document.querySelectorAll('#addonCards .addon').length === 2`);
+  await inApp.click(`document.getElementById('tab-addons')`);
+  await inApp.until(`document.querySelectorAll('#addonList details.addon').length === 2`);
   const words = (find) => inApp.js(`${find}.innerText`).then((t) => t.split(/\s+/).join(' '));
   const has = (text, parts, what) => { for (const part of parts) assert.ok(text.includes(part), `${what}: “${part}” in “${text}”`); };
-  has(await words(`document.querySelectorAll('#addonCards .addon')[0]`), ['Hello', '1.0.0', 'An example.', 'It says: <b>Hello</b>', 'Greeting', 'Save', 'On', 'Update to 1.1.0', 'Remove'], 'an add-on’s card');
-  has(await words(`document.querySelectorAll('#addonCards .addon')[1]`), ['Sleepy', '0.1.0, from a folder', 'One that is switched off.', 'Switched off.', 'Forget it'], 'one that is off, from a folder');
-  has(await words(`document.getElementById('marketList')`), ['Someone’s add-ons', 'someone/addons', 'Hello 1.1.0', 'Installed', 'Other 2.0.0', 'Another one.', 'Install'], 'what a marketplace offers');
-  await inApp.type('#addonCards .addon input[type=text]', 'Ciao');
-  await inApp.click(`[...document.querySelectorAll('#addonCards .addon button')].find((b) => b.textContent === 'Save')`);
+  // Single ones first, then each marketplace. A row is closed until it's clicked: its name and how it is.
+  has(await words(`document.querySelectorAll('#addonList .group')[0]`), ['On their own', 'Sleepy', '0.1.0', 'Switched off.'], 'the single add-ons, closed');
+  has(await words(`document.querySelectorAll('#addonList .group')[1]`), ['Someone’s add-ons', 'someone/addons', 'Remove', 'Hello', '1.0.0', 'It says: <b>Hello</b>', 'Other', '2.0.0', 'Another one.', 'Add'], 'a marketplace: what is installed from it and what it offers');
+  assert.ok(!(await words(`document.getElementById('addonList')`)).includes('Greeting'), 'a closed row keeps its settings to itself');
+  await inApp.click(`[...document.querySelectorAll('#addonList summary')].find((s) => s.textContent.startsWith('Hello'))`);
+  await inApp.click(`[...document.querySelectorAll('#addonList summary')].find((s) => s.textContent.startsWith('Sleepy'))`);
+  has(await words(`document.querySelector('#addonList details.addon[data-name=hello]')`), ['An example.', 'It adds: the effect Tremolo', 'Greeting', 'Save', 'On', 'Update to 1.1.0', 'Remove'], 'an open row: its settings and managing it');
+  has(await words(`document.querySelector('#addonList details.addon[data-name=sleepy]')`), ['One that is switched off.', 'Forget it'], 'one that is off, from a folder');
+  await inApp.type('#addonList details.addon input[type=text]', 'Ciao');
+  await inApp.click(`[...document.querySelectorAll('#addonList details.addon button')].find((b) => b.textContent === 'Save')`);
   await inApp.until(`document.getElementById('addonNote-hello').textContent === 'Saved.'`);
   assert.deepEqual(await inApp.js(`window.opensing.calls[0]`), ['run', 'hello', 'save', { greeting: 'Ciao', mode: 'two', loud: false, speed: 5 }], 'text, a choice, a switch and a slider');
-  await inApp.click(`[...document.querySelectorAll('#marketList button')].find((b) => b.textContent === 'Install' && !b.hidden)`);
+  assert.ok(await inApp.js(`document.querySelector('#addonList details.addon[data-name=hello]').open`), 'the row stays open when the list is drawn again');
+  await inApp.click(`document.querySelector('#addonList .offer button')`);
   await inApp.until(`window.opensing.calls.some((c) => c[0] === 'install')`);
   assert.deepEqual(await inApp.js(`window.opensing.calls.find((c) => c[0] === 'install')`), ['install', 'someone/addons', 'other']);
-  await inApp.js(`document.getElementById('addonsTitle').scrollIntoView(); 1`);
+  await inApp.js(`scrollTo(0, 0); 1`);
   await sleep(300);
   await inApp.shot('admin-addons-app');
-  // Only the section is measured: this stand-in for the app has no window buttons, which the top bar leaves room for.
-  assert.equal(await inApp.js(`(() => { const p = document.getElementById('settingsPanel'); return Math.max(0, ...[...p.querySelectorAll('.card')].map((c) => Math.round(c.getBoundingClientRect().right - p.getBoundingClientRect().right))); })()`), 0, 'the Add-ons section fits');
+  assert.equal(await inApp.js(`(() => { const p = document.getElementById('addonsPanel'); return Math.max(0, ...[...p.querySelectorAll('.card')].map((c) => Math.round(c.getBoundingClientRect().right - p.getBoundingClientRect().right))); })()`), 0, 'the Add-ons tab fits');
 
   for (const [w, h] of [[1100, 700], [800, 900], [390, 844]]) {
     await admin.cdp('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile: w < 500 });

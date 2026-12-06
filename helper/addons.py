@@ -18,7 +18,7 @@ add-on as it starts and calls its setup(opensing) once. There the add-on says wh
     opensing.effect(name, label, create, tip)    an effect on the microphones, with a slider of its own
     opensing.preset(name, amounts)               a ready-made mix of effects
     opensing.on(event, function)                 "ready" and "song_made"
-    opensing.card(note, fields, actions, status) its card in Settings, drawn by the app
+    opensing.card(note, fields, actions, status) its card in the Add-ons tab, drawn by the app
 
 One add-on may offer any number of these: they are parts to build with, not kinds of add-on.
     opensing.settings, opensing.secrets          its own saved values, and the computer's keychain
@@ -171,7 +171,7 @@ class Addon:
         self._handlers.setdefault(event, []).append(function)
 
     def card(self, note="", fields=(), actions=(), status=None):
-        """The add-on's card in Settings. The app draws it; no code of the add-on runs in the page.
+        """The add-on's card, in the Add-ons tab. The app draws it; no code of the add-on runs in the page.
         fields: [{"name", "label", "kind"}], kind being "text" (the usual; with "placeholder"), "secret" (a password),
         "choice" (with "options": ["a", "b"] or [{"value", "label"}]), "switch" (on or off), or "slider" (with
         "min", "max", "step"). run(values) gets text for the first three, True or False, or a number.

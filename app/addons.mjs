@@ -89,7 +89,7 @@ export function addons({ data, root, ipcMain, mine, confirm, runPython, chooseFo
     } finally { rmSync(fresh, { recursive: true, force: true }); }
   }
 
-  // Everything the Add-ons section shows: what's here, and what each marketplace offers.
+  // Everything the Add-ons tab shows: what's here, and what each marketplace offers.
   async function list() {
     const s = read();
     const here = [
@@ -116,7 +116,7 @@ export function addons({ data, root, ipcMain, mine, confirm, runPython, chooseFo
     const s = read();
     if (s.sources.includes(source)) return;
     const m = await market(source, true);
-    if (!sure && !(await confirm(`Add the marketplace “${m.name}”?`, `Its add-ons will be offered in Settings. ${WARNING}`, 'Add it', 'Cancel'))) return cancelled;
+    if (!sure && !(await confirm(`Add the marketplace “${m.name}”?`, `Its add-ons will be offered in the Add-ons tab. ${WARNING}`, 'Add it', 'Cancel'))) return cancelled;
     write({ ...read(), sources: [...s.sources, source] });
   }));
   ipcMain.handle('addons-market-remove', done((source) => { const s = read(); write({ ...s, sources: s.sources.filter((x) => x !== source) }); }));
