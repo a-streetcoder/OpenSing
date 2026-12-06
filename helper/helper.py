@@ -23,6 +23,9 @@ sys.path.append(str(make.DATA / "addon"))
 
 # The external search add-on (banana.py) needs yt-dlp. Without it, songs come from uploaded files only.
 banana = __import__("banana") if importlib.util.find_spec("yt_dlp") and importlib.util.find_spec("banana") else None
+# An optional add-on module for this computer's helper. Nothing ships one.
+if importlib.util.find_spec("extra"):
+    __import__("extra")
 NO_SEARCH = "External search isn't installed. Add songs from audio files instead"
 
 # Modal (requirements-modal.txt) makes songs on its graphics cards. Its key is kept encrypted by the operating system
