@@ -418,6 +418,9 @@ def status():       # -> {"text", "values", "hide", "labels", "attention"}, ever
   change at any time. Keys: `text` (the line under the note), `values`
   (`{field: text}` to fill the fields), `hide` (action names to leave out), `labels` (`{action: label}`),
   `attention` (`{"text": ..., "action": name}`, shown in a box when OpenSing opens).
+- `"advanced": True` on a field or an action keeps it under an **Advanced** heading that is closed until the host
+  opens it: the manual way, the rarely needed. `opensing.card(..., guide="https://...")` shows a link, Instructions
+  (inside Advanced when there is one). Keep the card's first view to what most hosts need: one main button.
 - Everything is shown as plain text. Field kinds: `text`, `secret`, `choice`, `switch`, `slider`. In `status()`,
   `values` fills them: text for the first three, `True`/`False` for a switch, a number for a slider.
 - The card also lists, by itself, what the add-on adds ("It adds: the effect Tremolo, …").

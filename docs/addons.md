@@ -578,6 +578,10 @@ three, `True` or `False` for a switch, and a number for a slider.
 | `labels` | `{action: label}` to rename a button for now. |
 | `attention` | `{"text": ..., "action": name}`: shown in a box when OpenSing opens, with that action's button. For "you need to sign in again". |
 
+A field or an action with `"advanced": True` waits under an **Advanced** heading, closed until the host opens it,
+and `opensing.card(..., guide="https://...")` adds a link to your instructions. Use them to keep the card to one
+main button: `addons/party-link` does.
+
 ### Saved values, secrets, and problems
 
 ```python

@@ -349,6 +349,11 @@
   details.addon > :not(summary) { margin-top: 12px; }
   details.addon form { display: grid; gap: 10px; }
   details.addon form label:not(.check) { display: grid; gap: 6px; font-weight: 600; }
+  details.addon details.more { display: grid; gap: 10px; padding-top: 10px; border-top: 2px solid #000; }
+  details.addon details.more > summary { cursor: pointer; font-weight: 700; color: var(--muted); }
+  details.addon details.more[open] > summary { margin-bottom: 4px; }
+  details.addon details.more > * + * { margin-top: 10px; }
+  details.addon details.more label { display: grid; gap: 6px; font-weight: 600; }
   details.addon form select { min-height: 44px; padding: 6px 10px; font: inherit; }
   details.addon form output { font-weight: 800; }
   details.addon .manage { padding-top: 10px; border-top: 2px solid #000; }
@@ -1305,6 +1310,7 @@ function showAddons() {
   addonDrawn = drawn;
   const typed = Object.fromEntries([...$('addonList').querySelectorAll('[data-key]')].filter((i) => i.dataset.dirty).map((i) => [i.dataset.key, i.type === 'checkbox' ? i.checked : i.value]));
   const open = new Set([...$('addonList').querySelectorAll('details.addon[open]')].map((d) => d.dataset.name));
+  const openMore = new Set([...$('addonList').querySelectorAll('details.more[open]')].map((d) => d.dataset.more));
   const rows = {};
   for (const a of here) {
     const l = a.off ? null : live[a.name], status = l?.status ?? {}, hide = status.hide ?? [];
@@ -1323,11 +1329,13 @@ function showAddons() {
       box.dataset.kind = f.kind ?? 'text';
       const shown = f.kind === 'slider' ? part('output', { textContent: box.value }) : '';
       if (shown) box.oninput = () => { shown.textContent = box.value; };
-      return f.kind === 'switch' ? part('label', { className: 'check' }, box, ` ${f.label ?? f.name}`) : part('label', {}, `${f.label ?? f.name} `, shown, box);
+      const input = f.kind === 'switch' ? part('label', { className: 'check' }, box, ` ${f.label ?? f.name}`) : part('label', {}, `${f.label ?? f.name} `, shown, box);
+      input.dataset.advanced = f.advanced ? '1' : '';
+      return input;
     });
     const boxes = inputs.map((i) => i.querySelector('[data-key]'));
     const values = () => Object.fromEntries(boxes.map((b) => [b.name, b.dataset.kind === 'switch' ? b.checked : b.dataset.kind === 'slider' ? +b.value : b.value]));
-    const buttons = (l?.actions ?? []).filter((x) => !hide.includes(x.name)).map((x) => part('button', { type: 'button', className: x.primary ? 'primary' : '', textContent: status.labels?.[x.name] ?? x.label ?? x.name }));
+    const buttons = (l?.actions ?? []).filter((x) => !hide.includes(x.name)).map((x) => { const b = part('button', { type: 'button', className: x.primary ? 'primary' : '', textContent: status.labels?.[x.name] ?? x.label ?? x.name }); b.dataset.advanced = x.advanced ? '1' : ''; return b; });
     (l?.actions ?? []).filter((x) => !hide.includes(x.name)).forEach((x, i) => {
       buttons[i].onclick = () => addonTask(a.name, buttons, 'Working on it…', () => window.opensing.addons.run(a.name, x.name, values()), true);
     });
@@ -1341,7 +1349,15 @@ function showAddons() {
     if (fresh) fresh.onclick = () => addonTask(a.name, [fresh], 'Updating…', () => window.opensing.addons.install(a.source, a.name));
     const gone = part('button', { type: 'button', textContent: a.folder ? 'Forget it' : 'Remove' });
     gone.onclick = () => addonTask(a.name, [gone], 'Removing…', () => window.opensing.addons.remove(a.name));
-    const form = part('form', { hidden: !inApp || (!inputs.length && !buttons.length) }, ...inputs, part('div', { className: 'row' }, ...buttons));
+    // What the add-on marked advanced (the manual way, the rarely needed) waits under a heading of its own, closed
+    // until the host opens it, with the add-on's instructions as a link. OpenSing draws it, as it does the rest.
+    const plain = (x) => !x.dataset.advanced, deep = (x) => !!x.dataset.advanced;
+    const guide = /^https:\/\//.test(l?.guide ?? '') ? part('a', { href: l.guide, target: '_blank', rel: 'noreferrer', textContent: 'Instructions' }) : null;
+    const more = inputs.some(deep) || buttons.some(deep) ? part('details', { className: 'more', open: openMore.has(a.name) }, part('summary', { textContent: 'Advanced' }),
+      ...(guide ? [part('p', { className: 'note' }, guide)] : []), ...inputs.filter(deep), part('div', { className: 'row' }, ...buttons.filter(deep))) : null;
+    if (more) more.dataset.more = a.name;
+    const form = part('form', { hidden: !inApp || (!inputs.length && !buttons.length) }, ...inputs.filter(plain), part('div', { className: 'row' }, ...buttons.filter(plain)),
+      ...(more ? [more] : guide ? [part('p', { className: 'note' }, guide)] : []));
     form.oninput = (e) => { if (e.target.dataset.key) e.target.dataset.dirty = '1'; };
     form.onsubmit = (e) => { e.preventDefault(); buttons.find((b) => b.className === 'primary')?.click(); };
     // One row, closed until it's clicked: its name and how it is. Open, its own settings and the ways to manage it.

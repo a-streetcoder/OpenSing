@@ -121,8 +121,8 @@ try {
       ...['two', 'three'].map((id) => ({ id, title: `More ${id}`, note: 'Another add-on’s card.', fields: [], actions: [{ name: 'go', label: 'Go', primary: true }] }))],
     addons: { hello: { title: 'Hello', version: '1.0.0', error: '', look: true, note: 'An example.', adds: ['the effect Tremolo', 'XYZ files (.xyz)'],
       fields: [{ name: 'greeting', label: 'Greeting' }, { name: 'mode', label: 'Mode', kind: 'choice', options: ['one', { value: 'two', label: 'Two' }] },
-        { name: 'loud', label: 'Loud', kind: 'switch' }, { name: 'speed', label: 'Speed', kind: 'slider', min: 1, max: 12 }],
-      actions: [{ name: 'save', label: 'Save', primary: true }], status: { text: 'It says: <b>Hello</b>', values: { mode: 'two', speed: 5 } } } } }));
+        { name: 'loud', label: 'Loud', kind: 'switch' }, { name: 'speed', label: 'Speed', kind: 'slider', min: 1, max: 12 }, { name: 'byhand', label: 'By hand', advanced: true }],
+      guide: 'https://example.com/guide', actions: [{ name: 'save', label: 'Save', primary: true }, { name: 'manual', label: 'Do it by hand', advanced: true }], status: { text: 'It says: <b>Hello</b>', values: { mode: 'two', speed: 5 } } } } }));
   helper.onmessage = (e) => {
     const m = JSON.parse(e.data);
     if (m.type === 'files') helper.send(JSON.stringify({ type: 'files', rid: m.rid, q: m.q, items: m.q === 'zombie' ? [{ id: 'fAbCdEfGhIj', title: 'Zombie', artist: 'The Cranberries', duration: 306 }] : m.q === 'the' ? SITE_SONGS : [] }));
@@ -968,7 +968,7 @@ try {
   await inApp.type('#addonList details.addon input[type=text]', 'Ciao');
   await inApp.click(`[...document.querySelectorAll('#addonList details.addon button')].find((b) => b.textContent === 'Save')`);
   await inApp.until(`document.getElementById('addonNote-hello').textContent === 'Saved.'`);
-  assert.deepEqual(await inApp.js(`window.opensing.calls.find((c) => c[0] === 'run')`), ['run', 'hello', 'save', { greeting: 'Ciao', mode: 'two', loud: false, speed: 5 }], 'text, a choice, a switch and a slider');
+  assert.deepEqual(await inApp.js(`window.opensing.calls.find((c) => c[0] === 'run')`), ['run', 'hello', 'save', { byhand: '', greeting: 'Ciao', mode: 'two', loud: false, speed: 5 }], 'text, a choice, a switch and a slider');
   assert.ok(await inApp.js(`document.querySelector('#addonList details.addon[data-name=hello]').open`), 'the row stays open when the list is drawn again');
   await inApp.click(`document.querySelector('#addonList .offer button')`);
   await inApp.until(`window.opensing.calls.some((c) => c[0] === 'install')`);
@@ -977,6 +977,12 @@ try {
   await sleep(300);
   await inApp.shot('admin-addons-app');
   assert.equal(await inApp.text('addonToastTitle'), 'An add-on has an update', 'an update is announced when OpenSing opens');
+  // What an add-on marked advanced waits under a closed heading, with its instructions as a link; the rest is as before.
+  await inApp.until(`!!document.querySelector('#addonList details.addon details.more')`);
+  assert.deepEqual(await inApp.js(`(() => { const row = document.querySelector('#addonList details.addon[data-name=hello]'), more = row.querySelector('details.more');
+    return [more.open, more.querySelector('summary').textContent, [...more.querySelectorAll('input')].map((i) => i.name), [...more.querySelectorAll('button')].map((b) => b.textContent),
+      more.querySelector('a').href, [...row.querySelectorAll('form > .row button')].map((b) => b.textContent), !!row.querySelector('form > label input[name=greeting]')]; })()`),
+    [false, 'Advanced', ['byhand'], ['Do it by hand'], 'https://example.com/guide', ['Save'], true]);
   assert.equal(await inApp.js(`(() => { const p = document.getElementById('addonsPanel'); return Math.max(0, ...[...p.querySelectorAll('.card')].map((c) => Math.round(c.getBoundingClientRect().right - p.getBoundingClientRect().right))); })()`), 0, 'the Add-ons tab fits');
 
   for (const [w, h] of [[1100, 700], [800, 900], [390, 844]]) {

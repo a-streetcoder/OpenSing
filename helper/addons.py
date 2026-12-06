@@ -414,16 +414,18 @@ class Addon:
         {"id", "title", "artist", "duration", "lyrics"}, and its files can be read from opensing.server."""
         self._handlers.setdefault(event, []).append(function)
 
-    def card(self, note="", fields=(), actions=(), status=None):
+    def card(self, note="", fields=(), actions=(), status=None, guide=None):
         """The add-on's card, in the Add-ons tab. The app draws it; no code of the add-on runs in the page.
         fields: [{"name", "label", "kind"}], kind being "text" (the usual; with "placeholder"), "secret" (a password),
         "choice" (with "options": ["a", "b"] or [{"value", "label"}]), "switch" (on or off), or "slider" (with
         "min", "max", "step"). run(values) gets text for the first three, True or False, or a number.
         actions: [{"name", "label", "run": function, "primary": True for the main one}]. run(values) gets the
         fields as a dict and returns a line to show, or raises opensing.Problem.
+        A field or an action with "advanced": True is kept under an Advanced heading that is closed until the host
+        opens it: the manual way, the rarely needed. guide: an https address of instructions, shown as a link.
         status() returns {"text": a line, "values": {field: text}, "hide": [action names], "labels": {action: label},
         "attention": {"text": ..., "action": name}}, all optional. attention is shown when OpenSing opens."""
-        self._card = {"note": str(note), "fields": list(fields), "actions": list(actions), "status": status}
+        self._card = {"note": str(note), "fields": list(fields), "actions": list(actions), "status": status, "guide": str(guide or "")}
 
     def log(self, text):
         logging.warning("%s: %s", self.title, text)
@@ -795,9 +797,11 @@ def report():
         if a._card:
             c = a._card
             says["note"] = c["note"][:1000]
-            says["fields"] = [{k: f[k] for k in ("name", "label", "placeholder", "secret", "kind", "options", "min", "max", "step") if k in f}
+            says["fields"] = [{k: f[k] for k in ("name", "label", "placeholder", "secret", "kind", "options", "min", "max", "step", "advanced") if k in f}
                               for f in c["fields"][:12]]
-            says["actions"] = [{k: x[k] for k in ("name", "label", "primary") if k in x} for x in c["actions"][:6]]
+            says["actions"] = [{k: x[k] for k in ("name", "label", "primary", "advanced") if k in x} for x in c["actions"][:6]]
+            if c.get("guide", "").startswith("https://"):
+                says["guide"] = c["guide"][:300]
             try:
                 says["status"] = (c["status"]() if c["status"] else None) or {}
             except Exception as e:
@@ -1220,7 +1224,7 @@ def check():
             lines, ok = try_out(*args)
             assert ok is right and has in "\n".join(lines), (args[1:], ok, lines)
         # The second example: an effect, a preset that uses it, and a slider on its card.
-        tremolo = example.parent / "tremolo"
+        tremolo = example.parent.parent.parent / "addons" / "tremolo"
         lines, ok = try_out(tremolo)
         assert ok and "the effect Tremolo (in the Sound tab" in lines[0] and "the preset Wobbly" in lines[0], lines
         assert try_out(tremolo, "save", ["speed=8"])[0][0].startswith("Saved.")
@@ -1228,7 +1232,7 @@ def check():
         assert effects()[0]["id"] == "fx-tremolo" and presets() == {"Wobbly": {"rev": 20, "fx-tremolo": 60}}
         # The third: a file type, a place to find lyrics and a last step, around .lrc files.
         import shutil
-        lrc = example.parent / "lrc-songs"
+        lrc = example.parent.parent.parent / "addons" / "lrc-songs"
         assert "music with .lrc words files (.lrc), a place to find lyrics, a last step when a song is made" in try_out(lrc)[0][0]
         music = tmp / "music"
         music.mkdir()

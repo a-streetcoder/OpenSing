@@ -16,7 +16,7 @@ has **Wi-Fi only** and **Open to anywhere**.
 You need a free [Cloudflare account](https://dash.cloudflare.com/sign-up) and a GitHub or GitLab account (Cloudflare
 keeps a copy of the Worker's code there).
 
-1. In OpenSing: the **Add-ons** tab, **Party link**, **Deploy to Cloudflare**. OpenSing makes a pass that only your
+1. In OpenSing: the **Add-ons** tab, **Party link**, **Deploy with Cloudflare**. OpenSing makes a pass that only your
    computer and the Worker will know, puts it on your clipboard, and opens Cloudflare in your browser.
 
    The same page, if you are reading this somewhere else:
@@ -28,8 +28,8 @@ keeps a copy of the Worker's code there).
    **Connect it to OpenSing on this computer**. Press it, on the computer OpenSing runs on. OpenSing checks that the
    Worker holds your pass and saves its address.
 
-If that link can't reach OpenSing (another computer, or more than fifteen minutes later), type the address in **The
-Worker's address** on the card and press **Save and check** instead.
+If that link can't reach OpenSing (another computer, or more than fifteen minutes later), open **Advanced** on the card, type the address in
+**The Worker's address** and press **Save and check** instead.
 
 From then on, when OpenSing starts, the TV shows that address and its QR code opens it.
 
@@ -37,8 +37,8 @@ From then on, when OpenSing starts, the TV shows that address and its QR code op
 
 1. Make an API token at [dash.cloudflare.com](https://dash.cloudflare.com/profile/api-tokens): **Create Token**, the
    template **Edit Cloudflare Workers**. Copy the token it shows.
-2. On the Party link card, paste it in **Without GitHub: a Cloudflare API token** and press **Set it up with the
-   token**. OpenSing puts the Worker on your account itself and fills in the address.
+2. On the Party link card, open **Advanced**, paste it in **Or, without GitHub: a Cloudflare API token** and press
+   **Set it up with the token**. OpenSing puts the Worker on your account itself and fills in the address.
 
 The token is used once and not kept: you can delete it at Cloudflare afterwards.
 
@@ -49,13 +49,13 @@ For `party.your-domain.com` instead of the `workers.dev` address. The domain mus
 1. Set it up as above first.
 2. At [dash.cloudflare.com](https://dash.cloudflare.com): **Workers & Pages**, the Worker (`opensing-party`), **Settings**, **Domains & Routes**, **Add**, **Custom domain**. Type the address you want, like
    `party.your-domain.com`. Cloudflare makes the DNS record and the certificate.
-3. In OpenSing, on the Party link card, type that address in **The Worker's address**, leave the pass empty (the saved
+3. In OpenSing, on the Party link card, open **Advanced**, type that address in **The Worker's address**, leave the pass empty (the saved
    one is kept) and press **Save and check**.
 
 ## By hand, without a token
 
-[worker/README.md](worker/README.md) deploys the same Worker with Cloudflare's `wrangler` tool. Then type its address
-and pass on the card and press **Save and check**.
+[worker/README.md](worker/README.md) deploys the same Worker with Cloudflare's `wrangler` tool. Then open **Advanced** on the card,
+type its address and pass and press **Save and check**.
 
 ## Stop
 

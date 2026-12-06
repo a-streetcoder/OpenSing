@@ -348,7 +348,7 @@ def setup(opensing):
         address = wait_for_worker(secret, float(os.environ.get("OPENSING_CONNECT_WAIT", 900)), progress)
         if not address:
             return (f"At Cloudflare, give HOST_SECRET your pass ({where[0].lower()}{where[1:]}) and press Deploy. Then type the address it "
-                    "gives you (it ends in workers.dev) in the box above and press Save and check.")
+                    "gives you (it ends in workers.dev) under Advanced and press Save and check.")
         opensing.settings.set("address", address)
         opensing.settings.set("deploying", False)
         return f"Connected. Guests can now join from anywhere at {address.split('//')[1]} while OpenSing is open."
@@ -357,7 +357,7 @@ def setup(opensing):
     def deploy(values, progress):
         token = values.get("token", "").strip()
         if not token:
-            raise opensing.Problem("Paste a Cloudflare API token first. Make one at dash.cloudflare.com: My Profile, API Tokens, "
+            raise opensing.Problem("Paste a Cloudflare API token first (under Advanced). Make one at dash.cloudflare.com: My Profile, API Tokens, "
                                    "Create Token, with the template \"Edit Cloudflare Workers\". It is used once and not kept.")
         try:
             progress("Asking Cloudflare which account this is")
@@ -410,27 +410,26 @@ def setup(opensing):
         address, secret = configured()
         if opensing.settings.get("deploying", False):   # Deploy to Cloudflare was pressed, and no address has been saved since
             using = f" Until then the link still uses {address.split('//')[1]}." if address else ""
-            return {"text": "One step left: type the address Cloudflare gave your Worker (it ends in workers.dev) in the box below "
+            return {"text": "One step left: type the address Cloudflare gave your Worker (it ends in workers.dev) under Advanced "
                             f"and press Save and check.{using}", "values": {"address": address}}
         if not (address and secret):
             return {"text": "Not set up: guests join on your Wi-Fi only.", "values": {"address": address}, "hide": ["forget"]}
         return {"text": live["text"] or f"Set up for {address.split('//')[1]}.", "values": {"address": address}}
 
     opensing.card(
-        note="This opens your party beyond your Wi-Fi: anyone on the internet who has the address and the party's code "
-             "can join as a guest (admin and the host's controls can't be reached that way). It runs through a small "
-             "program, a Worker, on your own Cloudflare account; a free account is enough, and guests get a free address "
-             "that ends in workers.dev. Press Deploy to Cloudflare: your browser opens Cloudflare, which puts the Worker "
-             "on your account (it keeps a copy of its code in your GitHub or GitLab account, so you need one). Then type "
-             "the address it gives you here. No GitHub account, an address of your own domain, or by hand: the guide is "
-             "at github.com/a-streetcoder/OpenSing/tree/main/addons/party-link",
-        fields=[{"name": "address", "label": "The Worker's address, once it is deployed", "placeholder": "https://opensing-party.my-name.workers.dev"},
-                {"name": "pass", "label": "Its pass (leave empty to keep the one OpenSing made)", "kind": "secret"},
-                {"name": "token", "label": "Without GitHub: a Cloudflare API token", "kind": "secret"},
-                {"name": "account", "label": "Account, if that token reaches several", "placeholder": "Its name at Cloudflare"}],
-        actions=[{"name": "button", "label": "Deploy to Cloudflare", "run": button, "primary": True},
-                 {"name": "save", "label": "Save and check", "run": save},
-                 {"name": "deploy", "label": "Set it up with the token", "run": deploy},
+        note="Guests join from anywhere, not only on your Wi-Fi: anyone who has the address and the party's code can join "
+             "as a guest (admin and the host's controls can't be reached that way). It runs through a small program on "
+             "your own Cloudflare account. A free account is enough, and the address is free. Press Deploy with "
+             "Cloudflare: your browser opens Cloudflare, which sets it up (it keeps a copy of the program in your GitHub "
+             "or GitLab account). When it has finished, open the address it gives you and press Connect it to OpenSing.",
+        guide="https://github.com/a-streetcoder/OpenSing/tree/main/addons/party-link#readme",
+        fields=[{"name": "address", "label": "The Worker's address", "placeholder": "https://opensing-party.my-name.workers.dev", "advanced": True},
+                {"name": "pass", "label": "Its pass, HOST_SECRET (leave empty to keep the one OpenSing made)", "kind": "secret", "advanced": True},
+                {"name": "token", "label": "Or, without GitHub: a Cloudflare API token", "kind": "secret", "advanced": True},
+                {"name": "account", "label": "Account, if that token reaches several", "placeholder": "Its name at Cloudflare", "advanced": True}],
+        actions=[{"name": "button", "label": "Deploy with Cloudflare", "run": button, "primary": True},
+                 {"name": "save", "label": "Save and check", "run": save, "advanced": True},
+                 {"name": "deploy", "label": "Set it up with the token", "run": deploy, "advanced": True},
                  {"name": "forget", "label": "Turn off and forget", "run": forget}],
         status=status,
     )
