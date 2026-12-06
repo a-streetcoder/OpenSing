@@ -101,6 +101,12 @@
      that is clear of the lyrics, under the join code's corner. A look can restyle them as .burst. */
   .burst { position: absolute; bottom: 12vh; z-index: 3; display: grid; justify-items: center; font-size: max(34px, 4.2vw); line-height: 1; pointer-events: none; animation: burst-rise 3.2s ease-out forwards; }
   .burst small { font: 700 max(12px, 1.1vw)/1.2 "Anybody", "Arial Narrow", sans-serif; color: var(--pale); text-shadow: 0 0 .4em #000; }
+  /* An add-on's scene (opensing.scene): an empty layer over the page for a few seconds, drawn and moved by that add-on's
+     styles. The join code stays on top. */
+  .scene { position: absolute; inset: 0; z-index: 2; overflow: hidden; pointer-events: none; }
+  .scene b { position: absolute; inset: 40% 0 auto; text-align: center; font-size: 6vw; }
+  .scene i { position: absolute; display: block; }
+  #join { z-index: 3; }
   @keyframes burst-rise { from { opacity: 0; transform: translateY(0) scale(.6); } 12% { opacity: 1; transform: translateY(-6vh) scale(1.1); } to { opacity: 0; transform: translateY(-52vh) scale(1); } }
   @keyframes burst-fade { from, 70% { opacity: 1; } to { opacity: 0; } }
   @media (prefers-reduced-motion: reduce) { .burst { animation-name: burst-fade; } }
@@ -427,6 +433,7 @@ function receive(m) {
   }
   if (m.type === 'look') return wear(m);
   if (m.type === 'burst') return burst(m);
+  if (m.type === 'scene') return scene(m);
   if (m.type !== 'state') return;
   moreGels(m.gels);
   state = m;
@@ -479,14 +486,28 @@ function showJoin({ code }, closed) {
 }
 
 // Something an add-on floats up the screen: a reaction. At most 30 at a time, so the words stay readable.
-function burst({ text, by }) {
+function burst({ text, by, where }) {
   if (document.querySelectorAll('.burst').length >= 30) return;
   const b = el('div', text, 'burst');
   if (by) b.append(el('small', by));
-  b.style.right = `${4 + Math.random() * 22}vw`; // a strip on the right, away from the lyrics
+  // a strip on the right, away from the lyrics; or one on the left; or anywhere across
+  if (where === 'left') b.style.left = `${4 + Math.random() * 22}vw`;
+  else b.style.right = `${where === 'across' ? 4 + Math.random() * 86 : 4 + Math.random() * 22}vw`;
+  b.classList.add(where || 'right');
   b.style.animationDuration = `${2.8 + Math.random() * 1.2}s`;
   b.onanimationend = () => b.remove();
   document.body.append(b);
+}
+
+// An add-on's own animation: a layer with forty empty pieces, which its styles draw and move, taken away afterwards.
+function scene({ name, seconds, text }) {
+  document.querySelector('.scene')?.remove();
+  const layer = el('div', '', `scene scene-${name}`);
+  if (text) layer.append(el('b', text));
+  for (let i = 0; i < 40; i++) layer.append(document.createElement('i'));
+  document.body.append(layer);
+  setTimeout(() => layer.remove(), seconds * 1000);
+  setTimeout(checkLook, 400); // it must not cover the join code either
 }
 
 // A look restyles everything on this page except that guests must still be able to join. If, with the look on, the QR
@@ -501,9 +522,13 @@ function joinShows() {
     const c = getComputedStyle(e);
     if (+c.opacity < 0.95 || c.filter !== 'none' || c.mixBlendMode !== 'normal' || c.clipPath !== 'none') clear = false;
   }
+  // A scene lets clicks through, which would hide it from this test, so it is made solid while the test runs.
+  const layer = document.querySelector('.scene');
+  layer?.style.setProperty('pointer-events', 'auto', 'important');
   for (const [x, y] of [[0.5, 0.5], [0.2, 0.2], [0.8, 0.2], [0.2, 0.8], [0.8, 0.8]]) {
     if (document.elementFromPoint(r.left + r.width * x, r.top + r.height * y) !== box) clear = false; // something is on top of it
   }
+  layer?.style.removeProperty('pointer-events');
   return { shows: clear, size: Math.min(r.width, r.height) };
 }
 function wear({ id, css, logo }) {

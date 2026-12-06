@@ -879,9 +879,22 @@ try {
   }
   wear('#logo { color: rgb(1, 2, 3); }'); // the add-on was mended: it is tried again
   await tv.until(`getComputedStyle(document.getElementById('logo')).color === 'rgb(1, 2, 3)'`, 20000);
+  // An add-on's own animation: OpenSing puts an empty layer on the TV for a few seconds, and the add-on's styles draw
+  // it. Bursts float where the add-on says. A scene that covers the join code takes the add-on's styles off.
+  wear('.scene-fireworks i { width: 10px; height: 10px; background: rgb(255, 0, 0); } .scene-cover { background: #000; z-index: 99 !important; }');
+  await tv.until(`document.getElementById('look').textContent.includes('fireworks')`, 20000);
+  helper.send(JSON.stringify({ type: 'scene', addon: 'hello', name: 'fireworks', seconds: 4, text: 'Bravo!' }));
+  helper.send(JSON.stringify({ type: 'burst', addon: 'hello', text: '👏', where: 'across' }));
+  await tv.until(`document.querySelectorAll('.scene.scene-fireworks i').length === 40 && !!document.querySelector('.burst.across')`);
+  assert.deepEqual(await tv.js(`[document.querySelector('.scene b').textContent, getComputedStyle(document.querySelector('.scene i')).backgroundColor]`), ['Bravo!', 'rgb(255, 0, 0)']);
+  await tv.shot('tv-scene');
+  await tv.until(`!document.querySelector('.scene')`, 8000);
+  helper.send(JSON.stringify({ type: 'scene', addon: 'hello', name: 'cover', seconds: 20 }));
+  await tv.until(`!document.getElementById('look').textContent`, 20000);
+  await admin.until(`document.querySelector('#addonList details.addon').textContent.includes('hid the join code')`);
   wear(null);
   await tv.until(`!document.getElementById('look').textContent`);
-  assert.ok(!(await lookSays()).includes('The TV'), 'with no look, the row says nothing about one');
+  await admin.until(`!document.querySelector('#addonList details.addon').textContent.includes('The TV')`); // with no look, the row says nothing about one
 
   // In the app at the owner's window size: the window buttons take the right of the top bar, the lights stay on one
   // line, and the join info stays in the middle.

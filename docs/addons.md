@@ -30,6 +30,7 @@ There are three, each a complete add-on:
 | Example | What it shows |
 |---|---|
 | `examples/addons/hello` | A card with a setting, a store with one short song, an event |
+| `examples/addons/fireworks` | Applause when a song starts and fireworks when it ends: events, bursts, an animation of its own on the TV |
 | `examples/addons/tremolo` | A voice effect, a preset that uses it, a slider on its card |
 | `examples/addons/lrc-songs` | Several parts in one: a file type, a place to find lyrics, a last step, two switches |
 
@@ -404,6 +405,23 @@ opensing.show("tv", "")                                 # takes it away
 ```python
 opensing.burst("🔥", by="Ann")    # floats up the TV and fades in a few seconds, like a reaction in a video call
 ```
+
+```python
+opensing.burst("👏", where="across", phones=True)   # anywhere across the TV (or "left"), and on every phone too
+opensing.show("tv", "Ann: 42 reactions", seconds=8)  # words that go away by themselves
+```
+
+### An animation of your own on the TV
+
+```python
+opensing.tv_css(css)                                     # in setup: styles for the TV, on top of any look
+opensing.scene("fireworks", seconds=5, text="Bravo!")    # when the moment comes
+```
+
+A scene is an empty layer OpenSing puts over the TV for a few seconds: `<div class="scene scene-fireworks">` with
+the text in a `<b>` and forty empty `<i>` elements. Your styles turn those into sparks, confetti or a curtain and
+move them with CSS animations. Nothing of the add-on's runs on the TV but CSS, and the join code stays on top: a
+scene that covers it takes the add-on's styles off. `examples/addons/fireworks` shows the whole thing.
 
 `burst` is for what happens in the moment: a reaction, a cheer. OpenSing draws and moves it, clear of the lyrics,
 and drops the extra ones when too many come at once, so the screen stays readable.

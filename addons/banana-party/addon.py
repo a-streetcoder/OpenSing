@@ -33,7 +33,6 @@ def setup(opensing):
     opensing.tv_look(logo="Banana Party", css=f"""
         :root {{ --gel: #ffd60a; --gel2: #8fd14f; --both: #ff9f1c; --deep: #2a1b06; --pale: #fff4c2; }}
         body {{ background: radial-gradient(circle at 25% 15%, #7a5410, #2a1b06 70%) !important; }}
-        #logo {{ color: #ffd60a; }}
         #logo::before {{ content: ""; display: inline-block; width: 1.3em; height: 1.3em; margin-right: .3em;
                          vertical-align: -.3em; background: url("{banana}") center / contain no-repeat; }}
         #extra, .box {{ background: #ffd60a; color: #2a1b06; border-color: #2a1b06; }}

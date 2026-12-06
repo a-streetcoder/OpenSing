@@ -296,6 +296,13 @@ try {
   await sleep(300);
   const floated = tv.log.filter((m) => m.type === 'burst');
   assert.deepEqual([floated[0].text, floated[0].by, floated.length <= 12, ann.log.some((m) => m.type === 'burst')], ['🔥', 'Ann', true, false], 'to screens only, and not a flood');
+  // It can go to the phones too, and an add-on's own scene goes to the screens.
+  await sleep(1100);
+  newer.send({ type: 'burst', addon: 'quiz', text: '👏', where: 'across', phones: true });
+  newer.send({ type: 'scene', addon: 'quiz', name: 'fireworks', seconds: 99, text: 'Bravo' });
+  await until(() => ann.log.some((m) => m.type === 'burst' && m.where === 'across'), 'a guest gets it');
+  await until(() => tv.log.some((m) => m.type === 'scene'), 'the TV gets the scene');
+  assert.deepEqual(tv.log.find((m) => m.type === 'scene'), { type: 'scene', name: 'fireworks', seconds: 30, text: 'Bravo' });
   // An add-on can hide its choices on the song being sung: the host's off switch.
   newer.send({ type: 'nowOn', addon: 'quiz', on: false });
   await until(() => ann.state.nowButtons.length === 0, 'hidden');

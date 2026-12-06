@@ -54,6 +54,9 @@
   /* Whose turn it is stays in view while you scroll. */
   #turn { position: sticky; top: 0; z-index: 1; margin-inline: -16px; padding: 12px 16px; background: var(--deep); transition: background-color .3s; overflow-wrap: anywhere; }
   #turn b, #turn span { display: block; }
+  /* A reaction an add-on floats up every phone too (opensing.burst with phones). */
+  .burst { position: fixed; bottom: 18vh; z-index: 5; font-size: 2.2rem; pointer-events: none; animation: burst-rise 2.6s ease-out forwards; }
+  @keyframes burst-rise { from { opacity: 0; transform: translateY(0) scale(.6); } 15% { opacity: 1; } to { opacity: 0; transform: translateY(-45vh); } }
   #nowBar { display: grid; gap: 8px; }
   #nowBar[hidden] { display: none; }
   #nowBar div { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
@@ -351,6 +354,13 @@ function showFiles(m) {
 $('q').addEventListener('input', type);
 
 function receive(m) {
+  if (m.type === 'burst') {
+    if (document.querySelectorAll('.burst').length >= 12) return;
+    const b = el('div', m.text, 'burst');
+    b.style.left = `${8 + Math.random() * 76}vw`;
+    b.onanimationend = () => b.remove();
+    return document.body.append(b);
+  }
   if (m.type === 'state') {
     if (moreGels(m.gels)) colourBoxes();
     if (!letIn) { letIn = true; saved.load(); }

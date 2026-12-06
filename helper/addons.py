@@ -152,6 +152,7 @@ class Addon:
         self._source, self._store, self._handlers, self._card = None, None, {}, None
         self._formats, self._lyrics, self._finish, self._effects, self._presets = [], [], [], [], {}
         self._makers, self._cards, self._looks, self._guest, self._request, self._colours, self._queue = [], [], [], None, [], [], None
+        self._styles, self._timers = [], {}
         self._host_button, self._host_card, self._now = None, None, None
 
     def source(self, search, get, details=None):
@@ -241,11 +242,11 @@ class Addon:
 
     def now_buttons(self, labels, run, title=""):
         """A few choices on the song being sung, on the guests' phones: a rating from 1 to 5, a cheer or a boo.
-        labels: the buttons' words, six at most. title: a few words before them ("Rate this singer").
+        labels: the buttons' words, twelve at most. title: a few words before them ("Rate this singer").
         run(entry, guest, choice) is called in the helper when a guest presses one, with entry =
         {"qid", "song", "title", "artist", "singer"}, guest = {"name", "id"}, and choice the label pressed. It
         returns a line to show that guest, or raises opensing.Problem."""
-        self._now = {"labels": [str(x)[:12] for x in list(labels)[:6]], "title": str(title)[:40], "run": run}
+        self._now = {"labels": [str(x)[:12] for x in list(labels)[:12]], "title": str(title)[:40], "run": run}
 
     def host_button(self, label, run):
         """A button for the host on each song in the queue, in admin (on their phone too). run(entry) is called in
@@ -260,19 +261,29 @@ class Addon:
         show the host, or raises opensing.Problem. opensing.show("host", text) puts words on the card."""
         self._host_card = {"title": str(title)[:40], "note": str(note)[:300], "fields": list(fields)[:6], "actions": list(actions)[:4]}
 
-    def show(self, where, text):
+    def show(self, where, text, seconds=None):
         """Words for everybody, drawn by OpenSing, until changed. "" takes them away.
         where: "guests": a line at the top of every guest's page;
                "tv": a box on the TV, up to six short lines (separate them with a new line): a score, a tally;
                "more": words on this add-on's guest card, for every guest: up to twenty lines, a table of scores;
                "host": words on this add-on's host card, up to twenty lines;
                "card": a line on this add-on's own row in the Add-ons tab: a count, what it is doing now.
+        seconds: take it away again by itself after that long (an end-of-song total, a "well done").
         Text that is too long is cut. From anywhere in the helper once it is ready (an event, a press, a maker at
         work, a thread of the add-on's own); not from the Add-ons tab's card actions, which run elsewhere."""
         if where not in ("guests", "tv", "host", "more", "card"):
             raise Problem('show() goes to "guests", "tv", "more", "host" or "card"')
+        if old := self._timers.pop(where, None):
+            old.cancel()
         if outbox:
             outbox({"type": "show", "addon": self.name, "where": where, "text": str(text)[:1000]})
+            if seconds and text and not TRY:
+                import threading
+                self._timers[where] = t = threading.Timer(float(seconds), lambda: self._timers.get(where) is t and self.show(where, ""))
+                t.daemon = True
+                t.start()
+            elif seconds and text:
+                outbox({"type": "note", "text": f"  (taken away after {seconds:g} seconds)"})
 
     @property
     def door(self):
@@ -292,14 +303,37 @@ class Addon:
         if outbox:
             outbox({"type": "join", "addon": self.name, "url": str(url)[:200], "shown": str(shown or "")[:60]})
 
-    def burst(self, text, by=None):
+    def tv_css(self, css):
+        """Styles added to the TV page whatever look it wears, from every add-on that brings some: what a scene looks
+        like and how it moves, how this add-on's bursts look. Prefix your own names with the add-on's. The rules of a
+        look apply: no scripts, and the join code must stay as easy to scan, or the TV takes all added styles off."""
+        if not isinstance(css, str) or len(css) > 100_000:
+            raise Problem("tv_css must be text, 100,000 characters at most")
+        self._styles[:] = [css]
+
+    def scene(self, name, seconds=5, text=""):
+        """An animation of this add-on's own on the TV, over everything but the join code, for a few seconds: fireworks
+        when a song ends, a curtain when one starts. OpenSing puts an empty layer on the page and takes it away again;
+        your tv_css draws and moves it. The layer is <div class="scene scene-NAME"> holding <b>text</b> (if any) and
+        forty empty <i> elements to style as sparks, confetti, hands: i:nth-of-type(n) tells them apart.
+        name: lower-case letters, digits and hyphens. seconds: 30 at most. From anywhere in the helper."""
+        if not NAME.fullmatch(str(name)):
+            raise Problem("A scene's name is lower-case letters, digits and hyphens")
+        if outbox:
+            outbox({"type": "scene", "addon": self.name, "name": name, "seconds": max(1, min(30, float(seconds))), "text": str(text)[:60]})
+
+    def burst(self, text, by=None, where="right", phones=False):
         """Something that floats up the TV and fades away in a few seconds, like a reaction in a video call: an
         emoji, a word or two (eight characters at most). by: a name to write small beside it, if you like.
         OpenSing draws and moves it, clear of the lyrics and the join code, and keeps the screen readable: with
         too many at once, the extra ones are dropped. Nothing is kept: a TV that opens later doesn't see old ones.
+        where: "right" (the strip beside the lyrics), "left", or "across" the whole width.
+        phones: True shows it on every guest's phone too, floating up their page.
         From anywhere in the helper."""
+        if where not in ("right", "left", "across"):
+            raise Problem('burst() goes "right", "left" or "across"')
         if outbox:
-            outbox({"type": "burst", "addon": self.name, "text": str(text)[:8], "by": str(by or "")[:14]})
+            outbox({"type": "burst", "addon": self.name, "text": str(text)[:8], "by": str(by or "")[:14], "where": where, "phones": bool(phones)})
 
     def now_buttons_on(self, on):
         """Shows or hides this add-on's now_buttons on the guests' phones, for a host's off switch."""
@@ -432,6 +466,7 @@ def load_folder(folder, off=(), only=None):
         addon._source = addon._store = addon._card = None
         addon._handlers, addon._formats, addon._lyrics, addon._finish, addon._effects, addon._presets = {}, [], [], [], [], {}
         addon._makers, addon._cards, addon._looks, addon._guest, addon._request, addon._colours, addon._queue = [], [], [], None, [], [], None
+        addon._styles = []
         addon._host_button, addon._host_card, addon._now = None, None, None
         logging.warning("The %s add-on didn't load: %s", name, e)
     return addon
@@ -678,6 +713,19 @@ def guest_run(name, action, values, guest):
         return False, "That didn't work."
 
 
+TRY = False  # under `try`, what would be shown is printed and nothing waits
+
+
+def worn():
+    """What the TV wears, as the party is told: the first look, with every add-on's tv_css after it."""
+    look = next(iter(looks()), None)
+    more = [(name, css) for name, a in loaded.items() for css in a._styles]
+    if not look and not more:
+        return []
+    look = look or {"id": more[0][0], "from": loaded[more[0][0]].title, "css": "", "logo": ""}
+    return [{**look, "css": "\n".join([look["css"], *(css for _, css in more)])}]
+
+
 def looks():
     """The looks add-ons bring for the TV page, in the order they were loaded. The TV wears the first."""
     return [look for a in loaded.values() for look in a._looks]
@@ -728,7 +776,7 @@ def adds(a):
         + (["a last step when a song is made"] if a._finish else []) \
         + [f"{m['label']}, a place to make songs (choose it under Making songs, in Settings)" for m in a._makers] \
         + [f"the layout of sound cards named {c['match']}" for c in a._cards] \
-        + ["a look for the TV, worn while this add-on is on" for x in a._looks] \
+        + ["a look for the TV, worn while this add-on is on" for x in a._looks] + ["styles for the TV" for x in a._styles] \
         + ([f"{a._guest['title']}, on the guests' phones (under More)"] if a._guest else []) \
         + ([f"{', '.join(str(f.get('label') or f['name']) for f in a._request)}, to fill in when asking for a song"] if a._request else []) \
         + ([f"the colours {', '.join(c['name'] for c in a._colours)}"] if a._colours else []) \
@@ -743,7 +791,7 @@ def report():
     """For admin: each add-on's card and what it says now. Only text, numbers and yes or no leave here."""
     out = {}
     for name, a in loaded.items():
-        says = {"title": a.title, "version": a.version, "error": a.error, "adds": adds(a), "look": bool(a._looks)}
+        says = {"title": a.title, "version": a.version, "error": a.error, "adds": adds(a), "look": bool(a._looks or a._styles)}
         if a._card:
             c = a._card
             says["note"] = c["note"][:1000]
@@ -895,8 +943,10 @@ def try_out(folder, what=None, arg=None):
     if importlib.util.find_spec("keyring") is None:  # OpenSing has it; a plain Python may not
         Secrets.trying = Path(tempfile.gettempdir()) / "opensing-try-secrets.json"
     # What the add-on shows and labels is printed, since nothing is there to draw it.
-    global outbox
-    outbox = lambda m: out.append("refresh()" if m["type"] == "refresh" else f"burst({m['text']!r}" + (f", by={m['by']!r})" if m["by"] else ")") if m["type"] == "burst"
+    global outbox, TRY
+    TRY = True
+    outbox = lambda m: out.append("refresh()" if m["type"] == "refresh" else f"burst({m['text']!r}" + (f", by={m['by']!r}" if m["by"] else "") + ("" if m["where"] == "right" else f", where={m['where']!r}") + (", phones=True)" if m["phones"] else ")") if m["type"] == "burst"
+                                  else m["text"] if m["type"] == "note" else f"scene({m['name']!r}, seconds={m['seconds']:g}" + (f", text={m['text']!r})" if m["text"] else ")") if m["type"] == "scene"
                                   else f"now_buttons_on({m['on']})" if m["type"] == "nowOn" else f"show({m['where']!r}): {m['text']}" if m["type"] == "show" else f"label({m['qid']!r}): {m['text']}" if m["type"] == "label"
                                   else f"join_address: {m['url']} (shown as {m['shown'] or 'the address'})" if m["type"] == "join" else str(m))
     words = [arg] if isinstance(arg, str) else list(arg or [])

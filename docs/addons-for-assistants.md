@@ -36,7 +36,16 @@ page, not a way for the people using that page to add to it.
   last step, maker, guest card, host card and button run in OpenSing's **helper** process, in threads. A `card`
   action (the Add-ons tab) runs in a **separate process**. An effect runs in the **voice mix**, another process.
   They share nothing in memory: only `opensing.settings` and `opensing.secrets`.
-- **`opensing.burst(text, by=None)`** floats something up the TV that fades in about three seconds, like a reaction
+- **`opensing.tv_css(css)` and `opensing.scene(name, seconds=5, text="")`: an animation of your own on the TV.**
+  `tv_css` (call it in `setup`) adds styles to the TV page whatever look it wears; every add-on's are added. `scene`
+  puts `<div class="scene scene-NAME">` over the page for `seconds` (30 at most), holding `<b>text</b>` when there
+  is text and forty empty `<i>` elements (`i:nth-of-type(n)`), then takes it away. Your styles draw and move it:
+  fireworks, confetti, a curtain. One scene at a time; a new one replaces the last. No scripts, as for a look, and
+  the join code must stay clear: styles or a scene that cover it take all added styles off. Prefix your class and
+  keyframe names with the add-on's name. `examples/addons/fireworks` is one, with applause when a song starts.
+- **`opensing.show(where, text, seconds=8)`** takes the words away again by itself after that long.
+- **`opensing.burst(text, by=None, where="right", phones=False)`**: `where` is `"right"` (the strip beside the
+  lyrics), `"left"` or `"across"` the whole width; `phones=True` floats it up every guest's phone too. It floats something up the TV that fades in about three seconds, like a reaction
   in a video call: `text` is an emoji or a word (8 characters at most), `by` a name written small under it (14).
   OpenSing draws and moves it, in a strip on the right clear of the lyrics. It passes on a dozen a second and shows
   thirty at once; the rest are dropped, so call it once for each tap and don't batch. Nothing is kept. A look can
@@ -248,7 +257,7 @@ opensing.show("host", "text")             # words on this add-on's host_card: up
 opensing.show("more", "text")             # words on this add-on's guest_card, for every guest: up to 20 lines
 opensing.show("card", "text")             # a line on this add-on's own row in the Add-ons tab
 opensing.now_buttons(["1", "2", "3", "4", "5"], run, title="Rate")   # choices on the song being sung, on guests' phones;
-                                          # run(entry, guest, choice) -> a line for that guest. Six labels at most, 12 characters each.
+                                          # run(entry, guest, choice) -> a line for that guest. Twelve labels at most, 12 characters each.
 ```
 
 - `show` text stays until changed (also across a restart of the helper); `""` removes it; it goes away when the
@@ -419,7 +428,9 @@ opensing.log("text") # the helper's log
 opensing.name, opensing.title, opensing.version, opensing.folder   # from addon.json; folder is a pathlib.Path
 opensing.closed      # True once this add-on has been loaded again: threads you started should stop
 opensing.refresh()   # have status() and ready() asked again now
-opensing.burst("🔥", by="Ann")   # floats up the TV and fades
+opensing.burst("🔥", by="Ann")   # floats up the TV and fades; where="across", phones=True
+opensing.tv_css(css)             # styles for the TV, on top of any look
+opensing.scene("fireworks", seconds=5, text="Bravo!")   # your own animation, drawn by those styles
 opensing.now_buttons_on(False)   # hide this add-on's now_buttons
 opensing.helper      # the folder of OpenSing's own helper (see maker)
 opensing.image("logo.png")   # a picture in the add-on's folder (png, jpg, svg, webp, gif) as a data: address, for css
@@ -531,7 +542,7 @@ So code that needs the server can only be tried in the app: tell the person to o
 from a folder**. After that, saving a file reloads the add-on in the running app within a second or two; no restart.
 
 Three working add-ons are in `examples/addons`: `hello` (a card, a setting, a store, an event; read it first),
-`tremolo` (an effect, a preset, a slider field) and `lrc-songs` (a file type, lyrics, a last step and two switches in
+`fireworks` (events, bursts, and a scene of its own on the TV), `tremolo` (an effect, a preset, a slider field) and `lrc-songs` (a file type, lyrics, a last step and two switches in
 one add-on). A last step (`finish`) and `song_made` can't be run by `try`: they need a song being made in the app.
 Under `try`, a switch is given as `name=yes` or `name=no` and a slider as `name=7`.
 

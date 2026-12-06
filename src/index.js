@@ -432,7 +432,7 @@ export class Party extends DurableObject {
         guest: guestCards(m.guest),
         // Buttons on the song being sung, on the guests' phones: a few choices from an add-on, such as a rating.
         now: (Array.isArray(m.now) ? m.now : []).slice(0, 2).filter((b) => /^[a-z0-9][a-z0-9-]{0,39}$/.test(b?.id)).map((b) => ({ id: b.id, title: clean(b.title, 40),
-          labels: (Array.isArray(b.labels) ? b.labels : []).slice(0, 6).map((l) => clean(l, 12)).filter(Boolean) })),
+          labels: (Array.isArray(b.labels) ? b.labels : []).slice(0, 12).map((l) => clean(l, 12)).filter(Boolean) })),
         // For the host: a card from each add-on on the Live tab, and a button on each song in the queue.
         host: guestCards(m.host),
         hostButtons: (Array.isArray(m.hostButtons) ? m.hostButtons : []).slice(0, 3).filter((b) => /^[a-z0-9][a-z0-9-]{0,39}$/.test(b?.id)).map((b) => ({ id: b.id, label: clean(b.label, 20) || b.id })),
@@ -890,7 +890,15 @@ export class Party extends DurableObject {
       const text = clean(m.text, 8);
       if (!text || this.bursts.length >= 12) return; // a dozen a second is plenty: the rest are dropped
       this.bursts.push(now);
-      for (const ws of [...this.byRole('tv'), ...this.byRole('screen')]) this.send(ws, { type: 'burst', text, by: clean(m.by, 14) });
+      const where = ['left', 'across'].includes(m.where) ? m.where : 'right';
+      for (const ws of [...this.byRole('tv'), ...this.byRole('screen'), ...(m.phones === true ? this.byRole('guest') : [])]) this.send(ws, { type: 'burst', text, by: clean(m.by, 14), where });
+      return;
+    }
+    if (m.type === 'scene') { // an animation of an add-on's own on the TV for a few seconds; its styles draw it
+      const now = Date.now(), name = clean(m.name, 40);
+      if (!/^[a-z0-9][a-z0-9-]{0,39}$/.test(name) || now - (this.lastScene ?? 0) < 500) return;
+      this.lastScene = now;
+      for (const ws of [...this.byRole('tv'), ...this.byRole('screen')]) this.send(ws, { type: 'scene', name, seconds: Math.max(1, Math.min(30, +m.seconds || 5)), text: clean(m.text, 60) });
       return;
     }
     if (m.type === 'nowOn') { // an add-on shows or hides its choices on the song being sung
@@ -922,7 +930,7 @@ export class Party extends DurableObject {
       return this.commit();
     }
     if (m.type === 'looks') { // its add-ons' looks for the TV. The first is worn; it is kept apart from the party's state because it is big
-      const first = (Array.isArray(m.looks) ? m.looks : []).find((x) => /^[a-z0-9][a-z0-9-]{0,39}$/.test(x?.id) && typeof x.css === 'string' && x.css.length <= 300_000);
+      const first = (Array.isArray(m.looks) ? m.looks : []).find((x) => /^[a-z0-9][a-z0-9-]{0,39}$/.test(x?.id) && typeof x.css === 'string' && x.css.length <= 1_000_000);
       const was = this.ctx.storage.kv.get('look');
       if (first) this.ctx.storage.kv.put('look', { id: first.id, css: first.css, logo: clean(first.logo, 60) });
       else this.ctx.storage.kv.delete('look');

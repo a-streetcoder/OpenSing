@@ -372,7 +372,7 @@ class Helper:
                                               "addons": await asyncio.to_thread(addons.report)}))
                     self.ws = ws
                     wait = 1
-                    await ws.send(json.dumps({"type": "looks", "looks": addons.looks()}))  # what the TV's looks are made of
+                    await ws.send(json.dumps({"type": "looks", "looks": addons.worn()}))  # what the TV's looks are made of
                     print("Connected to the party", flush=True)
                     if not self.rechecking:
                         self.rechecking = True

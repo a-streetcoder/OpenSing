@@ -336,13 +336,13 @@
   .cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; }
   #remoteCard { align-self: start; }
   /* Add-ons: groups (single ones, then each marketplace), and in each a row per add-on that opens for its settings. */
-  #addonsPanel { max-width: 860px; }
   #addonList { display: grid; gap: 28px; }
   .group { gap: 10px; }
   .group > .row:first-child > :first-child { margin-right: auto; }
   .group h2 span { margin-left: 8px; font: 600 .8rem/1 inherit; color: var(--muted); }
-  details.addon, .offer { border: 3px solid #000; background: rgb(0 0 0 / .18); padding: 10px 14px; }
+  details.addon, .offer { min-width: 0; border: 3px solid #000; background: rgb(0 0 0 / .18); padding: 10px 14px; }
   details.addon > summary { display: flex; gap: 10px; align-items: baseline; cursor: pointer; font-weight: 750; }
+  details.addon > summary > :not(.says) { flex: none; }
   details.addon > summary small { font-weight: 600; color: var(--muted); }
   details.addon > summary .says { margin-left: auto; font-weight: 500; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
   details.addon[open] > summary { margin-bottom: 12px; }
@@ -506,7 +506,7 @@
      drawn from what the add-on says about itself. -->
 <section role="tabpanel" id="addonsPanel" aria-labelledby="tab-addons" hidden>
   <div class="card">
-    <p class="note">Add-ons are extras that other people make: more places to find songs, somewhere to keep them, effects for the microphones, kinds of file. They come from marketplaces, which are lists that people publish, or one at a time from a folder. OpenSing has none of its own, so add the ones you trust.</p>
+    <p class="note">Add-ons are extras that other people make: more places to find songs, somewhere to keep them, effects for the microphones, kinds of file. They come from marketplaces, which are lists that people publish, or one at a time from a folder. OpenSing’s own are listed here; add other marketplaces only if you trust who makes them.</p>
     <div class="row"><button type="button" id="addonFolder" class="app-only" data-tip="A single add-on, loaded from where it is: for one you were given, or one you are building">Add one from a folder</button></div>
     <p id="addonsNote" class="note" aria-live="polite"></p>
   </div>
