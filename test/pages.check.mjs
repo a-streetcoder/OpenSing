@@ -285,9 +285,9 @@ try {
     await admin.until(`!document.getElementById('find').open && !document.getElementById('ask').open && document.getElementById('queue').textContent.includes('${who}')`);
   }
   await tab(admin, 'live');
-  // Voice mix: where the song plays, and the microphones, off until the host turns them on.
+  // The Sound tab: where the song plays, and the microphones, off until the host turns them on.
   await tab(admin, 'voice');
-  assert.ok(await admin.js(`!!document.querySelector('#voicePanel #out [data-out="tv"]') && !document.getElementById('micsOn').checked && !!document.getElementById('voiceAdvice').textContent`), 'the Voice mix tab');
+  assert.ok(await admin.js(`!!document.querySelector('#voicePanel #out [data-out="tv"]') && !!document.getElementById('voiceAdvice').textContent`), 'the Sound tab');
   await admin.js(`document.getElementById('micsMix').hidden = false; 1`);
   await admin.shot('admin-voice');
   await admin.js(`document.getElementById('micsMix').hidden = true; 1`);

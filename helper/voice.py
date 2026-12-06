@@ -9,8 +9,9 @@ starts this as its own small program and it talks to the sound card directly:
   was no better). The tab says so.
 Bluetooth is always too late to sing with.
 
-Admin's Voice mix tab sends the settings to http://127.0.0.1:8791 and remembers them; this program keeps none.
-The first four inputs of the card are one microphone each, with their own volume and their own amount of echo.
+Admin's Sound tab sends the settings to http://127.0.0.1:8791 and remembers them; this program keeps none.
+The first four inputs of the card are one microphone each, with a volume, a mute, bass and treble, and an effect
+chosen from EFFECTS with an amount.
 Each answer also carries how loud every input has been since the last one, so the tab can show which input a
 microphone is on.
 
@@ -29,13 +30,21 @@ os.environ["SD_ENABLE_ASIO"] = "1"  # must be set before sounddevice loads
 try:
     import numpy as np
     import sounddevice as sd
+    from scipy.signal import butter, lfilter
     missing = ""
 except Exception as e:  # not installed: the tab says so
     np = sd = None
     missing = str(e)
 
 MICS = 4
-levels = {**{f"mic{k}": 0.8 for k in range(1, MICS + 1)}, **{f"echo{k}": 0.2 for k in range(1, MICS + 1)}}
+# Each from 0 to 1. Bass and treble are flat at a half; mute is on above 0; amount is how much of the effect.
+START = {"mic": 0.8, "amount": 0.5, "bass": 0.5, "treble": 0.5, "mute": 0.0}
+levels = {f"{name}{k}": v for k in range(1, MICS + 1) for name, v in START.items()}
+# What each effect is at its full amount: how much goes to the hall (reverb) and to the echo that every microphone
+# shares, and whether the voice is made to sound like an old radio first.
+EFFECTS = {"none": (0, 0, False), "reverb": (0.7, 0, False), "echo": (0, 0.8, False), "karaoke": (0.5, 0.6, False),
+           "hall": (1.0, 0.15, False), "retro": (0.3, 0.25, True)}
+effects = {k: "karaoke" for k in range(1, MICS + 1)}
 stream = opened = None
 count, peaks = 0, [0.0] * MICS
 
@@ -55,8 +64,8 @@ def cards():
     return found
 
 
-class Echo:
-    """A small hall (Schroeder's: four echoes side by side, then two that smear them). Every delay is longer than
+class Hall:
+    """Reverb: a small hall (Schroeder's: four echoes side by side, then two that smear them). Every delay is longer than
     the piece it works on, so numpy does a whole piece at once."""
 
     def __init__(self, rate):
@@ -87,6 +96,59 @@ class Echo:
         return out
 
 
+class Repeat:
+    """Echo: the voice again a fifth of a second later, and again, quieter each time."""
+
+    def __init__(self, rate):
+        self.line, self.at = np.zeros(int(rate * 0.22), np.float32), 0
+
+    def __call__(self, x):
+        out = np.empty_like(x)
+        for a in range(0, len(x), len(self.line)):
+            part = x[a:a + len(self.line)]
+            at = (self.at + np.arange(len(part))) % len(self.line)
+            old = self.line[at]
+            self.line[at] = part + old * 0.45
+            self.at = (self.at + len(part)) % len(self.line)
+            out[a:a + len(part)] = old
+        return out
+
+
+class Tone:
+    """Bass or treble for one microphone: up to 12 dB more or less below 200 Hz, or above 4 kHz (a shelving filter,
+    from Robert Bristow-Johnson's Audio EQ Cookbook). It keeps its place between pieces, so there are no clicks."""
+
+    def __init__(self, rate, treble):
+        self.rate, self.treble, self.amount, self.zi = rate, treble, None, np.zeros(2)
+
+    def __call__(self, x, amount):
+        if amount == 0.5:
+            return x
+        if amount != self.amount:
+            self.amount = amount
+            A = 10 ** ((amount - 0.5) * 24 / 40)
+            w = 2 * np.pi * (4000 if self.treble else 200) / self.rate
+            cos, alpha, sign = np.cos(w), np.sin(w) / 2 * np.sqrt(2), 1 if self.treble else -1
+            beta = 2 * np.sqrt(A) * alpha
+            b = [A * ((A + 1) + sign * (A - 1) * cos + beta), -sign * 2 * A * ((A - 1) + sign * (A + 1) * cos), A * ((A + 1) + sign * (A - 1) * cos - beta)]
+            a = [(A + 1) - sign * (A - 1) * cos + beta, sign * 2 * ((A - 1) - sign * (A + 1) * cos), (A + 1) - sign * (A - 1) * cos - beta]
+            self.b, self.a = np.array(b) / a[0], np.array(a) / a[0]
+        y, self.zi = lfilter(self.b, self.a, x, zi=self.zi)
+        return y.astype(np.float32)
+
+
+class Radio:
+    """Retro: only the middle of the voice, pushed until it crackles a little, like an old radio or a telephone."""
+
+    def __init__(self, rate):
+        self.b, self.a = butter(2, [500, 3000], btype="band", fs=rate)
+        self.zi = np.zeros(max(len(self.a), len(self.b)) - 1)
+
+    def __call__(self, x):
+        y, self.zi = lfilter(self.b, self.a, x, zi=self.zi)
+        return (np.tanh(y * 4) * 0.7).astype(np.float32)
+
+
 def close():
     global stream, opened, count
     if stream:
@@ -101,20 +163,25 @@ def open_card(name, card):
     mic, speakers, api = card
     global count
     count = min(MICS, sd.query_devices(mic)["max_input_channels"])
-    mics, echo = count, None
+    mics, hall, repeat, tones, radios = count, None, None, None, None
 
     def play(heard, out, frames, time, status):
-        vol = np.array([levels[f"mic{k + 1}"] for k in range(mics)], np.float32)
-        send = vol * np.array([levels[f"echo{k + 1}"] for k in range(mics)], np.float32)
+        get = lambda name: np.array([levels[f"{name}{k + 1}"] for k in range(mics)], np.float32)
+        chosen = [EFFECTS[effects[k + 1]] for k in range(mics)]
+        vol, amount = get("mic") * (get("mute") == 0), get("amount")
+        clean = np.empty((frames, mics), np.float32)
         for k in range(mics):
-            peaks[k] = max(peaks[k], float(np.abs(heard[:, k]).max()))
-        voice = heard[:, :mics] @ vol + echo(heard[:, :mics] @ send)  # one hall, and each microphone sends its share
+            x = heard[:, k]
+            peaks[k] = max(peaks[k], float(np.abs(x).max()))
+            if chosen[k][2]:
+                x = x * (1 - amount[k]) + radios[k](x) * amount[k]
+            clean[:, k] = tones[k][1](tones[k][0](x, levels[f"bass{k + 1}"]), levels[f"treble{k + 1}"])
+        # One hall and one echo for everyone. Each microphone sends them its share.
+        to_hall = vol * amount * np.array([c[0] for c in chosen], np.float32)
+        to_echo = vol * amount * np.array([c[1] for c in chosen], np.float32)
+        voice = clean @ vol + hall(clean @ to_hall) + repeat(clean @ to_echo)
         out[:] = np.clip(voice, -1, 1)[:, None]  # the same in both speakers
 
-    # An ASIO card sets its own buffer. Elsewhere, ask for the smallest: left to itself PortAudio adds a fifth of a
-    # second between a microphone and speakers that aren't one card (measured on a Mac, 2026-12-06). Some cards
-    # refuse that at the first try (a Traktor did, on the Mac), so try twice, then take what they offer. A microphone and speakers may also run at different rates, which
-    # Windows converts between.
     tries = [("low", 0)] if api == "ASIO" else [(0.0, 128), (0.0, 128), ("low", 0)]
     # The rate the card says it uses, then the two usual ones: a virtual card (Voicemeeter) named one it refused.
     rates = list(dict.fromkeys([sd.query_devices(speakers)["default_samplerate"], 48000.0, 44100.0]))
@@ -129,7 +196,9 @@ def open_card(name, card):
             problem = problem or e
     else:
         raise problem
-    echo = Echo(stream.samplerate)
+    hall, repeat = Hall(stream.samplerate), Repeat(stream.samplerate)
+    tones = [(Tone(stream.samplerate, False), Tone(stream.samplerate, True)) for _ in range(mics)]
+    radios = [Radio(stream.samplerate) for _ in range(mics)]
     stream.start()
     opened = name
 
@@ -142,8 +211,14 @@ def apply(want):
     for k in levels:
         if k in want:
             levels[k] = max(0.0, min(1.0, float(want[k]) / 100))
+    for k in effects:
+        if want.get(f"fx{k}") in EFFECTS:
+            effects[k] = want[f"fx{k}"]
     error = None
     try:
+        if stream and not stream.active:  # the card was unplugged, or the sound failed
+            close()
+            error = "The sound card stopped. Turn the microphones on again."
         if not stream:  # see microphones plugged in since the last look; not possible while one is in use
             sd._terminate()
             sd._initialize()
@@ -164,7 +239,7 @@ def apply(want):
     peaks[:] = [0.0] * MICS
     return {"devices": list(found), "on": bool(stream), "device": opened, "error": error, "mics": count, "peaks": heard,
             "ms": round(sum(stream.latency) * 1000) if stream else None,
-            **{k: round(v * 100) for k, v in levels.items()}}
+            **{k: round(v * 100) for k, v in levels.items()}, **{f"fx{k}": v for k, v in effects.items()}}
 
 
 class Page(BaseHTTPRequestHandler):
@@ -201,13 +276,27 @@ class Page(BaseHTTPRequestHandler):
 
 
 def demo():
-    """The echo keeps its length, starts silent and rings on, fading, after the sound stops."""
-    e = Echo(48000)
-    x = np.zeros(4800, np.float32)
-    x[0] = 1
-    first, later = e(x), e(np.zeros(48000, np.float32))
-    assert first.shape == x.shape and abs(first[:1000]).max() == 0 and abs(first).max() > 0
+    """The hall keeps its length, starts silent and rings on, fading. The echo repeats 0.22 s later, quieter each
+    time. Bass and treble leave a flat setting alone, and turned up make their own range louder, not the other.
+    The radio keeps the middle of a voice and drops the bass."""
+    rate = 48000
+    click = np.zeros(4800, np.float32)
+    click[0] = 1
+    e = Hall(rate)
+    first, later = e(click), e(np.zeros(rate, np.float32))
+    assert first.shape == click.shape and abs(first[:1000]).max() == 0 and abs(first).max() > 0
     assert 0 < abs(later[-4800:]).max() < abs(later[:4800]).max() < 1
+    again = Repeat(rate)(np.concatenate([click, np.zeros(rate, np.float32)]))
+    assert again[0] == 0 and again[10560] == 1 and abs(again[21120] - 0.45) < 1e-6
+    t = np.arange(rate) / rate
+    low, high = np.sin(2 * np.pi * 80 * t).astype(np.float32), np.sin(2 * np.pi * 8000 * t).astype(np.float32)
+    loud = lambda x: float(np.sqrt(np.mean(x[rate // 2:] ** 2)))
+    assert Tone(rate, False)(low, 0.5) is low
+    assert loud(Tone(rate, False)(low, 1.0)) > 3 * loud(low) and abs(loud(Tone(rate, False)(high, 1.0)) - loud(high)) < 0.05
+    assert loud(Tone(rate, True)(high, 1.0)) > 3 * loud(high) and abs(loud(Tone(rate, True)(low, 1.0)) - loud(low)) < 0.05
+    assert loud(Tone(rate, True)(high, 0.0)) < loud(high) / 3
+    mid = np.sin(2 * np.pi * 1200 * t).astype(np.float32) * 0.1
+    assert loud(Radio(rate)(mid)) > loud(mid) and loud(Radio(rate)(low * 0.1)) < loud(low * 0.1) / 3  # the middle only
     print("ok")
 
 

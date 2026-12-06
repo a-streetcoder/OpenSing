@@ -90,7 +90,15 @@
   #voicePanel { display: grid; gap: 16px; }
   #voicePanel[hidden] { display: none; }
   #micsMix { display: grid; gap: 12px; }
-  #micsMix[hidden] { display: none; }
+  #micsMix[hidden], .amount[hidden] { display: none; }
+  #micsMix .mix { align-content: start; }
+  #micsMix .mini { justify-self: start; }
+  #micsMix select { min-height: 36px; padding: 4px 8px; background: var(--pale); color: #000; border: 3px solid #000; font: inherit; font-weight: 700; }
+  #micsMix .amount, #micsMix details { display: grid; gap: 8px; }
+  #micsMix summary { cursor: pointer; font-weight: 600; font-size: .88rem; color: var(--muted); }
+  #micsMix details label { margin-top: 8px; }
+  #micsMix details output, #micsMix .amount output { font-size: 1.1rem; }
+  .muted :is(input, select, .meter, label) { opacity: .4; }
   .meter { height: 14px; background: var(--deep); border: 3px solid #000; }
   .meter i { display: block; height: 100%; width: 0; background: var(--gel); transition: width .15s linear; }
   #micsDevice { max-width: 420px; min-height: 40px; padding: 6px 8px; background: var(--pale); color: #000; border: 3px solid #000; font: inherit; font-weight: 600; }
@@ -374,7 +382,7 @@
   <nav role="tablist" aria-label="Admin sections">
     <button type="button" role="tab" id="tab-live" aria-controls="livePanel">Live <span class="count" id="liveCount"></span></button>
     <button type="button" role="tab" id="tab-songs" aria-controls="songsPanel">Songs</button>
-    <button type="button" role="tab" id="tab-voice" aria-controls="voicePanel">Voice mix</button>
+    <button type="button" role="tab" id="tab-voice" aria-controls="voicePanel">Sound</button>
   </nav>
   <div class="acts">
     <button type="button" id="soundHere" hidden></button>
@@ -456,7 +464,7 @@
   </div>
 </section>
 
-<!-- Voice mix: where the song plays, and this computer's microphones played with it (helper/voice.py). -->
+<!-- Sound: where the song plays, and this computer's microphones played with it (helper/voice.py). -->
 <section role="tabpanel" id="voicePanel" aria-labelledby="tab-voice" hidden>
   <div class="card">
     <h2 id="outTitle">The song plays on</h2>
@@ -1573,15 +1581,22 @@ const sound = soundPlayer(key, () => state && show());
 const wake = () => { if (!remote && party && state?.set.out === 'computer' && sound.phase === 'off') sound.start(); };
 addEventListener('pointerdown', wake);
 addEventListener('keydown', wake);
-/* ---- Voice mix: the microphones are played by the helper's voice program, on this computer only ---- */
+/* ---- Sound: the microphones are played by the helper's voice program, on this computer only ---- */
 // It keeps no settings, so they're remembered here and sent again after a restart. If it's already playing, another
 // admin window started it, and this one shows what it is doing.
-const VOICE = 'http://127.0.0.1:8791', MICS = [1, 2, 3, 4], KNOBS = MICS.flatMap((k) => [`mic${k}`, `echo${k}`]);
-const mics = { on: false, device: '', ...Object.fromEntries(KNOBS.map((id) => [id, id.startsWith('mic') ? 80 : 20])), ...JSON.parse(store.get('mics') || '{}') };
-// One row for each microphone: its volume, its echo, and how loud its input is, to find which input a microphone is on.
+const VOICE = 'http://127.0.0.1:8791', MICS = [1, 2, 3, 4];
+// Each microphone's sliders, with where they start. Bass and treble are flat in the middle.
+const STRIP = { mic: 80, amount: 50, bass: 50, treble: 50 }, EFFECTS = { none: 'No effect', reverb: 'Reverb', echo: 'Echo', karaoke: 'Karaoke', hall: 'Big hall', retro: 'Retro' };
+const KNOBS = MICS.flatMap((k) => Object.keys(STRIP).map((id) => id + k)), tone = (id) => /^(bass|treble)/.test(id);
+const mics = { on: false, device: '', ...Object.fromEntries(MICS.flatMap((k) => [...Object.entries(STRIP).map(([id, v]) => [id + k, v]), [`mute${k}`, 0], [`fx${k}`, 'karaoke']])), ...JSON.parse(store.get('mics') || '{}') };
+// A row for each microphone: its volume, its effect, and a bar showing how loud its input is, which also tells the
+// host which input a microphone is on.
+const knob = (id, k, name) => `<label for="${id}${k}">${name} <output id="${id}${k}Out"></output></label><input id="${id}${k}" type="range" min="0" max="100">`;
 $('micsMix').innerHTML = MICS.map((k) => `<div class="mixrow" id="micRow${k}">
-  <div class="mix"><label for="mic${k}">Mic ${k} <output id="mic${k}Out"></output></label><input id="mic${k}" type="range" min="0" max="100"></div>
-  <div class="mix"><label for="echo${k}">Mic ${k} echo <output id="echo${k}Out"></output></label><input id="echo${k}" type="range" min="0" max="100"></div>
+  <div class="mix">${knob('mic', k, `Mic ${k}`)}<button type="button" class="mini" id="mute${k}">Mute</button></div>
+  <div class="mix"><label for="fx${k}">Effect</label><select id="fx${k}">${Object.entries(EFFECTS).map(([id, name]) => `<option value="${id}">${name}</option>`).join('')}</select>
+    <div class="amount">${knob('amount', k, 'How much')}</div>
+    <details><summary>Bass and treble</summary>${knob('bass', k, 'Bass')}${knob('treble', k, 'Treble')}</details></div>
   <div class="mix"><span class="name">Input ${k} hears</span><div class="meter" role="img" aria-label="How loud input ${k} is"><i id="meter${k}"></i></div></div>
 </div>`).join('');
 // What to expect from the way the party is set up now, and what would make it better.
@@ -1593,7 +1608,6 @@ function voiceAdvice() {
   else if (tv) tips.push(cast ? 'The Chromecast plays the song and shows the words together, so they stay in time by themselves.' : 'The TV page plays the song. Click it once to turn its sound on.');
   else if (cast) tips.push(`This computer plays the song and the Chromecast shows the words, which arrive late. If the words trail the song, raise ${delay}.`);
   else tips.push('This computer plays the song. With speakers on a cable the words are in time; with a Bluetooth speaker the song is late, so move Lyrics timing on the Live tab down until they match.');
-  if (!tv && mics.on) tips.push('Microphones and the song share this computer’s speakers: the best way to sing.');
   $('voiceAdvice').textContent = tips.join(' ');
 }
 const ask = (send) => fetch(VOICE, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(send) }).then((r) => r.json());
@@ -1611,18 +1625,26 @@ async function voice(send = mics) {
     return;
   }
   if (send !== mics && !r.on && mics.on) return voice(); // it has restarted: turn the microphones back on
-  if (r.on) Object.assign(mics, { on: true, device: r.device }, Object.fromEntries(KNOBS.map((id) => [id, r[id]])));
+  if (r.on) Object.assign(mics, { on: true, device: r.device }, Object.fromEntries([...KNOBS, ...MICS.flatMap((k) => [`mute${k}`, `fx${k}`])].map((id) => [id, r[id]])));
   else if (r.error) mics.on = false;
   $('micsOn').checked = mics.on;
   $('micsDevice').hidden = $('micsMix').hidden = !mics.on;
   $('micsDevice').replaceChildren(...(r.devices || []).map((d) => new Option(d)));
   $('micsDevice').value = r.device || '';
-  for (const k of MICS) $(`micRow${k}`).hidden = k > r.mics;
+  for (const k of MICS) {
+    $(`micRow${k}`).hidden = k > r.mics;
+    $(`micRow${k}`).classList.toggle('muted', !!mics[`mute${k}`]);
+    $(`mute${k}`).setAttribute('aria-pressed', !!mics[`mute${k}`]);
+    $(`mute${k}`).textContent = mics[`mute${k}`] ? 'Muted' : 'Mute';
+    $(`fx${k}`).value = mics[`fx${k}`];
+    $(`micRow${k}`).querySelector('.amount').hidden = mics[`fx${k}`] === 'none';
+  }
   for (const id of KNOBS) {
-    $(id).value = mics[id];
-    $(`${id}Out`).textContent = `${mics[id]}%`;
-    $(id).style.setProperty('--a', '0%');
-    $(id).style.setProperty('--b', `${mics[id]}%`);
+    const v = mics[id], db = Math.round((v - 50) / 50 * 12);
+    $(id).value = v;
+    $(`${id}Out`).textContent = tone(id) ? `${db > 0 ? '+' : ''}${db} dB` : `${v}%`;
+    $(id).style.setProperty('--a', `${tone(id) ? Math.min(50, v) : 0}%`);
+    $(id).style.setProperty('--b', `${tone(id) ? Math.max(50, v) : v}%`);
   }
   meters(r);
   voiceAdvice();
@@ -1634,6 +1656,8 @@ if (!remote) {
   $('micsOn').onchange = () => { mics.on = $('micsOn').checked; voice(); };
   $('micsDevice').onchange = () => { mics.device = $('micsDevice').value; voice(); };
   for (const id of KNOBS) $(id).oninput = () => { mics[id] = +$(id).value; voice(); };
+  for (const k of MICS) $(`mute${k}`).onclick = () => { mics[`mute${k}`] = mics[`mute${k}`] ? 0 : 100; voice(); };
+  for (const k of MICS) $(`fx${k}`).onchange = () => { mics[`fx${k}`] = $(`fx${k}`).value; voice(); };
   voice({}); // only asks
   // The input levels, while the tab is being looked at.
   setInterval(() => { if (mics.on && !$('voicePanel').hidden && !document.hidden) ask({}).then(meters, () => {}); }, 300);
