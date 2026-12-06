@@ -86,8 +86,9 @@
 
   /* A karaoke disc's own lyric pictures: small, so shown as large as fits, with sharp pixels. */
   #disc { width: min(92vw, 118vh); aspect-ratio: 300 / 216; image-rendering: pixelated; border: max(3px, .3vw) solid #000; box-shadow: .6vw .6vw 0 var(--pale); }
-  #disc[hidden] { display: none; }
-  #stage:has(#disc:not([hidden])) > :not(#disc) { display: none; }
+  #film { width: min(92vw, 150vh); aspect-ratio: 16 / 9; background: #000; border: max(3px, .3vw) solid #000; box-shadow: .6vw .6vw 0 var(--pale); }
+  #disc[hidden], #film[hidden] { display: none; }
+  #stage:has(#disc:not([hidden])) > :not(#disc), #stage:has(#film:not([hidden])) > :not(#film) { display: none; }
   #bar { height: 6px; background: var(--gel); transform: scaleX(0); transform-origin: left; }
   #status { position: fixed; top: 0; left: 50%; translate: -50% 0; padding: 8px 16px; background: #0d1714; color: #eef5f2; font-weight: 600; max-width: 90vw; }
   #status:empty { display: none; }
@@ -110,7 +111,7 @@
   </div>
 </header>
 <div id="join"><strong>Join</strong><div id="qr" class="box" role="img" aria-label="QR code for guests to join"></div><span id="joinAt"></span><span id="joinCode"></span></div>
-<main id="stage"><div id="label"></div><div id="now"></div><div id="after"></div><div id="clock"></div><div id="lyrics"></div><canvas id="disc" width="300" height="216" hidden></canvas></main>
+<main id="stage"><div id="label"></div><div id="now"></div><div id="after"></div><div id="clock"></div><div id="lyrics"></div><canvas id="disc" width="300" height="216" hidden></canvas><video id="film" muted playsinline hidden></video></main>
 <footer><strong id="logo" class="box">OpenSing</strong><strong id="singer" class="box"></strong><span id="song"></span></footer>
 <div id="bar"></div>
 <div id="warm" hidden></div>
@@ -138,6 +139,7 @@ document.documentElement.classList.toggle('preview', preview);
 let party, refused, state = { queue: [], current: null, helper: false, playing: false, take: 0, rest: null, set: { sync: 0, screenDelay: 0 } };
 let length = 0, lines = [], shown = -2, loading = 0;
 let disc = null; // a karaoke disc's lyric pictures, for a song that has them and not our words
+let film = false; // or a karaoke video, shown in time with the sound
 let phase = 'idle'; // idle, loading, playing, paused or error: what the player in admin is doing
 let myTake = null; // the take whose words this page has loaded
 let link = '';
@@ -176,7 +178,11 @@ function follow() {
     duet = false;
     shown = -2;
     disc = null;
-    $('disc').hidden = true;
+    film = false;
+    $('disc').hidden = $('film').hidden = true;
+    $('film').pause();
+    URL.revokeObjectURL($('film').src);
+    $('film').removeAttribute('src');
     message(cur.singer, [cur.title, cur.artist].filter(Boolean).join(', '));
     const mine = ++loading;
     getFile(cur.song, 'lyrics.json').then((r) => r.json()).then((words) => {
@@ -186,6 +192,13 @@ function follow() {
       shown = -2;
       if (words.graphics) {
         return getFile(cur.song, 'graphics.cdg').then((r) => r.arrayBuffer()).then((b) => { if (mine === loading) disc = cdg(new Uint8Array(b)); });
+      }
+      if (words.video) {
+        return getFile(cur.song, 'video.mp4').then((r) => r.blob()).then((b) => {
+          if (mine !== loading) return;
+          $('film').src = URL.createObjectURL(b);
+          film = true;
+        });
       }
       if (!lines.length) message('No lyrics found', cur.title);
     }).catch(() => {});
@@ -296,6 +309,15 @@ function draw() {
     const picture = disc.at(at + state.set.sync / 1000);
     $('disc').hidden = false;
     if (picture) $('disc').getContext('2d').putImageData(new ImageData(picture, 300, 216), 0, 0);
+  }
+  if (film) {
+    // The video follows the sound: a jump when it is far out, and a slightly quicker or slower picture when near.
+    const v = $('film'), want = at + state.set.sync / 1000, out = want - v.currentTime;
+    v.hidden = false;
+    if (Math.abs(out) > 0.3) v.currentTime = Math.max(0, want);
+    v.playbackRate = Math.abs(out) > 0.3 ? 1 : Math.max(0.9, Math.min(1.1, 1 + out));
+    if (phase === 'playing' && v.paused) v.play().catch(() => {});
+    else if (phase !== 'playing' && !v.paused) v.pause();
   }
   const wait = lines.length ? sing(at + state.set.sync / 1000) : null;
   countdown(phase === 'paused' ? { text: 'Paused', full: 1, who: 0 } : wait);

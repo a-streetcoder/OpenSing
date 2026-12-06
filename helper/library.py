@@ -1,7 +1,8 @@
 """The music folder: finds songs by the audio files' own tags (title, artist, album), wherever they are in the folder.
 
 An audio file with a .cdg file of the same name next to it is a karaoke song already (MP3+G): it has "kind": "cdg".
-So is a .zip that holds such a pair, which is how they are usually sold.
+So is a .zip that holds such a pair, which is how they are usually sold. A video file is a karaoke video, with the
+words in its picture: "kind": "video".
 
 Each file's tags are read once with ffprobe and kept in a cache file, so later searches are instant. Only new or
 changed files are read again. A file with no tags falls back to its name ("Artist - Title" or "01 - Title").
@@ -23,6 +24,7 @@ from pathlib import Path
 from make import WORK, norm
 
 AUDIO = {".mp3", ".m4a", ".flac", ".wav", ".ogg", ".opus", ".aac", ".wma", ".aiff", ".alac"}
+VIDEO = {".mp4", ".m4v", ".mov", ".mkv", ".avi", ".webm"}
 CACHE = WORK / "library.json"
 FRESH = 30  # seconds before the folder is listed again
 _lock = threading.Lock()
@@ -105,7 +107,7 @@ def songs(folder):
             cache = {}
         if not Path(folder).is_dir():  # unplugged, moved, or from another computer: not the same as no songs
             raise FileNotFoundError(f"No such folder: {folder}")
-        files = [p for p in Path(folder).rglob("*") if p.suffix.lower() in AUDIO | {".zip"} and p.is_file()]
+        files = [p for p in Path(folder).rglob("*") if p.suffix.lower() in AUDIO | VIDEO | {".zip"} and p.is_file()]
         stamp = {str(p): f"{p.stat().st_mtime_ns}:{p.stat().st_size}" for p in files}
         new = [p for p in files if cache.get(str(p), {}).get("stamp") != stamp[str(p)]]
         with ThreadPoolExecutor(8) as pool:
@@ -115,7 +117,7 @@ def songs(folder):
         for p in sorted(files):
             tags = cache[str(p)]["tags"]
             if tags:
-                found.append({"id": song_id(p), "path": str(p), **tags, "kind": "cdg" if pair(p) else "audio",
+                found.append({"id": song_id(p), "path": str(p), **tags, "kind": "video" if p.suffix.lower() in VIDEO else "cdg" if pair(p) else "audio",
                               "words": norm(" ".join((tags["title"], tags["artist"], tags["album"])))})
         if new:
             CACHE.parent.mkdir(parents=True, exist_ok=True)

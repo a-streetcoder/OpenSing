@@ -185,7 +185,10 @@ def run_job(job, progress):
             raise make.SongError(NO_SEARCH)
         names = {"title": job.get("title", ""), "artist": job.get("artist", "")}
         disc = library.pair(local, folder) if local else None
-        if disc:
+        if local and local.suffix.lower() in library.VIDEO:
+            done = karaoke_video(folder, progress, original, **names)
+            put(song, "video.mp4", folder / "video.mp4")
+        elif disc:
             done = karaoke_disc(folder, progress, *disc, **names)
             put(song, "graphics.cdg", disc[1])
         elif job.get("where") == "modal":
@@ -212,6 +215,27 @@ def run_job(job, progress):
         return {"type": "failed", "id": song, "error": text}
     finally:
         shutil.rmtree(folder, ignore_errors=True)
+
+
+def karaoke_video(folder, progress, original, title, artist):
+    """A karaoke video the host already has: the words are in its picture. Its sound is saved as the backing track
+    and its picture, without sound, for the TV to show in time with it."""
+    progress("Saving the song")
+    tags = library.read_tags(original)
+    probe = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=codec_name", "-of", "csv=p=0", str(original)],
+                           capture_output=True, text=True, encoding="utf-8").stdout.strip()
+    if not tags or not tags["duration"] or not probe:
+        raise make.SongError("That video couldn't be read")
+    # ponytail: only H.264 is taken, as it is. Convert other kinds here if hosts turn up with them (the Windows
+    # FFmpeg we ship can't write H.264, so it would mean VP9, which is slow).
+    if probe != "h264":
+        raise make.SongError(f"That video is {probe.upper()}, which the TV page can't show. Convert it to MP4 (H.264) first")
+    make.ffmpeg("-i", original, "-an", "-c:v", "copy", "-movflags", "+faststart", folder / "video.mp4")
+    make.ffmpeg("-i", original, "-vn", "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", folder / "backing.m4a")
+    make.ffmpeg("-f", "lavfi", "-i", "anullsrc=r=44100:cl=mono", "-t", tags["duration"], "-c:a", "aac", "-b:a", "32k", folder / "lead.m4a")  # see karaoke_disc
+    (folder / "lyrics.json").write_text(json.dumps({"lines": [], "video": True}), encoding="utf-8")
+    return {"title": title or tags["title"], "artist": artist or tags["artist"], "duration": tags["duration"], "lyrics": "video",
+            "original": str(folder / "backing.m4a"), "stats": {"kind": "video", "seconds": {}}}
 
 
 def karaoke_disc(folder, progress, original, disc, title, artist):
