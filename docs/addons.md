@@ -249,17 +249,24 @@ is on the [roadmap](addons-roadmap.md).
 ### A look for the TV
 
 ```python
-opensing.tv_look("neon", label="Neon", css=css, logo="Neon Bar")
+opensing.tv_look(css=css, logo="Neon Bar")
 ```
 
 A look is CSS that is added to the TV page after its own, so it can change anything: colours, type, sizes, where
-things are, the lyrics, the logo. It appears under The TV's look in Settings. `logo`, if given, replaces the word
-"OpenSing". To use a picture from the add-on's folder, put `opensing.image("logo.png")` into the CSS:
+things are, the lyrics, the logo. `logo`, if given, replaces the word "OpenSing".
+
+OpenSing has no setting for this, on purpose: its own look is the only one it offers. A look exists because someone
+built an add-on for it, and the TV wears it for as long as that add-on is on, wherever the TV page is shown: the TV
+window, a Chromecast, and the preview in admin. If the add-on wants to offer a choice (two colour schemes, say), it
+does that with fields on its own card and builds its CSS from them. With several add-ons that bring a look, the
+first is worn, and the others' rows say so.
+
+The admin page and the guests' page can't be restyled: those keep OpenSing's own look. To use a picture from the add-on's folder, put `opensing.image("logo.png")` into the CSS:
 `f'#logo {{ background: url("{opensing.image("logo.png")}") }}'`.
 
 **The join code is the one thing that stays.** The QR code is drawn where a look's CSS can't reach. If, with the look
 on, it is hidden, off the screen, faded, filtered, covered, or much smaller than it would otherwise be, the TV goes
-back to its own look and tells the host why.
+back to its own look and the add-on's row in the Add-ons tab says why. It is tried again once the add-on changes.
 
 The page's parts:
 

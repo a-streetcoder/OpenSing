@@ -12,8 +12,8 @@ This page is complete: you need nothing else to build one. The longer guide for 
    is registered there, by calling methods on `opensing`. Do nothing slow in `setup`.
 3. It is Python 3.10+, running inside OpenSing's helper process, on the host's computer, with full access. No sandbox.
 4. It can only do what is listed under **The API**. It cannot add sound-card drivers, change the party's rules
-   (turns, requests), run its own code on the TV, phone or admin pages, or change the phone and admin pages at all
-   beyond its own card. (It can restyle the TV page with CSS.) Those are on the
+   (turns, requests), run its own code on the TV, phone or admin pages, or restyle the phone and admin pages, which
+   keep OpenSing's look. (It can restyle the TV page with CSS.) Those are on the
    [roadmap](addons-roadmap.md), not built. Say so if asked for one.
 
 The parts below are things to build with, not kinds of add-on: one add-on may register any number of them.
@@ -132,9 +132,12 @@ first four). `outputs`: where the voices go (default 1 and 2). The rest are opti
 ("low", "high" or seconds), `blocksize` (samples; 0 lets the card choose), `rate` (Hz). It can't be tried without the
 card: say so. It can't make a card work that the system's sound library can't open.
 
-### `opensing.tv_look(name, label, css, logo=None)`: how the TV page looks
+### `opensing.tv_look(css, logo=None)`: how the TV page looks
 
 `css` is text (300,000 characters at most) added after the page's own styles. `logo` replaces the word "OpenSing".
+One look per add-on. There is no setting for it: the TV (and a Chromecast, and admin's preview) wears it while the
+add-on is switched on. For variants, put fields on the add-on's card, save them in `opensing.settings`, and build
+the css from them in `setup`. Only the TV page can be restyled: never the admin page or the guests' page.
 `opensing.image("file.png")` returns a `data:` address for a picture in the add-on's folder, to use in the css.
 
 - Parts to style: `body`, `#logo`, `#lyrics` (words are `.w`, backing-vocal words `.w.bg`, sung colour is `--fill`),
@@ -146,7 +149,8 @@ card: say so. It can't make a card work that the system's sound library can't op
   code's own squares can't be styled.
 - No scripts: only CSS. Don't load anything from the internet in it (fonts, pictures): the TV may be offline. Embed
   pictures with `opensing.image`.
-- `try <folder> look` checks the css is there; how it looks can only be seen on the TV page (Settings, The TV's look).
+- `try <folder> look` checks the css is there; how it looks can only be seen on the TV page, with the add-on added
+  in OpenSing. A problem with the join code shows on the add-on's row in the Add-ons tab.
 
 ### `opensing.effect(name, label, create, tip="")`: a voice effect
 

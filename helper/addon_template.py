@@ -91,9 +91,9 @@ PARTS = {
     opensing.sound_card("Name Of The Card", inputs=[1, 2], outputs=[1, 2])
 ''',
     "look": '''
-    # --- A look for the TV: css added after the page's own. It can restyle everything except the join code, which
-    # must stay where guests can scan it (docs/addons.md lists the page's parts).
-    opensing.tv_look("midnight", label="Midnight", logo="My party", css="""
+    # --- A look for the TV, worn while this add-on is on: css added after the page's own. It can restyle everything
+    # except the join code, which must stay where guests can scan it (docs/addons.md lists the page's parts).
+    opensing.tv_look(logo="My party", css="""
         :root { --gel: #7df9ff; --gel2: #ff7ad9; --deep: #0b0b2a; --pale: #e8e8ff; }
         body { background: radial-gradient(circle at 30% 20%, #23235e, #0b0b2a 70%) !important; }
         #lyrics { font-family: Georgia, serif; }

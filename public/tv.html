@@ -417,8 +417,8 @@ function receive(m) {
   if (m.type === 'look') return wear(m);
   if (m.type !== 'state') return;
   state = m;
-  // The host chose another look, or the one that's on was changed: ask for it.
-  if ((m.set.look ?? '') !== look.id || (m.lookStamp ?? 0) !== look.stamp) {
+  // An add-on's look was put on, changed or taken off: ask for it.
+  if ((m.lookStamp ?? 0) !== look.stamp) {
     look.stamp = m.lookStamp ?? 0;
     party.send({ type: 'look' });
   }
@@ -489,7 +489,7 @@ function wear({ id, css, logo }) {
   if (id) setTimeout(checkLook, 1500); // once it has settled: fonts, pictures, a transition
 }
 function checkLook() {
-  if (!look.id || $('join').hidden) return;
+  if (!look.id || $('join').hidden || preview) return; // admin's small preview wears the look; the real screens judge it
   const sheet = $('look');
   sheet.disabled = true;
   const plain = joinShows();

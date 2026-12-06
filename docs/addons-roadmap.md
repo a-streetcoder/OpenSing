@@ -91,7 +91,7 @@ step is one fixed method today.
 
 | Part | Fixed today | What an add-on adds | Stage |
 |---|---|---|---|
-| How the TV looks | One look | A **look**: CSS for everything but the join code, which always stays | Built |
+| How the TV looks | One look | A **look**: CSS for everything but the join code, which always stays. No setting of ours: it is worn while its add-on is on | Built |
 | How lyrics are shown | Lines with a wipe | A **lyric style** | 4 |
 | On top of the TV | The join code | An **overlay**: scores, a camera, a message wall | 4 |
 | Between songs on the TV | Who's next | A **between-songs screen** | 4 |

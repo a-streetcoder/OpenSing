@@ -601,14 +601,6 @@
     <div id="remoteQr" role="img" aria-label="QR code for the admin address" hidden></div>
   </div>
 
-  <!-- Only when an add-on brings one: how the TV page looks (helper/addons.py: opensing.tv_look). -->
-  <div class="card" id="lookCard" hidden>
-    <h2>The TV’s look</h2>
-    <p class="note">An add-on can change how the TV page looks: its colours, its type, where things are. The join code always stays where guests can scan it.</p>
-    <div class="row" id="look" role="group" aria-label="How the TV page looks"></div>
-    <p id="lookText" class="note" aria-live="polite"></p>
-  </div>
-
   </div>
 
 </section>
@@ -1223,15 +1215,6 @@ function showSettings() {
   for (const el of document.querySelectorAll('.app-only')) el.hidden = !inApp;
   showAddons();
   $('bananaState').hidden = !state.set.banana;
-  // The TV's look: its own, or one an add-on of the helper's brings.
-  const looks = [{ id: '', label: 'OpenSing’s own' }, ...(m?.looks ?? [])];
-  $('lookCard').hidden = looks.length < 2 && !state.lookProblem;
-  if ($('look').dataset.sig !== JSON.stringify(looks)) {
-    $('look').dataset.sig = JSON.stringify(looks);
-    $('look').replaceChildren(...looks.map((x) => { const b = button(x.label, () => send({ type: 'set', look: x.id })); b.dataset.look = x.id; return b; }));
-  }
-  for (const b of $('look').children) b.setAttribute('aria-pressed', b.dataset.look === (state.set.look ?? ''));
-  $('lookText').textContent = state.lookProblem || '';
   $('remoteOn').checked = state.remote.on;
   $('remoteQr').hidden = !state.remote.on;
   const adminAt = `http://${joinAt}/admin`;
@@ -1315,7 +1298,7 @@ function showAddons() {
     $('addonToastYes').onclick = () => { $('addonToast').hidden = true; addonTask(needy.name, [], 'Working on it…', () => window.opensing.addons.run(needy.name, action.name, l.status.values ?? {}), true); };
     $('addonToast').hidden = false;
   }
-  const drawn = JSON.stringify([here, markets, live, secret, !!state.machine]);
+  const drawn = JSON.stringify([here, markets, live, secret, !!state.machine, state.look]);
   if (drawn === addonDrawn) return;
   addonDrawn = drawn;
   const typed = Object.fromEntries([...$('addonList').querySelectorAll('[data-key]')].filter((i) => i.dataset.dirty).map((i) => [i.dataset.key, i.type === 'checkbox' ? i.checked : i.value]));
@@ -1363,7 +1346,9 @@ function showAddons() {
     const row = rows[a.name] = part('details', { className: 'addon', open: open.has(a.name) },
       part('summary', {}, a.title, part('small', { textContent: a.version }), part('span', { className: 'says', textContent: says })),
       part('p', { className: 'note', textContent: l?.note || a.description }),
-      ...(l?.adds?.length ? [part('p', { className: 'note', textContent: `It adds: ${l.adds.join(', ')}.` })] : []), part('p', { textContent: says }), form,
+      ...(l?.adds?.length ? [part('p', { className: 'note', textContent: `It adds: ${l.adds.join(', ')}.` })] : []), part('p', { textContent: says }),
+      // Its look for the TV: on, taken off by the TV (and why), or waiting behind another add-on's.
+      ...(l?.look && state.look ? [part('p', { textContent: state.look.id !== a.name ? `The TV is wearing the look of ${state.look.from}. Switch that add-on off to wear this one.` : state.look.problem || 'The TV is wearing its look.' })] : []), form,
       part('p', { className: 'note', id: `addonNote-${a.name}`, textContent: addonNotes[a.name] ?? '' }),
       part('div', { className: 'row manage', hidden: !inApp }, part('label', { className: 'check' }, on, ' On'), ...(fresh ? [fresh] : []), gone));
     row.dataset.name = a.name;
