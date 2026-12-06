@@ -4,79 +4,177 @@ OpenSing can't know every sound card, every karaoke file type, or every effect s
 are how those get supported without waiting for us: someone who has the card, the files or the idea builds it, and
 anyone who trusts them installs it.
 
-The aim is simple to state. **Wherever OpenSing has a fixed list today, an add-on should be able to add to it**, and
-in time every part of Settings should be something an add-on can extend. The first add-ons were about songs (where
-they come from and where they are kept) because that is what we needed first. The list below is everything else.
+The aim goes further than that. **OpenSing should be a platform: every part of the working app is something an add-on
+can change or add to.** Wherever the app has a fixed list today (of effects, file types, places songs come from, rules
+for whose turn it is, things on the TV), that list becomes open. The end state is that OpenSing's own features are
+built on the same parts add-ons use, so there is nothing we can do that an add-on can't.
 
-## Where things stand
+This page is the plan for getting there. [The guide](addons.md) says what works today.
 
-| Part of OpenSing | The fixed list today | What an add-on adds | Status |
+## Where add-ons can run
+
+OpenSing is four programs working together, and each needs its own way in. Today add-ons run in the first only.
+
+| Place | What it does | What an add-on there can change | Way in |
 |---|---|---|---|
-| Where songs come from | The music folder, uploaded files | A source: search and audio | **0.2** |
-| Where finished songs are kept | This computer | A store: find and fetch | **0.2** |
-| Things that happen at a party | None | Events: ready, song made | **0.2**, more to come |
-| Settings | The built-in cards | A card: text, fields, buttons | **0.2**, more to come |
-| Voice effects | Reverb, Echo, Retro, Bass, Treble | An effect: a slider on every microphone | Next |
-| Karaoke file types | Audio files, CD+G, video | A format: read a file into something OpenSing plays | Next |
-| Sound cards | What the system's sound library finds | Known-good settings for a card, then whole drivers | Next |
-| Finding lyrics | One lyrics service | A lyrics provider | Later |
-| Where songs are made | This computer, Modal | A maker | Later |
-| Removing vocals, timing words | The built-in models | A step in making a song | Later |
-| Where sound plays | This computer, a TV | An output | Later |
-| The TV, admin and phone pages | The built-in look | Themes, overlays, tabs | Later, needs a sandbox |
+| **The helper** (Python) | Finds and makes songs, reads files | Songs: where they come from, how they are made and kept | Built: `setup(opensing)` |
+| **The voice mix** (Python, live sound) | Mixes the microphones with the song | Effects, sound cards, where sound goes | Stage 2 |
+| **The party** (the server) | The queue, turns, requests, settings | The rules of the party | Stage 4 |
+| **The pages** (TV, phones, admin) | Everything people see | Looks, lyrics, extra screens and controls | Stage 4, in a box of its own |
 
-## Next: the things we can't test ourselves
+## Three weights of add-on
 
-These three come first because they are exactly the "things we don't know".
+Not everything needs code, and what needs no code needs no trust.
 
-### Voice effects
+| Weight | What it is | Examples | Trust |
+|---|---|---|---|
+| **A pack** | Data only: a file of values | Effect presets, song lists, TV colours, translations, settings for a sound card | None needed: it can't do anything |
+| **Helper code** | Python on the host's computer | Sources, stores, file types, effects, steps in making a song | Full: it runs with OpenSing's access |
+| **Page code** | Code shown on a screen | TV overlays, admin tabs, games on the phones | Boxed in: it sees only what it is given |
 
-The Sound tab mixes each microphone through a fixed set of effects. An add-on will be able to add one:
+Packs come first wherever they are enough, because anyone can make one and nobody has to be warned about installing it.
 
-```python
-opensing.effect("chorus", label="Chorus", tip="Thickens the voice, like two people singing.", process=process)
-# process(samples, rate, amount) -> samples, called for each small block of sound, for each microphone
-```
+## The map
 
-It shows up as one more slider in every microphone's Effects list and can be used in presets. The voice mix runs as
-its own program so that making a song never makes a voice stutter, so effects are loaded there, and one that is too
-slow for live sound is switched off with a note on its card.
+Every part of the app, what is fixed in it today, and what opens up. "Built" is in 0.2.
 
-### Karaoke file types
+### Songs
 
-OpenSing plays ordinary audio (it makes the lyrics), CD+G discs and karaoke videos. There are many more formats. An
-add-on will be able to read one:
+| Part | Fixed today | What an add-on adds | Stage |
+|---|---|---|---|
+| Where songs come from | The music folder, uploaded files | A **source**: search, and a song's audio | Built |
+| Where finished songs are kept | This computer | A **store**: find and fetch | Built |
+| Karaoke file types | Audio files, CD+G discs, karaoke videos | A **format**: read a file into a song OpenSing plays | 2 |
+| Song lists | The built-in lists by country | A list **pack**; later, a list that updates itself | 2 |
+| Reading names from files | Tags, then the file's name | A **namer**: title and artist from a collection's own naming | 3 |
 
-```python
-opensing.format([".kar", ".xyz"], read=read)
-# read(path, folder) -> the same files a finished song has: the backing track, and timed lyrics or the picture
-```
+### Making a song
 
-The library then lists those files with their type, like the others.
+A song is made in steps: get the audio, separate the voices, find the lyrics, time the words, mark who sings. Each
+step is one fixed method today.
 
-### Sound cards
+| Part | Fixed today | What an add-on adds | Stage |
+|---|---|---|---|
+| Finding lyrics | One lyrics service | A **lyrics provider** | 3 |
+| Where songs are made | This computer, Modal | A **maker**: another machine or service that does the work | 3 |
+| Separating voices | The built-in models | A **separator**: another model | 3 |
+| Timing the words | The built-in method | A **timer** | 3 |
+| After a song is made | Nothing | A **finisher**: change the key or tempo, add a count-in, check quality | 3 |
 
-The voice mix works well on the cards we own and passably on the rest. Two steps:
+### Sound
 
-1. **Profiles**: an add-on says what works for a card it knows (which driver, buffer size, channels), so a host with
-   that card gets a low delay without tuning anything.
-2. **Drivers**: an add-on supplies the whole connection to a device the built-in library can't open.
+| Part | Fixed today | What an add-on adds | Stage |
+|---|---|---|---|
+| Voice effects | Reverb, Echo, Retro, Bass, Treble | An **effect**: one more slider on every microphone | 2 |
+| Effect presets | Six built-in | A preset **pack** | 2 |
+| Sound cards | What the system's sound library finds | A card's settings as a **pack**; then a **driver** | 2 |
+| Where the song plays | This computer, a TV | An **output**: other speakers, other rooms | 3 |
+| Listening to the singer | Nothing | A **listener**: pitch, scoring, applause | 3 |
 
-## Later
+### The party
 
-- **More events**: a song starts or ends, a singer joins, the queue changes. For lights, scoreboards, a second screen.
-- **More kinds of field on a card**: a choice, a switch, a slider. The built-in Settings cards are then rebuilt on
-  the same parts, so there is one way to describe a setting, and add-ons can extend any of them.
-- **Lyrics providers, makers, steps in making a song, outputs**: each is a fixed list today and becomes a list
-  add-ons can add to, in the order people ask for them.
-- **Pages**: themes and overlays for the TV, tabs in admin. Today nothing from an add-on runs in a page, on purpose.
-  This waits until add-on page code can be kept in a box of its own.
+| Part | Fixed today | What an add-on adds | Stage |
+|---|---|---|---|
+| Things that happen | Ready, song made | More **events**: a song starts or ends, a singer joins, the queue changes | 2 |
+| Whose turn it is | One song per singer per round | A **turn rule** | 4 |
+| Who may ask for a song | Open, ask the host, closed | A **request rule**: votes, tickets, limits | 4 |
+| Between songs | A break of a set length | A **break**: what happens, and for how long | 4 |
+| Telling the outside world | Nothing | Events to lights, chat, a scoreboard | 2, with the events |
+
+### Screens
+
+| Part | Fixed today | What an add-on adds | Stage |
+|---|---|---|---|
+| Colours and type on the TV | One look | A theme **pack** | 4 |
+| How lyrics are shown | Lines with a wipe | A **lyric style** | 4 |
+| On top of the TV | The join code | An **overlay**: scores, a camera, a message wall | 4 |
+| Between songs on the TV | Who's next | A **between-songs screen** | 4 |
+| Admin | Live, Songs, Sound | A **tab** | 4 |
+| Phones | Queue and search | A **panel**: a game, a vote, a request form | 4 |
+| Language | English | A translation **pack** | 4 |
+
+### Settings
+
+| Part | Fixed today | What an add-on adds | Stage |
+|---|---|---|---|
+| An add-on's own card | Text, text boxes, buttons | More kinds of **field**: a choice, a switch, a slider, a folder | 2 |
+| The built-in cards | Written by hand | Described the same way as an add-on's, so an add-on can add a field or a choice to any of them | 4 |
+| What a setting applies to | The whole party | A setting per singer, per song, or per microphone | 4 |
+
+## The stages
+
+Each stage ends with real add-ons using it, a documented API, and an example that is checked on every build.
+
+### Stage 1: songs. Built, in 0.2
+
+Sources, stores, two events, a card with text fields and buttons. Marketplaces, installing with fingerprints, and
+loading an add-on from a folder. A command to try an add-on without the app.
+
+### Stage 2: the things we can't test ourselves
+
+The reason add-ons exist: support what we don't own and haven't seen.
+
+- **Voice effects.** The voice mix loads add-ons too. An effect is a function called on each small block of sound for
+  each microphone. It shows as one more slider in every microphone's Effects, with a tooltip, and works in presets.
+  One that is too slow for live sound is switched off, with the reason on its card.
+
+  ```python
+  opensing.effect("chorus", label="Chorus", tip="Thickens the voice, like two people singing.", process=process)
+  # process(samples, rate, amount) -> samples
+  ```
+
+- **File types.** A format reads a file the library doesn't know and returns a finished song. The library lists those
+  files with their type, like the others.
+
+  ```python
+  opensing.format([".kar"], name="MIDI karaoke", read=read)
+  # read(path, folder, progress) -> the same as a store's fetch
+  ```
+
+- **Sound cards.** First as packs: the driver, buffer and channels that work for a card, so a host with that card
+  gets a low delay without tuning. Then drivers, for devices the built-in library can't open.
+- **Packs**, as a kind of add-on with no code: presets, song lists, sound-card settings. No warning to install.
+- **More events and more kinds of field**, because the three above need them.
+- **For builders**: a change to an add-on loads without restarting the helper; its errors show on its card;
+  `addons.py new` starts one from a template.
+
+### Stage 3: making songs, and where sound goes
+
+Lyrics providers, makers, separators, timers, finishers, outputs, listeners. The making of a song becomes a list of
+steps with a name each, and an add-on can replace a step or add one. The built-in steps are the defaults.
+
+This is where the helper's own code (`make`, `library`) stops being something add-ons borrow: what they need from it
+becomes part of `opensing`, with the same promise as the rest.
+
+### Stage 4: the party and the screens
+
+The two places add-ons can't reach yet.
+
+- **A box for page code.** An add-on's page code runs in a frame of its own. It gets the party's state as messages and
+  can ask for a small set of things. It can't read the host's key, other add-ons, or the rest of the page. Overlays,
+  tabs and panels are built on that.
+- **Party rules.** A rule is a small function that answers one question (whose turn is next? may this guest ask for a
+  song?) from the state it is handed, and can't do anything else. It runs with the party, boxed in the same way.
+- **Themes, lyric styles and translations** as packs.
+- **Settings described one way.** The built-in cards are rebuilt on the parts add-ons' cards use.
+
+### Stage 5: the platform
+
+- OpenSing's own optional features move onto the add-on API and ship as built-in add-ons that can be switched off:
+  Modal as a maker, CD+G as a format, each effect as an effect. If we need something the API can't do, the API grows.
+- **A promise about the API.** A version of the API keeps working for a stated time after a newer one is out, and
+  OpenSing says on an add-on's card when it needs updating.
+- **What an add-on asks for, said up front.** An add-on lists what it uses (the internet, files, the keychain, the
+  microphones). The host sees that before installing, and OpenSing holds page code and rules to it.
+- **Marketplaces grow up.** A marketplace can sign its list, and each release of OpenSing is tried against the
+  add-ons of the marketplaces that ask for it.
 
 ## How a new point is added
 
 1. Someone has a real add-on that needs it. We don't add a point for an add-on nobody is building.
-2. It is added to `helper/addons.py` (or the voice mix), documented in [the guide](addons.md), and the example
-   add-on or a new one uses it, with a check that runs it.
+2. It is built into the helper, the voice mix, the party or the pages, documented in [the guide](addons.md) and
+   [the page for AI assistants](addons-for-assistants.md), and the example add-on or a new one uses it, with a check
+   that runs it.
 3. If add-ons written for the old API would stop working, the API number goes up, and OpenSing says so on the card
    of any add-on that needs updating.
 
@@ -85,3 +183,4 @@ The voice mix works well on the cards we own and passably on the rest. Two steps
 - OpenSing has no marketplace of its own. The host adds the ones they trust.
 - Nothing installs or updates by itself, and every downloaded file is checked against its marketplace's list.
 - An add-on that fails is left out, and the party carries on.
+- OpenSing works with no add-ons at all.
