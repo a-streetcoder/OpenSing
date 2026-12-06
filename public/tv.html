@@ -90,6 +90,9 @@
   #disc { image-rendering: pixelated; }
   #disc[hidden], #film[hidden] { display: none; }
   #stage:has(#disc:not([hidden])) > :not(#disc), #stage:has(#film:not([hidden])) > :not(#film) { display: none; }
+  /* They get the header's room too, and the page takes a disc's own background colour, so its picture has no box. */
+  body:has(:is(#disc, #film):not([hidden])) header { height: 0; }
+  body:has(:is(#disc, #film):not([hidden])) #stage { padding: 1vh 1vw; }
   #stage:has(#film:not([hidden])) { padding-right: 14vw; } /* a wide picture leaves the corner to the QR code */
   #bar { height: 6px; background: var(--gel); transform: scaleX(0); transform-origin: left; }
   #status { position: fixed; top: 0; left: 50%; translate: -50% 0; padding: 8px 16px; background: #0d1714; color: #eef5f2; font-weight: 600; max-width: 90vw; }
@@ -113,7 +116,7 @@
   </div>
 </header>
 <div id="join"><strong>Join</strong><div id="qr" class="box" role="img" aria-label="QR code for guests to join"></div><span id="joinAt"></span><span id="joinCode"></span></div>
-<main id="stage"><div id="label"></div><div id="now"></div><div id="after"></div><div id="clock"></div><div id="lyrics"></div><canvas id="disc" width="300" height="216" hidden></canvas><video id="film" muted playsinline hidden></video></main>
+<main id="stage"><div id="label"></div><div id="now"></div><div id="after"></div><div id="clock"></div><div id="lyrics"></div><canvas id="disc" width="288" height="192" hidden></canvas><video id="film" muted playsinline hidden></video></main>
 <footer><strong id="logo" class="box">OpenSing</strong><strong id="singer" class="box"></strong><span id="song"></span></footer>
 <div id="bar"></div>
 <div id="warm" hidden></div>
@@ -181,6 +184,7 @@ function follow() {
     shown = -2;
     disc = null;
     film = false;
+    document.body.style.backgroundColor = '';
     $('disc').hidden = $('film').hidden = true;
     $('film').pause();
     URL.revokeObjectURL($('film').src);
@@ -311,7 +315,11 @@ function draw() {
     const picture = disc.at(at + state.set.sync / 1000);
     $('disc').hidden = false;
     $('stage').classList.add('singing');
-    if (picture) $('disc').getContext('2d').putImageData(new ImageData(picture, 300, 216), 0, 0);
+    if (picture) {
+      // Without the disc's empty border, which only makes the words smaller.
+      $('disc').getContext('2d').putImageData(new ImageData(picture, 300, 216), -6, -12);
+      document.body.style.backgroundColor = `rgb(${picture[0]}, ${picture[1]}, ${picture[2]})`;
+    }
   }
   if (film) {
     // The video follows the sound: a jump when it is far out, and a slightly quicker or slower picture when near.
