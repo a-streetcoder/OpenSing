@@ -76,6 +76,8 @@ try {
   assert.deepEqual([await seen(door), await seen(usual)], ['outside', '127.0.0.1'], 'through the door, never this computer');
   const named = await fetch(`http://127.0.0.1:${door.address().port}/`, { headers: { 'X-OpenSing-Guest': '203.0.113.9 <b>' } }).then((r) => r.text());
   assert.equal(named, 'outside:203.0.113.9b', 'and the add-on may say which guest, to tell them apart');
+  const got = (server, page) => fetch(`http://127.0.0.1:${server.address().port}${page}`).then((r) => r.status);
+  assert.deepEqual([await got(door, '/admin'), await got(door, '/tv?preview'), await got(door, '/cast.html'), await got(door, '/'), await got(usual, '/admin')], [404, 404, 404, 200, 200], 'the host’s pages aren’t served through the door');
   for (const s of [door, usual, inner]) { s.closeAllConnections(); s.close(); }
   console.log('All add-on checks passed');
 } finally {
