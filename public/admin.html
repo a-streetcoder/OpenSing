@@ -1932,11 +1932,16 @@ if (!remote) {
 // An optional add-on script for this computer's admin. Nothing ships one.
 if (!remote) import('/extra.js').then((m) => m.default?.({ addTab })).catch(() => {});
 
+let downTimer;
 refused = unlock($('unlock'), key, () => {
   if (!remote) startPreview(); // the TV page, like the sound, only opens on this computer
   party = connect(() => ({ role: 'admin', key }), receive, (up) => {
     say(up ? '' : 'Reconnecting…', true);
     if (up) loadSongs(); else endSearch();
+    // Stuck on Reconnecting: the app starts its server again by itself, but the host gets the button too. (While the
+    // server is away this page can't learn that the helper is off, which is what shows the button otherwise.)
+    clearTimeout(downTimer);
+    if (!up && window.opensing) downTimer = setTimeout(() => { $('restartApp').hidden = false; }, 8000);
   });
 });
 </script>

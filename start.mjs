@@ -90,6 +90,21 @@ for (let i = 0; ; i++) {
   await new Promise((r) => setTimeout(r, 500));
 }
 
+// The server can stop answering without stopping: its runtime killed from outside (another program's clean-up, an
+// antivirus), or started again by Wrangler and deaf. Nothing would say so, and admin would wait on "Reconnecting…" for
+// ever. So it is asked every ten seconds, and after three silences in a row this stops with a code of its own (75),
+// which the app answers by starting everything again.
+let deaf = 0;
+setInterval(async () => {
+  if (stopping) return;
+  try {
+    await fetch(`${local}/`, { signal: AbortSignal.timeout(5000) });
+    deaf = 0;
+  } catch {
+    if (++deaf >= 3) { console.error('The server stopped answering.'); stop(75); }
+  }
+}, 10_000).unref();
+
 // If the helper stops, start it again, unless it keeps stopping: then something needs fixing, and admin says it's off.
 const helperStops = [];
 function startHelper() {

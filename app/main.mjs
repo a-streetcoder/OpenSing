@@ -310,6 +310,7 @@ function run() {
       return { ok: true };
     }
 
+    let deafStops = [];
     async function start() {
     await migrateAddons().catch((err) => note(`
 Add-ons, moving the old one: ${err.message}
@@ -338,6 +339,18 @@ Add-ons, moving the old one: ${err.message}
     }
     p.on('exit', (code) => {
       if (p.stopped) return;
+      // 75: the server stopped answering (start.mjs). It is started again here, without a word from the host, so a
+      // party carries on: admin, the TV and the phones find it again by themselves. Three times in ten minutes means
+      // something needs fixing, and then it says so like any other stop.
+      const now = Date.now();
+      deafStops = deafStops.filter((t) => now - t < 600_000);
+      if (code === 75 && deafStops.length < 3) {
+        deafStops.push(now);
+        note(`
+The server stopped answering. Started again ${new Date().toISOString()}
+`);
+        return start();
+      }
       // Stay open with the reason, so it can be read, and a button to start again. Closing the window quits.
       fail(`It stopped with code ${code}. Your songs and queue are safe.`, hide(output).trim().split('\n').slice(-12).join('\n'));
     });
