@@ -10,8 +10,8 @@ starts this as its own small program and it talks to the sound card directly:
 Bluetooth is always too late to sing with.
 
 Admin's Sound tab sends the settings to http://127.0.0.1:8791 and remembers them; this program keeps none.
-The first four inputs of the card are one microphone each, with a volume, a mute, bass and treble, and an effect
-chosen from EFFECTS with an amount.
+The first four inputs of the card are one microphone each, with a volume, a mute, and its own amount of each effect:
+reverb (a hall), echo (the words repeat), retro (an old radio), bass and treble.
 Each answer also carries how loud every input has been since the last one, so the tab can show which input a
 microphone is on.
 
@@ -37,14 +37,9 @@ except Exception as e:  # not installed: the tab says so
     missing = str(e)
 
 MICS = 4
-# Each from 0 to 1. Bass and treble are flat at a half; mute is on above 0; amount is how much of the effect.
-START = {"mic": 0.8, "amount": 0.5, "bass": 0.5, "treble": 0.5, "mute": 0.0}
+# Each from 0 to 1. Bass and treble are flat at a half; mute is on above 0.
+START = {"mic": 0.8, "rev": 0.2, "echo": 0.15, "retro": 0.0, "bass": 0.5, "treble": 0.5, "mute": 0.0}
 levels = {f"{name}{k}": v for k in range(1, MICS + 1) for name, v in START.items()}
-# What each effect is at its full amount: how much goes to the hall (reverb) and to the echo that every microphone
-# shares, and whether the voice is made to sound like an old radio first.
-EFFECTS = {"none": (0, 0, False), "reverb": (0.7, 0, False), "echo": (0, 0.8, False), "karaoke": (0.5, 0.6, False),
-           "hall": (1.0, 0.15, False), "retro": (0.3, 0.25, True)}
-effects = {k: "karaoke" for k in range(1, MICS + 1)}
 stream = opened = None
 count, peaks = 0, [0.0] * MICS
 
@@ -167,19 +162,16 @@ def open_card(name, card):
 
     def play(heard, out, frames, time, status):
         get = lambda name: np.array([levels[f"{name}{k + 1}"] for k in range(mics)], np.float32)
-        chosen = [EFFECTS[effects[k + 1]] for k in range(mics)]
-        vol, amount = get("mic") * (get("mute") == 0), get("amount")
+        vol, retro = get("mic") * (get("mute") == 0), get("retro")
         clean = np.empty((frames, mics), np.float32)
         for k in range(mics):
             x = heard[:, k]
             peaks[k] = max(peaks[k], float(np.abs(x).max()))
-            if chosen[k][2]:
-                x = x * (1 - amount[k]) + radios[k](x) * amount[k]
+            if retro[k]:
+                x = x * (1 - retro[k]) + radios[k](x) * retro[k]
             clean[:, k] = tones[k][1](tones[k][0](x, levels[f"bass{k + 1}"]), levels[f"treble{k + 1}"])
         # One hall and one echo for everyone. Each microphone sends them its share.
-        to_hall = vol * amount * np.array([c[0] for c in chosen], np.float32)
-        to_echo = vol * amount * np.array([c[1] for c in chosen], np.float32)
-        voice = clean @ vol + hall(clean @ to_hall) + repeat(clean @ to_echo)
+        voice = clean @ vol + hall(clean @ (vol * get("rev"))) + repeat(clean @ (vol * get("echo")))
         out[:] = np.clip(voice, -1, 1)[:, None]  # the same in both speakers
 
     tries = [("low", 0)] if api == "ASIO" else [(0.0, 128), (0.0, 128), ("low", 0)]
@@ -211,9 +203,6 @@ def apply(want):
     for k in levels:
         if k in want:
             levels[k] = max(0.0, min(1.0, float(want[k]) / 100))
-    for k in effects:
-        if want.get(f"fx{k}") in EFFECTS:
-            effects[k] = want[f"fx{k}"]
     error = None
     try:
         if stream and not stream.active:  # the card was unplugged, or the sound failed
@@ -239,7 +228,7 @@ def apply(want):
     peaks[:] = [0.0] * MICS
     return {"devices": list(found), "on": bool(stream), "device": opened, "error": error, "mics": count, "peaks": heard,
             "ms": round(sum(stream.latency) * 1000) if stream else None,
-            **{k: round(v * 100) for k, v in levels.items()}, **{f"fx{k}": v for k, v in effects.items()}}
+            **{k: round(v * 100) for k, v in levels.items()}}
 
 
 class Page(BaseHTTPRequestHandler):

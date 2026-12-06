@@ -90,14 +90,14 @@
   #voicePanel { display: grid; gap: 16px; }
   #voicePanel[hidden] { display: none; }
   #micsMix { display: grid; gap: 12px; }
-  #micsMix[hidden], .amount[hidden] { display: none; }
+  #micsMix[hidden] { display: none; }
   #micsMix .mix { align-content: start; }
   #micsMix .mini { justify-self: start; }
-  #micsMix select { min-height: 36px; padding: 4px 8px; background: var(--pale); color: #000; border: 3px solid #000; font: inherit; font-weight: 700; }
-  #micsMix .amount, #micsMix details { display: grid; gap: 8px; }
-  #micsMix summary { cursor: pointer; font-weight: 600; font-size: .88rem; color: var(--muted); }
-  #micsMix details label { margin-top: 8px; }
-  #micsMix details output, #micsMix .amount output { font-size: 1.1rem; }
+  #micsMix details { display: grid; gap: 8px; }
+  #micsMix summary { cursor: pointer; font-weight: 600; font-size: .88rem; line-height: 1.2; color: var(--muted); }
+  #micsMix summary span { color: var(--pale); }
+  #micsMix details label { margin-top: 10px; }
+  #micsMix details output { font-size: 1.1rem; }
   .muted :is(input, select, .meter, label) { opacity: .4; }
   .meter { height: 14px; background: var(--deep); border: 3px solid #000; }
   .meter i { display: block; height: 100%; width: 0; background: var(--gel); transition: width .15s linear; }
@@ -1586,18 +1586,24 @@ addEventListener('keydown', wake);
 // admin window started it, and this one shows what it is doing.
 const VOICE = 'http://127.0.0.1:8791', MICS = [1, 2, 3, 4];
 // Each microphone's sliders, with where they start. Bass and treble are flat in the middle.
-const STRIP = { mic: 80, amount: 50, bass: 50, treble: 50 }, EFFECTS = { none: 'No effect', reverb: 'Reverb', echo: 'Echo', karaoke: 'Karaoke', hall: 'Big hall', retro: 'Retro' };
+const STRIP = { mic: 80, rev: 20, echo: 15, retro: 0, bass: 50, treble: 50 };
+// The effects a microphone can mix, with what each does (shown when the pointer rests on it).
+const EFFECTS = {
+  rev: ['Reverb', 'A hall around the voice. More makes the room sound bigger, and hides small mistakes.'],
+  echo: ['Echo', 'The words repeat a moment later and fade away: the classic karaoke sound.'],
+  retro: ['Retro', 'The voice through an old radio: thin and a little crunchy.'],
+  bass: ['Bass', 'The low, warm part of the voice. Turn it down for a boomy voice, up for a thin one.'],
+  treble: ['Treble', 'The bright, crisp part of the voice. Turn it down if the voice is harsh or hisses.'],
+};
 const KNOBS = MICS.flatMap((k) => Object.keys(STRIP).map((id) => id + k)), tone = (id) => /^(bass|treble)/.test(id);
-const mics = { on: false, device: '', ...Object.fromEntries(MICS.flatMap((k) => [...Object.entries(STRIP).map(([id, v]) => [id + k, v]), [`mute${k}`, 0], [`fx${k}`, 'karaoke']])), ...JSON.parse(store.get('mics') || '{}') };
-// A row for each microphone: its volume, its effect, and a bar showing how loud its input is, which also tells the
-// host which input a microphone is on.
-const knob = (id, k, name) => `<label for="${id}${k}">${name} <output id="${id}${k}Out"></output></label><input id="${id}${k}" type="range" min="0" max="100">`;
+const mics = { on: false, device: '', ...Object.fromEntries(MICS.flatMap((k) => [...Object.entries(STRIP).map(([id, v]) => [id + k, v]), [`mute${k}`, 0]])), ...JSON.parse(store.get('mics') || '{}') };
+// A row for each microphone: its volume, its effects (a list that opens, to mix any of them), and a bar showing how
+// loud its input is, which also tells the host which input a microphone is on.
+const knob = (id, k, name, tip) => `<label for="${id}${k}" title="${tip}">${name} <output id="${id}${k}Out"></output></label><input id="${id}${k}" type="range" min="0" max="100" title="${tip}">`;
 $('micsMix').innerHTML = MICS.map((k) => `<div class="mixrow" id="micRow${k}">
-  <div class="mix">${knob('mic', k, `Mic ${k}`)}<button type="button" class="mini" id="mute${k}">Mute</button></div>
-  <div class="mix"><label for="fx${k}">Effect</label><select id="fx${k}">${Object.entries(EFFECTS).map(([id, name]) => `<option value="${id}">${name}</option>`).join('')}</select>
-    <div class="amount">${knob('amount', k, 'How much')}</div>
-    <details><summary>Bass and treble</summary>${knob('bass', k, 'Bass')}${knob('treble', k, 'Treble')}</details></div>
-  <div class="mix"><span class="name">Input ${k} hears</span><div class="meter" role="img" aria-label="How loud input ${k} is"><i id="meter${k}"></i></div></div>
+  <div class="mix">${knob('mic', k, `Mic ${k}`, 'How loud this microphone is with the song.')}<button type="button" class="mini" id="mute${k}" title="Silence this microphone and keep its settings.">Mute</button></div>
+  <div class="mix"><details><summary title="Open to mix this microphone’s effects.">Effects <span id="fx${k}"></span></summary>${Object.entries(EFFECTS).map(([id, [name, tip]]) => knob(id, k, name, tip)).join('')}</details></div>
+  <div class="mix"><span class="name" title="How loud this input is right now. Speak into a microphone to see which input it is on.">Input ${k} hears</span><div class="meter" role="img" aria-label="How loud input ${k} is"><i id="meter${k}"></i></div></div>
 </div>`).join('');
 // What to expect from the way the party is set up now, and what would make it better.
 function voiceAdvice() {
@@ -1625,7 +1631,7 @@ async function voice(send = mics) {
     return;
   }
   if (send !== mics && !r.on && mics.on) return voice(); // it has restarted: turn the microphones back on
-  if (r.on) Object.assign(mics, { on: true, device: r.device }, Object.fromEntries([...KNOBS, ...MICS.flatMap((k) => [`mute${k}`, `fx${k}`])].map((id) => [id, r[id]])));
+  if (r.on) Object.assign(mics, { on: true, device: r.device }, Object.fromEntries([...KNOBS, ...MICS.map((k) => `mute${k}`)].map((id) => [id, r[id] ?? mics[id]])));
   else if (r.error) mics.on = false;
   $('micsOn').checked = mics.on;
   $('micsDevice').hidden = $('micsMix').hidden = !mics.on;
@@ -1636,8 +1642,8 @@ async function voice(send = mics) {
     $(`micRow${k}`).classList.toggle('muted', !!mics[`mute${k}`]);
     $(`mute${k}`).setAttribute('aria-pressed', !!mics[`mute${k}`]);
     $(`mute${k}`).textContent = mics[`mute${k}`] ? 'Muted' : 'Mute';
-    $(`fx${k}`).value = mics[`fx${k}`];
-    $(`micRow${k}`).querySelector('.amount').hidden = mics[`fx${k}`] === 'none';
+    // The closed list says which effects this microphone has.
+    $(`fx${k}`).textContent = Object.entries(EFFECTS).filter(([id]) => mics[id + k] !== (tone(id) ? 50 : 0)).map(([, [name]]) => name).join(', ') || 'none';
   }
   for (const id of KNOBS) {
     const v = mics[id], db = Math.round((v - 50) / 50 * 12);
@@ -1657,7 +1663,6 @@ if (!remote) {
   $('micsDevice').onchange = () => { mics.device = $('micsDevice').value; voice(); };
   for (const id of KNOBS) $(id).oninput = () => { mics[id] = +$(id).value; voice(); };
   for (const k of MICS) $(`mute${k}`).onclick = () => { mics[`mute${k}`] = mics[`mute${k}`] ? 0 : 100; voice(); };
-  for (const k of MICS) $(`fx${k}`).onchange = () => { mics[`fx${k}`] = $(`fx${k}`).value; voice(); };
   voice({}); // only asks
   // The input levels, while the tab is being looked at.
   setInterval(() => { if (mics.on && !$('voicePanel').hidden && !document.hidden) ask({}).then(meters, () => {}); }, 300);
