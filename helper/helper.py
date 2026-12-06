@@ -381,8 +381,12 @@ class Helper:
         await self.send({"type": "results", "rid": m["rid"], "items": items, "error": error})
 
     async def guest(self, m):
-        ok, text = await asyncio.to_thread(addons.guest_run, str(m.get("addon")), str(m.get("action")), m.get("values") or {}, {"name": str(m.get("name") or "")})
-        await self.send({"type": "guestDone", "rid": m["rid"], "addon": m.get("addon"), "ok": ok, "text": text})
+        who = {"name": str(m.get("name") or "")}
+        if m.get("entry"):  # a button on a song in the queue
+            ok, text = await asyncio.to_thread(addons.queue_run, str(m.get("addon")), m["entry"], who)
+        else:  # a button on an add-on's card
+            ok, text = await asyncio.to_thread(addons.guest_run, str(m.get("addon")), str(m.get("action")), m.get("values") or {}, who)
+        await self.send({"type": "guestDone", "rid": m["rid"], "addon": m.get("addon"), "ok": ok, "text": text, "toast": bool(m.get("entry"))})
 
     async def files(self, m):
         """Admin's Add song, as the host types: songs in the music folder, found by their tags."""
@@ -453,7 +457,9 @@ class Helper:
 
     async def run(self):
         global MODAL
-        threading.Thread(target=self.watch, args=(asyncio.get_running_loop(),), daemon=True).start()
+        loop = asyncio.get_running_loop()
+        threading.Thread(target=self.watch, args=(loop,), daemon=True).start()
+        addons.outbox = lambda message: asyncio.run_coroutine_threadsafe(self.send(message), loop)  # for opensing.label
         url = SERVER.replace("http", "ws", 1) + "/api/party"
         wait = 1
         while True:
@@ -462,7 +468,7 @@ class Helper:
                     await ws.send(json.dumps({"type": "hello", "role": "helper", "key": KEY, "busy": self.busy,
                                               "gpu": GPU, "modal": MODAL, "search": "on" if addons.sources() else "", "stores": addons.stores(),
                                               "makers": [{"id": k, "label": v["label"]} for k, v in addons.makers().items()],
-                                              "guest": addons.guest_cards(),
+                                              "guest": addons.guest_cards(), "queue": addons.queue_buttons(),
                                               "request": addons.request_fields(), "colours": addons.colours(),
                                               "addons": await asyncio.to_thread(addons.report)}))
                     self.ws = ws

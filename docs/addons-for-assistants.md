@@ -157,6 +157,28 @@ the css from them in `setup`. Only the TV page can be restyled: never the admin 
 - `try <folder> look` checks the css is there; how it looks can only be seen on the TV page, with the add-on added
   in OpenSing. A problem with the join code shows on the add-on's row in the Add-ons tab.
 
+### Places inside the guests' page and admin
+
+Prefer these to a card: they put the feature where it belongs on the page.
+
+```python
+opensing.request_fields([{"name": "note", "label": "A note for the host"}])   # extra fields when a guest asks for a song (text or choice, 4 at most)
+opensing.on("song_requested", handler)    # handler(request): {"song", "title", "artist", "singer", "by", "notes": {field: text}}
+opensing.colours([{"name": "Hot pink", "c": "#ff4fa3", "deep": "#3a0a22", "pale": "#ffe6f2"}])   # more singer colours, all #rrggbb, 6 at most
+opensing.queue_button("Vote", run)        # a button on each waiting song on guests' phones; run(entry, guest) -> a line for that guest
+opensing.label(qid, "3 votes")            # a few words (30 characters) on a queue entry, for host and guests; "" removes it
+```
+
+- `entry` is `{"qid", "song", "title", "artist", "singer"}`; `guest` is `{"name"}`. `qid` identifies that place in
+  the queue while the song waits.
+- What a guest filled in for `request_fields` is shown to the host on that song in the queue automatically.
+- `opensing.label` only works in the helper (inside `run` of a queue button or guest card, or an event handler),
+  not inside a card action, which runs in another process, and not under `try` (there it does nothing).
+- An add-on cannot reorder the queue, skip songs, or remove them: only the host can. To build "vote for who sings
+  next", count presses in `run`, show the count with `label`, and let the host move the song.
+- `run` is called from several threads at once: guard shared state with a `threading.Lock`.
+- Colours are permanent for a party once added. `c` must be readable as text on `deep`, and `pale` on `deep`.
+
 ### `opensing.guest_card(title, note="", fields=(), actions=())`: more for guests to do, on their phones
 
 ```python
@@ -318,7 +340,8 @@ Read only. Never write to these addresses.
 ## Start from the template
 
 `python helper/addons.py new <folder> <parts...>` writes a working add-on with the parts named (`card`, `effect`,
-`format`, `lyrics`, `finish`, `store`, `source`, `maker`, `soundcard`, `look`, `guest`, `events`). Start there and change it, so the shape is right from
+`format`, `lyrics`, `finish`, `store`, `source`, `maker`, `soundcard`, `look`, `request`, `colours`, `vote`,
+`guest`, `events`). Start there and change it, so the shape is right from
 the first line.
 
 ## Check your work

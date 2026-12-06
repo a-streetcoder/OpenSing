@@ -818,7 +818,7 @@ function fixes(q) {
 }
 
 // What the guest filled in for the fields add-ons added to a request, after the row's own line.
-const withNotes = (q, text) => [text, ...(q.notes ?? []).map((n) => `${n.label}: ${n.text}`)].filter(Boolean).join(' · ');
+const withNotes = (q, text) => [text, ...(q.labels ?? []), ...(q.notes ?? []).map((n) => `${n.label}: ${n.text}`)].filter(Boolean).join(' · ');
 
 function queueRow(q, n, list) {
   const about = `${q.singer}, ${q.title}`;

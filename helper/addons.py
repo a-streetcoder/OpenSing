@@ -21,6 +21,8 @@ add-on as it starts and calls its setup(opensing) once. There the add-on says wh
     opensing.guest_card(title, note, fields, actions)  something more for guests to do, on their phones
     opensing.request_fields(fields)              more to fill in when someone asks for a song: a note, a dedication
     opensing.colours(colours)                    more colours for singers to choose from
+    opensing.queue_button(label, run)            a button on each song in the queue, on the guests' phones
+    opensing.label(qid, text)                    a few words on a song in the queue, for the host and the guests
     opensing.effect(name, label, create, tip)    an effect on the microphones, with a slider of its own
     opensing.preset(name, amounts)               a ready-made mix of effects
     opensing.on(event, function)                 "ready" and "song_made"
@@ -54,6 +56,7 @@ STATE = make.DATA / "addons.json"
 NAME = __import__("re").compile(r"[a-z0-9][a-z0-9-]{0,39}")
 Problem = make.SongError  # its text is shown to the host or the guest as it is
 loaded = {}
+outbox = None  # the helper sets this: a function that sends the party a message, for opensing.label
 
 
 class Settings:
@@ -121,7 +124,7 @@ class Addon:
         self.closed = False  # True once this add-on has been loaded again: a thread it started should then stop
         self._source, self._store, self._handlers, self._card = None, None, {}, None
         self._formats, self._lyrics, self._finish, self._effects, self._presets = [], [], [], [], {}
-        self._makers, self._cards, self._looks, self._guest, self._request, self._colours = [], [], [], None, [], []
+        self._makers, self._cards, self._looks, self._guest, self._request, self._colours, self._queue = [], [], [], None, [], [], None
 
     def source(self, search, get, details=None):
         """Somewhere songs come from. search(text) returns a list of {"id", "title", "artist", "duration"}, or
@@ -184,6 +187,20 @@ class Addon:
         guest = {"name": the name they joined with}. It returns a line to show that guest, or raises
         opensing.Problem. Guests can press often: be quick, and don't trust what they type."""
         self._guest = {"title": str(title)[:40], "note": str(note)[:300], "fields": list(fields)[:6], "actions": list(actions)[:4]}
+
+    def queue_button(self, label, run):
+        """A button on each song waiting in the queue, on the guests' phones: a vote, a cheer, "me too".
+        run(entry, guest) is called in the helper when a guest presses it, with
+        entry = {"qid", "song", "title", "artist", "singer"} and guest = {"name"}. It returns a line to show that
+        guest, or raises opensing.Problem. qid is that place in the queue: use it with opensing.label."""
+        self._queue = {"label": str(label)[:20], "run": run}
+
+    def label(self, qid, text):
+        """A few words on a song in the queue ("3 votes"), shown to the host in admin and to the guests in the
+        queue. "" takes it off. The host decides what to do about it: the queue's order stays theirs.
+        Only from the helper (an event, a guest's press): a card's own actions run elsewhere and can't."""
+        if outbox:
+            outbox({"type": "label", "addon": self.name, "qid": qid, "text": str(text)[:30]})
 
     def request_fields(self, fields):
         """More to fill in when someone asks for a song, on the guests' phones: a note for the host, a dedication,
@@ -298,7 +315,7 @@ def load_folder(folder, off=(), only=None):
         addon.error = str(e)[:200] or type(e).__name__
         addon._source = addon._store = addon._card = None
         addon._handlers, addon._formats, addon._lyrics, addon._finish, addon._effects, addon._presets = {}, [], [], [], [], {}
-        addon._makers, addon._cards, addon._looks, addon._guest, addon._request, addon._colours = [], [], [], None, [], []
+        addon._makers, addon._cards, addon._looks, addon._guest, addon._request, addon._colours, addon._queue = [], [], [], None, [], [], None
         logging.warning("The %s add-on didn't load: %s", name, e)
     return addon
 
@@ -420,6 +437,24 @@ def makers():
     return found
 
 
+def queue_buttons():
+    return [{"id": name, "label": a._queue["label"]} for name, a in loaded.items() if a._queue]
+
+
+def queue_run(name, entry, guest):
+    """A guest pressed an add-on's button on a song in the queue. Returns (whether it worked, the line to show)."""
+    addon = loaded.get(name)
+    if not addon or not addon._queue:
+        return False, "That isn't there any more."
+    try:
+        return True, str(addon._queue["run"](entry, guest) or "Done.")[:300]
+    except Problem as e:
+        return False, str(e)[:300]
+    except Exception as e:
+        logging.warning("%s: a guest's press on the queue failed: %s", addon.title, e)
+        return False, "That didn't work."
+
+
 def request_fields():
     """What add-ons ask for with a song request. A field's name is prefixed with its add-on's, so two can't clash."""
     return [{"name": f"{name}.{f['name']}", **{k: f[k] for k in ("label", "placeholder", "kind", "options") if k in f}}
@@ -518,7 +553,8 @@ def adds(a):
         + ["a look for the TV, worn while this add-on is on" for x in a._looks] \
         + ([f"{a._guest['title']}, on the guests' phones (under More)"] if a._guest else []) \
         + ([f"{', '.join(str(f.get('label') or f['name']) for f in a._request)}, to fill in when asking for a song"] if a._request else []) \
-        + ([f"the colours {', '.join(c['name'] for c in a._colours)}"] if a._colours else []) + [f"the effect {e['label']} (in the Sound tab, under each microphone's Effects)" for e in a._effects] \
+        + ([f"the colours {', '.join(c['name'] for c in a._colours)}"] if a._colours else []) \
+        + ([f"a {a._queue['label']} button on each song in the queue, on the guests' phones"] if a._queue else []) + [f"the effect {e['label']} (in the Sound tab, under each microphone's Effects)" for e in a._effects] \
         + [f"the preset {name} (in the Sound tab's preset list)" for name in a._presets]
 
 
@@ -968,6 +1004,29 @@ def check():
         assert request_fields() == [{"name": "extras.note", "label": "A note for the host"}] and colours()[0]["c"] == "#ff4fa3"
         requested({"song": "AAAAAAAAAAA", "title": "T", "artist": "A", "singer": "Ann", "by": "Ann", "notes": {"extras.note": "for Bob", "other.x": "no"}})
         assert loaded["extras"].settings.get("last") == ["Ann", {"note": "for Bob"}]
+        # Voting on who sings next: a button on each song in the guests' queue, and a label the host sees.
+        global outbox
+        sent = []
+        outbox = sent.append
+        (tmp / "addons" / "votes").mkdir()
+        (tmp / "addons" / "votes" / "addon.json").write_text('{"name": "votes", "title": "Votes", "api": 1}')
+        (tmp / "addons" / "votes" / "addon.py").write_text(
+            "votes = {}\n"
+            "def setup(o):\n"
+            "    def vote(entry, guest):\n"
+            "        mine = votes.setdefault(entry['qid'], set())\n"
+            "        if guest['name'] in mine: raise o.Problem('You voted for this one already.')\n"
+            "        mine.add(guest['name'])\n"
+            "        o.label(entry['qid'], f'{len(mine)} vote' + ('s' if len(mine) > 1 else ''))\n"
+            "        return 'Voted for ' + entry['singer']\n"
+            "    o.queue_button('Vote', vote)\n")
+        assert "a Vote button on each song in the queue" in try_out(tmp / "addons" / "votes")[0][0]
+        entry = {"qid": 7, "song": "AAAAAAAAAAA", "title": "T", "artist": "A", "singer": "Nonna"}
+        assert queue_buttons() == [{"id": "votes", "label": "Vote"}]
+        assert queue_run("votes", entry, {"name": "Ann"}) == (True, "Voted for Nonna") and queue_run("votes", entry, {"name": "Bob"})[0]
+        assert queue_run("votes", entry, {"name": "Ann"}) == (False, "You voted for this one already.")
+        assert sent == [{"type": "label", "addon": "votes", "qid": 7, "text": "1 vote"}, {"type": "label", "addon": "votes", "qid": 7, "text": "2 votes"}]
+        outbox = None
         # A new add-on from the template, with every part, loads, and each part answers in the right shape.
         import addon_template
         assert addon_template.write(tmp / "My New One", list(addon_template.PARTS))[1] and not addon_template.write(tmp / "x", ["nonsense"])[1]

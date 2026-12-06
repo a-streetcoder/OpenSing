@@ -363,7 +363,7 @@ function receive(m) {
     saved.show();
     tab('queue');
   }
-  else if (m.type === 'extra') { const said = $(`said-${m.addon}`); if (said) said.textContent = m.text; }
+  else if (m.type === 'extra') { const said = !m.toast && $(`said-${m.addon}`); if (said) said.textContent = m.text; else say(m.text); }
   else if (m.type === 'error') say(m.text);
   else if (m.type === 'refused') say(m.text, true);
   else if (m.type === 'files') showFiles(m);
@@ -396,8 +396,10 @@ function show() {
   const entry = (q, detail) => {
     const li = el('li', null, `${q.mine ? 'mine' : ''} ${q === current ? 'now' : ''}`), text = el('div');
     li.style.setProperty('--c', GELS[q.colour].c);
-    text.append(el('b', q.singer), el('span', q.title), el('small', detail));
+    text.append(el('b', q.singer), el('span', q.title), el('small', [detail, ...(q.labels ?? [])].filter(Boolean).join(' · ')));
     li.append(text);
+    // A button from each of the host's add-ons that wants one on the songs still waiting: a vote, say.
+    if (queue.includes(q)) for (const b of state.queueButtons ?? []) li.append(button(b.label, () => { if (!party.send({ type: 'queueButton', addon: b.id, qid: q.qid })) offline(); }, `${b.label}: ${q.singer}, ${q.title}`));
     if (q.mine && q !== current) li.append(button('Remove', () => { if (!party.send({ type: 'remove', qid: q.qid })) offline(); }, `Remove ${q.title}`));
     return li;
   };

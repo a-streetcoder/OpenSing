@@ -73,7 +73,8 @@ python helper/addons.py new my-addon card effect
 ```
 
 writes a working add-on into a new folder `my-addon`, with the parts you name: any of `card`, `effect`, `format`,
-`lyrics`, `finish`, `store`, `source`, `maker`, `soundcard`, `look`, `guest`, `events`. Each part is a few lines, ready to change. Then try it:
+`lyrics`, `finish`, `store`, `source`, `maker`, `soundcard`, `look`, `request`, `colours`, `vote`, `guest`,
+`events`. Each part is a few lines, ready to change. Then try it:
 
 ```
 python helper/addons.py try my-addon
@@ -138,7 +139,7 @@ all around one idea. Its card says what it adds.
 | [A maker](#somewhere-else-to-make-songs) | Where songs are made |
 | [A sound card's layout](#a-sound-cards-layout) | Which inputs are microphones |
 | [A look for the TV](#a-look-for-the-tv) | Everything on the TV but the join code |
-| [A guests' card](#something-more-for-guests-to-do) | What guests can do on their phones |
+| [More to fill in with a request](#more-to-fill-in-with-a-request), [more colours](#more-colours), [a button](#a-button-on-each-song-in-the-queue) and [a label](#a-label-on-a-song-in-the-queue) in the queue, [a card](#something-more-for-guests-to-do) | The guests' page, in its own places |
 | [A voice effect](#a-voice-effect) and [a preset](#a-preset) | The microphones |
 | [Events](#events) | Things that happen at the party |
 | [A card](#a-card) | Its own settings |
@@ -297,6 +298,48 @@ The page's parts:
 `body:has(.singing)` is true while a song plays, when the join box moves to its corner; `.duet` is on during a duet.
 A look reloads on the TV as soon as its add-on's file is saved.
 
+### More to fill in with a request
+
+```python
+opensing.request_fields([{"name": "note", "label": "A note for the host", "placeholder": "Anything to say?"}])
+opensing.on("song_requested", lambda request: ...)   # {"song", "title", "artist", "singer", "by", "notes": {"note": "..."}}
+```
+
+When a guest asks for a song, the sheet that asks who is singing also has these fields (`text` or `choice`, four at
+most). What they fill in is kept with the request: the host sees it on that song in the queue, the guest who asked
+sees it too, and `song_requested` carries it to the add-on.
+
+### More colours
+
+```python
+opensing.colours([{"name": "Hot pink", "c": "#ff4fa3", "deep": "#3a0a22", "pale": "#ffe6f2"}])
+```
+
+Singers choose a colour, and it follows them to the queue and the TV. An add-on can add to OpenSing's six: `c` is the
+colour, `deep` a dark shade of it for backgrounds, `pale` a light one for text on that dark. A colour stays once a
+party has it, even if the add-on goes, because singers may be wearing it.
+
+### A button on each song in the queue
+
+```python
+opensing.queue_button("Vote", vote)
+def vote(entry, guest):     # entry: {"qid", "song", "title", "artist", "singer"}; guest: {"name"}
+    return f"Voted for {entry['singer']}"
+```
+
+On the guests' phones, each song waiting in the queue gets the button. A press calls `run` in the helper, and what it
+returns is shown to that guest. `qid` is that song's place in the queue: it stays the same while the song waits.
+
+### A label on a song in the queue
+
+```python
+opensing.label(entry["qid"], "3 votes")     # "" takes it off
+```
+
+A few words on a song in the queue, shown to the host in admin and to the guests. Together with the button, that is
+a vote on who sings next: guests press, the add-on counts and labels, and the host moves a song up if they agree.
+The order of the queue stays the host's: an add-on can inform it, not change it.
+
 ### Something more for guests to do
 
 ```python
@@ -308,7 +351,8 @@ def cheer(values, guest):     # values: the fields; guest: {"name": the name the
     return f"{guest['name']} cheers for {values['for']}!"
 ```
 
-The guests' page gets a **More** tab with the card on it: a vote, a dedication, a request to the bar, a quiz. A
+When what you want doesn't belong in one of the page's own [places](#places-on-the-pages), the guests' page gets a
+**More** tab with the card on it: a request to the bar, a quiz, a sign-up. A
 field is `text` or `choice`. When a guest presses a button, `run` is called in the helper, and what it returns is
 shown to that guest alone. Raise `opensing.Problem` to refuse.
 
@@ -421,6 +465,31 @@ Put passwords, tokens and passes in `secrets`, never in `settings`.
 `addon.py` runs inside the helper, so it can import the helper's modules (`make`, `library`). They are not part of the
 add-on API and change between versions. If you need something from them, say so in an issue, and it can become a
 proper part of `opensing`.
+
+## Places on the pages
+
+An add-on isn't given a corner of a page to itself. Each page has places where an add-on can put something, and an
+add-on uses whichever it needs. OpenSing draws what goes there, in its own look on the guests' page and in admin.
+
+| Page | Place | What an add-on puts there | |
+|---|---|---|---|
+| Guests' phones | The request, when someone asks for a song | [More to fill in](#more-to-fill-in-with-a-request): a note, a dedication | Built |
+| | The colours to choose from | [More colours](#more-colours) | Built |
+| | Each song in the queue | [A button](#a-button-on-each-song-in-the-queue): a vote, a cheer | Built |
+| | Each song in the queue | [A label](#a-label-on-a-song-in-the-queue): "3 votes" | Built |
+| | A tab of its own, More | [A card](#something-more-for-guests-to-do): anything else to do | Built |
+| | The top of the page, the song lists | A line of news, a list of songs | Later |
+| Admin | Each song in the queue | What was filled in with the request, and add-ons' labels | Built |
+| | The Add-ons tab | [The add-on's own card](#a-card) | Built |
+| | Settings, Making songs | [A maker](#somewhere-else-to-make-songs) as one more choice | Built |
+| | The Sound tab, each microphone | [An effect](#a-voice-effect)'s slider, [a preset](#a-preset) | Built |
+| | Each song in the queue and in Songs | A button | Later |
+| | The Live tab, and admin on a phone | A card for the host to use during the party | Later |
+| The TV | The whole page but the join code | [A look](#a-look-for-the-tv) | Built |
+| | Colours of the singers | [More colours](#more-colours) | Built |
+| | On top of the page | Something drawn over it: scores, a message wall | Later |
+
+If the place you need isn't here, that is worth an issue: places are added as real add-ons need them.
 
 ## A finished song
 

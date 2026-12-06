@@ -174,6 +174,7 @@ try {
   const newer = await client({ role: 'helper', key: KEY, busy: null, gpu: 'Test card', modal: true,
     addons: { hello: { title: 'Hello', status: { text: 'Hi' } } }, makers: [{ id: 'far-away', label: 'Far away' }, { id: 'Bad Id', label: 'x' }],
     request: [{ name: 'extras.note', label: 'A note for the host' }], colours: [{ name: 'Hot pink', c: '#ff4fa3', deep: '#3a0a22', pale: '#ffe6f2' }, { name: 'Bad', c: 'red' }],
+    queue: [{ id: 'votes', label: 'Vote' }],
     guest: [{ id: 'vote', title: 'Cheer', note: 'Cheer for a singer.', fields: [{ name: 'for', label: 'Who' }], actions: [{ name: 'cheer', label: 'Cheer', primary: true, run: 'no' }] }] });
   await until(() => helper.closed === 4000, 'old helper replaced');
   await until(() => newer.log.some((m) => m.type === 'job' && m.id === A), 'job handed over');
@@ -200,7 +201,7 @@ try {
   assert.deepEqual([press.addon, press.action, press.values, press.name], ['vote', 'cheer', { for: 'Bob' }, 'Ann']);
   newer.send({ type: 'guestDone', rid: press.rid, addon: 'vote', ok: true, text: 'Ann cheers for Bob' });
   await until(() => ann.log.some((m) => m.type === 'extra'), 'the guest hears back');
-  assert.deepEqual(ann.log.find((m) => m.type === 'extra'), { type: 'extra', addon: 'vote', ok: true, text: 'Ann cheers for Bob' });
+  assert.deepEqual(ann.log.find((m) => m.type === 'extra'), { type: 'extra', addon: 'vote', ok: true, text: 'Ann cheers for Bob', toast: false });
   assert.ok(!bob.log.some((m) => m.type === 'extra'), 'nobody else does');
   ann.send({ type: 'extra', addon: 'vote', action: 'no-such-button', values: {} });
   await until(() => ann.log.filter((m) => m.type === 'extra').length === 2, 'a button that isn’t there');
@@ -219,6 +220,30 @@ try {
   assert.deepEqual([told.request.singer, told.request.notes], ['Ann', { 'extras.note': 'for Bob' }], 'the helper’s add-ons are told');
   admin.send({ type: 'remove', qid: noted.qid });
   await until(() => !admin.state.queue.some((q) => q.qid === noted.qid), 'taken out again');
+  // Voting on who sings next: an add-on's button on each song in the guests' queue, and a label it puts on a song.
+  // The host sees the label and moves the song if they like: the order stays theirs.
+  assert.deepEqual(ann.state.queueButtons, [{ id: 'votes', label: 'Vote' }], 'guests get the button');
+  ann.send({ type: 'add', id: B, name: 'Ann' });
+  await until(() => admin.state.queue.some((q) => q.song === B), 'a song to vote for');
+  const wanted = admin.state.queue.find((q) => q.song === B);
+  const pressesBefore = newer.log.filter((m) => m.type === 'guest').length;
+  bob.send({ type: 'queueButton', addon: 'votes', qid: wanted.qid });
+  await until(() => newer.log.filter((m) => m.type === 'guest').length > pressesBefore, 'the add-on is asked');
+  const vote = newer.log.findLast((m) => m.type === 'guest');
+  assert.deepEqual([vote.addon, vote.name, vote.entry], ['votes', 'Bob', { qid: wanted.qid, song: B, title: wanted.title, artist: wanted.artist, singer: 'Ann' }]);
+  newer.send({ type: 'label', addon: 'votes', qid: wanted.qid, text: '1 vote' });
+  newer.send({ type: 'label', addon: 'votes', qid: 999999, text: 'nowhere' });
+  newer.send({ type: 'guestDone', rid: vote.rid, addon: 'votes', ok: true, text: 'Voted for Ann', toast: true });
+  await until(() => admin.state.queue.find((q) => q.qid === wanted.qid)?.labels?.[0] === '1 vote', 'the host sees the votes on that song');
+  assert.deepEqual(bob.state.queue.find((q) => q.qid === wanted.qid).labels, ['1 vote'], 'and so do the guests');
+  await until(() => bob.log.some((m) => m.type === 'extra' && m.toast && m.text === 'Voted for Ann'), 'whoever voted is told');
+  const order = admin.state.queue.map((q) => q.qid);
+  admin.send({ type: 'move', qid: wanted.qid, to: 0 });
+  await until(() => admin.state.queue[0].qid === wanted.qid, 'the host moves it up');
+  assert.deepEqual(admin.state.queue[0].labels, ['1 vote'], 'its label goes with it');
+  admin.send({ type: 'remove', qid: wanted.qid });
+  await until(() => !admin.state.queue.some((q) => q.qid === wanted.qid), 'taken out again');
+  assert.ok(order.length > 0);
   // An add-on of the helper's may make songs somewhere else: the host can choose it, and the next song goes there.
   assert.deepEqual(admin.state.machine.makers, [{ id: 'far-away', label: 'Far away' }], 'admin sees the helper’s other makers');
   admin.send({ type: 'set', maker: 'somewhere-unknown' });

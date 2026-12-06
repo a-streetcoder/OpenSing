@@ -230,6 +230,7 @@ export class Party extends DurableObject {
       singer: singer.name,
       colour: q.colour ?? singer.colour,
       mine: belongs(q, gid),
+      ...(this.s.labels?.[q.qid] && { labels: Object.values(this.s.labels[q.qid]) }), // a few words from add-ons: "3 votes"
       ...(q.notes && (!gid || belongs(q, gid)) && { notes: q.notes }), // what was filled in with the request: for the host, and whoever asked
       you: !!gid && q.gid === gid,
       job: jobView(job),
@@ -270,6 +271,7 @@ export class Party extends DurableObject {
         msg.pending = pending.filter((q) => belongs(q, gid)).map((q) => this.view(q, gid));
         msg.colour = singers[gid].colour;
         msg.extras = (helper && this.who(this.helper()).machine?.guest) || []; // more to do, from the helper's add-ons
+        msg.queueButtons = (helper && this.who(this.helper()).machine?.queue) || []; // a button on each song in the queue
         msg.requestFields = (helper && this.who(this.helper()).machine?.request) || []; // more to fill in with a request
       } else Object.assign(msg, { set, playing, take, session: this.s.session, lookStamp: this.s.lookStamp ?? 0 });
       if (role === 'admin') {
@@ -410,6 +412,8 @@ export class Party extends DurableObject {
       // add-ons (helper/addons.py) says about itself and brings.
       this.machine = { gpu: clean(m.gpu, 80), modal: m.modal === true, search: clean(m.search, 40), stores: m.stores === true, addons: addons(m.addons),
         guest: guestCards(m.guest),
+        // A button on each song in the guests' queue, one for each add-on that wants one.
+        queue: (Array.isArray(m.queue) ? m.queue : []).slice(0, 3).filter((b) => /^[a-z0-9][a-z0-9-]{0,39}$/.test(b?.id)).map((b) => ({ id: b.id, label: clean(b.label, 20) || b.id })),
         // More to fill in when someone asks for a song, as fields like a card's.
         request: guestCards([{ id: 'request', fields: (Array.isArray(m.request) ? m.request : []).map((f) => ({ ...f, name: String(f?.name ?? '').replace('.', '--') })) }])[0].fields
           .map((f) => ({ ...f, name: f.name.replace('--', '.') })),
@@ -493,6 +497,13 @@ export class Party extends DurableObject {
       this.search(ws, me, m);
     } else if (m.type === 'files') {
       this.files(ws, me, m);
+    } else if (m.type === 'queueButton') { // an add-on's button on a song in the queue: its add-on answers this guest
+      const helper = this.helper(), q = s.queue.find((x) => x.qid === m.qid);
+      if (!q || !helper || !this.who(helper).machine?.queue?.some((b) => b.id === m.addon)) return;
+      const xid = crypto.randomUUID();
+      ws.serializeAttachment({ ...me, xid });
+      this.send(helper, { type: 'guest', rid: xid, addon: m.addon, name: s.singers[me.gid]?.name ?? '',
+        entry: { qid: q.qid, song: q.song, title: q.title, artist: q.artist, singer: s.singers[q.gid].name } });
     } else if (m.type === 'extra') { // a button on an add-on's card: the helper's add-on answers, and only this guest hears
       const helper = this.helper(), card = helper && this.who(helper).machine?.guest?.find((c) => c.id === m.addon);
       if (!card?.actions.some((a) => a.name === m.action)) return this.send(ws, { type: 'extra', addon: clean(m.addon, 40), ok: false, text: 'That isn’t there any more.' });
@@ -796,7 +807,19 @@ export class Party extends DurableObject {
     }
     if (m.type === 'guestDone') {
       const ws = this.byRole('guest').find((w) => this.who(w).xid === m.rid);
-      return ws && this.send(ws, { type: 'extra', addon: clean(m.addon, 40), ok: m.ok === true, text: clean(m.text, 300) });
+      return ws && this.send(ws, { type: 'extra', addon: clean(m.addon, 40), ok: m.ok === true, text: clean(m.text, 300), toast: m.toast === true });
+    }
+    if (m.type === 'label') { // an add-on's few words on a song in the queue, until that song leaves it
+      const here = new Set([...this.s.queue, ...this.s.pending, this.s.current].filter(Boolean).map((q) => String(q.qid)));
+      const labels = Object.fromEntries(Object.entries(this.s.labels ?? {}).filter(([qid]) => here.has(qid)));
+      const addon = clean(m.addon, 40), text = clean(m.text, 30);
+      if (here.has(String(m.qid)) && /^[a-z0-9][a-z0-9-]{0,39}$/.test(addon)) {
+        labels[m.qid] = { ...labels[m.qid], [addon]: text };
+        if (!text) delete labels[m.qid][addon];
+        if (!Object.keys(labels[m.qid]).length) delete labels[m.qid];
+      }
+      this.s.labels = labels;
+      return this.commit();
     }
     if (m.type === 'looks') { // its add-ons' looks for the TV. The first is worn; it is kept apart from the party's state because it is big
       const first = (Array.isArray(m.looks) ? m.looks : []).find((x) => /^[a-z0-9][a-z0-9-]{0,39}$/.test(x?.id) && typeof x.css === 'string' && x.css.length <= 300_000);

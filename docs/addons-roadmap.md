@@ -83,7 +83,9 @@ step is one fixed method today.
 |---|---|---|---|
 | Things that happen | Ready, song made | More **events**: a song starts or ends, a singer joins, the queue changes | 2 |
 | Whose turn it is | One song per singer per round | A **turn rule** | 4 |
-| Who may ask for a song | Open, ask the host, closed | A **request rule**: votes, tickets, limits | 4 |
+| What a request carries | A song and a singer | **More to fill in**: a note, a dedication | Built |
+| Voting on who sings next | Nothing | A **button** on each song in the guests' queue and a **label** the host sees. The order stays the host's | Built |
+| Who may ask for a song | Open, ask the host, closed | A **request rule**: tickets, limits | 4 |
 | Between songs | A break of a set length | A **break**: what happens, and for how long | 4 |
 | Telling the outside world | Nothing | Events to lights, chat, a scoreboard | 2, with the events |
 
@@ -123,7 +125,8 @@ Each stage ends with real add-ons using it, a documented API, and an example tha
 - Where songs are made: a maker, chosen in Settings like the built-in ones.
 - Sound cards: a layout, for cards wired unlike ours.
 - The TV: a look, which restyles everything but the join code.
-- Guests' phones: a card of the add-on's own under a More tab. The guests' page and admin keep OpenSing's look: an
+- Guests' phones, in the page's own places: more to fill in with a request, more colours, a button and a label on
+  each song in the queue. And a card of the add-on's own under a More tab, for what fits nowhere else. The guests' page and admin keep OpenSing's look: an
   add-on describes what it wants there, and OpenSing draws it.
 - Three examples, one of which changes four parts of the app at once.
 

@@ -99,6 +99,33 @@ PARTS = {
         #lyrics { font-family: Georgia, serif; }
     """)
 ''',
+    "request": '''
+    # --- More to fill in when a guest asks for a song. The host sees it on that song in the queue.
+    opensing.request_fields([{"name": "note", "label": "A note for the host", "placeholder": "Anything to say?"}])
+    opensing.on("song_requested", lambda request: opensing.log(f"{request['singer']} asked for {request['title']}: {request['notes']}"))
+''',
+    "colours": '''
+    # --- More colours for singers to choose: the colour, a dark shade for backgrounds, a pale one for text.
+    opensing.colours([{"name": "Hot pink", "c": "#ff4fa3", "deep": "#3a0a22", "pale": "#ffe6f2"}])
+''',
+    "vote": '''
+    # --- Voting on who sings next: a button on each song in the guests' queue, and a label the host sees on it.
+    # The host moves a song up if they agree: the order of the queue stays theirs.
+    import threading
+    votes, lock = {}, threading.Lock()   # {qid: the names that voted}; guests press from several threads at once
+
+    def vote(entry, guest):
+        with lock:
+            names = votes.setdefault(entry["qid"], set())
+            if guest["name"] in names:
+                raise opensing.Problem("You've voted for this one already.")
+            names.add(guest["name"])
+            count = len(names)
+        opensing.label(entry["qid"], f"{count} vote{'' if count == 1 else 's'}")
+        return f"Voted for {entry['singer']}."
+
+    opensing.queue_button("Vote", vote)
+''',
     "guest": '''
     # --- Something more for guests to do, on their phones (a More tab on their page). OpenSing draws the card in
     # its own look; a press runs here, in the helper, and the answer goes back to that guest.
