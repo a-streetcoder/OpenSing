@@ -1,0 +1,14 @@
+{
+  // OpenSing party link: the Worker. The "Deploy to Cloudflare" button and `npx wrangler deploy` both read this file.
+  // name becomes the first part of the address guests see: https://<name>.<your-subdomain>.workers.dev
+  "name": "opensing-party",
+  "main": "worker.js",
+  "compatibility_date": "2026-06-01",
+  "workers_dev": true,
+  "preview_urls": false,
+  // Optional: an address of your own instead of workers.dev. The domain must be on your Cloudflare account.
+  // "routes": [{ "pattern": "party.your-domain.com", "custom_domain": true }],
+  "durable_objects": { "bindings": [{ "name": "PARTY", "class_name": "Party" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Party"] }]
+  // The pass that proves a computer is yours is a secret, HOST_SECRET (.dev.vars.example names it for the deploy button).
+}

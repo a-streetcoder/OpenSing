@@ -12,6 +12,9 @@ What it opens: while OpenSing is running with the add-on on, **anyone on the int
 party's code can join as a guest**. They cannot reach admin or the host's controls. When OpenSing is closed, the
 address only says the party isn't open.
 
+**The easy way is the Deploy to Cloudflare button** on the Party link card in OpenSing: [the guide](../README.md).
+This page is the same by hand, with Cloudflare's `wrangler` tool.
+
 ## What you need
 
 - A Cloudflare account (the free plan is enough for a party; see "Limits and cost").
@@ -21,8 +24,8 @@ address only says the party isn't open.
 
 1. Open a terminal in this `worker` folder.
 
-2. Open `wrangler.toml` and fill in the blanks:
-   - `name`: replace `change-me-party` with the Worker's name. It becomes the address,
+2. Open `wrangler.jsonc`. You can change two things:
+   - `name`: the Worker’s name (`opensing-party`). It becomes the address,
      `https://<name>.<your-subdomain>.workers.dev`. Pick something that isn't easy to guess, for example
      `sing-with-anna-7q4`.
    - `account_id`: only if your Cloudflare login has more than one account (the file says how).

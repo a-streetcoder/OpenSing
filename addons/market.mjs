@@ -3,10 +3,19 @@
 // With --check it only says whether the list is up to date (npm run check does that).
 // Fingerprints are of the files with Unix line endings, which is how git keeps them.
 import { createHash } from 'node:crypto';
-import { readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
 const here = import.meta.dirname, out = path.join(here, '../addons.json');
+// An add-on with a Worker keeps it as a project of its own (worker/), which Cloudflare's deploy button needs, and a
+// copy beside addon.py, which is what the app downloads. This keeps the copy the same.
+for (const name of readdirSync(here)) {
+  const from = path.join(here, name, 'worker/worker.js'), to = path.join(here, name, 'worker.js');
+  if (!existsSync(from)) continue;
+  const same = existsSync(to) && readFileSync(to, 'utf8').replaceAll('\r\n', '\n') === readFileSync(from, 'utf8').replaceAll('\r\n', '\n');
+  if (!same && process.argv.includes('--check')) throw new Error(`${name}/worker.js is not the same as worker/worker.js: run node addons/market.mjs`);
+  if (!same) writeFileSync(to, readFileSync(from));
+}
 const list = readdirSync(here).filter((name) => statSync(path.join(here, name)).isDirectory()).map((name) => {
   const files = Object.fromEntries(readdirSync(path.join(here, name)).filter((f) => statSync(path.join(here, name, f)).isFile() && f !== 'README.md')
     .map((f) => [f, createHash('sha256').update(readFileSync(path.join(here, name, f), 'utf8').replaceAll('\r\n', '\n')).digest('hex')]));

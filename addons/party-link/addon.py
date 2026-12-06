@@ -3,12 +3,18 @@
 A Worker can't reach a computer at home, so this computer connects out to the Worker (one WebSocket, opened with a
 pass only the host and the Worker know) and the Worker sends every guest's web request and WebSocket back through
 it. This file answers them from OpenSing's door for add-ons, keeping the Host header the guest used.
-The Worker and how to deploy it: worker/README.md, which comes with this add-on's source.
+The Worker is worker.js (its project is the worker folder). The card's "Deploy to Cloudflare" opens Cloudflare's own
+deploy page for it; "Set it up with the token" does the same with an API token, used once and not kept. README.md is
+the guide.
 """
 import asyncio
 import base64
 import http.client
 import json
+import os
+import secrets as random
+import subprocess
+import sys
 import threading
 import time
 import urllib.error
@@ -160,6 +166,41 @@ async def tunnel(worker, secret, door, closed, opened=lambda: None):
     return ws.close_code
 
 
+BUTTON = "https://deploy.workers.cloudflare.com/?url=https://github.com/a-streetcoder/OpenSing/tree/main/addons/party-link/worker"
+CLOUDFLARE = os.environ.get("OPENSING_CLOUDFLARE_API", "https://api.cloudflare.com/client/v4")   # another address only in tests
+
+
+def cloudflare(token, method, path, body=None, kind="application/json"):
+    """One call to Cloudflare's API with the host's token. Returns its result, or raises OSError with Cloudflare's words."""
+    data = json.dumps(body).encode() if kind == "application/json" and body is not None else body
+    request = urllib.request.Request(CLOUDFLARE + path, data=data, method=method,
+                                     headers={"Authorization": f"Bearer {token}", "Content-Type": kind, "User-Agent": "opensing-party-link"})
+    try:
+        with urllib.request.urlopen(request, timeout=60) as reply:
+            return json.load(reply).get("result")
+    except urllib.error.HTTPError as e:
+        try:
+            said = "; ".join(x.get("message", "") for x in json.load(e).get("errors", []))
+        except ValueError:
+            said = ""
+        raise OSError(f"{e.code} {said}".strip()) from None
+
+
+def upload(token, account, name, code, secret, first):
+    """Put the Worker on the account: its code, its one Durable Object and the pass, as a secret of the Worker's."""
+    about = {"main_module": "worker.js", "compatibility_date": "2026-06-01",
+             "bindings": [{"type": "durable_object_namespace", "name": "PARTY", "class_name": "Party"},
+                          {"type": "secret_text", "name": "HOST_SECRET", "text": secret}]}
+    if first:
+        about["migrations"] = {"new_tag": "v1", "new_sqlite_classes": ["Party"]}
+    edge = "opensing" + random.token_hex(12)
+    body = b"".join([
+        f'--{edge}\r\nContent-Disposition: form-data; name="metadata"\r\nContent-Type: application/json\r\n\r\n'.encode(), json.dumps(about).encode(),
+        f'\r\n--{edge}\r\nContent-Disposition: form-data; name="worker.js"; filename="worker.js"\r\nContent-Type: application/javascript+module\r\n\r\n'.encode(), code,
+        f"\r\n--{edge}--\r\n".encode()])
+    return cloudflare(token, "PUT", f"/accounts/{account}/workers/scripts/{name}", body, f"multipart/form-data; boundary={edge}")
+
+
 def check(address, secret):
     """Ask the Worker whether this pass is the one it has. Raises the words for the host if not."""
     request = urllib.request.Request(address + CHECK_PATH, headers={"Authorization": f"Bearer {secret}", "User-Agent": "opensing-party-link"})
@@ -224,6 +265,68 @@ def setup(opensing):
         opensing.settings.set("address", address)
         return f"The Worker accepted the pass. Guests can now join from anywhere at {address.split('//')[1]} while OpenSing is open."
 
+    # --- Cloudflare's own "Deploy to Cloudflare" page does the work: the host signs in there and presses Deploy.
+    def button(values):
+        secret = saved_pass() if len(saved_pass()) >= 24 else random.token_hex(32)
+        opensing.secrets.set("pass", secret)
+        copy = ["clip"] if sys.platform == "win32" else ["pbcopy"] if sys.platform == "darwin" else ["xclip", "-selection", "clipboard"]
+        try:
+            subprocess.run(copy, input=secret.encode(), check=True, timeout=10)
+            where = "It is on your clipboard: paste it there"
+        except (OSError, subprocess.SubprocessError):
+            where = f"It is {secret}"
+        if not os.environ.get("OPENSING_NO_BROWSER"):
+            import webbrowser
+            webbrowser.open(BUTTON)
+        return (f"Cloudflare has opened in your browser. Sign in, and when it asks for HOST_SECRET, give it your pass. {where}. "
+                "Press Deploy, then type the address it gives you (it ends in workers.dev) in the box above and press Save and check.")
+
+    # --- The same, done for the host: with an API token of theirs, the Worker is put on their account and connected.
+    def deploy(values, progress):
+        token = values.get("token", "").strip()
+        if not token:
+            raise opensing.Problem("Paste a Cloudflare API token first. Make one at dash.cloudflare.com: My Profile, API Tokens, "
+                                   "Create Token, with the template \"Edit Cloudflare Workers\". It is used once and not kept.")
+        try:
+            progress("Asking Cloudflare which account this is")
+            accounts = cloudflare(token, "GET", "/accounts") or []
+            wanted = values.get("account", "").strip().lower()
+            mine = [a for a in accounts if wanted in (a["id"], a["name"].lower())] if wanted else accounts
+            if len(mine) != 1:
+                names = ", ".join(a["name"] for a in accounts) or "none"
+                raise opensing.Problem(f"That token reaches these accounts: {names}. Type the name of the one to use in the Account box."
+                                       if accounts else "That token reaches no account. Make it with the template \"Edit Cloudflare Workers\".")
+            account = mine[0]["id"]
+            progress("Finding your workers.dev address")
+            try:
+                sub = (cloudflare(token, "GET", f"/accounts/{account}/workers/subdomain") or {}).get("subdomain")
+            except OSError:
+                sub = None
+            if not sub:   # an account that has never had a Worker has no address yet: it gets one
+                sub = cloudflare(token, "PUT", f"/accounts/{account}/workers/subdomain", {"subdomain": "sing-" + random.token_hex(4)})["subdomain"]
+            name = opensing.settings.get("worker", "") or "opensing-party-" + random.token_hex(3)   # hard to guess, and the same one next time
+            secret = saved_pass() if len(saved_pass()) >= 24 else random.token_hex(32)
+            code = (opensing.folder / "worker.js").read_bytes()
+            progress("Putting the Worker on your Cloudflare account")
+            try:
+                upload(token, account, name, code, secret, first=not opensing.settings.get("worker", ""))
+            except OSError:   # it is there already (or isn't, after all): the other way round
+                upload(token, account, name, code, secret, first=bool(opensing.settings.get("worker", "")))
+            opensing.settings.set("worker", name)
+            cloudflare(token, "POST", f"/accounts/{account}/workers/scripts/{name}/subdomain", {"enabled": True, "previews_enabled": False})
+        except OSError as e:
+            raise opensing.Problem(f"Cloudflare said no ({e}). Check the token: it needs the template \"Edit Cloudflare Workers\".") from None
+        address = f"https://{name}.{sub}.workers.dev"
+        opensing.secrets.set("pass", secret)
+        opensing.settings.set("address", address)
+        problem = "It hasn't answered yet."
+        for tries in range(18):   # a new address takes up to a minute or two to answer everywhere
+            progress("Waiting for the new address to answer", done=tries, total=18)
+            if not (problem := check(address, secret)):
+                return f"Done. Guests can now join from anywhere at {address.split('//')[1]} while OpenSing is open. The token wasn't kept: you can delete it at Cloudflare."
+            time.sleep(5)
+        return f"The Worker is on your account at {address.split('//')[1]}, but it hasn't answered yet ({problem}) Press Save and check in a minute."
+
     def forget(values):
         opensing.settings.set("address", "")
         opensing.secrets.delete("pass")
@@ -236,14 +339,20 @@ def setup(opensing):
         return {"text": live["text"] or f"Set up for {address.split('//')[1]}.", "values": {"address": address}}
 
     opensing.card(
-        note="This opens your party beyond your Wi-Fi: anyone on the internet who has the address below and the party's "
-             "code can join as a guest. How: this computer keeps a connection open to a Cloudflare Worker on your own "
-             "Cloudflare account, and the Worker passes guests through it to OpenSing's door for guests from outside "
-             "(admin and the host's controls can't be reached that way). Deploy the Worker once (the README in its `worker` folder says how), "
-             "then type its address and the pass you gave it. The TV then shows that address and its QR code opens it.",
-        fields=[{"name": "address", "label": "Worker's address", "placeholder": "https://my-party.my-name.workers.dev"},
-                {"name": "pass", "label": "Pass (HOST_SECRET)", "kind": "secret"}],
-        actions=[{"name": "save", "label": "Save and check", "run": save, "primary": True},
+        note="This opens your party beyond your Wi-Fi: anyone on the internet who has the address and the party's code "
+             "can join as a guest (admin and the host's controls can't be reached that way). It runs through a small "
+             "program, a Worker, on your own Cloudflare account; a free account is enough, and guests get a free address "
+             "that ends in workers.dev. Press Deploy to Cloudflare: your browser opens Cloudflare, which puts the Worker "
+             "on your account (it keeps a copy of its code in your GitHub or GitLab account, so you need one). Then type "
+             "the address it gives you here. No GitHub account, an address of your own domain, or by hand: the guide is "
+             "at github.com/a-streetcoder/OpenSing/tree/main/addons/party-link",
+        fields=[{"name": "address", "label": "The Worker's address, once it is deployed", "placeholder": "https://opensing-party.my-name.workers.dev"},
+                {"name": "pass", "label": "Its pass (leave empty to keep the one OpenSing made)", "kind": "secret"},
+                {"name": "token", "label": "Without GitHub: a Cloudflare API token", "kind": "secret"},
+                {"name": "account", "label": "Account, if that token reaches several", "placeholder": "Its name at Cloudflare"}],
+        actions=[{"name": "button", "label": "Deploy to Cloudflare", "run": button, "primary": True},
+                 {"name": "save", "label": "Save and check", "run": save},
+                 {"name": "deploy", "label": "Set it up with the token", "run": deploy},
                  {"name": "forget", "label": "Turn off and forget", "run": forget}],
         status=status,
     )

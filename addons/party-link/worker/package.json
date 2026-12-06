@@ -1,0 +1,13 @@
+{
+  "name": "opensing-party",
+  "private": true,
+  "description": "OpenSing party link: lets guests join a party on your computer from anywhere.",
+  "cloudflare": {
+    "label": "OpenSing party link",
+    "bindings": {
+      "HOST_SECRET": {
+        "description": "The pass from OpenSing. Press Deploy to Cloudflare on the Party link card in OpenSing: it puts the pass on your clipboard. Paste it here."
+      }
+    }
+  }
+}
