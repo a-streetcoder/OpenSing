@@ -26,6 +26,15 @@ Get the newest version from [Releases](https://github.com/a-streetcoder/OpenSing
 
 The first start downloads about 4 GB. On Windows, OpenSing updates itself. On a Mac, it tells you when a new version is out.
 
+## Add-ons
+
+OpenSing can be extended with add-ons: another place to find songs, somewhere to keep finished ones, and more to come
+(voice effects, karaoke file types, sound cards). It ships none. Settings has an Add-ons section for installing them
+from marketplaces you trust, or loading one from a folder while you build it.
+
+- [How to build an add-on](docs/addons.md), with an example in `examples/addons/hello`
+- [The roadmap](docs/addons-roadmap.md)
+
 ## Build
 
 Node 22, then `npm install` and `npm run dist` (Windows) or `npm run dist:mac` (on a Mac).

@@ -1,0 +1,198 @@
+# Add-ons
+
+An add-on gives OpenSing more to do: another place to find songs, somewhere to keep finished ones, something that
+happens when a song is made. OpenSing ships none and works without any. This page is for people who want to build one.
+
+What an add-on can reach today is listed under [What an add-on can offer](#what-an-add-on-can-offer). Where this is
+going (sound cards, file types, voice effects, and in time every setting) is in the [roadmap](addons-roadmap.md).
+
+## Before you start: what an add-on is allowed to do
+
+Everything. An add-on is Python code that runs inside OpenSing's helper, on the host's computer, with the same access
+as OpenSing itself: files, the internet, the keychain. There is no sandbox. That is why OpenSing has no marketplace of
+its own, asks before installing one, and checks every downloaded file against a fingerprint. Tell your users what
+yours does, and keep it readable.
+
+## Try the example
+
+`examples/addons/hello` is a complete add-on in about forty lines.
+
+1. In OpenSing, open Settings and go to **Add-ons** at the end.
+2. Choose **Load from a folder** and pick `examples/addons/hello`.
+3. A card called Hello appears. Type a greeting and choose Save.
+4. Open Add a song and search for "hello": the add-on adds a result.
+
+A folder loaded this way is read from where it is, so you can edit it and see the change the next time the helper
+starts (restart OpenSing, or switch the add-on off and on).
+
+## The two files
+
+```
+my-addon/
+  addon.json
+  addon.py
+```
+
+`addon.json`:
+
+```json
+{
+  "name": "my-addon",
+  "title": "My add-on",
+  "description": "One line that says what it does.",
+  "version": "1.0.0",
+  "api": 1,
+  "needs": ["some-package==1.2.3"]
+}
+```
+
+| Field | What it is |
+|---|---|
+| `name` | Lower-case letters, digits and hyphens, up to 40. It identifies the add-on, so don't change it. |
+| `title`, `description` | What the host sees. |
+| `version` | Any text. A marketplace offers an update when its version differs from the installed one. |
+| `api` | `1`. OpenSing refuses an add-on written for another number, and says so on its card. |
+| `needs` | Optional. Python packages to install with pip: a name, with extras and a version if you want. |
+
+`addon.py` has one function, which OpenSing calls once when the helper starts:
+
+```python
+def setup(opensing):
+    ...
+```
+
+Inside it you tell OpenSing what the add-on offers. You can keep more code in other files next to `addon.py` and
+import them as usual.
+
+## What an add-on can offer
+
+### A source: somewhere songs come from
+
+```python
+opensing.source(search, get, details=None)
+```
+
+- `search(text)` returns a list of `{"id", "title", "artist", "duration"}`. An `id` is exactly 11 letters, digits,
+  `-` or `_`. To show a line above the results, return `{"items": [...], "note": "..."}`.
+- `get(id, folder)` saves that song's audio in `folder` and returns `(path, details)`. OpenSing then removes the
+  vocals and times the lyrics as it does for any file. `details` may be `None`, or a dict with what you know
+  (`title`, `artist`, `album`, `duration`), which helps find the lyrics.
+- `details(id)`, optional, returns those details without the audio.
+
+One source is used at a time: the first one loaded.
+
+### A store: somewhere finished songs are kept
+
+```python
+opensing.store(find, fetch)
+```
+
+- `find(text)` returns songs the store has: `{"id", "title", "artist", "duration", "kind"}`, with `kind` one of
+  `audio`, `cdg` or `video`. They are added to what Add a song finds.
+- `fetch(id, folder, progress)` writes a finished song's files into `folder` and returns
+  `{"title", "artist", "duration", "lyrics", "stats", "files": [names]}`, or `None` if it doesn't have that song, and
+  OpenSing makes it as usual. Call `progress("a few words")` to say what is happening.
+
+A finished song's files are `backing.m4a` and `lyrics.json`, and when the song has them `lead.m4a`, `bvox.m4a`,
+`video.mp4` and `graphics.cdg`. The simplest store keeps the files OpenSing made, unchanged: read them from
+`{opensing.server}/api/files/<id>/<name>` and the list from `{opensing.server}/api/songs`, with `opensing.auth` as
+the request's headers.
+
+### Events
+
+```python
+opensing.on("ready", lambda: ...)            # the helper has started; opensing.server and opensing.auth are set
+opensing.on("song_made", lambda song: ...)   # a song was just made or added on this computer; song is its id
+```
+
+Handlers run in the helper's own threads, so start a thread of your own for anything slow.
+
+### A card in Settings
+
+```python
+opensing.card(
+    note="What this add-on is, in a sentence or two.",
+    fields=[{"name": "address", "label": "Address", "placeholder": "example.com"},
+            {"name": "password", "label": "Password", "secret": True}],
+    actions=[{"name": "save", "label": "Save", "run": save, "primary": True}],
+    status=status,
+)
+```
+
+OpenSing draws the card; none of your code runs in the page, and everything you return is shown as plain text.
+
+- An action's `run(values)` gets the fields as a dict and returns a line to show. It runs in a process of its own, so
+  it may take minutes (waiting for someone to sign in, say). When it finishes, the helper starts again and loads the
+  add-on afresh.
+- `status()` returns a dict, every key optional:
+
+| Key | What it does |
+|---|---|
+| `text` | The line under the note. |
+| `values` | `{field: text}` to fill the fields with. |
+| `hide` | Names of actions to leave out for now. |
+| `labels` | `{action: label}` to rename a button for now. |
+| `attention` | `{"text": ..., "action": name}`: shown in a box when OpenSing opens, with that action's button. For "you need to sign in again". |
+
+### Saved values, secrets, and problems
+
+```python
+opensing.settings.get("key", default)      opensing.settings.set("key", value)     # a JSON file of the add-on's own
+opensing.secrets.get("key")                opensing.secrets.set("key", "value")    # the computer's keychain
+opensing.secrets.delete("key")
+raise opensing.Problem("Words for the host.")     # shown as it is; anything else is logged and shown as a failure
+opensing.log("for the helper's log")
+```
+
+Put passwords, tokens and passes in `secrets`, never in `settings`.
+
+### The helper's own code
+
+`addon.py` runs inside the helper, so it can import the helper's modules (`make`, `library`). They are not part of the
+add-on API and change between versions. If you need something from them, say so in an issue, and it can become a
+proper part of `opensing`.
+
+## When something goes wrong
+
+- An add-on that fails in `setup` is left out for that run. Its card shows the reason.
+- A source, store or event handler that fails is logged, and the party carries on without its answer.
+- The helper's log (in the OpenSing window's error screen, or the terminal in a development copy) has the details.
+
+Test the loader and the example with `python helper/addons.py --check`. Run one of your card's actions by hand with
+`echo '{"greeting": "Ciao"}' | python helper/addons.py run hello save`.
+
+## Publishing: a marketplace
+
+A marketplace is a file called `addons.json` that lists add-ons and the fingerprint (SHA-256) of each of their files.
+Put it at the top of a GitHub repo, and hosts add your marketplace as `owner/repo`. Any `https` address of such a file
+works too.
+
+```json
+{
+  "name": "My add-ons",
+  "addons": [
+    {
+      "name": "my-addon",
+      "title": "My add-on",
+      "description": "One line that says what it does.",
+      "version": "1.0.0",
+      "path": "my-addon",
+      "files": {
+        "addon.json": "<sha256 of the file>",
+        "addon.py": "<sha256 of the file>"
+      }
+    }
+  ]
+}
+```
+
+- `path` is the add-on's folder, relative to `addons.json`. Files are plain names in that folder, up to 30 of them.
+- `files` must list `addon.json` and `addon.py`, and any other file the add-on needs.
+- The fingerprint is of the file exactly as it is downloaded. Git on Windows may change line endings, which changes
+  the fingerprint: add a `.gitattributes` file with the line `* -text` to the repo, and compute fingerprints with
+  `sha256sum` (or `Get-FileHash` in PowerShell) on the files you commit.
+- To release a new version: change the files, the `version` in both `addon.json` and `addons.json`, and the
+  fingerprints. Hosts are offered the update on the add-on's card; nothing updates by itself.
+
+When a host installs your add-on, OpenSing downloads each file, refuses any that doesn't match its fingerprint,
+installs what `needs` asks for, and puts the folder in its data folder. Removing the add-on deletes that folder.
