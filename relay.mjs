@@ -13,7 +13,10 @@ function headers(req, as) {
   for (let i = 0; i < req.rawHeaders.length; i += 2) {
     if (req.rawHeaders[i].toLowerCase() !== 'cf-connecting-ip') out.push([req.rawHeaders[i], req.rawHeaders[i + 1]]);
   }
-  out.push(['CF-Connecting-IP', as ?? address(req.socket)]);
+  // An add-on's way in may say which of its guests this is (X-OpenSing-Guest: their address, or anything that tells
+  // them apart), so that one guest's wrong guesses at the party's code don't count against the others.
+  const guest = String(req.headers['x-opensing-guest'] ?? '').replace(/[^\w.:-]/g, '').slice(0, 60);
+  out.push(['CF-Connecting-IP', as ? `${as}${guest ? `:${guest}` : ''}` : address(req.socket)]);
   return out;
 }
 

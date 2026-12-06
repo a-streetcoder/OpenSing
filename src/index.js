@@ -44,6 +44,9 @@ const guestCards = (cards) => (Array.isArray(cards) ? cards : []).slice(0, 4).fi
     options: (Array.isArray(f.options) ? f.options : []).slice(0, 12).map((o) => clean(typeof o === 'string' ? o : o?.value, 60)).filter(Boolean) })),
   actions: (Array.isArray(c.actions) ? c.actions : []).slice(0, 4).filter((a) => /^[a-z0-9-]{1,30}$/.test(a?.name)).map((a) => ({ name: a.name, label: clean(a.label, 30) || a.name, primary: a.primary === true })),
 }));
+// A guest as add-ons know them: an id that is theirs for the whole party (not the key their phone holds), so "one vote
+// each" can be counted even when two guests share a name.
+const guestId = (gid) => { let h = 5381; for (const c of String(gid)) h = ((h * 33) ^ c.charCodeAt(0)) >>> 0; return `g${h.toString(36)}`; };
 const clean = (v, n) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, n) : '');
 // A colour someone chose, or undefined.
 const chosen = (v, more = 0) => (Number.isInteger(v) && v >= 0 && v < COLOURS + more ? v : undefined); // more: colours add-ons brought
@@ -58,6 +61,9 @@ const belongs = (q, gid) => !!gid && (q.gid === gid || q.by === gid);
 // Where a request came from. The relay in front (relay.mjs) sets this to the device's real address, so it can be
 // trusted: only this computer may use the host key, even if another device has it.
 const LOOPBACK = new Set(['127.0.0.1', '::1']);
+// Someone who came in through the door for add-ons' ways in (start.mjs, relay.mjs): a guest from beyond the Wi-Fi. They
+// can be a guest and nothing else: not admin, not even with the password for admin on another device, and not a TV.
+const outside = (ip) => String(ip ?? '').startsWith('outside');
 const fromHere = (request) => LOOPBACK.has(request.headers.get('CF-Connecting-IP'));
 const TRIES = 5; // wrong codes allowed from one device...
 const TRIES_MS = 10 * 60_000; // ...in this long
@@ -97,7 +103,7 @@ export default {
       // For the host, and for guests with this session's code.
       const key = request.headers.get('Authorization')?.replace(/^Bearer /, '');
       const party = env.PARTY.getByName('main'), ip = request.headers.get('CF-Connecting-IP');
-      const host = fromHere(request) ? await isHost(env, key) : await party.remoteOk(key, ip);
+      const host = fromHere(request) ? await isHost(env, key) : !outside(ip) && (await party.remoteOk(key, ip));
       if (!host && !(await party.codeOk(request.headers.get('X-Session-Code'), ip))) {
         return new Response('Session code needed', { status: 401 });
       }
@@ -272,7 +278,8 @@ export class Party extends DurableObject {
       if (role === 'guest') {
         msg.pending = pending.filter((q) => belongs(q, gid)).map((q) => this.view(q, gid));
         msg.colour = singers[gid].colour;
-        msg.extras = (helper && this.who(this.helper()).machine?.guest) || []; // more to do, from the helper's add-ons
+        msg.extras = ((helper && this.who(this.helper()).machine?.guest) || []).map((c) => ({ ...c, shown: this.s.shown?.more?.[c.id] ?? '' })); // more to do, from the helper's add-ons, with the words each is showing
+        msg.nowButtons = (helper && this.who(this.helper()).machine?.now) || [];
         msg.queueButtons = (helper && this.who(this.helper()).machine?.queue) || []; // a button on each song in the queue
         msg.news = Object.values(this.s.shown?.guests ?? {}); // a line from each add-on that has something to tell everyone
         msg.requestFields = (helper && this.who(this.helper()).machine?.request) || []; // more to fill in with a request
@@ -290,6 +297,7 @@ export class Party extends DurableObject {
         const machine = helper ? this.who(this.helper()).machine : null;
         msg.hostCards = (machine?.host ?? []).map((c) => ({ ...c, shown: this.s.shown?.host?.[c.id] ?? '' })); // add-ons' cards for the host
         msg.hostButtons = machine?.hostButtons ?? [];
+        msg.cardWords = this.s.shown?.card ?? {}; // words an add-on put on its own row in the Add-ons tab
         msg.look = this.s.look ?? null; // which add-on's look the TV wears, and why it was taken off if it was
         msg.limited = !!this.who(ws).remote; // admin on another device: the live controls only
         msg.remote = { on: !!this.s.remote?.on, set: !!this.s.remote?.hash };
@@ -302,6 +310,11 @@ export class Party extends DurableObject {
   // Save first, then give the helper its next song and tell everyone.
   commit() {
     const { jobs, queue, wishes, set } = this.s;
+    // A song has started once it plays for the first time: after the break before it, if there is one.
+    if (this.s.current && this.s.playing && this.s.started !== this.s.current.qid) {
+      this.s.started = this.s.current.qid;
+      this.tell('song_started', this.entry(this.s.current));
+    }
     const wanted = new Set([...queue, ...wishes].map((q) => q.song));
     for (const id of Object.keys(jobs)) {
       if (!wanted.has(id) && jobs[id].stage !== 'working') delete jobs[id];
@@ -320,7 +333,12 @@ export class Party extends DurableObject {
     if (next && (set.maker === 'modal' || jobs[next.song].modal) && this.who(helper).machine?.modal) {
       where = 'modal';
       this.s.session.modal = (this.s.session.modal ?? 0) + 1;
-    } else if (next && this.who(helper).machine?.makers?.some((x) => x.id === set.maker)) where = set.maker; // an add-on's maker; without it, this computer
+    } else if (next) {
+      // An add-on's maker: the one the host chose, or the one they sent this song to with Try again. One that isn't
+      // there, or says it isn't ready, leaves the song to this computer.
+      const wanted = jobs[next.song].maker ?? set.maker;
+      if (this.who(helper).machine?.makers?.some((x) => x.id === wanted && x.ready)) where = wanted;
+    }
     this.ctx.storage.kv.put('state', this.s);
     if (next) {
       this.send(helper, {
@@ -392,7 +410,7 @@ export class Party extends DurableObject {
     // Only this computer, with the key: or admin on another device, with the host's own password, if that's on.
     // The same answer either way, so a guess learns nothing.
     const { here, ip } = this.who(ws);
-    const remote = !here && m.role === 'admin' && (await this.remoteOk(m.key, ip));
+    const remote = !here && !outside(ip) && m.role === 'admin' && (await this.remoteOk(m.key, ip));
     if (!remote && (!here || !(await isHost(this.env, m.key)))) {
       this.send(ws, { type: 'denied' });
       ws.close(4001, 'Wrong host key');
@@ -418,6 +436,9 @@ export class Party extends DurableObject {
       // add-ons (helper/addons.py) says about itself and brings.
       this.machine = { gpu: clean(m.gpu, 80), modal: m.modal === true, search: clean(m.search, 40), stores: m.stores === true, addons: addons(m.addons),
         guest: guestCards(m.guest),
+        // Buttons on the song being sung, on the guests' phones: a few choices from an add-on, such as a rating.
+        now: (Array.isArray(m.now) ? m.now : []).slice(0, 2).filter((b) => /^[a-z0-9][a-z0-9-]{0,39}$/.test(b?.id)).map((b) => ({ id: b.id, title: clean(b.title, 40),
+          labels: (Array.isArray(b.labels) ? b.labels : []).slice(0, 6).map((l) => clean(l, 12)).filter(Boolean) })),
         // For the host: a card from each add-on on the Live tab, and a button on each song in the queue.
         host: guestCards(m.host),
         hostButtons: (Array.isArray(m.hostButtons) ? m.hostButtons : []).slice(0, 3).filter((b) => /^[a-z0-9][a-z0-9-]{0,39}$/.test(b?.id)).map((b) => ({ id: b.id, label: clean(b.label, 20) || b.id })),
@@ -426,8 +447,10 @@ export class Party extends DurableObject {
         // More to fill in when someone asks for a song, as fields like a card's.
         request: guestCards([{ id: 'request', fields: (Array.isArray(m.request) ? m.request : []).map((f) => ({ ...f, name: String(f?.name ?? '').replace('.', '--') })) }])[0].fields
           .map((f) => ({ ...f, name: f.name.replace('--', '.') })),
-        makers: Array.isArray(m.makers) ? m.makers.slice(0, 10).filter((x) => /^[a-z0-9][a-z0-9-]{0,39}$/.test(x?.id)).map((x) => ({ id: x.id, label: clean(x.label, 30) || x.id })) : [] };
+        makers: Array.isArray(m.makers) ? m.makers.slice(0, 10).filter((x) => /^[a-z0-9][a-z0-9-]{0,39}$/.test(x?.id)).map((x) => ({ id: x.id, label: clean(x.label, 30) || x.id, ready: x.ready !== false, why: clean(x.why, 120) })) : [] };
       this.ctx.storage.kv.put('machine', this.machine);
+      // A helper that starts in the middle of a song is told who is singing, so its add-ons know too.
+      if (this.s.current && this.s.playing) this.send(ws, { type: 'event', name: 'song_started', data: this.entry(this.s.current) });
       // Words an add-on is showing stay only while that add-on is there.
       if (this.s.join && !Object.hasOwn(this.machine.addons, this.s.join.addon)) this.s.join = null; // its way in went with it
       for (const where of Object.values(this.s.shown ?? {})) for (const addon of Object.keys(where)) if (!Object.hasOwn(this.machine.addons, addon)) delete where[addon];
@@ -509,20 +532,26 @@ export class Party extends DurableObject {
       this.search(ws, me, m);
     } else if (m.type === 'files') {
       this.files(ws, me, m);
+    } else if (m.type === 'nowButton') { // a choice on the song being sung now (a rating, say): its add-on answers this guest
+      const helper = this.helper(), q = s.current, mine = helper && this.who(helper).machine?.now?.find((b) => b.id === m.addon);
+      if (!q || !mine?.labels.includes(m.choice)) return;
+      const xid = crypto.randomUUID();
+      ws.serializeAttachment({ ...me, xid });
+      this.send(helper, { type: 'guest', rid: xid, addon: m.addon, now: true, choice: m.choice, name: s.singers[me.gid]?.name ?? '', id: guestId(me.gid), entry: this.entry(q) });
     } else if (m.type === 'queueButton') { // an add-on's button on a song in the queue: its add-on answers this guest
       const helper = this.helper(), q = s.queue.find((x) => x.qid === m.qid);
       if (!q || !helper || !this.who(helper).machine?.queue?.some((b) => b.id === m.addon)) return;
       const xid = crypto.randomUUID();
       ws.serializeAttachment({ ...me, xid });
-      this.send(helper, { type: 'guest', rid: xid, addon: m.addon, name: s.singers[me.gid]?.name ?? '',
-        entry: { qid: q.qid, song: q.song, title: q.title, artist: q.artist, singer: s.singers[q.gid].name } });
+      this.send(helper, { type: 'guest', rid: xid, addon: m.addon, name: s.singers[me.gid]?.name ?? '', id: guestId(me.gid),
+        entry: this.entry(q) });
     } else if (m.type === 'extra') { // a button on an add-on's card: the helper's add-on answers, and only this guest hears
       const helper = this.helper(), card = helper && this.who(helper).machine?.guest?.find((c) => c.id === m.addon);
       if (!card?.actions.some((a) => a.name === m.action)) return this.send(ws, { type: 'extra', addon: clean(m.addon, 40), ok: false, text: 'That isn’t there any more.' });
       const values = Object.fromEntries(card.fields.map((f) => [f.name, clean(m.values?.[f.name], 300)]));
       const xid = crypto.randomUUID();
       ws.serializeAttachment({ ...me, xid });
-      this.send(helper, { type: 'guest', rid: xid, addon: card.id, action: m.action, values, name: s.singers[me.gid]?.name ?? '' });
+      this.send(helper, { type: 'guest', rid: xid, addon: card.id, action: m.action, values, name: s.singers[me.gid]?.name ?? '', id: guestId(me.gid) });
     } else if (m.type === 'add') {
       const found = await this.song(m.id, m);
       if (!found) return;
@@ -582,6 +611,17 @@ export class Party extends DurableObject {
     this.s.singers[gid].last = Math.max(0, ...rounds);
   }
 
+  // A song as add-ons are told of it.
+  entry(q) {
+    return { qid: q.qid, song: q.song, title: q.title, artist: q.artist, singer: this.s.singers[q.gid]?.name ?? '' };
+  }
+
+  // Tells the helper's add-ons that something happened at the party (helper/addons.py: opensing.on).
+  tell(name, data) {
+    const helper = this.helper();
+    if (helper) this.send(helper, { type: 'event', name, data });
+  }
+
   // So admin can put a song back after a mistake.
   remember(q, how) {
     const { gid, colour, song, title, artist } = q;
@@ -592,7 +632,10 @@ export class Party extends DurableObject {
   // Moves on to the first song that's ready, and either starts it or shows the holding screen first.
   advance(start) {
     // A song that never started (the host chose Next singer during the break) was skipped.
-    if (this.s.current) this.remember(this.s.current, this.s.rest ? 'skipped' : 'sung');
+    if (this.s.current) {
+      this.tell('song_ended', { ...this.entry(this.s.current), how: this.s.rest ? 'skipped' : 'sung' });
+      this.remember(this.s.current, this.s.rest ? 'skipped' : 'sung');
+    }
     const pick = nextReady(this.s.queue, this.s.jobs);
     this.s.current = pick ?? null;
     this.s.queue = this.s.queue.filter((q) => q !== pick);
@@ -659,7 +702,7 @@ export class Party extends DurableObject {
       const xid = crypto.randomUUID();
       if (q && machine?.hostButtons?.some((b) => b.id === m.addon)) {
         ws.serializeAttachment({ ...me, xid });
-        this.send(helper, { type: 'guest', rid: xid, addon: m.addon, host: true, entry: { qid: q.qid, song: q.song, title: q.title, artist: q.artist, singer: this.s.singers[q.gid].name } });
+        this.send(helper, { type: 'guest', rid: xid, addon: m.addon, host: true, entry: this.entry(q) });
       } else if (m.qid === undefined && card?.actions.some((a) => a.name === m.action)) {
         ws.serializeAttachment({ ...me, xid });
         this.send(helper, { type: 'guest', rid: xid, addon: card.id, host: true, action: m.action, values: Object.fromEntries(card.fields.map((f) => [f.name, clean(m.values?.[f.name], 300)])) });
@@ -711,7 +754,7 @@ export class Party extends DurableObject {
       }
       for (const [k, allowed] of Object.entries(CHOICES)) if (allowed.includes(m[k])) s.set[k] = m[k];
       // Songs can also be made wherever an add-on of the helper's makes them.
-      if (this.helper() && this.who(this.helper()).machine?.makers?.some((x) => x.id === m.maker)) s.set.maker = m.maker;
+      if (this.helper() && this.who(this.helper()).machine?.makers?.some((x) => x.id === m.maker && x.ready)) s.set.maker = m.maker;
       // The music folder on the helper's computer, chosen in the app. Only the helper reads it.
       if (typeof m.folder === 'string') s.set.folder = m.folder.trim().slice(0, 400);
       if (s.rest && (s.set.auto !== auto || s.set.gap !== gap)) this.rest(); // starts, stops or restarts the countdown
@@ -787,7 +830,8 @@ export class Party extends DurableObject {
       const helper = this.helper();
       if (helper) this.send(helper, { type: 'reload' });
     } else if (m.type === 'retry' && Object.hasOwn(s.jobs, m.id) && s.jobs[m.id].stage === 'failed') {
-      s.jobs[m.id] = { stage: 'waiting', upload: !!m.upload, modal: m.modal === true };
+      // maker: Try again, somewhere an add-on makes songs
+      s.jobs[m.id] = { stage: 'waiting', upload: !!m.upload, modal: m.modal === true, ...(typeof m.maker === 'string' && { maker: clean(m.maker, 40) }) };
       this.commit();
     }
   }
@@ -843,11 +887,13 @@ export class Party extends DurableObject {
       return this.commit();
     }
     if (m.type === 'show') { // an add-on's words for everybody: the guests, the TV, or the host's card
-      const addon = clean(m.addon, 40), text = typeof m.text === 'string' ? m.text.replace(/[^\S\n]+/g, ' ').trim().slice(0, 300) : '';
-      if (!['guests', 'tv', 'host'].includes(m.where) || !/^[a-z0-9][a-z0-9-]{0,39}$/.test(addon)) return;
+      const addon = clean(m.addon, 40), text = typeof m.text === 'string' ? m.text.replace(/[^\S\n]+/g, ' ').trim().slice(0, ['host', 'more'].includes(m.where) ? 1000 : 300) : '';
+      if (!['guests', 'tv', 'host', 'more', 'card'].includes(m.where) || !/^[a-z0-9][a-z0-9-]{0,39}$/.test(addon)) return;
       this.s.shown ??= {};
       this.s.shown[m.where] ??= {};
-      if (text) this.s.shown[m.where][addon] = m.where === 'tv' ? text.split('\n').slice(0, 6).join('\n') : text.replace(/\n/g, ' ');
+      // The TV has room for six lines, the host's and the guests' cards for twenty; the rest are one line.
+      const lines = { tv: 6, host: 20, more: 20 }[m.where];
+      if (text) this.s.shown[m.where][addon] = lines ? text.split('\n').slice(0, lines).join('\n') : text.replace(/\n/g, ' ');
       else delete this.s.shown[m.where][addon];
       return this.commit();
     }

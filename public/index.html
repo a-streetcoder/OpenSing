@@ -54,6 +54,12 @@
   /* Whose turn it is stays in view while you scroll. */
   #turn { position: sticky; top: 0; z-index: 1; margin-inline: -16px; padding: 12px 16px; background: var(--deep); transition: background-color .3s; overflow-wrap: anywhere; }
   #turn b, #turn span { display: block; }
+  #nowBar { display: grid; gap: 8px; }
+  #nowBar[hidden] { display: none; }
+  #nowBar div { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  #nowBar b { flex-basis: 100%; }
+  #nowBar button { flex: 1 1 0; min-width: 44px; }
+  #viewMore .shown { white-space: pre-line; font-variant-numeric: tabular-nums; }
   #news { margin: 0; padding: 10px 14px; border: 3px solid #000; background: var(--pale); color: #000; font-weight: 650; overflow-wrap: anywhere; }
   #turn b { font: 800 1.7rem/1.1 var(--display); }
   #turn span { margin-top: 4px; }
@@ -143,6 +149,7 @@
   <div id="app" hidden>
     <div id="turn"><b id="turnTitle"></b><span id="turnText"></span></div>
     <p id="news" role="status" hidden></p><!-- a line from the host's add-ons, for everyone -->
+    <div id="nowBar" hidden></div><!-- choices from the host's add-ons on the song being sung: a rating -->
 
     <section id="viewAdd">
       <p id="closed" hidden>The host isn’t taking requests right now. You can still look through the songs.</p>
@@ -356,6 +363,18 @@ function receive(m) {
     showExtras();
     $('news').textContent = (m.news ?? []).join(' · ');
     $('news').hidden = !$('news').textContent;
+    // While someone sings: a few choices from each add-on that has them, on that song.
+    const singing = m.current && !m.rest, bars = singing ? (m.nowButtons ?? []) : [], sig = JSON.stringify([bars, m.current?.qid]);
+    if ($('nowBar').dataset.sig !== sig) {
+      $('nowBar').dataset.sig = sig;
+      $('nowBar').replaceChildren(...bars.map((bar) => {
+        const row = document.createElement('div');
+        row.append(el('b', bar.title ? `${bar.title}: ${m.current.singer}` : m.current.singer), ...bar.labels.map((label) => button(label, () => { if (!party.send({ type: 'nowButton', addon: bar.id, choice: label })) offline(); }, `${bar.title} ${label}: ${m.current.singer}`)));
+        return row;
+      }));
+    }
+    $('nowBar').hidden = !bars.length;
+    for (const card of m.extras ?? []) { const shown = $(`shown-${card.id}`); if (shown) shown.textContent = card.shown; } // words that change often
     saved.setLists(m.lists);
   }
   else if (m.type === 'catalogue') saved.load();
@@ -424,8 +443,9 @@ function showExtras() {
   const extras = state.extras ?? [];
   $('tabMore').hidden = !extras.length;
   if (!extras.length && !$('viewMore').hidden) tab('add');
-  if (JSON.stringify(extras) === extrasDrawn) return;
-  extrasDrawn = JSON.stringify(extras);
+  const drawn = JSON.stringify(extras.map(({ shown, ...card }) => card));
+  if (drawn === extrasDrawn) return;
+  extrasDrawn = drawn;
   $('viewMore').replaceChildren(...extras.map((card) => {
     const form = document.createElement('form'), said = el('p', '', 'said');
     said.id = `said-${card.id}`;
@@ -450,7 +470,9 @@ function showExtras() {
     form.onsubmit = (e) => { e.preventDefault(); buttons.find((b) => b.className === 'big')?.click(); };
     form.append(...boxes, ...buttons);
     const section = document.createElement('section');
-    section.append(el('h2', card.title), ...(card.note ? [el('p', card.note)] : []), form, said);
+    const shown = el('p', card.shown, 'shown'); // what its add-on is showing everyone: scores, standings
+    shown.id = `shown-${card.id}`;
+    section.append(el('h2', card.title), ...(card.note ? [el('p', card.note)] : []), shown, form, said);
     return section;
   }));
 }

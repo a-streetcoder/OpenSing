@@ -5,6 +5,12 @@ This page is complete: you need nothing else to build one. The longer guide for 
 
 ## The rules
 
+The parts below are things to build with, not kinds of add-on: one add-on may register any number of them.
+
+Add-ons belong to the host. Only the host installs, switches or removes one, in the OpenSing app on their own
+computer. Guests never can: a part that shows on the guests' page or the TV is the host's add-on changing that
+page, not a way for the people using that page to add to it.
+
 1. An add-on is a **folder** with `addon.json` and `addon.py`. Other files may sit next to them, in that folder only
    (no subfolders), with names made of letters, digits, `.`, `-` and `_`. Python's own `__pycache__` folder doesn't
    count: ignore it, and don't publish it.
@@ -16,12 +22,6 @@ This page is complete: you need nothing else to build one. The longer guide for 
    keep OpenSing's look. (It can restyle the TV page with CSS, add a card for guests on their phones, and has its
    own card in admin.) Those are on the
    [roadmap](addons-roadmap.md), not built. Say so if asked for one.
-
-The parts below are things to build with, not kinds of add-on: one add-on may register any number of them.
-
-Add-ons belong to the host. Only the host installs, switches or removes one, in the OpenSing app on their own
-computer. Guests never can: a part that shows on the guests' page or the TV is the host's add-on changing that
-page, not a way for the people using that page to add to it.
 5. Check every change with the `try` command (**Check your work**). Don't say it works until `try` says
    `That has the right shape.`
 6. Passwords, tokens and passes go in `opensing.secrets`, never in `opensing.settings`, a file, or the log.
@@ -29,6 +29,41 @@ page, not a way for the people using that page to add to it.
    `search` and `get`, and a store's `fetch` may all do that, and the host sees those words. Any other exception is
    logged and treated as no answer: from `find`, no results; from `fetch`, as if the store didn't have the song; from
    an event handler, nothing.
+
+## How it behaves (read this once)
+
+- **Where your code runs.** `setup`, events, and every function you register for a source, store, file type, lyrics,
+  last step, maker, guest card, host card and button run in OpenSing's **helper** process, in threads. A `card`
+  action (the Add-ons tab) runs in a **separate process**. An effect runs in the **voice mix**, another process.
+  They share nothing in memory: only `opensing.settings` and `opensing.secrets`.
+- **`show`, `label` and `join_address` work from anywhere in the helper once it is `ready`**: an event handler, any
+  `run`, a maker at work, a thread of your own, as often as you like. They do nothing in a `card` action or under a
+  plain `try` (where `try` prints what would have been shown).
+- **Who may `raise opensing.Problem`:** every function you register. Its words reach whoever was waiting: the host
+  for a `card`, `host_card`, `host_button`, source, store, file type or maker; the guest for a `guest_card`,
+  `queue_button` or `now_buttons`. A song whose maker or source raised it is marked failed, with Try again.
+- **One of each per add-on:** `card`, `guest_card`, `host_card`, `queue_button`, `host_button`, `now_buttons`,
+  `tv_look`, `request_fields` (one call, up to four fields). **As many as you like:** makers, effects, presets, file
+  types, sound cards; `colours` takes up to six.
+- **Fields** everywhere are dicts with `"name"`, `"label"`, and `"kind"`: `"text"` (default) or `"choice"` with
+  `"options": [...]`, and on a `card` also `"secret"`, `"switch"`, `"slider"`. A choice sends the option's text. On
+  a guest or host card it starts on the first option; on a request it starts empty.
+- **A guest** is `{"name", "id"}`. Names are what guests typed and are not unique. `id` is theirs for the whole
+  party: count "one vote each" by `id`.
+- **`qid`** is a number, unique for the whole party and never reused. `label` on one that has left the queue does
+  nothing.
+- **There is no "new party" event yet.** Settings last until you clear them: give the host a button for that.
+- **`needs`** are installed into the helper's own Python when the add-on is added from a marketplace, and
+  `sys.executable -m <package>` then works in the helper and in card actions. They are *not* installed for an
+  add-on loaded from a folder: install them yourself while building. The helper already has `requests`,
+  `websockets`, `keyring` and (in the voice mix) `numpy`.
+- **`opensing.closed`** becomes `True` when the add-on is loaded again because its files changed. The old threads
+  and the new `setup` overlap for a moment, so anything that must be single (a tunnel) should expect to be replaced.
+  When OpenSing quits or the helper restarts, the process simply ends.
+- **`status()`** is asked when the helper connects: as OpenSing starts, and after a `card` action that succeeded
+  (the helper restarts then). Not after one that raised. For anything that changes on its own, use
+  `opensing.show("card", "...")`: a line on the add-on's row, updated whenever you call it.
+- `opensing.settings.get` is fine in `setup`. "Nothing slow in `setup`" means no network and no long work.
 
 ## addon.json
 
@@ -117,7 +152,7 @@ Called after a song is made on this computer and before it is saved. `folder` ho
 the old one). Not called for songs a store or a file type supplied. An exception is logged and the song is saved as
 it is.
 
-### `opensing.maker(name, label, make)`: somewhere else songs are made
+### `opensing.maker(name, label, make, ready=None)`: somewhere else songs are made
 
 ```python
 def make(folder, progress, original, info, title, artist):   # original: pathlib.Path of the audio; info: dict or None
@@ -125,9 +160,21 @@ def make(folder, progress, original, info, title, artist):   # original: pathlib
     return {"title": title, "artist": artist, "duration": 215.0, "lyrics": "aligned", "stats": {}}
 ```
 
-`name`: lower-case letters, digits, hyphens; not `computer` or `modal`. It becomes a choice under Making songs in
-Settings and gets every new song while chosen. Runs in the helper, in a thread, and may take minutes. Raise
-`opensing.Problem` on failure. Try it with `try <folder> make <audio file>`.
+`name`: lower-case letters, digits, hyphens; not `computer` or `modal` (OpenSing's own two). It becomes a choice
+under Making songs in Settings and gets every new song while chosen.
+
+- `make` runs in the helper, in a thread, one song at a time, and may take minutes. It must write the three files
+  and return the dict: there is no "pass". Extra keys in the dict are ignored. On failure raise `opensing.Problem`:
+  the song is marked failed with those words, and the host can try again, here or on another maker.
+- `ready()`, optional, returns `True` or a line saying why not (`"Paste your key first"`). While it isn't ready the
+  choice is greyed out with that line and songs are made on this computer. It is asked when the helper connects.
+- For a failed song, admin offers "Try again on <label>" for every maker that is ready.
+- `info` is whatever the song's source knew about it, or `None`: treat it as opaque and pass it on.
+- `opensing.helper` is the folder of OpenSing's own helper (a `pathlib.Path`), for a maker that runs OpenSing's own
+  song making somewhere else: `make.py` (`make.make(folder, progress, original, info, title=, artist=)` is what makes
+  a song here), `firstrun.py` (the models) and `requirements.txt` are in it. Read them; don't change them.
+- `finish` steps and `song_made` happen for a maker's songs too. `lyrics` providers don't: the maker finds its own.
+- Try it with `try <folder> make <audio file>`.
 
 ### `opensing.sound_card(match, inputs=None, outputs=None, latency=None, blocksize=None, rate=None)`
 
@@ -145,6 +192,8 @@ add-on is switched on. For variants, put fields on the add-on's card, save them 
 the css from them in `setup`. Only the TV page can be restyled: never the admin page or the guests' page.
 `opensing.image("file.png")` returns a `data:` address for a picture in the add-on's folder, to use in the css.
 
+- `#qr` carries the class `.box`; `#join` does not. Restyling `.box` is fine (under a look the QR code brings its own
+  white), as long as nothing hides or shrinks `#qr`.
 - Parts to style: `body`, `#logo`, `#lyrics` (words are `.w`, backing-vocal words `.w.bg`, sung colour is `--fill`),
   `#stage`, `#now`, `#after`, `#label`, `#clock`, `#count`, `#guide`, `footer`, `#singer`, `#song`, `#bar`, `#join`,
   `#joinAt`, `#joinCode`, `.box`. Colours on `:root`: `--gel`, `--gel2`, `--both`, `--deep`, `--pale`.
@@ -175,19 +224,24 @@ opensing.host_card("Quiz", note="...", fields=[...], actions=[{"name", "label", 
                                           # a card on admin's Live tab (also on the host's phone); run(values) -> a line for the host
 opensing.show("guests", "text")           # a line at the top of every guest's page
 opensing.show("tv", "line 1\nline 2")     # a box on the TV: 6 short lines at most
-opensing.show("host", "text")             # words on this add-on's host_card
+opensing.show("host", "text")             # words on this add-on's host_card: up to 20 lines
+opensing.show("more", "text")             # words on this add-on's guest_card, for every guest: up to 20 lines
+opensing.show("card", "text")             # a line on this add-on's own row in the Add-ons tab
+opensing.now_buttons(["1", "2", "3", "4", "5"], run, title="Rate")   # choices on the song being sung, on guests' phones;
+                                          # run(entry, guest, choice) -> a line for that guest. Six labels at most, 12 characters each.
 ```
 
-- `show` text stays until changed; `""` removes it; 300 characters at most; it goes away when the add-on is
-  switched off. Like `label`, `show` only works in the helper (a `run` of a guest or host button, an event handler).
+- `show` text stays until changed (also across a restart of the helper); `""` removes it; it goes away when the
+  add-on is switched off. Longer text is cut: 300 characters for `guests`, `tv` and `card`, 1000 for `host` and
+  `more`. Each add-on has one line for guests; several add-ons' lines are shown together.
 - Use `host_card` for what the host does during the party (it reaches their phone). Use `card` (the Add-ons tab,
   computer only) for setting the add-on up. Their actions differ: a `host_card` action runs in the helper; a `card`
   action runs in a separate process.
 - `entry` is `{"qid", "song", "title", "artist", "singer"}`; `guest` is `{"name"}`. `qid` identifies that place in
   the queue while the song waits.
 - What a guest filled in for `request_fields` is shown to the host on that song in the queue automatically.
-- `opensing.label` only works in the helper (inside `run` of a queue button or guest card, or an event handler),
-  not inside a card action, which runs in another process, and not under `try` (there it does nothing).
+- To rate or react to the song being sung, use `now_buttons` (the guest sees them while someone sings) with
+  `song_started` / `song_ended` to open and close the count. `queue_button` is for songs still waiting.
 - An add-on cannot reorder the queue, skip songs, or remove them: only the host can. To build "vote for who sings
   next", count presses in `run`, show the count with `label` (and a tally with `show("tv", ...)`), and let the
   host move the song.
@@ -205,10 +259,24 @@ opensing.join_address("")                       # back to this computer's Wi-Fi 
 For add-ons that make the party reachable from somewhere other than the host's Wi-Fi (a tunnel, a relay, the
 builder's own server). OpenSing only provides the door and shows the address; you build and secure the route to it.
 
-- Forward plain HTTP and WebSocket traffic to `opensing.door`, keeping the `Host` header your guests used (the page
-  opens a WebSocket to the same host, and OpenSing refuses one whose `Origin` host differs from `Host`).
+- Forward plain HTTP and WebSocket traffic to `opensing.door`, keeping the `Host` header your guests used, port
+  included (the page opens a WebSocket to the same host, and OpenSing refuses one whose `Origin` host differs from
+  `Host`).
+- What goes through the door: the guests' page (`/`, a few small files), `GET /api/songs` (the song list, JSON), and
+  one WebSocket at `/api/party` carrying small JSON text messages, with no subprotocol. Guests never download audio.
+  The page uses relative addresses and picks `wss:` when it was loaded over `https:`, so serving it over https
+  while the door is plain http is fine. No cookies are used.
+- Give `join_address` the address that reaches the door's `/`. OpenSing adds the party's code to the QR code itself
+  (`<address>/#code=ABC123`).
+- The party's code is 6 letters and digits, and wrong guesses are limited per visitor. Through the door all your
+  guests look like one visitor unless you say who each is: add the header `X-OpenSing-Guest: <their address>` to
+  what you forward, and each is limited on their own.
+- Calling `join_address("")` when none is set is harmless. The Wi-Fi address keeps working while another is shown.
 - Never forward to OpenSing's main port instead of the door: the door is what marks visitors as from outside.
-  Through it, admin and the host key don't work, by design.
+  Through it nobody can be admin, a TV or the helper: not with the host key, and not with the password for admin
+  on another device.
+- Things the host deploys elsewhere (a Worker's source, a README) can't be subfolders of the add-on: put them
+  flat next to `addon.py`, or in the repo beside the add-on's folder.
 - Call `join_address` from the helper only (the `ready` event, a `host_card` action), with a whole `http(s)://`
   address. It is dropped when the add-on is switched off.
 - Start your tunnel in a thread from `ready`; stop it when `opensing.closed` becomes true.
@@ -229,8 +297,8 @@ opensing.guest_card("Cheer", note="Cheer for whoever is singing.", fields=[{"nam
 One per add-on. The guests' page shows it under a More tab, drawn by OpenSing. Fields: `text` (default) or `choice`
 (with `options`: a list of strings); at most 6 fields and 4 actions; values arrive as text, 300 characters at most.
 `run` executes in the helper (not a separate process, unlike the admin card's actions), in a thread, possibly for
-several guests at once: keep it fast and thread-safe, and never trust the values. There is no way to push something
-to all guests or to the TV from here yet: the answer goes to the guest who pressed.
+several guests at once: keep it fast and thread-safe, and never trust the values. To keep words on the card for every
+guest (standings, a table of scores), call `opensing.show("more", text)`: up to twenty lines.
 Try it: `try <folder> guest` (the card) and `try <folder> guest <action> field=value`.
 
 ### `opensing.effect(name, label, create, tip="")`: a voice effect
@@ -269,6 +337,9 @@ def create(rate):                    # once per microphone, each time the microp
 | Event | Arguments | When |
 |---|---|---|
 | `"ready"` | none | The helper has started. `opensing.server` and `opensing.auth` are now set. |
+| `"song_started"` | `entry`: `{"qid", "song", "title", "artist", "singer"}` | A song has begun to play. Also sent when the helper starts in the middle of one, so the same `qid` can come twice: it is the same performance. |
+| `"song_ended"` | `entry`, plus `"how"`: `"sung"` or `"skipped"` | It is over. |
+| `"song_requested"` | `request`: `{"song", "title", "artist", "singer", "by", "notes"}` | A guest asked for a song. `singer` and `by` (who asked) are names. It has no `qid` yet. `notes` has what was filled in for this add-on's `request_fields`. |
 | `"song_made"` | `song`: `{"id", "title", "artist", "duration", "lyrics"}` | A song was just made on this computer, or supplied by a store's `fetch` (your own included). Its files can be read from `opensing.server` now. It appears in `/api/songs` a moment later, so use the dict you are given. |
 
 Handlers are called from the helper's threads. Start your own `threading.Thread(daemon=True)` for anything slow or
@@ -288,6 +359,8 @@ opensing.card(
     status=status,
 )
 def save(values):   # {"address": "text", "password": "text", "quality": "big", "backup": True, "keep": 7}; -> a line to show, or raise opensing.Problem
+def save(values, progress):   # or take a second argument for work that takes minutes: progress("Deploying", done=3, total=10)
+                              # shows under the card as it goes (done and total are optional)
 def status():       # -> {"text", "values", "hide", "labels", "attention"}, every key optional
 ```
 
@@ -316,6 +389,9 @@ opensing.auth        # headers for requests to opensing.server; None until "read
 opensing.Problem     # the exception whose text is shown to the host
 opensing.log("text") # the helper's log
 opensing.name, opensing.title, opensing.version, opensing.folder   # from addon.json; folder is a pathlib.Path
+opensing.closed      # True once this add-on has been loaded again: threads you started should stop
+opensing.helper      # the folder of OpenSing's own helper (see maker)
+opensing.image("logo.png")   # a picture in the add-on's folder (png, jpg, svg, webp, gif) as a data: address, for css
 ```
 
 `settings` re-reads its file on every `get` and rewrites the whole file on every `set`, so the helper and a card's
@@ -396,15 +472,25 @@ python helper/addons.py try <your folder> look                 a TV look: that i
 python helper/addons.py try <your folder> effect [name]        a voice effect: shape, time per block, how much it changes
                                                                the sound, and a .wav to listen to (needs numpy)
 python helper/addons.py try <your folder> card                 the card and its status, as the app gets them
+python helper/addons.py try <your folder> guest <action> field=value as=Bob      a guest card's button, as the guest Bob
+python helper/addons.py try <your folder> host <action> field=value              a host card's button
+python helper/addons.py try <your folder> now <choice> singer=Ann as=Bob         a choice on the song being sung
+python helper/addons.py try <your folder> queue singer=Ann as=Bob                its button on a waiting song
+python helper/addons.py try <your folder> host-button singer=Ann                 its button for the host on a song
+python helper/addons.py try <your folder> event song_started singer=Ann          as if it happened (any event it listens for)
 python helper/addons.py try <your folder> <action> field=value other="two words"
 ```
 
 Each prints the add-on's answer and checks its shape. `WRONG: ...` lines say what to fix, and the exit code is 1.
 An action that refuses with `opensing.Problem` prints its words and still counts as the right shape (exit code 0).
 
+Each `try` is a fresh process: state kept only in memory is gone by the next one, so keep what must last in
+`opensing.settings`. `try` prints every `show(...)`, `label(...)` and `join_address` the add-on calls. A `status()`
+that fails, or an action name that doesn't exist, is reported as wrong.
+
 Under `try`, the add-on's settings are real and stay between runs: they are in `helper/addon-settings/<name>.json` of
-the repo copy (delete it to start clean), and secrets go to this computer's keychain. `try` writes nothing into the
-add-on's folder.
+the repo copy (delete it to start clean). Secrets go to this computer's keychain if this Python has `keyring`;
+otherwise `try` keeps them in a plain temporary file and says so. `try` writes nothing into the add-on's folder.
 `try` does not start OpenSing: `"ready"` never happens, `opensing.server` is `None`, and `song_made` is never sent.
 So code that needs the server can only be tried in the app: tell the person to open the Add-ons tab and choose **Add one
 from a folder**. After that, saving a file reloads the add-on in the running app within a second or two; no restart.

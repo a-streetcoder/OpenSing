@@ -74,6 +74,8 @@ try {
   const [door, usual] = await Promise.all([relay({ host: '127.0.0.1', port: 0, inner: inner.address().port, as: 'outside' }), relay({ host: '127.0.0.1', port: 0, inner: inner.address().port })]);
   const seen = (server) => fetch(`http://127.0.0.1:${server.address().port}/`, { headers: { 'CF-Connecting-IP': '127.0.0.1' } }).then((r) => r.text());
   assert.deepEqual([await seen(door), await seen(usual)], ['outside', '127.0.0.1'], 'through the door, never this computer');
+  const named = await fetch(`http://127.0.0.1:${door.address().port}/`, { headers: { 'X-OpenSing-Guest': '203.0.113.9 <b>' } }).then((r) => r.text());
+  assert.equal(named, 'outside:203.0.113.9b', 'and the add-on may say which guest, to tell them apart');
   for (const s of [door, usual, inner]) { s.closeAllConnections(); s.close(); }
   console.log('All add-on checks passed');
 } finally {

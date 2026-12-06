@@ -27,5 +27,6 @@ contextBridge.exposeInMainWorld('opensing', {
     turn: (name, on) => ipcRenderer.invoke('addons-switch', String(name), !!on),
     folder: () => ipcRenderer.invoke('addons-folder'),
     run: (name, action, values) => ipcRenderer.invoke('addons-run', String(name), String(action), values),
+    onProgress: (show) => ipcRenderer.on('addon-progress', (e, update) => show(update)), // how far a button's work has got
   },
 });

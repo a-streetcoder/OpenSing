@@ -20,7 +20,7 @@ const text = (v, n) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().sl
 const WARNING = 'An add-on is code that someone else wrote. It runs on this computer with the same access as OpenSing, to your '
   + 'files and the internet, and nobody at OpenSing has checked it. Only go on if you trust who made it.';
 
-export function addons({ data, root, ipcMain, mine, confirm, runPython, chooseFolder, note }) {
+export function addons({ data, root, ipcMain, mine, confirm, runPython, chooseFolder, note, progress }) {
   const dir = path.join(data, 'helper/addons'), file = path.join(data, 'helper/addons.json');
   const read = () => {
     let s = {};
@@ -149,7 +149,10 @@ export function addons({ data, root, ipcMain, mine, confirm, runPython, chooseFo
   // A button on an add-on's card. The card's values go on stdin, never on the command line; the answer is the last
   // line the add-on prints.
   ipcMain.handle('addons-run', (e, name, action, values) => (mine(e) && NAME.test(name) && /^[a-z0-9-]{1,30}$/.test(action)
-    ? runPython([path.join(root, 'helper/addons.py'), 'run', name, action], `${JSON.stringify(values ?? {})}\n`) : { ok: false }));
+    ? runPython([path.join(root, 'helper/addons.py'), 'run', name, action], `${JSON.stringify(values ?? {})}\n`, (line) => {
+      // What it says on the way, for work that takes minutes: shown under the add-on's card as it comes.
+      try { const said = JSON.parse(line); if (typeof said?.progress === 'string') progress?.(name, said); } catch { /* its answer, or other output */ }
+    }) : { ok: false }));
 
   // Before add-ons were folders, one could be added as a single file (helper/addon/banana.py). Whoever has that gets
   // its marketplace and the add-on as it is now, once, and the old file goes.

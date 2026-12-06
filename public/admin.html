@@ -816,6 +816,8 @@ function fixes(q) {
     button('Try again', () => send({ type: 'retry', id: q.song }), `Try again: ${q.title}`),
     // Modal is never chosen for the host, but a song this computer couldn't make can be sent there.
     ...(state.machine?.modal && state.set.maker !== 'modal' ? [button('Try again on Modal', () => send({ type: 'retry', id: q.song, modal: true }), `Try again on Modal: ${q.title}`)] : []),
+    // and anywhere an add-on makes songs, when it's ready and isn't where songs are made already
+    ...(state.machine?.makers ?? []).filter((x) => x.ready && x.id !== state.set.maker).map((x) => button(`Try again on ${x.label}`, () => send({ type: 'retry', id: q.song, maker: x.id }), `Try again on ${x.label}: ${q.title}`)),
     button('Upload audio', () => chooseFile(q.song), `Upload audio: ${q.title}`),
   ];
 }
@@ -845,6 +847,7 @@ function showHostCards() {
     form.onsubmit = (e) => { e.preventDefault(); form.querySelector('.primary')?.click(); };
     const group = el('div', null, 'group'), said = el('p', c.shown);
     said.id = `hostSaid-${c.id}`;
+    said.style.whiteSpace = 'pre-line'; // its lines, as the add-on wrote them
     group.append(el('h2', c.title), ...(c.note ? [el('p', c.note, 'note')] : []), said, form);
     return group;
   }));
@@ -1336,7 +1339,7 @@ function showAddons() {
     $('addonToastYes').onclick = () => { $('addonToast').hidden = true; addonTask(needy.name, [], 'Working on it…', () => window.opensing.addons.run(needy.name, action.name, l.status.values ?? {}), true); };
     $('addonToast').hidden = false;
   }
-  const drawn = JSON.stringify([here, markets, live, secret, !!state.machine, state.look]);
+  const drawn = JSON.stringify([here, markets, live, secret, !!state.machine, state.look, state.cardWords]);
   if (drawn === addonDrawn) return;
   addonDrawn = drawn;
   const typed = Object.fromEntries([...$('addonList').querySelectorAll('[data-key]')].filter((i) => i.dataset.dirty).map((i) => [i.dataset.key, i.type === 'checkbox' ? i.checked : i.value]));
@@ -1385,6 +1388,7 @@ function showAddons() {
       part('summary', {}, a.title, part('small', { textContent: a.version }), part('span', { className: 'says', textContent: says })),
       part('p', { className: 'note', textContent: l?.note || a.description }),
       ...(l?.adds?.length ? [part('p', { className: 'note', textContent: `It adds: ${l.adds.join(', ')}.` })] : []), part('p', { textContent: says }),
+      ...(state.cardWords?.[a.name] && !a.off ? [part('p', { textContent: state.cardWords[a.name] })] : []), // what it is doing now, in its own words
       // Its look for the TV: on, taken off by the TV (and why), or waiting behind another add-on's.
       ...(l?.look && state.look ? [part('p', { textContent: state.look.id !== a.name ? `The TV is wearing the look of ${state.look.from}. Switch that add-on off to wear this one.` : state.look.problem || 'The TV is wearing its look.' })] : []), form,
       part('p', { className: 'note', id: `addonNote-${a.name}`, textContent: addonNotes[a.name] ?? '' }),
@@ -1413,6 +1417,11 @@ function showAddons() {
   }
   $('addonList').replaceChildren(...groups);
 }
+// A button's work that takes minutes says how far it has got, under that add-on's card.
+window.opensing?.addons?.onProgress?.(({ name, text, done, total }) => {
+  const said = $(`addonNote-${name}`);
+  if (said) said.textContent = total > 0 ? `${text} (${Math.round((100 * done) / total)}%)` : text;
+});
 $('marketForm').onsubmit = (e) => {
   e.preventDefault();
   appTask('addonsNote', [$('marketAdd')], 'Looking at that marketplace…', () => window.opensing.addons.addMarket($('marketAt').value))
@@ -1475,7 +1484,9 @@ function showMaker() {
   }
   for (const b of $('maker').children) {
     b.setAttribute('aria-pressed', b.dataset.where === state.set.maker);
-    b.disabled = b.dataset.where === 'modal' && !state.machine?.modal;
+    const mine = more.find((x) => x.id === b.dataset.where);
+    b.disabled = (b.dataset.where === 'modal' && !state.machine?.modal) || (!!mine && !mine.ready);
+    if (mine) b.title = mine.ready ? '' : `${mine.why}. Until then, songs are made on this computer.`;
   }
   $('makerText').textContent = !m ? 'The helper is off.'
     : `This computer: ${m.gpu || 'graphics card unknown'}. ${!m.modal ? 'Modal isn’t set up on the helper’s computer.'

@@ -173,7 +173,8 @@ try {
   // A newer helper takes over from the old one.
   const newer = await client({ role: 'helper', key: KEY, busy: null, gpu: 'Test card', modal: true,
     addons: { hello: { title: 'Hello', status: { text: 'Hi' } }, quiz: { title: 'Quiz' } },
-    hostButtons: [{ id: 'quiz', label: 'Star' }], host: [{ id: 'quiz', title: 'Announce', note: 'Tell everyone.', fields: [{ name: 'say', label: 'What' }], actions: [{ name: 'go', label: 'Announce', primary: true }] }], makers: [{ id: 'far-away', label: 'Far away' }, { id: 'Bad Id', label: 'x' }],
+    hostButtons: [{ id: 'quiz', label: 'Star' }], host: [{ id: 'quiz', title: 'Announce', note: 'Tell everyone.', fields: [{ name: 'say', label: 'What' }], actions: [{ name: 'go', label: 'Announce', primary: true }] }], makers: [{ id: 'far-away', label: 'Far away' }, { id: 'Bad Id', label: 'x' }, { id: 'asleep', label: 'Asleep', ready: false, why: 'Paste your key first' }],
+    now: [{ id: 'quiz', title: 'Rate', labels: ['1', '2', '3'] }],
     request: [{ name: 'extras.note', label: 'A note for the host' }], colours: [{ name: 'Hot pink', c: '#ff4fa3', deep: '#3a0a22', pale: '#ffe6f2' }, { name: 'Bad', c: 'red' }],
     queue: [{ id: 'votes', label: 'Vote' }],
     guest: [{ id: 'vote', title: 'Cheer', note: 'Cheer for a singer.', fields: [{ name: 'for', label: 'Who' }], actions: [{ name: 'cheer', label: 'Cheer', primary: true, run: 'no' }] }] });
@@ -272,6 +273,24 @@ try {
   assert.equal(newer.log.filter((m) => m.type === 'guest').length, hostBefore + 2, 'a guest can’t press the host’s buttons, and a button that isn’t there does nothing');
   newer.send({ type: 'show', addon: 'quiz', where: 'guests', text: '' });
   await until(() => ann.state.news.length === 0, 'taken away again');
+  // The song being sung: add-ons are told when it starts and ends, and guests get an add-on's choices on it.
+  const singingNow = admin.state.current;
+  assert.ok(newer.log.some((m) => m.type === 'event' && m.name === 'song_started'), 'add-ons were told a song started');
+  assert.deepEqual(Object.keys(newer.log.findLast((m) => m.type === 'event' && m.name === 'song_started').data), ['qid', 'song', 'title', 'artist', 'singer']);
+  assert.deepEqual(ann.state.nowButtons, [{ id: 'quiz', title: 'Rate', labels: ['1', '2', '3'] }]);
+  const rated = newer.log.filter((m) => m.type === 'guest').length;
+  ann.send({ type: 'nowButton', addon: 'quiz', choice: '3' });
+  ann.send({ type: 'nowButton', addon: 'quiz', choice: '9' });
+  await until(() => newer.log.filter((m) => m.type === 'guest').length === rated + 1, 'a rating reaches the add-on, and a choice it never offered doesn’t');
+  const rating = newer.log.findLast((m) => m.type === 'guest');
+  assert.deepEqual([rating.now, rating.choice, rating.name, rating.entry.qid, /^g[0-9a-z]+$/.test(rating.id)], [true, '3', 'Ann', singingNow.qid, true], 'with who chose, and an id that is theirs');
+  bob.send({ type: 'nowButton', addon: 'quiz', choice: '1' });
+  await until(() => newer.log.filter((m) => m.type === 'guest').length === rated + 2, 'another guest');
+  assert.notEqual(newer.log.findLast((m) => m.type === 'guest').id, rating.id, 'has another id');
+  // Words an add-on keeps on the guests' card and on its own row in the Add-ons tab, with their lines.
+  newer.send({ type: 'show', addon: 'vote', where: 'more', text: 'Ann 5\nBob 3' });
+  newer.send({ type: 'show', addon: 'quiz', where: 'card', text: '2 songs rated' });
+  await until(() => ann.state.extras[0].shown === 'Ann 5\nBob 3' && admin.state.cardWords.quiz === '2 songs rated', 'shown where each belongs');
   // An add-on may bring guests in another way than this Wi-Fi: it says where they join, and the TV and admin show it.
   newer.send({ type: 'join', addon: 'quiz', url: 'https://party.example.com/', shown: 'party.example.com tonight' });
   await until(() => tv.state.join === 'https://party.example.com', 'the TV shows the add-on’s address');
@@ -285,7 +304,8 @@ try {
   newer.send({ type: 'join', addon: 'quiz', url: '' });
   await until(() => tv.state.join === '', 'back to this computer’s own address');
   // An add-on of the helper's may make songs somewhere else: the host can choose it, and the next song goes there.
-  assert.deepEqual(admin.state.machine.makers, [{ id: 'far-away', label: 'Far away' }], 'admin sees the helper’s other makers');
+  assert.deepEqual(admin.state.machine.makers, [{ id: 'far-away', label: 'Far away', ready: true, why: '' }, { id: 'asleep', label: 'Asleep', ready: false, why: 'Paste your key first' }], 'admin sees the helper’s other makers, and which can be used');
+  admin.send({ type: 'set', maker: 'asleep' });
   admin.send({ type: 'set', maker: 'somewhere-unknown' });
   admin.send({ type: 'set', maker: 'far-away' });
   await until(() => admin.state.set.maker === 'far-away', 'an add-on’s maker is chosen, and no other name is taken');
@@ -642,6 +662,26 @@ try {
     const viaGuest = await client({ role: 'guest', gid: 'relay-relay-relay-1', name: 'R', code: CODE }, { base: via });
     await until(() => viaGuest.state, 'guests connect through the relay');
     viaGuest.ws.close();
+    // The door for add-ons' ways in: whoever comes through it can be a guest and nothing else, even from this computer,
+    // with the host's key, or with the password for admin on another device.
+    const door = await relay({ host: '127.0.0.1', port: PORT + 2, inner: PORT, as: 'outside' });
+    const through = `http://127.0.0.1:${PORT + 2}`;
+    assert.equal((await fetch(`${through}/api/songs`, { headers: auth })).status, 401, 'the host’s key opens nothing through the door');
+    assert.equal((await fetch(`${through}/api/songs`, { headers: { 'X-Session-Code': CODE } })).status, 200, 'the party’s code does');
+    const doorAdmin = await client({ role: 'admin', key: KEY }, { base: through });
+    await until(() => doorAdmin.closed === 4001, 'no admin through the door');
+    admin.send({ type: 'remote', password: PASS });
+    admin.send({ type: 'remote', on: true });
+    await until(() => admin.state.remote.on, 'admin on another device is on');
+    const doorPhone = await client({ role: 'admin', key: PASS }, { base: through });
+    await until(() => doorPhone.closed === 4001, 'not with the password for admin on another device either');
+    assert.equal((await fetch(`${through}/api/songs`, { headers: { Authorization: `Bearer ${PASS}` } })).status, 401, 'nor the song list with it');
+    admin.send({ type: 'remote', on: false });
+    const doorGuest = await client({ role: 'guest', gid: 'door-door-door-door1', name: 'D', code: CODE }, { base: through });
+    await until(() => doorGuest.state, 'a guest with the code comes in through the door');
+    doorGuest.ws.close();
+    door.closeAllConnections();
+    door.close();
     const here = await client({ role: 'admin', key: KEY }, { base: `http://127.0.0.1:${PORT + 1}` });
     await until(() => here.state, 'this computer still gets in through the relay');
     here.ws.close();
