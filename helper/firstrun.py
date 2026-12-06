@@ -1,4 +1,4 @@
-"""First run: installs what makes songs on this computer (PyTorch, audio-separator, Modal) and downloads the models.
+"""First run: installs what makes songs on this computer (PyTorch, audio-separator) and downloads the models.
 
 The app runs this before anything else and shows its progress, so OpenSing isn't used half set up. It carries on where
 it stopped: a model that was half downloaded continues from there.
@@ -39,7 +39,7 @@ FILES = [
     ("download_checks.json", ["https://raw.githubusercontent.com/TRvlvr/application_data/main/filelists/download_checks.json"],
      None, None, "the models list"),
 ]
-PACKAGES = ["torch", "torchaudio", "audio_separator", "modal", "keyring", "sounddevice"]
+PACKAGES = ["torch", "torchaudio", "audio_separator", "keyring", "sounddevice"]
 
 
 def say(**update):
@@ -89,7 +89,7 @@ def missing_packages():
 def install_packages():
     """pip, with progress. Mac and Windows need different PyTorch builds (requirements-mac.txt says why)."""
     mac = sys.platform == "darwin"
-    runs = [["-r", HERE / ("requirements-mac.txt" if mac else "requirements.txt"), "-r", HERE / "requirements-modal.txt"]]
+    runs = [["-r", HERE / ("requirements-mac.txt" if mac else "requirements.txt")]]
     if mac:
         runs.append(["--no-deps", "audio-separator==0.49.0"])
     for args in runs:

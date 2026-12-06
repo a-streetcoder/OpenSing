@@ -25,7 +25,7 @@ const MAX_HISTORY = 50; // songs sung, skipped or removed, newest first
 // gap is the break between songs in seconds, when they start automatically. screenDelay shows the words on TV pages
 // that much later or earlier, in ms, for a TV that shows the picture late, like a Chromecast.
 const RANGES = { lead: [0, 100], lead1: [0, 100], lead2: [0, 100], bvox: [0, 100], volume: [0, 100], sync: [-500, 500], gap: [0, 600], screenDelay: [0, 3000] };
-const CHOICES = { requests: ['open', 'ask', 'closed'], auto: [true, false], hold: [true, false], out: ['computer', 'tv'], maker: ['computer', 'modal'], banana: [true, false] };
+const CHOICES = { requests: ['open', 'ask', 'closed'], auto: [true, false], hold: [true, false], out: ['computer', 'tv'], maker: ['computer'], banana: [true, false] };
 const DEFAULTS = { lead: 15, lead1: 15, lead2: 15, bvox: 100, volume: 100, sync: 0, gap: 60, screenDelay: 0, requests: 'open', auto: true, hold: false, out: 'computer', maker: 'computer', folder: '', banana: false };
 // OpenSing turns the host's own audio files into karaoke songs. Searching elsewhere (the banana) is a secret: hidden
 // everywhere until the host unlocks it in Settings, and only there if the helper has the add-on.
@@ -292,7 +292,6 @@ export class Party extends DurableObject {
         msg.screens = this.byRole('screen').length;
         msg.casts = this.byRole('screen').filter((x) => this.who(x).cast).length;
         msg.machine = this.helper() && this.who(this.helper()).machine;
-        msg.modalUsed = this.s.session.modal ?? 0; // songs sent to Modal this session
         msg.version = VERSION;
         const machine = helper ? this.who(this.helper()).machine : null;
         msg.hostCards = (machine?.host ?? []).map((c) => ({ ...c, shown: this.s.shown?.host?.[c.id] ?? '' })); // add-ons' cards for the host
@@ -327,13 +326,8 @@ export class Party extends DurableObject {
       next = ordered(queue).find(waiting) ?? (set.hold ? undefined : wishes.find(waiting));
       if (next) Object.assign(jobs[next.song], { stage: 'working', step: 'Starting', started: Date.now() });
     }
-    // Modal only when the host chose it (or Try again on Modal) and the helper can reach it. Modal's own workspace
-    // budget limits the spending.
     let where = 'computer';
-    if (next && (set.maker === 'modal' || jobs[next.song].modal) && this.who(helper).machine?.modal) {
-      where = 'modal';
-      this.s.session.modal = (this.s.session.modal ?? 0) + 1;
-    } else if (next) {
+    if (next) {
       // An add-on's maker: the one the host chose, or the one they sent this song to with Try again. One that isn't
       // there, or says it isn't ready, leaves the song to this computer.
       const wanted = jobs[next.song].maker ?? set.maker;
@@ -432,9 +426,9 @@ export class Party extends DurableObject {
     // A TV page being cast says so, so admin can show it and stop it from anywhere, even after the page that cast it closed.
     ws.serializeAttachment({ ...ws.deserializeAttachment(), role: m.role, remote, cast: m.role === 'screen' && m.cast === true });
     if (m.role === 'helper') {
-      // What the helper can make songs with: its graphics card, and whether Modal is set up there. And what each of its
+      // What the helper can make songs with: its graphics card. And what each of its
       // add-ons (helper/addons.py) says about itself and brings.
-      this.machine = { gpu: clean(m.gpu, 80), modal: m.modal === true, search: clean(m.search, 40), stores: m.stores === true, addons: addons(m.addons),
+      this.machine = { gpu: clean(m.gpu, 80), search: clean(m.search, 40), stores: m.stores === true, addons: addons(m.addons),
         guest: guestCards(m.guest),
         // Buttons on the song being sung, on the guests' phones: a few choices from an add-on, such as a rating.
         now: (Array.isArray(m.now) ? m.now : []).slice(0, 2).filter((b) => /^[a-z0-9][a-z0-9-]{0,39}$/.test(b?.id)).map((b) => ({ id: b.id, title: clean(b.title, 40),
@@ -830,12 +824,12 @@ export class Party extends DurableObject {
     } else if (m.type === 'files') {
       this.files(ws, me, m);
     } else if (m.type === 'reloadHelper') {
-      // After the app installed the search add-on or saved the Modal key: the helper looks again and says hello again.
+      // After the app changed an add-on: the helper looks again and says hello again.
       const helper = this.helper();
       if (helper) this.send(helper, { type: 'reload' });
     } else if (m.type === 'retry' && Object.hasOwn(s.jobs, m.id) && s.jobs[m.id].stage === 'failed') {
       // maker: Try again, somewhere an add-on makes songs
-      s.jobs[m.id] = { stage: 'waiting', upload: !!m.upload, modal: m.modal === true, ...(typeof m.maker === 'string' && { maker: clean(m.maker, 40) }) };
+      s.jobs[m.id] = { stage: 'waiting', upload: !!m.upload, ...(typeof m.maker === 'string' && { maker: clean(m.maker, 40) }) };
       this.commit();
     }
   }

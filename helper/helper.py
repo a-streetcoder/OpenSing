@@ -1,7 +1,5 @@
-"""Connects this PC to the party: makes one song at a time, here or on Modal, and searches YouTube if the add-on is installed.
-
-Save the Modal key (once):  python helper.py --modal-key   (the app's Settings does this with --stdin)
-Remove it:                  python helper.py --modal-key-remove"""
+"""Connects this PC to the party: makes one song at a time, finds songs in the music folder, and runs the add-ons
+(addons.py), which may bring other places to find, make and keep songs."""
 import asyncio
 import importlib.util
 import json
@@ -22,86 +20,6 @@ import make
 
 # Songs come from the host's own files. An add-on (addons.py) may bring another place to search.
 NO_SEARCH = "There's nowhere else to search. Add songs from audio files instead"
-
-# Modal (requirements-modal.txt) makes songs on its graphics cards. Its key is kept encrypted by the operating system
-# (Windows Credential Manager, the Mac's Keychain) and only ever used here, never sent to the server or the pages.
-KEYRING = "OpenSing Modal"
-TOKEN = ("MODAL_TOKEN_ID", "MODAL_TOKEN_SECRET")
-
-
-def modal_key():
-    if not (importlib.util.find_spec("modal") and importlib.util.find_spec("keyring")):
-        return False
-    import keyring
-    token = {name: keyring.get_password(KEYRING, name) for name in TOKEN}
-    if not all(token.values()):
-        for name in TOKEN:  # removed since the helper started
-            os.environ.pop(name, None)
-        return False
-    os.environ.update(token)
-    return True
-
-
-def save_modal_key():
-    import getpass
-    import keyring
-    if "--modal-key-remove" in sys.argv:
-        for name in TOKEN:
-            try:
-                keyring.delete_password(KEYRING, name)
-            except keyring.errors.PasswordDeleteError:
-                pass
-        MODAL_DEPLOYED.unlink(missing_ok=True)
-        return print("Removed the Modal key.")
-    for name in TOKEN:
-        # --stdin: the app sends both lines, so the key is never on a command line or typed in a terminal.
-        value = sys.stdin.readline() if "--stdin" in sys.argv else getpass.getpass(f"{name} (from modal.com, Settings > API tokens): ")
-        if not value.strip():
-            return f"{name} is empty"
-        keyring.set_password(KEYRING, name, value.strip())
-    modal_key()
-    # The app shows these lines as a progress bar (preload.cjs onModalSetup); the last line is the answer.
-    error = deploy_modal(lambda u: print(json.dumps(u), flush=True))
-    if error:
-        return error
-    print("Modal is ready.")
-
-
-MODAL_DEPLOYED = make.TMP / "modal-deployed"
-
-
-def modal_version():
-    """Changes whenever an update changes what runs on Modal."""
-    import hashlib
-    h = hashlib.sha256()
-    for name in ("modal_make.py", "make.py", "firstrun.py", "requirements.txt"):
-        h.update((make.HERE / name).read_bytes())
-    return h.hexdigest()[:16]
-
-
-def deploy_modal(report):
-    """Puts the song maker on the host's Modal account and gets its models ready there. report gets each update as
-    {"text", "done", "total"}. Returns a message if it failed."""
-    target = make.HERE / "modal_make.py"
-    for args, text in ((["deploy", target], "Putting the song maker on your Modal account. The first time takes a few minutes"),
-                       (["run", f"{target}::prepare"], "Getting the models ready on Modal")):
-        report({"text": text})
-        # UTF-8: on Windows, Modal's tool stops when it prints a tick into a pipe that isn't.
-        p = subprocess.Popen([sys.executable, "-m", "modal", *map(str, args)], cwd=make.HERE.parent, stdout=subprocess.PIPE,
-                             stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace",
-                             env={**os.environ, "PYTHONIOENCODING": "utf-8"})
-        tail = []
-        for line in p.stdout:
-            tail = (tail + [line.rstrip()])[-10:]
-            if line.startswith('{"stage"'):  # firstrun's progress, from Modal
-                u = json.loads(line)
-                report({"text": u["text"].replace("Downloading", "Downloading on Modal:", 1), "done": u.get("done"), "total": u.get("total")})
-        if p.wait():
-            logging.warning("modal %s failed:\n%s", args[0], "\n".join(tail))
-            return f"Modal {args[0]} failed. Check the key and try again"
-    MODAL_DEPLOYED.parent.mkdir(parents=True, exist_ok=True)
-    MODAL_DEPLOYED.write_text(modal_version())
-
 
 def graphics_card():
     import torch
@@ -128,7 +46,7 @@ def host_key():
     return key
 
 
-KEY = None if any(a.startswith("--modal-key") for a in sys.argv) else host_key()
+KEY = host_key()
 AUTH = {"Authorization": f"Bearer {KEY}"}
 
 
@@ -197,8 +115,6 @@ def run_job(job, progress):
         elif disc:
             done = karaoke_disc(folder, progress, *disc, **names)
             put(song, "graphics.cdg", disc[1])
-        elif job.get("where") == "modal":
-            done = on_modal(folder, progress, original, info, **names)
         elif job.get("where") in addons.makers():  # somewhere an add-on makes songs
             maker = addons.makers()[job["where"]]
             done = {"original": str(original), **maker["make"](folder, progress, original, info, **names)}
@@ -221,7 +137,8 @@ def run_job(job, progress):
         return {"type": "failed", "id": song, "error": str(e)}
     except Exception as e:  # one bad song must not stop the helper
         logging.exception("Making %s failed", song)
-        text = "Modal couldn't make it. The helper window has the details" if job.get("where") == "modal" \
+        maker = addons.makers().get(job.get("where"))
+        text = f"{maker['label']} couldn't make it. The helper window has the details" if maker \
             else "The graphics card ran out of memory. Close other apps and try again" if "out of memory" in str(e).lower() \
             else "Something went wrong. The helper window has the details"
         make.free_gpu()
@@ -267,37 +184,6 @@ def karaoke_disc(folder, progress, original, disc, title, artist):
     (folder / "lyrics.json").write_text(json.dumps({"lines": [], "graphics": True}), encoding="utf-8")
     return {"title": title or tags["title"], "artist": artist or tags["artist"], "duration": tags["duration"], "lyrics": "cdg",
             "original": str(original), "stats": {"kind": "cdg", "seconds": {}}}
-
-
-def modal_up_to_date(progress):
-    """After an OpenSing update that changed what runs on Modal, puts the new version there before the next song."""
-    if MODAL_DEPLOYED.exists() and MODAL_DEPLOYED.read_text() == modal_version():
-        return
-    progress("Updating the song maker on Modal. This happens once after an update")
-    error = deploy_modal(lambda u: None)
-    if error:
-        raise make.SongError(error)
-
-
-def on_modal(folder, progress, original, info, title, artist):
-    """Makes the song on Modal (modal_make.py) and saves what comes back in folder, as make.make would."""
-    import modal
-    modal_up_to_date(progress)
-    progress("Sending to Modal")
-    make_song = modal.Function.from_name("opensing-make", "make_song")
-    for m in make_song.remote_gen(original.read_bytes(), original.suffix, info, title, artist):
-        if m[0] == "progress":
-            progress(m[1])
-        elif m[0] == "done":
-            for name, data in m[2].items():
-                if name in PARTS + OPTIONAL:
-                    (folder / name).write_bytes(data)
-            return {**m[1], "original": str(original)}
-        elif m[0] == "failed":
-            raise make.SongError(m[1])
-        else:
-            raise RuntimeError(f"On Modal: {m[1]}")
-    raise RuntimeError("Modal stopped without an answer")
 
 
 def recheck(song):
@@ -460,7 +346,6 @@ class Helper:
                 asyncio.run_coroutine_threadsafe(self.refresh(), loop)
 
     async def run(self):
-        global MODAL
         loop = asyncio.get_running_loop()
         threading.Thread(target=self.watch, args=(loop,), daemon=True).start()
         self.refreshed = 0
@@ -479,7 +364,7 @@ class Helper:
             try:
                 async with websockets.connect(url, max_size=64_000) as ws:
                     await ws.send(json.dumps({"type": "hello", "role": "helper", "key": KEY, "busy": self.busy,
-                                              "gpu": GPU, "modal": MODAL, "search": "on" if addons.sources() else "", "stores": addons.stores(),
+                                              "gpu": GPU, "search": "on" if addons.sources() else "", "stores": addons.stores(),
                                               "makers": await asyncio.to_thread(addons.maker_list), "now": addons.now_buttons(),
                                               "guest": addons.guest_cards(), "queue": addons.queue_buttons(),
                                               "hostButtons": addons.host_buttons(), "host": addons.host_cards(),
@@ -514,14 +399,13 @@ class Helper:
                             # A job that arrives while a result is being sent means the server has that result.
                             self.unsent, self.step, self.busy = None, None, m["id"]
                             self.spawn(self.job(m))
-                        elif m["type"] == "reload":  # the app changed an add-on or saved the Modal key
+                        elif m["type"] == "reload":  # the app changed an add-on
                             if not self.busy:
                                 # A fresh helper (start.mjs starts it again) loads the add-ons as they are now, and
                                 # what pip just installed for them.
                                 raise SystemExit(0)
                             # ponytail: while a song is being made, it only loads new add-ons; a changed or removed one
                             # waits for OpenSing to start again.
-                            MODAL = modal_key()
                             addons.load()
                             library.FORMATS = addons.formats()
                             await ws.close()  # says hello again with the news
@@ -540,13 +424,11 @@ class Helper:
 
 if __name__ == "__main__":
     sys.stdout.reconfigure(encoding="utf-8")
-    if "--modal-key" in sys.argv or "--modal-key-remove" in sys.argv:
-        raise SystemExit(save_modal_key())
-    GPU, MODAL = graphics_card(), modal_key()
+    GPU = graphics_card()
     # The voice mix is its own program, so making a song can't make a voice stutter. It stops when its pipe closes.
     VOICE = subprocess.Popen([sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), "voice.py")],
                              stdin=subprocess.PIPE, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
-    print(f"Graphics card: {GPU}. Modal: {'ready' if MODAL else 'not set up'}.", flush=True)
+    print(f"Graphics card: {GPU}.", flush=True)
     logging.basicConfig(level=logging.WARNING)
     addons.load()  # optional extras (addons.py); OpenSing ships none
     make.OWN_LYRICS, library.FORMATS = addons.lyrics, addons.formats()

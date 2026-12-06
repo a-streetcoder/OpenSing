@@ -252,16 +252,10 @@
   @keyframes crawl { to { background-position: 19.8px 0; } }
   #makingAll { display: grid; gap: 6px; align-content: start; overflow: auto; padding-top: 10px; border-top: 2px solid var(--line); }
   #makingAll li { padding: 8px 0; }
-  /* ---- Setting up Modal: the same kind of box, at the bottom left, while the key is saved and the song maker goes on ---- */
+  /* ---- A box at the bottom of the page that asks about an add-on ---- */
   #addonToast { left: auto; right: 20px; }
-  #modalSetup, #addonToast { position: fixed; z-index: 5; left: 20px; bottom: 20px; width: min(420px, calc(100vw - 32px)); display: grid; gap: 10px; padding: 14px 16px; background: var(--ground); border: 3px solid #000; box-shadow: 5px 5px 0 var(--pale); }
-  #modalSetup h2, #addonToast h2 { font-size: 1.1rem; }
-  #modalSetupText { font-weight: 600; }
-  #modalSetupAmount { font-variant-numeric: tabular-nums; }
-  #modalSetup .bar i { transform: none; width: 100%; transition: width .8s; background-image: repeating-linear-gradient(-45deg, transparent 0 7px, rgb(0 0 0 / .2) 7px 14px); background-size: 19.8px 19.8px; animation: crawl 1s linear infinite; }
-  #modalSetup.over .bar i { animation: none; background-image: none; }
-  #modalSetup.over .head button { display: inline-flex; }
-  #modalSetup .head button { display: none; min-height: 34px; padding: 4px 10px; font-size: .85rem; }
+  #addonToast { position: fixed; z-index: 5; left: 20px; bottom: 20px; width: min(420px, calc(100vw - 32px)); display: grid; gap: 10px; padding: 14px 16px; background: var(--ground); border: 3px solid #000; box-shadow: 5px 5px 0 var(--pale); }
+  #addonToast h2 { font-size: 1.1rem; }
 
   dialog { width: min(460px, calc(100vw - 32px)); max-height: calc(100vh - 32px); padding: 22px; background: var(--deep); color: var(--pale); border: 3px solid #000; box-shadow: 6px 6px 0 var(--pale); overflow: auto; overflow-wrap: anywhere; }
   dialog::backdrop { background: rgb(0 0 0 / .72); }
@@ -338,7 +332,7 @@
   .banana { position: fixed; top: -60px; z-index: 50; font-size: 2.4rem; pointer-events: none; animation: banana-fall linear forwards; }
   @keyframes banana-fall { to { transform: translateY(calc(100vh + 120px)) rotate(var(--spin)); } }
   #settingsTitle { margin-right: 0; }
-  /* Three equal columns at any width: Making songs, Music folder, Modal. Admin on another device goes under them, then External search, when shown. */
+  /* Equal columns at any width: Making songs, Music folder, Admin on another device, then External search, when shown. */
   .cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; }
   #remoteCard { align-self: start; }
   /* Add-ons: groups (single ones, then each marketplace), and in each a row per add-on that opens for its settings. */
@@ -363,9 +357,6 @@
   @media (max-width: 999px) { .cards { grid-template-columns: minmax(0, 1fr); } }
   .card { display: grid; gap: 12px; align-content: start; padding: 16px 18px 18px; background: var(--ground); border: 3px solid #000; box-shadow: 4px 4px 0 var(--pale); min-width: 0; }
   .card .row { gap: 10px; }
-  #modalForm { display: grid; gap: 12px; }
-  #modalForm label { display: grid; gap: 6px; font-weight: 600; }
-  #modalForm .row { gap: 10px; }
   #folderText { overflow-wrap: anywhere; }
   .busy { color: var(--gel); }
 </style>
@@ -579,18 +570,6 @@
     <div class="row app-only"><button type="button" id="folderChoose">Choose a folder</button><button type="button" id="folderClear">Don’t use a folder</button></div>
   </div>
 
-  <div class="card" id="modalBox">
-    <h2>Modal</h2>
-    <p class="note">Modal makes songs on its graphics cards, about 2.5 times faster than a home computer, for about 5 cents a song. Get a token at modal.com under Settings, API tokens. The key is encrypted on this computer and only the helper uses it. Saving it puts the song maker on your Modal account, which takes a few minutes the first time. Set a monthly budget on modal.com (Settings, Usage &amp; Billing) so nothing beyond it is charged.</p>
-    <p id="modalText"></p>
-    <form id="modalForm" hidden autocomplete="off">
-      <label>Token ID <input id="modalId" spellcheck="false" placeholder="ak-…" required></label>
-      <label>Token secret <input id="modalSecret" type="password" spellcheck="false" placeholder="as-…" required></label>
-      <div class="row"><button class="primary" id="modalSave">Save the key</button><button type="button" id="modalRemove">Remove the key</button></div>
-    </form>
-    <p id="modalNote" class="note" aria-live="polite"></p>
-  </div>
-
   <!-- The host's phone: the live controls only, with a password the host chooses. Off until they turn it on. -->
   <div class="card" id="remoteCard">
     <h2>Admin on another device</h2>
@@ -612,12 +591,6 @@
   <h2 id="addonToastTitle"></h2>
   <p id="addonToastText" class="note"></p>
   <div class="row"><button type="button" class="primary" id="addonToastYes"></button><button type="button" id="addonToastNo">Later</button></div>
-</aside>
-<aside id="modalSetup" hidden aria-labelledby="modalSetupTitle" aria-live="polite">
-  <div class="head"><h2 id="modalSetupTitle">Setting up Modal</h2><button type="button" id="modalSetupClose">Close</button></div>
-  <p id="modalSetupText"></p>
-  <div class="bar"><i id="modalSetupFill"></i></div>
-  <p id="modalSetupAmount" class="note"></p>
 </aside>
 <aside id="making" hidden aria-labelledby="makingTitle">
   <div class="head"><h2 id="makingTitle">Making songs</h2><button type="button" id="makingMore" aria-expanded="false" aria-controls="makingAll"></button></div>
@@ -814,8 +787,6 @@ function fixes(q) {
   if (q.job?.stage !== 'failed') return [];
   return [
     button('Try again', () => send({ type: 'retry', id: q.song }), `Try again: ${q.title}`),
-    // Modal is never chosen for the host, but a song this computer couldn't make can be sent there.
-    ...(state.machine?.modal && state.set.maker !== 'modal' ? [button('Try again on Modal', () => send({ type: 'retry', id: q.song, modal: true }), `Try again on Modal: ${q.title}`)] : []),
     // and anywhere an add-on makes songs, when it's ready and isn't where songs are made already
     ...(state.machine?.makers ?? []).filter((x) => x.ready && x.id !== state.set.maker).map((x) => button(`Try again on ${x.label}`, () => send({ type: 'retry', id: q.song, maker: x.id }), `Try again on ${x.label}: ${q.title}`)),
     button('Upload audio', () => chooseFile(q.song), `Upload audio: ${q.title}`),
@@ -1135,7 +1106,7 @@ async function upload(song, file) {
 
 /* ---- Making: the song being made, how far it's got and for how long, and what's waiting ---- */
 // ponytail: the helper only reports which step it's on, so the bar moves by step. Have it send a percentage if this needs to be exact.
-const STEPS = [['Starting', 0], ['Getting the audio', 0.04], ['Sending to Modal', 0.08], ['Separating', 0.12], ['Finding the lyrics', 0.62], ['Timing the words', 0.7], ['Finding who sings', 0.84], ['Saving', 0.95]];
+const STEPS = [['Starting', 0], ['Getting the audio', 0.04], ['Sending', 0.08], ['Separating', 0.12], ['Finding the lyrics', 0.62], ['Timing the words', 0.7], ['Finding who sings', 0.84], ['Saving', 0.95]];
 let makingNow = null, makingOpen = false;
 
 function makingItems() {
@@ -1223,9 +1194,8 @@ function showTime() {
   $('bar').firstElementChild.style.transform = `scaleX(${dur ? pos / dur : 0})`;
 }
 
-// Where songs are made. The helper reports its graphics card and whether Modal is set up there; each party can send
-// a limited number of songs to Modal, because Modal charges for each one.
-const MAKERS = { computer: 'This computer', modal: 'Modal' };
+// Where songs are made: this computer, or somewhere an add-on makes them.
+const MAKERS = { computer: 'This computer' };
 // Settings that change files or programs on this computer run in the app (preload.cjs), never through the server.
 // When one works, the helper looks again and tells admin what it has now.
 async function appTask(note, buttons, waiting, run, say) {
@@ -1243,13 +1213,6 @@ async function appTask(note, buttons, waiting, run, say) {
   }
 }
 function showSettings() {
-  const m = state.machine, used = state.modalUsed;
-  $('modalText').textContent = !m ? 'The helper is off, so this can’t be checked.'
-    : m.modal ? `Set up. ${used} song${used === 1 ? '' : 's'} made on Modal this session.` : 'Not set up.';
-  $('modalForm').hidden = !inApp;
-  $('modalRemove').hidden = !m?.modal;
-  $('modalSave').textContent = m?.modal ? 'Replace the key' : 'Save the key';
-  if (!inApp) $('modalNote').textContent = 'Set up Modal in the OpenSing app.';
   $('folderText').textContent = state.set.folder ? `Using ${state.set.folder}` : inApp ? 'No folder chosen yet. Choose the folder with your music.' : 'No folder chosen yet. Choose it in the OpenSing app.';
   $('folderClear').hidden = !state.set.folder;
   $('folderChoose').textContent = state.set.folder ? 'Choose another folder' : 'Choose a folder';
@@ -1272,30 +1235,6 @@ function showSettings() {
   if (reach !== folderReach) { folderReach = reach; if ($('find').open) askFiles(); }
   $('version').textContent = `OpenSing ${state.version ?? ''}`;
 }
-// Saving the key puts the song maker on the host's Modal account, which takes minutes the first time. A box at the
-// bottom left shows each step, with a bar that fills while models download, and stays when Settings is closed.
-function modalSetup(update) {
-  $('modalSetup').hidden = false;
-  $('modalSetup').classList.toggle('over', !!update.over);
-  $('modalSetupTitle').textContent = update.over ? (update.ok ? 'Modal is ready' : 'Modal isn’t set up') : 'Setting up Modal';
-  $('modalSetupText').textContent = update.text;
-  const known = update.total > 0;
-  $('modalSetupFill').style.width = update.over ? (update.ok ? '100%' : '0') : known ? `${Math.min(100, (100 * update.done) / update.total)}%` : '100%';
-  const gb = (n) => (n >= 1e9 ? `${(n / 1e9).toFixed(1)} GB` : `${Math.round(n / 1e6)} MB`);
-  $('modalSetupAmount').textContent = known && !update.over ? `${gb(update.done)} of ${gb(update.total)}` : '';
-}
-window.opensing?.onModalSetup(modalSetup);
-$('modalSetupClose').onclick = () => { $('modalSetup').hidden = true; };
-$('modalForm').onsubmit = async (e) => {
-  e.preventDefault();
-  modalSetup({ text: 'Saving the key' });
-  let answer;
-  const ok = await appTask('modalNote', [$('modalSave'), $('modalRemove')], 'Setting up Modal. The box at the bottom left shows how it’s going.',
-    async () => (answer = await window.opensing.modalKey($('modalId').value, $('modalSecret').value)));
-  modalSetup({ over: true, ok, text: ok ? 'New songs can be made on Modal. Choose it under Making songs.' : answer?.text || 'That didn’t work. The app’s log has the details.' });
-  if (ok) { $('modalForm').reset(); setTimeout(() => { $('modalSetup').hidden = true; }, 8000); }
-};
-$('modalRemove').onclick = () => appTask('modalNote', [$('modalSave'), $('modalRemove')], 'Removing the key…', () => window.opensing.removeModalKey());
 $('folderChoose').onclick = async () => {
   const folder = await window.opensing.chooseFolder();
   if (folder) send({ type: 'set', folder });
@@ -1485,12 +1424,11 @@ function showMaker() {
   for (const b of $('maker').children) {
     b.setAttribute('aria-pressed', b.dataset.where === state.set.maker);
     const mine = more.find((x) => x.id === b.dataset.where);
-    b.disabled = (b.dataset.where === 'modal' && !state.machine?.modal) || (!!mine && !mine.ready);
+    b.disabled = !!mine && !mine.ready;
     if (mine) b.title = mine.ready ? '' : `${mine.why}. Until then, songs are made on this computer.`;
   }
   $('makerText').textContent = !m ? 'The helper is off.'
-    : `This computer: ${m.gpu || 'graphics card unknown'}. ${!m.modal ? 'Modal isn’t set up on the helper’s computer.'
-      : 'A change applies from the next song.'}`;
+    : `This computer: ${m.gpu || 'graphics card unknown'}. A change applies from the next song.`;
 }
 
 // The lights in the top bar: the sentence is the icon's tooltip and what screen readers say.

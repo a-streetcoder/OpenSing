@@ -172,9 +172,8 @@ try {
   for (const [w, h] of [[2560, 1300], [1269, 800], [1440, 900]]) {
     await admin.cdp('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile: false });
     await sleep(300);
-    const [making, folder, modal, phone] = await cardTops();
-    assert.ok(making[1] === folder[1] && folder[1] === modal[1] && making[2] === folder[2] && folder[2] === modal[2], `the first row's cards line up at ${w}px: ${JSON.stringify([making, folder, modal])}`);
-    assert.ok(phone[0] === making[0] && phone[1] > making[1], `Admin on another device starts the second row at ${w}px`);
+    const [making, folder, phone] = await cardTops();
+    assert.ok(making[1] === folder[1] && folder[1] === phone[1] && making[2] === folder[2], `the cards line up in one row at ${w}px: ${JSON.stringify([making, folder, phone])}`);
     await admin.shot(`admin-settings-${w}`);
   }
   // Hide it again locks the secret for the whole party; the later checks need it unlocked, so it's unlocked again.
@@ -905,7 +904,7 @@ try {
     const nothing = () => {}, ok = async () => ({ ok: true }), calls = [];
     const did = (what) => async (...args) => { calls.push([what, ...args]); return { ok: true, text: 'Saved.' }; };
     window.opensing = { calls, chrome: false, restart: nothing, answer: nothing, playing: nothing, close: nothing, onClose: nothing, onConfirm: nothing,
-      onModalSetup: nothing, modalKey: ok, removeModalKey: ok, chooseFolder: async () => null,
+      chooseFolder: async () => null,
       addons: { run: did('run'), install: did('install'), remove: did('remove'), turn: did('turn'), folder: did('folder'), addMarket: did('addMarket'), removeMarket: did('removeMarket'),
         list: async () => ({
           here: [{ name: 'hello', title: 'Hello', description: 'An example.', version: '1.0.0', source: 'someone/addons', off: false },

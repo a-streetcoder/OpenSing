@@ -171,7 +171,7 @@ try {
   assert.equal(helper.log.findLast((m) => m.type === 'job').upload, true);
 
   // A newer helper takes over from the old one.
-  const newer = await client({ role: 'helper', key: KEY, busy: null, gpu: 'Test card', modal: true,
+  const newer = await client({ role: 'helper', key: KEY, busy: null, gpu: 'Test card',
     addons: { hello: { title: 'Hello', status: { text: 'Hi' } }, quiz: { title: 'Quiz' } },
     hostButtons: [{ id: 'quiz', label: 'Star' }], host: [{ id: 'quiz', title: 'Announce', note: 'Tell everyone.', fields: [{ name: 'say', label: 'What' }], actions: [{ name: 'go', label: 'Announce', primary: true }] }], makers: [{ id: 'far-away', label: 'Far away' }, { id: 'Bad Id', label: 'x' }, { id: 'asleep', label: 'Asleep', ready: false, why: 'Paste your key first' }],
     now: [{ id: 'quiz', title: 'Rate', labels: ['1', '2', '3'] }],
@@ -181,17 +181,14 @@ try {
   await until(() => helper.closed === 4000, 'old helper replaced');
   await until(() => newer.log.some((m) => m.type === 'job' && m.id === A), 'job handed over');
 
-  // Modal: only when the helper has it set up and the host asks, and counted for the session.
-  assert.equal(newer.log.findLast((m) => m.type === 'job').where, 'computer', 'Modal is never chosen by itself');
-  await until(() => admin.state.machine?.gpu === 'Test card' && admin.state.machine.modal, 'admin sees the helper’s machine');
+  assert.equal(newer.log.findLast((m) => m.type === 'job').where, 'computer', 'songs are made on this computer unless the host chose otherwise');
+  await until(() => admin.state.machine?.gpu === 'Test card', 'admin sees the helper’s machine');
   assert.deepEqual(admin.state.machine.addons, { hello: { title: 'Hello', status: { text: 'Hi' } }, quiz: { title: 'Quiz' } }, 'and what its add-ons say');
   assert.ok(!('machine' in tv.state), 'only admin sees the helper’s machine');
   newer.send({ type: 'failed', id: A, error: 'Out of memory' });
   await until(() => admin.state.queue.find((q) => q.song === A)?.job?.stage === 'failed', 'failed on this computer');
-  admin.send({ type: 'retry', id: A, modal: true });
-  await until(() => newer.log.filter((m) => m.type === 'job').length === 2, 'Try again on Modal');
-  assert.equal(newer.log.findLast((m) => m.type === 'job').where, 'modal');
-  await until(() => admin.state.modalUsed === 1, 'Modal song counted');
+  admin.send({ type: 'retry', id: A });
+  await until(() => newer.log.filter((m) => m.type === 'job').length === 2, 'Try again');
   // An add-on of the helper's may give guests more to do. A guest's page gets its description, a press goes to the
   // helper with their name and only the fields the card has, and the answer comes back to that guest alone.
   await until(() => ann.state.extras?.[0]?.title === 'Cheer', 'guests see the card');
@@ -322,8 +319,8 @@ try {
   admin.send({ type: 'set', maker: 'somewhere-unknown' });
   admin.send({ type: 'set', maker: 'far-away' });
   await until(() => admin.state.set.maker === 'far-away', 'an add-on’s maker is chosen, and no other name is taken');
-  newer.send({ type: 'failed', id: A, error: 'Modal was down' });
-  await until(() => admin.state.queue.find((q) => q.song === A)?.job?.stage === 'failed', 'failed on Modal');
+  newer.send({ type: 'failed', id: A, error: 'It was down' });
+  await until(() => admin.state.queue.find((q) => q.song === A)?.job?.stage === 'failed', 'failed again');
   admin.send({ type: 'retry', id: A });
   await until(() => newer.log.filter((m) => m.type === 'job').length === 3, 'tried again');
   assert.equal(newer.log.findLast((m) => m.type === 'job').where, 'far-away', 'the job says where to make it');

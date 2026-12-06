@@ -7,3 +7,4 @@ audioread==3.1.0  # audio-separator needs it but doesn't list it
 websockets==17.4
 requests==2.34.2
 sounddevice==0.5.6  # the voice mix (voice.py)
+keyring==25.7.0  # add-ons' secrets, in the computer's keychain (addons.py)

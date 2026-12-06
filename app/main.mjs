@@ -147,19 +147,8 @@ function run() {
     writeFileSync(log, `OpenSing app started ${new Date().toISOString()}\n`);
     const hide = (text) => text.replace(/key=[0-9a-f]+/g, 'key=HIDDEN');
     begin();
-    // Settings. Only this window may ask. A Modal key is the token pair from modal.com (ak-..., as-...).
+    // Settings. Only this window may ask.
     const mine = (e) => e.sender === win.webContents;
-    ipcMain.handle('modal-key', (e, id, secret) => {
-      if (!mine(e)) return { ok: false };
-      if (!/^ak-[A-Za-z0-9]+$/.test(id.trim()) || !/^as-[A-Za-z0-9]+$/.test(secret.trim())) {
-        return { ok: false, text: 'That doesn’t look like a Modal token. The ID starts with ak- and the secret with as-.' };
-      }
-      // Each step goes to admin as it happens (preload.cjs onModalSetup), for its progress box.
-      return runPython([path.join(root, 'helper/helper.py'), '--modal-key', '--stdin'], `${id.trim()}\n${secret.trim()}\n`, (line) => {
-        try { if (!win.isDestroyed()) win.webContents.send('modal-setup', JSON.parse(line)); } catch { /* not progress */ }
-      });
-    });
-    ipcMain.handle('modal-key-remove', (e) => mine(e) && runPython([path.join(root, 'helper/helper.py'), '--modal-key-remove']));
     // A question in admin's own style (its notice dialog, through preload.cjs onConfirm): true for yes. With no second
     // answer, a message with one button. lead is the highlighted answer: the safe one, unless it's yes.
     const confirm = (title, text, yes, no, lead = 'no') => new Promise((done) => {

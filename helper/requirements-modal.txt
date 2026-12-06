@@ -1,3 +1,0 @@
-# Optional: make songs on Modal's graphics cards. Then save the key with: python helper.py --modal-key
-modal==1.7.0
-keyring==25.7.0

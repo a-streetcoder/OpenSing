@@ -155,7 +155,7 @@ def find(song):   # {"title", "artist", "duration", "file": path of the audio or
 Asked first, before OpenSing looks the words up. Return one line of the song per line of text. Lines may start with a
 time, `[mm:ss.xx]` (the `.lrc` way): then OpenSing uses your line times as its guide and places each word by
 listening to the singer. Without times it times the words itself. Only used for songs OpenSing makes itself on this
-computer: not on Modal, and not for a song an add-on's maker made.
+computer: not for a song an add-on's maker made.
 
 ### `opensing.finish(function)`: a last step when a song is made
 
@@ -176,7 +176,7 @@ def make(folder, progress, original, info, title, artist):   # original: pathlib
     return {"title": title, "artist": artist, "duration": 215.0, "lyrics": "aligned", "stats": {}}
 ```
 
-`name`: lower-case letters, digits, hyphens; not `computer` or `modal` (OpenSing's own two). It becomes a choice
+`name`: lower-case letters, digits, hyphens; not `computer` (OpenSing's own). It becomes a choice
 under Making songs in Settings and gets every new song while chosen.
 
 - `make` runs in the helper, in a thread, one song at a time, and may take minutes. It must write the three files
@@ -366,7 +366,7 @@ def create(rate):                    # once per microphone, each time the microp
 | `"song_started"` | `entry`: `{"qid", "song", "title", "artist", "singer", "singer_id"}` | A song has begun to play. Also sent when the helper starts in the middle of one, so the same `qid` can come twice: it is the same performance. |
 | `"song_ended"` | `entry`, plus `"how"`: `"sung"` or `"skipped"` | It is over. |
 | `"song_requested"` | `request`: `{"song", "title", "artist", "singer", "by", "notes"}` | A guest asked for a song. `singer` and `by` (who asked) are names. It has no `qid` yet. `notes` has what was filled in for this add-on's `request_fields`. |
-| `"song_made"` | `song`: `{"id", "title", "artist", "duration", "lyrics"}` | A song was just made (here, on Modal, or by an add-on's maker), or supplied by a store's `fetch` (your own included). Its files can be read from `opensing.server` now. It appears in `/api/songs` a moment later, so use the dict you are given. |
+| `"song_made"` | `song`: `{"id", "title", "artist", "duration", "lyrics"}` | A song was just made (here, or by an add-on's maker), or supplied by a store's `fetch` (your own included). Its files can be read from `opensing.server` now. It appears in `/api/songs` a moment later, so use the dict you are given. |
 
 Handlers are called from the helper's threads. Start your own `threading.Thread(daemon=True)` for anything slow or
 repeating.

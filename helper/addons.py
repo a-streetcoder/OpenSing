@@ -196,8 +196,8 @@ class Addon:
         {"title", "artist", "duration", "lyrics", "stats"}: the same as OpenSing's own maker does.
         ready(), if given, says whether it can be used now: True, or a line saying why not ("Paste your key
         first"). While it can't, the choice is greyed out with that line, and songs are made on this computer."""
-        if not NAME.fullmatch(str(name)) or name in ("computer", "modal"):
-            raise Problem("A maker's name must be lower-case letters, digits and hyphens, and not computer or modal")
+        if not NAME.fullmatch(str(name)) or name == "computer":
+            raise Problem("A maker's name must be lower-case letters, digits and hyphens, and not computer")
         self._makers.append({"id": name, "label": str(label)[:30], "make": make, "ready": ready})
 
     def sound_card(self, match, inputs=None, outputs=None, latency=None, blocksize=None, rate=None):

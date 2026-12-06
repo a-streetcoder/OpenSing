@@ -62,7 +62,7 @@ step is one fixed method today.
 | Part | Fixed today | What an add-on adds | Stage |
 |---|---|---|---|
 | Finding lyrics | One lyrics service | A **place to find lyrics**, asked first | Built |
-| Where songs are made | This computer, Modal | A **maker**: another machine or service that does the work | Built |
+| Where songs are made | This computer | A **maker**: another machine or service that does the work | Built |
 | Separating voices | The built-in models | A **separator**: another model | 3 |
 | Timing the words | The built-in method | A **timer** | 3 |
 | After a song is made | Nothing | A **last step**: change the key or tempo, add a count-in, write other files | Built |
@@ -171,7 +171,7 @@ The two places add-ons can't reach yet.
 ### Stage 5: the platform
 
 - OpenSing's own optional features move onto the add-on API and ship as built-in add-ons that can be switched off:
-  Modal as a maker, CD+G as a format, each effect as an effect. If we need something the API can't do, the API grows.
+  CD+G as a format, each effect as an effect. Modal already has: it is the `modal-maker` add-on. If we need something the API can't do, the API grows.
 - **A promise about the API.** A version of the API keeps working for a stated time after a newer one is out, and
   OpenSing says on an add-on's card when it needs updating.
 - **What an add-on asks for, said up front.** An add-on lists what it uses (the internet, files, the keychain, the
