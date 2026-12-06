@@ -340,13 +340,44 @@ class Addon:
         if outbox:
             outbox({"type": "nowOn", "addon": self.name, "on": bool(on)})
 
-    def keep(self, song):
+    def keep(self, song, again=False):
         """Brings a song this add-on's store has into this computer's library now, without anyone asking for it: for a
         store that wants its whole collection here, listed under Songs and ready when the internet isn't. The helper
         takes them one at a time, when it isn't making a song, through the store's own fetch(). One that is here
-        already is left alone. From anywhere in the helper."""
+        already is left alone, unless again=True: then the store's copy replaces it (a newer one, made again
+        elsewhere). fetch() may return "made_at" ("YYYY-MM-DD HH:MM:SS", UTC) so the song keeps the time it was made.
+        From anywhere in the helper."""
         if outbox:
-            outbox({"type": "keep", "addon": self.name, "song": str(song)})
+            outbox({"type": "keep", "addon": self.name, "song": str(song), "again": bool(again)})
+
+    def songs(self):
+        """The songs in this computer's library: [{"id", "title", "artist", "duration", "lyrics", "made_at", "stats",
+        "old"}]. made_at is when it was made ("YYYY-MM-DD HH:MM:SS", UTC). old is True for a song made with other
+        models than this OpenSing makes songs with now: one worth making again. From the helper, once it is ready."""
+        import requests
+        r = requests.get(f"{self.server}/api/songs?full=1", headers=self.auth, timeout=30)
+        r.raise_for_status()
+        now = {make.KARAOKE, make.VOCALS}
+        return [{**s, "old": bool(s.get("stats", {}).get("models")) and not set(s["stats"]["models"]) <= now} for s in r.json()]
+
+    def remove(self, song):
+        """Takes a song out of this computer's library, files and all: for a store whose host threw it away on another
+        computer. A song in the queue or being sung is left alone. This is not passed back as a song_removed event."""
+        if outbox:
+            outbox({"type": "removeSong", "id": str(song)})
+
+    def lists(self):
+        """The lists the host made under Songs (not the built-in charts), as they are now:
+        [{"name", "songs": [ids], "hidden"}]. The lists_changed event says when the host changes them."""
+        return [dict(x) for x in lists_now]
+
+    def set_lists(self, lists):
+        """Replaces the host's own lists with these ([{"name", "songs": [ids], "hidden"}]): for an add-on that keeps
+        them somewhere several computers share. The built-in charts stay. This is not passed back as lists_changed."""
+        global lists_now
+        lists_now = [{"name": str(x.get("name", ""))[:40], "songs": list(x.get("songs", [])), "hidden": bool(x.get("hidden"))} for x in lists]
+        if outbox:
+            outbox({"type": "setLists", "lists": lists_now})
 
     def refresh(self):
         """Asks OpenSing to look at this add-on again now: its card's status() and its makers' ready() are asked
@@ -410,7 +441,9 @@ class Addon:
         self._presets[str(name)[:30]] = {str(k): max(0, min(100, int(v))) for k, v in dict(amounts).items()}
 
     def on(self, event, function):
-        """party_started(): the host began a new party: the queue, the singers and what add-ons were showing are
+        """song_removed(song): the host deleted a song from the library: {"id", "title", "artist"}.
+        lists_changed(lists): the host changed their lists under Songs; lists is what opensing.lists() now returns.
+        party_started(): the host began a new party: the queue, the singers and what add-ons were showing are
         gone. The moment to clear scores and votes.
         song_started(entry): a song has begun to play. entry is {"qid", "song", "title", "artist", "singer",
         "singer_id"}; singer_id is the singer's guest id, the same as guest["id"] when that guest presses something.
@@ -790,6 +823,9 @@ def presets():
     return found
 
 
+lists_now = []  # the host's own lists, as the party last said them (opensing.lists())
+
+
 def emit(event, *args):
     for a in loaded.values():
         for function in a._handlers.get(event, []):
@@ -985,7 +1021,8 @@ def try_out(folder, what=None, arg=None):
     # What the add-on shows and labels is printed, since nothing is there to draw it.
     global outbox, TRY
     TRY = True
-    outbox = lambda m: out.append("refresh()" if m["type"] == "refresh" else f"keep({m['song']!r})" if m["type"] == "keep" else f"burst({m['text']!r}" + (f", by={m['by']!r}" if m["by"] else "") + ("" if m["where"] == "right" else f", where={m['where']!r}") + (", phones=True)" if m["phones"] else ")") if m["type"] == "burst"
+    outbox = lambda m: out.append("refresh()" if m["type"] == "refresh" else f"keep({m['song']!r}" + (", again=True)" if m.get("again") else ")") if m["type"] == "keep" else f"remove({m['id']!r})" if m["type"] == "removeSong"
+                                  else f"set_lists({json.dumps(m['lists'], ensure_ascii=False)[:200]})" if m["type"] == "setLists" else f"burst({m['text']!r}" + (f", by={m['by']!r}" if m["by"] else "") + ("" if m["where"] == "right" else f", where={m['where']!r}") + (", phones=True)" if m["phones"] else ")") if m["type"] == "burst"
                                   else m["text"] if m["type"] == "note" else f"scene({m['name']!r}, seconds={m['seconds']:g}" + (f", text={m['text']!r})" if m["text"] else ")") if m["type"] == "scene"
                                   else f"now_buttons_on({m['on']})" if m["type"] == "nowOn" else f"show({m['where']!r}): {m['text']}" if m["type"] == "show" else f"label({m['qid']!r}): {m['text']}" if m["type"] == "label"
                                   else f"join_address: {m['url']} (shown as {m['shown'] or 'the address'})" if m["type"] == "join" else str(m))

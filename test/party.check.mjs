@@ -308,6 +308,41 @@ try {
   await until(() => ann.state.nowButtons.length === 0, 'hidden');
   newer.send({ type: 'nowOn', addon: 'quiz', on: true });
   await until(() => ann.state.nowButtons.length === 1, 'and back');
+  // A saved song can be made again and deleted, and add-ons are in on both: a store passes them on to other computers.
+  const KEEP = 'kkkkkkkkkkk', songsNow = async () => (await fetch(`${BASE}/api/songs?full=1`, { headers: { Authorization: `Bearer ${KEY}` } })).json();
+  newer.send({ type: 'done', id: KEEP, title: 'Kept', artist: 'Store', duration: 10, lyrics: 'aligned', stats: { models: ['old.ckpt'] }, made_at: '2026-01-02 03:04:05' });
+  await until(async () => (await songsNow()).some((x) => x.id === KEEP), 'a song a store brought is saved');
+  const kept = (await songsNow()).find((x) => x.id === KEEP);
+  assert.deepEqual([kept.made_at, kept.stats.models], ['2026-01-02 03:04:05', ['old.ckpt']], 'with when it was made, and how');
+  assert.ok(!('made_at' in (await (await fetch(`${BASE}/api/songs`, { headers: { Authorization: `Bearer ${KEY}` } })).json())[0]), 'the plain list stays plain');
+  admin.send({ type: 'remake', id: KEEP });
+  await until(() => admin.state.wishes.some((w) => w.song === KEEP && w.job), 'Make again puts the song in line to be made');
+  // It is handed to the helper in its turn, marked as one to make again (when nothing else is being made).
+  const turn = newer.log.findLast((m) => m.type === 'job' && m.id === KEEP);
+  if (turn) assert.equal(turn.remake, true);
+  newer.send({ type: 'done', id: KEEP, title: 'Kept', artist: 'Store', duration: 10, lyrics: 'aligned', stats: { models: ['new.ckpt'] } });
+  await until(async () => (await songsNow()).find((x) => x.id === KEEP)?.stats.models[0] === 'new.ckpt', 'and the new one replaces it');
+  assert.notEqual((await songsNow()).find((x) => x.id === KEEP).made_at, '2026-01-02 03:04:05', 'made now');
+  admin.send({ type: 'deleteSong', id: KEEP });
+  await until(() => newer.log.some((m) => m.type === 'event' && m.name === 'song_removed' && m.data.id === KEEP), 'add-ons are told a song was deleted');
+  assert.ok(!(await songsNow()).some((x) => x.id === KEEP), 'and it is gone from the library');
+  newer.send({ type: 'done', id: KEEP, title: 'Kept', artist: 'Store', duration: 10, lyrics: 'aligned', stats: {} });
+  await until(async () => (await songsNow()).some((x) => x.id === KEEP), 'back');
+  const removals = newer.log.filter((m) => m.type === 'event' && m.name === 'song_removed').length;
+  newer.send({ type: 'removeSong', id: KEEP }); // a store removing one itself isn't told back
+  await until(async () => !(await songsNow()).some((x) => x.id === KEEP), 'a store can remove a song');
+  assert.equal(newer.log.filter((m) => m.type === 'event' && m.name === 'song_removed').length, removals);
+  // The host's own lists reach add-ons when they change, and an add-on can set them. The charts are left alone.
+  const charts = admin.state.lists.filter((l) => l.id.startsWith('chart')).length;
+  admin.send({ type: 'list', op: 'create', name: 'For add-ons', song: A });
+  await until(() => newer.log.findLast((m) => m.type === 'event' && m.name === 'lists_changed')?.data.lists.some((l) => l.name === 'For add-ons' && l.songs[0] === A), 'lists_changed');
+  newer.send({ type: 'setLists', lists: [{ name: 'From the store', songs: [A, B, '../x'], hidden: true }, { name: '' }] });
+  await until(() => admin.state.lists.some((l) => l.name === 'From the store'), 'an add-on sets the lists');
+  assert.deepEqual([admin.state.lists.filter((l) => l.id.startsWith('chart')).length, admin.state.lists.filter((l) => !l.id.startsWith('chart')).map((l) => [l.name, l.songs, l.hidden])],
+    [charts, [['From the store', [A, B], true]]], 'the host’s lists are replaced, cleaned, and the charts stay');
+  newer.send({ type: 'setLists', lists: [] });
+  await until(() => admin.state.lists.length === charts, 'and can be emptied');
+
   // An add-on may bring guests in another way than this Wi-Fi: it says where they join, and the TV and admin show it.
   newer.send({ type: 'join', addon: 'quiz', url: 'https://party.example.com/', shown: 'party.example.com tonight' });
   await until(() => tv.state.join === 'https://party.example.com', 'the TV shows the add-on’s address');

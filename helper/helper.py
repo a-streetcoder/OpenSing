@@ -86,8 +86,9 @@ def run_job(job, progress):
             raise make.SongError("That isn't a valid song ID")
         shutil.rmtree(folder, ignore_errors=True)  # leftovers from an earlier try
         folder.mkdir(parents=True)
-        local = library.path_of(job.get("folder"), song)
-        ready = addons.fetch(song, folder, progress)  # an add-on may keep it made already
+        again = bool(job.get("remake"))  # the host asked for a saved song to be made again, from its original recording
+        local = None if again else library.path_of(job.get("folder"), song)
+        ready = None if again else addons.fetch(song, folder, progress)  # an add-on may keep it made already
         if job.get("keep") and not ready:  # asked for by an add-on, from its store: it is never made here instead
             raise make.SongError("No store has it")
         kind = local and library.FORMATS.get(local.suffix.lower())
@@ -101,7 +102,12 @@ def run_job(job, progress):
                 put(song, name, folder / name)
             return {"type": "done", "id": song, **ready}
         progress("Getting the audio")
-        if local:  # a song from the music folder: made from the file itself, which is only read
+        if again:
+            try:
+                original, info = get(song, "original", folder / "original.bin"), None
+            except requests.HTTPError:
+                raise make.SongError("Its original recording isn't kept here, so it can't be made again") from None
+        elif local:  # a song from the music folder: made from the file itself, which is only read
             original, info = local, None
         elif job.get("upload"):
             original, info = get(song, "upload", folder / "upload.bin"), None
@@ -318,11 +324,11 @@ class Helper:
         """Brings in the songs add-ons asked to keep here (opensing.keep), one at a time, and never while a song is
         being made: that one has people waiting."""
         while True:
-            song = await self.keeps.get()
+            song, again = await self.keeps.get()
             try:
                 while self.busy:
                     await asyncio.sleep(5)
-                if song in await asyncio.to_thread(saved_songs):
+                if not again and song in await asyncio.to_thread(saved_songs):
                     continue
                 result = await asyncio.to_thread(run_job, {"id": song, "keep": True}, lambda step: None)
                 if result["type"] == "done":
@@ -374,7 +380,7 @@ class Helper:
 
         def outbox(message):  # what add-ons send the party: labels, words to show, a way in
             if message.get("type") == "keep":  # opensing.keep(): a song to bring from a store, in its turn
-                return loop.call_soon_threadsafe(self.keeps.put_nowait, message["song"])
+                return loop.call_soon_threadsafe(self.keeps.put_nowait, (message["song"], bool(message.get("again"))))
             if message.get("type") != "refresh":
                 return asyncio.run_coroutine_threadsafe(self.send(message), loop)
             # opensing.refresh(): say hello again, so every card's status and every maker's readiness is asked afresh
@@ -415,6 +421,14 @@ class Helper:
                             self.spawn(self.files(m))
                         elif m["type"] == "event" and m.get("name") in ("song_started", "song_ended"):  # from the party
                             self.spawn(asyncio.to_thread(addons.emit, m["name"], m.get("data") or {}))
+                        elif m["type"] == "event" and m.get("name") == "song_removed":
+                            _saved["ids"].discard((m.get("data") or {}).get("id"))
+                            self.spawn(asyncio.to_thread(addons.emit, "song_removed", m.get("data") or {}))
+                        elif m["type"] == "event" and m.get("name") == "lists_changed":
+                            data = m.get("data") or {}
+                            addons.lists_now = data.get("lists") or []
+                            if not data.get("hello"):  # at hello it is only so opensing.lists() is right
+                                self.spawn(asyncio.to_thread(addons.emit, "lists_changed", addons.lists_now))
                         elif m["type"] == "event" and m.get("name") == "party_started":
                             self.spawn(asyncio.to_thread(addons.emit, "party_started"))
                         elif m["type"] == "requested":  # a guest asked for a song: add-ons that listen are told

@@ -938,6 +938,17 @@ const songRow = (s, more = true) => {
   const acts = [go];
   const l = more && lists().find((x) => x.id === saved.chosen);
   if (more) acts.push(button('Lists', () => pick(s), `Lists: ${full(s)}`));
+  // Made again from its original recording, with what OpenSing makes songs with now; and deleted for good, which asks twice.
+  if (more) acts.push(button('Make again', () => { send({ type: 'remake', id: s.id }); say(`${s.title} will be made again. It plays as it is until then.`); }, `Make again: ${full(s)}`));
+  if (more) {
+    const gone = button('Delete', () => {
+      if (gone.dataset.sure) return send({ type: 'deleteSong', id: s.id });
+      gone.dataset.sure = '1';
+      gone.textContent = 'Really delete?';
+      setTimeout(() => { delete gone.dataset.sure; gone.textContent = 'Delete'; }, 4000);
+    }, `Delete: ${full(s)}`);
+    acts.push(gone);
+  }
   if (l && !$('filter').value.trim()) acts.push(button('Remove', () => edit('remove', l.id, { song: s.id }), `Remove from ${l.name}: ${full(s)}`));
   return line({ title: s.title, detail: about(s), bad: s.lyrics === 'check' || s.lyrics === 'none', acts });
 };
@@ -1620,6 +1631,7 @@ for (const id of Object.keys(UNITS)) {
 }
 
 function receive(m) {
+  if (m.type === 'note') return say(m.text);
   if (m.type === 'denied') {
     if (remote) $('keyText').textContent = 'That password isn’t right, or the host has turned off admin on another device. After 5 wrong tries, this phone waits 10 minutes.';
     return refused();

@@ -107,10 +107,12 @@ export default {
       if (!host && !(await party.codeOk(request.headers.get('X-Session-Code'), ip))) {
         return new Response('Session code needed', { status: 401 });
       }
+      // ?full=1, for the host (and so for add-ons): also when each was made, and how.
+      const full = host && url.searchParams.get('full') === '1';
       const { results } = await env.DB.prepare(
-        'SELECT id, title, artist, duration, lyrics FROM songs ORDER BY artist, title LIMIT 2000',
+        `SELECT id, title, artist, duration, lyrics${full ? ', made_at, stats' : ''} FROM songs ORDER BY artist, title LIMIT 2000`,
       ).all();
-      return Response.json(results);
+      return Response.json(full ? results.map((r) => { let stats = {}; try { stats = JSON.parse(r.stats); } catch { /* none */ } return { ...r, stats }; }) : results);
     }
 
     const file = url.pathname.match(/^\/api\/files\/([^/]+)\/([^/]+)$/);
@@ -341,6 +343,7 @@ export class Party extends DurableObject {
         title: next.title,
         artist: next.artist,
         upload: !!jobs[next.song].upload,
+        remake: !!jobs[next.song].remake,
         folder: set.folder, // a song from the music folder is made from its file there
         where,
       });
@@ -445,6 +448,7 @@ export class Party extends DurableObject {
       this.ctx.storage.kv.put('machine', this.machine);
       // A helper that starts in the middle of a song is told who is singing, so its add-ons know too.
       if (this.s.current && this.s.playing) this.send(ws, { type: 'event', name: 'song_started', data: this.entry(this.s.current) });
+      this.send(ws, { type: 'event', name: 'lists_changed', data: { lists: this.ownLists(), hello: true } });
       // Words an add-on is showing stay only while that add-on is there.
       if (this.s.join && !Object.hasOwn(this.machine.addons, this.s.join.addon)) this.s.join = null; // its way in went with it
       for (const where of Object.values(this.s.shown ?? {})) for (const addon of Object.keys(where)) if (!Object.hasOwn(this.machine.addons, addon)) delete where[addon];
@@ -613,6 +617,28 @@ export class Party extends DurableObject {
   }
 
   // Tells the helper's add-ons that something happened at the party (helper/addons.py: opensing.on).
+  // Takes a saved song out of the library for good: its row and its files. Not while it is in the queue or playing.
+  // told: the host did it, so add-ons hear of it (a store passes it on); a store doing it itself is not told back.
+  async forget(id, told) {
+    const { s } = this;
+    if ([s.current, ...s.queue, ...s.pending].some((q) => q?.song === id)) return false;
+    const row = await this.env.DB.prepare('SELECT title, artist FROM songs WHERE id = ?').bind(id).first();
+    if (!row) return false;
+    await this.env.DB.prepare('DELETE FROM songs WHERE id = ?').bind(id).run();
+    await this.env.AUDIO.delete(Object.keys(FILES).map((name) => `songs/${id}/${name}`));
+    delete s.jobs[id];
+    s.wishes = s.wishes.filter((w) => w.song !== id);
+    for (const w of [...this.byRole('guest'), ...this.byRole('admin')]) this.send(w, { type: 'catalogue' });
+    if (told) this.tell('song_removed', { id, title: row.title, artist: row.artist });
+    this.commit();
+    return true;
+  }
+
+  // The lists the host made (not the built-in charts), as add-ons are told them and may set them.
+  ownLists() {
+    return this.s.lists.filter((l) => !l.id.startsWith('chart')).map((l) => ({ name: l.name, songs: l.songs, hidden: l.hidden }));
+  }
+
   tell(name, data) {
     const helper = this.helper();
     if (helper) this.send(helper, { type: 'event', name, data });
@@ -827,6 +853,15 @@ export class Party extends DurableObject {
       // After the app changed an add-on: the helper looks again and says hello again.
       const helper = this.helper();
       if (helper) this.send(helper, { type: 'reload' });
+    } else if (m.type === 'deleteSong' && typeof m.id === 'string' && ID.test(m.id)) {
+      if (!(await this.forget(m.id, true))) this.send(ws, { type: 'note', text: 'That song is in the queue. Take it out first.' });
+    } else if (m.type === 'remake' && typeof m.id === 'string' && ID.test(m.id) && !s.jobs[m.id]) {
+      // Made again from its original recording, with what this OpenSing makes songs with now. It stays playable meanwhile.
+      const row = await this.env.DB.prepare('SELECT title, artist FROM songs WHERE id = ?').bind(m.id).first();
+      if (!row) return;
+      s.wishes = [...s.wishes.filter((w) => w.song !== m.id), { song: m.id, title: row.title, artist: row.artist }];
+      s.jobs[m.id] = { stage: 'waiting', remake: true };
+      this.commit();
     } else if (m.type === 'retry' && Object.hasOwn(s.jobs, m.id) && s.jobs[m.id].stage === 'failed') {
       // maker: Try again, somewhere an add-on makes songs
       s.jobs[m.id] = { stage: 'waiting', upload: !!m.upload, ...(typeof m.maker === 'string' && { maker: clean(m.maker, 40) }) };
@@ -858,6 +893,7 @@ export class Party extends DurableObject {
       list.songs = list.songs.filter((x) => x !== song);
     } else return;
     this.commit();
+    this.tell('lists_changed', { lists: this.ownLists() }); // for add-ons that keep the lists somewhere else too
   }
 
   async fromHelper(m) {
@@ -882,6 +918,15 @@ export class Party extends DurableObject {
       const ok = /^https?:\/\/[^\s/?#]+[^\s]*$/i.test(url);
       // shown: the words to display for it, if the add-on wants other than the address itself.
       this.s.join = ok ? { addon, url: url.replace(/\/+$/, ''), shown: clean(m.shown, 60) } : this.s.join?.addon === addon ? null : this.s.join;
+      return this.commit();
+    }
+    if (m.type === 'removeSong') return typeof m.id === 'string' && ID.test(m.id) ? this.forget(m.id, false) : null; // opensing.remove()
+    if (m.type === 'setLists' && Array.isArray(m.lists)) { // opensing.set_lists(): the host's own lists, replaced; the charts stay
+      const own = m.lists.slice(0, MAX_LISTS).map((l) => ({ id: `list${++this.s.seq}`, name: clean(l?.name, 40),
+        songs: (Array.isArray(l?.songs) ? l.songs : []).filter((x) => typeof x === 'string' && ID.test(x)).slice(0, MAX_LIST_SONGS), hidden: l?.hidden === true })).filter((l) => l.name);
+      const chosen = new Map(this.s.lists.map((l) => [l.name, l.id]));
+      for (const l of own) if (chosen.has(l.name) && !chosen.get(l.name).startsWith('chart')) l.id = chosen.get(l.name); // the same list keeps its id, so a page showing it stays on it
+      this.s.lists = [...this.s.lists.filter((l) => l.id.startsWith('chart')), ...own].slice(0, MAX_LISTS);
       return this.commit();
     }
     if (m.type === 'burst') { // something an add-on floats up the TV. It isn't kept: only the screens open now see it
@@ -949,10 +994,12 @@ export class Party extends DurableObject {
     } else if (m.type === 'done') {
       const title = clean(m.title, 150);
       const artist = clean(m.artist, 100);
+      // One that a store brought says when it was made; one made here was made now.
+      const made = typeof m.made_at === 'string' && /^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d$/.test(m.made_at) ? m.made_at : null;
       await this.env.DB.prepare(
-        'INSERT OR REPLACE INTO songs (id, title, artist, duration, lyrics, stats) VALUES (?, ?, ?, ?, ?, ?)',
+        `INSERT OR REPLACE INTO songs (id, title, artist, duration, lyrics, stats, made_at) VALUES (?, ?, ?, ?, ?, ?, ${made ? '?' : 'CURRENT_TIMESTAMP'})`,
       )
-        .bind(m.id, title, artist, Number(m.duration) || 0, clean(m.lyrics, 20) || 'none', JSON.stringify(m.stats ?? {}))
+        .bind(...[m.id, title, artist, Number(m.duration) || 0, clean(m.lyrics, 20) || 'none', JSON.stringify(m.stats ?? {})], ...(made ? [made] : []))
         .run();
       delete this.s.jobs[m.id];
       this.s.wishes = this.s.wishes.filter((w) => w.song !== m.id);
