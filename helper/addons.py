@@ -414,7 +414,7 @@ class Addon:
         {"id", "title", "artist", "duration", "lyrics"}, and its files can be read from opensing.server."""
         self._handlers.setdefault(event, []).append(function)
 
-    def card(self, note="", fields=(), actions=(), status=None, guide=None):
+    def card(self, note="", fields=(), actions=(), status=None, guide=None, steps=(), **newer):
         """The add-on's card, in the Add-ons tab. The app draws it; no code of the add-on runs in the page.
         fields: [{"name", "label", "kind"}], kind being "text" (the usual; with "placeholder"), "secret" (a password),
         "choice" (with "options": ["a", "b"] or [{"value", "label"}]), "switch" (on or off), or "slider" (with
@@ -423,9 +423,12 @@ class Addon:
         fields as a dict and returns a line to show, or raises opensing.Problem.
         A field or an action with "advanced": True is kept under an Advanced heading that is closed until the host
         opens it: the manual way, the rarely needed. guide: an https address of instructions, shown as a link.
+        steps: how to set it up, a line each, shown as a numbered list under "How to set it up", closed until opened.
+        Keep note to a sentence or two on what the add-on does. (What a newer OpenSing's card takes and this one
+        doesn't know is left out, so an add-on written for the newer one still loads.)
         status() returns {"text": a line, "values": {field: text}, "hide": [action names], "labels": {action: label},
         "attention": {"text": ..., "action": name}}, all optional. attention is shown when OpenSing opens."""
-        self._card = {"note": str(note), "fields": list(fields), "actions": list(actions), "status": status, "guide": str(guide or "")}
+        self._card = {"note": str(note), "fields": list(fields), "actions": list(actions), "status": status, "guide": str(guide or ""), "steps": [str(x) for x in steps]}
 
     def log(self, text):
         logging.warning("%s: %s", self.title, text)
@@ -800,6 +803,8 @@ def report():
             says["fields"] = [{k: f[k] for k in ("name", "label", "placeholder", "secret", "kind", "options", "min", "max", "step", "advanced") if k in f}
                               for f in c["fields"][:12]]
             says["actions"] = [{k: x[k] for k in ("name", "label", "primary", "advanced") if k in x} for x in c["actions"][:6]]
+            if c.get("steps"):
+                says["steps"] = [x[:300] for x in c["steps"][:10]]
             if c.get("guide", "").startswith("https://"):
                 says["guide"] = c["guide"][:300]
             try:

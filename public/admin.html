@@ -354,6 +354,7 @@
   details.addon details.more[open] > summary { margin-bottom: 4px; }
   details.addon details.more > * + * { margin-top: 10px; }
   details.addon details.more label { display: grid; gap: 6px; font-weight: 600; }
+  details.addon details.more ol { display: grid; gap: 8px; padding-left: 1.4em; list-style: decimal; }
   details.addon form select { min-height: 44px; padding: 6px 10px; font: inherit; }
   details.addon form output { font-weight: 800; }
   details.addon .manage { padding-top: 10px; border-top: 2px solid #000; }
@@ -1356,6 +1357,10 @@ function showAddons() {
     const more = inputs.some(deep) || buttons.some(deep) ? part('details', { className: 'more', open: openMore.has(a.name) }, part('summary', { textContent: 'Advanced' }),
       ...(guide ? [part('p', { className: 'note' }, guide)] : []), ...inputs.filter(deep), part('div', { className: 'row' }, ...buttons.filter(deep))) : null;
     if (more) more.dataset.more = a.name;
+    // How to set it up, in the add-on's own steps: a numbered list, closed until the host wants it.
+    const steps = l?.steps?.length ? part('details', { className: 'more', open: openMore.has(`${a.name} steps`) }, part('summary', { textContent: 'How to set it up' }),
+      part('ol', {}, ...l.steps.map((text) => part('li', { textContent: text })))) : null;
+    if (steps) steps.dataset.more = `${a.name} steps`;
     const form = part('form', { hidden: !inApp || (!inputs.length && !buttons.length) }, ...inputs.filter(plain), part('div', { className: 'row' }, ...buttons.filter(plain)),
       ...(more ? [more] : guide ? [part('p', { className: 'note' }, guide)] : []));
     form.oninput = (e) => { if (e.target.dataset.key) e.target.dataset.dirty = '1'; };
@@ -1363,7 +1368,7 @@ function showAddons() {
     // One row, closed until it's clicked: its name and how it is. Open, its own settings and the ways to manage it.
     const row = rows[a.name] = part('details', { className: 'addon', open: open.has(a.name) },
       part('summary', {}, a.title, part('small', { textContent: a.version }), part('span', { className: 'says', textContent: says })),
-      part('p', { className: 'note', textContent: l?.note || a.description }),
+      part('p', { className: 'note', textContent: l?.note || a.description }), ...(steps ? [steps] : []),
       ...(l?.adds?.length ? [part('p', { className: 'note', textContent: `It adds: ${l.adds.join(', ')}.` })] : []), part('p', { textContent: says }),
       ...(state.cardWords?.[a.name] && !a.off ? [part('p', { textContent: state.cardWords[a.name] })] : []), // what it is doing now, in its own words
       // Its look for the TV: on, taken off by the TV (and why), or waiting behind another add-on's.

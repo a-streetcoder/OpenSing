@@ -10,8 +10,6 @@ import { DurableObject } from "cloudflare:workers";
 
 const HOST_PATH = "/_opensing/host";    // the add-on attaches here
 const CHECK_PATH = "/_opensing/check";  // the add-on's Save button asks here whether the pass is right
-const PROVE_PATH = "/_opensing/prove";  // the add-on asks here whether this Worker has its pass, without sending it
-const CONNECT = "http://127.0.0.1:38788/";   // where the add-on listens, on the host's own computer, after Deploy to Cloudflare
 const MAX_BODY = 1 << 20;        // bytes a guest may send in one request
 const MAX_MESSAGE = 256 * 1024;  // bytes (or characters) in one guest WebSocket message
 const MAX_GUESTS = 200;          // guest WebSockets open at once
@@ -39,16 +37,6 @@ async function isHost(request, env) {
 export default {
   async fetch(request, env) {
     const path = new URL(request.url).pathname;
-    if (path === PROVE_PATH) {
-      // Proof that this Worker holds the pass, tied to this address so that it can't be passed on by another one:
-      // HMAC-SHA256(pass, "opensing-prove:<nonce>:<this host>"). The pass itself never travels.
-      const url = new URL(request.url), nonce = url.searchParams.get("nonce") || "", secret = env.HOST_SECRET || "";
-      if (secret.length < 24 || !/^[0-9a-f]{32,64}$/.test(nonce)) return new Response("no\n", { status: 400 });
-      const enc = new TextEncoder();
-      const key = await crypto.subtle.importKey("raw", enc.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
-      const sig = await crypto.subtle.sign("HMAC", key, enc.encode(`opensing-prove:${nonce}:${url.host}`));
-      return new Response([...new Uint8Array(sig)].map((b) => b.toString(16).padStart(2, "0")).join(""), { headers: { "cache-control": "no-store" } });
-    }
     if (path === HOST_PATH || path === CHECK_PATH) {
       if (!(await isHost(request, env))) return new Response("Wrong pass.\n", { status: 401 });
       if (path === CHECK_PATH) return new Response("ok\n");
@@ -97,12 +85,7 @@ export class Party extends DurableObject {
     }
 
     const host = this.host();
-    if (!host) {
-      // Whoever just deployed this sees the same page: one click tells OpenSing on their computer where this Worker is.
-      const here = new URL(request.url).origin;
-      return page(503, "The party isn't open right now. Ask the host, then try again.</p>" +
-        `<p style="font-size:.9rem;margin-top:3rem">Are you the host, and have you just put this here? <a href="${CONNECT}?address=${encodeURIComponent(here)}">Connect it to OpenSing on this computer</a>.`);
-    }
+    if (!host) return page(503, "The party isn't open right now. Ask the host, then try again.");
     const headers = [...request.headers].filter(([k]) => !DROP.has(k));
     const where = { url: url.pathname + url.search, host: url.host, headers };
 

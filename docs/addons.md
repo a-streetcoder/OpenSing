@@ -579,8 +579,9 @@ three, `True` or `False` for a switch, and a number for a slider.
 | `attention` | `{"text": ..., "action": name}`: shown in a box when OpenSing opens, with that action's button. For "you need to sign in again". |
 
 A field or an action with `"advanced": True` waits under an **Advanced** heading, closed until the host opens it,
-and `opensing.card(..., guide="https://...")` adds a link to your instructions. Use them to keep the card to one
-main button: `addons/party-link` does.
+and `opensing.card(..., guide="https://...")` adds a link to your instructions. `steps=[...]` is how to set it up, a
+line each, shown as a numbered list under **How to set it up**, also closed until opened. Use them to keep the card
+to a short note and one main button: `addons/party-link` does.
 
 ### Saved values, secrets, and problems
 

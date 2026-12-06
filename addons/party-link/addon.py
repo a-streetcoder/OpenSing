@@ -9,8 +9,6 @@ the guide.
 """
 import asyncio
 import base64
-import hashlib
-import hmac
 import http.client
 import json
 import os
@@ -25,8 +23,6 @@ from urllib.parse import urlsplit
 
 HOST_PATH = "/_opensing/host"     # the same two paths as in worker.js
 CHECK_PATH = "/_opensing/check"
-PROVE_PATH = "/_opensing/prove"
-CONNECT_PORT = 38788              # where the Worker's "Connect it to OpenSing" link leads, on this computer
 PIECE = 256 * 1024                # bytes of an answer sent to the Worker at a time
 REPLACED = 4001                   # the Worker's close code for "another computer attached as the host"
 
@@ -220,60 +216,6 @@ def check(address, secret):
     return ""
 
 
-def proves(address, secret):
-    """Does the Worker at this address hold our pass? Asked without sending the pass, and tied to the address, so an
-    address that only passes the question on to the real Worker fails."""
-    nonce = random.token_hex(16)
-    try:
-        request = urllib.request.Request(f"{address}{PROVE_PATH}?nonce={nonce}", headers={"User-Agent": "opensing-party-link"})
-        with urllib.request.urlopen(request, timeout=15) as reply:
-            said = reply.read(200).decode("ascii", "replace").strip()
-    except (OSError, ValueError, http.client.HTTPException):
-        return False
-    wanted = hmac.new(secret.encode(), f"opensing-prove:{nonce}:{urlsplit(address).netloc}".encode(), hashlib.sha256).hexdigest()
-    return hmac.compare_digest(said, wanted)
-
-
-def wait_for_worker(secret, seconds, progress):
-    """After Deploy to Cloudflare: wait on this computer for the new Worker's "Connect it to OpenSing" link to be
-    pressed in the host's browser, and return the Worker's address once it has proved it holds the pass. None if
-    nobody came in time, or another program has the port."""
-    from http.server import BaseHTTPRequestHandler, HTTPServer
-    from urllib.parse import parse_qs
-    found = []
-
-    class Door(BaseHTTPRequestHandler):
-        def log_message(self, *args):
-            pass
-
-        def do_GET(self):
-            address = clean(parse_qs(urlsplit(self.path).query).get("address", [""])[0])
-            ok = bool(address) and proves(address, secret)
-            if ok:
-                found.append(address)
-            text = ("Connected. OpenSing now knows where your Worker is: you can close this tab." if ok else
-                    "That isn't a Worker with OpenSing's pass, so nothing was changed. Type its address on the Party link card instead.")
-            body = f'<!doctype html><meta charset="utf-8"><title>OpenSing</title><body style="font:1.2rem system-ui;margin:3rem 1.5rem;text-align:center"><p>{text}</p>'.encode()
-            self.send_response(200 if ok else 400)
-            self.send_header("Content-Type", "text/html; charset=utf-8")
-            self.send_header("Content-Length", str(len(body)))
-            self.end_headers()
-            self.wfile.write(body)
-
-    try:
-        server = HTTPServer(("127.0.0.1", CONNECT_PORT), Door)
-    except OSError:
-        return None
-    server.timeout = 2
-    until = time.time() + seconds
-    with server:
-        while not found and time.time() < until:
-            progress("Waiting for you at Cloudflare. When it has deployed, open the Worker's address and press Connect it to OpenSing",
-                     done=int(seconds - (until - time.time())), total=int(seconds))
-            server.handle_request()
-    return found[0] if found else None
-
-
 def clean(address):
     """'party.example.workers.dev/' -> 'https://party.example.workers.dev', or '' if it isn't an address."""
     address = address.strip().rstrip("/")
@@ -329,7 +271,7 @@ def setup(opensing):
         return f"The Worker accepted the pass. Guests can now join from anywhere at {address.split('//')[1]} while OpenSing is open."
 
     # --- Cloudflare's own "Deploy to Cloudflare" page does the work: the host signs in there and presses Deploy.
-    def button(values, progress):
+    def button(values):
         secret = saved_pass() if len(saved_pass()) >= 24 else random.token_hex(32)
         opensing.secrets.set("pass", secret)
         copy = ["clip"] if sys.platform == "win32" else ["pbcopy"] if sys.platform == "darwin" else ["xclip", "-selection", "clipboard"]
@@ -342,16 +284,8 @@ def setup(opensing):
             import webbrowser
             webbrowser.open(BUTTON)
         opensing.settings.set("deploying", True)   # until an address is saved, the card keeps saying what is left to do
-        progress(f"Cloudflare has opened in your browser. When it asks for HOST_SECRET, give it your pass. {where}. Then press Deploy")
-        time.sleep(4)   # long enough to read that before the waiting line replaces it
-        # The new Worker's own page has a link that tells this computer where it is, so nothing has to be typed.
-        address = wait_for_worker(secret, float(os.environ.get("OPENSING_CONNECT_WAIT", 900)), progress)
-        if not address:
-            return (f"At Cloudflare, give HOST_SECRET your pass ({where[0].lower()}{where[1:]}) and press Deploy. Then type the address it "
-                    "gives you (it ends in workers.dev) under Advanced and press Save and check.")
-        opensing.settings.set("address", address)
-        opensing.settings.set("deploying", False)
-        return f"Connected. Guests can now join from anywhere at {address.split('//')[1]} while OpenSing is open."
+        return (f"Cloudflare has opened in your browser. When it asks for HOST_SECRET, give it your pass. {where}. Press Deploy there. "
+                "When it has finished, copy the address it gives you (it ends in workers.dev), paste it above and press Save.")
 
     # --- The same, done for the host: with an API token of theirs, the Worker is put on their account and connected.
     def deploy(values, progress):
@@ -398,7 +332,7 @@ def setup(opensing):
             if not (problem := check(address, secret)):
                 return f"Done. Guests can now join from anywhere at {address.split('//')[1]} while OpenSing is open. The token wasn't kept: you can delete it at Cloudflare."
             time.sleep(5)
-        return f"The Worker is on your account at {address.split('//')[1]}, but it hasn't answered yet ({problem}) Press Save and check in a minute."
+        return f"The Worker is on your account at {address.split('//')[1]}, but it hasn't answered yet ({problem}) Press Save in a minute."
 
     def forget(values):
         opensing.settings.set("address", "")
@@ -410,25 +344,29 @@ def setup(opensing):
         address, secret = configured()
         if opensing.settings.get("deploying", False):   # Deploy to Cloudflare was pressed, and no address has been saved since
             using = f" Until then the link still uses {address.split('//')[1]}." if address else ""
-            return {"text": "One step left: type the address Cloudflare gave your Worker (it ends in workers.dev) under Advanced "
-                            f"and press Save and check.{using}", "values": {"address": address}}
+            return {"text": "One step left: type the address Cloudflare gave your Worker (it ends in workers.dev) below "
+                            f"and press Save.{using}", "values": {"address": address}}
         if not (address and secret):
             return {"text": "Not set up: guests join on your Wi-Fi only.", "values": {"address": address}, "hide": ["forget"]}
         return {"text": live["text"] or f"Set up for {address.split('//')[1]}.", "values": {"address": address}}
 
     opensing.card(
         note="Guests join from anywhere, not only on your Wi-Fi: anyone who has the address and the party's code can join "
-             "as a guest (admin and the host's controls can't be reached that way). It runs through a small program on "
-             "your own Cloudflare account. A free account is enough, and the address is free. Press Deploy with "
-             "Cloudflare: your browser opens Cloudflare, which sets it up (it keeps a copy of the program in your GitHub "
-             "or GitLab account). When it has finished, open the address it gives you and press Connect it to OpenSing.",
+             "as a guest. Admin and the host's controls can't be reached that way.",
+        steps=["You need a free Cloudflare account, and a GitHub or GitLab account. The address guests get is free.",
+               "Press Deploy with Cloudflare. Your browser opens Cloudflare, and your pass is on the clipboard.",
+               "At Cloudflare: sign in, choose your Git account, paste the pass where it asks for HOST_SECRET, and press Deploy. "
+               "It puts a small program on your own Cloudflare account and keeps a copy of it in your Git account.",
+               "When it has finished, copy the address it gives you (it ends in workers.dev).",
+               "Paste it here in The address from Cloudflare and press Save.",
+               "No GitHub account, an address of your own domain, or doing it by hand: open Advanced."],
         guide="https://github.com/a-streetcoder/OpenSing/tree/main/addons/party-link#readme",
-        fields=[{"name": "address", "label": "The Worker's address", "placeholder": "https://opensing-party.my-name.workers.dev", "advanced": True},
+        fields=[{"name": "address", "label": "The address from Cloudflare", "placeholder": "https://opensing-party.my-name.workers.dev"},
                 {"name": "pass", "label": "Its pass, HOST_SECRET (leave empty to keep the one OpenSing made)", "kind": "secret", "advanced": True},
                 {"name": "token", "label": "Or, without GitHub: a Cloudflare API token", "kind": "secret", "advanced": True},
                 {"name": "account", "label": "Account, if that token reaches several", "placeholder": "Its name at Cloudflare", "advanced": True}],
         actions=[{"name": "button", "label": "Deploy with Cloudflare", "run": button, "primary": True},
-                 {"name": "save", "label": "Save and check", "run": save, "advanced": True},
+                 {"name": "save", "label": "Save", "run": save},
                  {"name": "deploy", "label": "Set it up with the token", "run": deploy, "advanced": True},
                  {"name": "forget", "label": "Turn off and forget", "run": forget}],
         status=status,

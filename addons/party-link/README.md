@@ -23,13 +23,8 @@ keeps a copy of the Worker's code there).
    [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/a-streetcoder/OpenSing/tree/main/addons/party-link/worker)
 2. At Cloudflare: sign in, choose your Git account, paste the pass where it asks for **HOST_SECRET**, and press
    **Deploy**. (The project name becomes the first part of the address; change it if you like.)
-3. When it has deployed, open the Worker's address (Cloudflare shows a link to it, like
-   `opensing-party.your-name.workers.dev`; the address is free). The page says the party isn't open, and under that:
-   **Connect it to OpenSing on this computer**. Press it, on the computer OpenSing runs on. OpenSing checks that the
-   Worker holds your pass and saves its address.
-
-If that link can't reach OpenSing (another computer, or more than fifteen minutes later), open **Advanced** on the card, type the address in
-**The Worker's address** and press **Save and check** instead.
+3. When it has deployed, Cloudflare shows the Worker's address, like `opensing-party.your-name.workers.dev`. It is
+   free. Copy it, paste it on the card in **The address from Cloudflare**, and press **Save**.
 
 From then on, when OpenSing starts, the TV shows that address and its QR code opens it.
 
@@ -49,13 +44,13 @@ For `party.your-domain.com` instead of the `workers.dev` address. The domain mus
 1. Set it up as above first.
 2. At [dash.cloudflare.com](https://dash.cloudflare.com): **Workers & Pages**, the Worker (`opensing-party`), **Settings**, **Domains & Routes**, **Add**, **Custom domain**. Type the address you want, like
    `party.your-domain.com`. Cloudflare makes the DNS record and the certificate.
-3. In OpenSing, on the Party link card, open **Advanced**, type that address in **The Worker's address**, leave the pass empty (the saved
-   one is kept) and press **Save and check**.
+3. In OpenSing, on the Party link card, type that address in **The address from Cloudflare**, leave the pass empty (the saved
+   one is kept) and press **Save**.
 
 ## By hand, without a token
 
-[worker/README.md](worker/README.md) deploys the same Worker with Cloudflare's `wrangler` tool. Then open **Advanced** on the card,
-type its address and pass and press **Save and check**.
+[worker/README.md](worker/README.md) deploys the same Worker with Cloudflare's `wrangler` tool. Then paste its address
+on the card, put its pass under **Advanced**, and press **Save**.
 
 ## Stop
 
