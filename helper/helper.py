@@ -15,7 +15,7 @@ import time
 import requests
 import websockets
 
-import cloud
+import addons
 import library
 import make
 
@@ -171,7 +171,7 @@ def run_job(job, progress):
             raise make.SongError("That isn't a valid song ID")
         shutil.rmtree(folder, ignore_errors=True)  # leftovers from an earlier try
         folder.mkdir(parents=True)
-        ready = cloud.fetch(song, folder, progress)  # the host's own song library, if they have one, has it made already
+        ready = next((r for _, r in addons.call("fetch", song, folder, progress)), None)  # an add-on may have it made already
         if ready:
             for name in ready.pop("files"):
                 put(song, name, folder / name)
@@ -374,7 +374,8 @@ class Helper:
         """Admin's Add song, as the host types: songs in the music folder, found by their tags."""
         try:
             items = await asyncio.to_thread(library.search, str(m["folder"]), str(m["q"]))
-            items = (items + await asyncio.to_thread(cloud.find, str(m["q"])))[:20]
+            for _, more in await asyncio.to_thread(addons.call, "find", str(m["q"])):
+                items = (items + more)[:20]
         except Exception as e:  # a folder that's gone or can't be read
             logging.warning("Couldn't search the music folder: %s", e)
             items = None
@@ -419,7 +420,7 @@ class Helper:
             try:
                 async with websockets.connect(url, max_size=64_000) as ws:
                     await ws.send(json.dumps({"type": "hello", "role": "helper", "key": KEY, "busy": self.busy,
-                                              "gpu": GPU, "modal": MODAL, "search": SEARCH, "library": cloud.status()}))
+                                              "gpu": GPU, "modal": MODAL, "search": SEARCH, "addons": dict(addons.call("status"))}))
                     self.ws = ws
                     wait = 1
                     print("Connected to the party", flush=True)
@@ -447,6 +448,7 @@ class Helper:
                                 raise SystemExit(0)
                             # ponytail: while a song is being made, it only looks again; restart OpenSing if search fails.
                             MODAL, SEARCH = modal_key(), search_addon()
+                            addons.load()
                             await ws.close()  # says hello again with the news
                         elif m["type"] == "denied":
                             raise SystemExit("The server refused the host key. Check .dev.vars")
@@ -472,7 +474,8 @@ if __name__ == "__main__":
     print(f"Graphics card: {GPU}. Modal: {'ready' if MODAL else 'not set up'}. "
           f"External search: {SEARCH or 'not installed'}", flush=True)
     logging.basicConfig(level=logging.WARNING)
-    cloud.start(SERVER, AUTH)
+    addons.load()  # optional extra files (addons.py); OpenSing ships none
+    addons.call("start", SERVER, AUTH)
     try:
         asyncio.run(Helper().run())
     except KeyboardInterrupt:

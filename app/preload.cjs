@@ -1,7 +1,6 @@
 // What the app's pages may ask for besides a new window: start the server and helper again, say whether a song is
 // playing, and close the app once the host has said yes. The app asks admin before closing during a song (onClose).
-// Settings: save or remove the Modal key, install or update the search add-on, choose the music folder, and sign in
-// to or out of the host's own song library. These run
+// Settings: save or remove the Modal key, choose the music folder, and install or use an add-on. These run
 // here on the host's computer, so the Modal key never goes through the OpenSing server.
 const { contextBridge, ipcRenderer } = require('electron');
 contextBridge.exposeInMainWorld('opensing', {
@@ -16,8 +15,10 @@ contextBridge.exposeInMainWorld('opensing', {
   modalKey: (id, secret) => ipcRenderer.invoke('modal-key', String(id), String(secret)),
   onModalSetup: (show) => ipcRenderer.on('modal-setup', (e, update) => show(update)),
   removeModalKey: () => ipcRenderer.invoke('modal-key-remove'),
-  installSearch: () => ipcRenderer.invoke('install-search'),
   chooseFolder: () => ipcRenderer.invoke('choose-folder'),
-  librarySignIn: (address) => ipcRenderer.invoke('library-sign-in', String(address)),
-  librarySignOut: () => ipcRenderer.invoke('library-sign-out'),
+  // Add-ons (helper/addons.py): install one from the app's list, or ask an installed one to do something for its card.
+  addon: {
+    install: (name) => ipcRenderer.invoke('addon-install', String(name)),
+    run: (name, word, text) => ipcRenderer.invoke('addon-run', String(name), String(word), String(text ?? '')),
+  },
 });

@@ -30,6 +30,12 @@ const DEFAULTS = { lead: 15, lead1: 15, lead2: 15, bvox: 100, volume: 100, sync:
 // OpenSing turns the host's own audio files into karaoke songs. Searching elsewhere (the banana) is a secret: hidden
 // everywhere until the host unlocks it in Settings, and only there if the helper has the add-on.
 const PHASES = ['locked', 'idle', 'loading', 'playing', 'paused', 'error'];
+// What the helper's add-ons report: a few plain values each, and nothing else gets through.
+const addons = (all) => Object.fromEntries(Object.entries(all ?? {}).slice(0, 10)
+  .filter(([name, says]) => /^\w{1,30}$/.test(name) && says && typeof says === 'object')
+  .map(([name, says]) => [name, Object.fromEntries(Object.entries(says).slice(0, 10)
+    .filter(([k, v]) => /^\w{1,30}$/.test(k) && ['string', 'number', 'boolean'].includes(typeof v))
+    .map(([k, v]) => [k, typeof v === 'string' ? clean(v, 100) : v]))]));
 const clean = (v, n) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, n) : '');
 // A colour someone chose, or undefined.
 const chosen = (v) => (Number.isInteger(v) && v >= 0 && v < COLOURS ? v : undefined);
@@ -382,10 +388,9 @@ export class Party extends DurableObject {
     }
     // A TV page being cast says so, so admin can show it and stop it from anywhere, even after the page that cast it closed.
     ws.serializeAttachment({ ...this.who(ws), role: m.role, remote, cast: m.role === 'screen' && m.cast === true,
-      // What the helper can make songs with: its graphics card, and whether Modal is set up there. And the host's own
-      // song library, if they signed in to one: its name, and when that sign-in ends (seconds).
-      ...(m.role === 'helper' && { machine: { gpu: clean(m.gpu, 80), modal: m.modal === true, search: clean(m.search, 40),
-        library: m.library ? { at: clean(m.library.at, 100), until: Number(m.library.until) || 0 } : null } }) });
+      // What the helper can make songs with: its graphics card, and whether Modal is set up there. And what each of its
+      // add-ons (helper/addons.py) says about itself, for that add-on's card in Settings.
+      ...(m.role === 'helper' && { machine: { gpu: clean(m.gpu, 80), modal: m.modal === true, search: clean(m.search, 40), addons: addons(m.addons) } }) });
     this.commit();
   }
 

@@ -568,11 +568,12 @@
     <p id="searchNote" class="note" aria-live="polite"></p>
   </div>
 
-  <!-- Part of the secret too: a song library of the host's own (helper/cloud.py), told the banana's way. -->
+  <!-- Part of the secret too: the cloud add-on (helper/addons.py), a song library of the host's own, told the banana's way. -->
   <div class="card" id="libraryCard" hidden>
     <h2>Fruit bowl 🍌</h2>
     <p class="note">A bowl of your own, up on a cloud you rent. Every banana peeled in this kitchen goes in the bowl, and your other kitchens help themselves instead of peeling it again. A doorman minds the bowl, and he forgets faces after a month, so show him yours now and then. Don’t ask where the bowl is. It’s your bowl.</p>
     <p id="libraryText"></p>
+    <div class="row app-only"><button type="button" id="libraryInstall">Get a bowl</button></div>
     <form id="libraryForm" class="newList app-only" style="grid-template-columns: minmax(0, 1fr) auto auto">
       <input id="libraryAt" spellcheck="false" autocomplete="off" placeholder="bowl.example.com" aria-label="Where your bowl is" required>
       <button class="primary" id="librarySignIn">Sign in</button>
@@ -1197,20 +1198,23 @@ function showSettings() {
   $('searchCard').hidden = !state.set.banana;
   // The host's own song library: its name, and whether this computer's sign-in still works. Signed out, the app says
   // so once each time it opens, in a box at the bottom right.
-  const lib = m?.library, signedIn = !!lib && lib.until * 1000 > Date.now();
+  const lib = m?.addons?.cloud, signedIn = !!lib && lib.until * 1000 > Date.now();
   $('libraryCard').hidden = !state.set.banana;
-  $('libraryText').textContent = !m ? 'The helper is off, so this can’t be checked.' : !lib ? 'No bowl in this kitchen yet.'
+  $('libraryText').textContent = !m ? 'The helper is off, so nobody can check on the bowl.' : !lib ? 'No bowl in this kitchen yet.'
+    : !lib.at ? 'The bowl is ready. Say where yours is and sign in.'
     : signedIn ? `The doorman at ${lib.at} knows you until ${new Date(lib.until * 1000).toLocaleDateString(undefined, { day: 'numeric', month: 'long' })}.` : `The doorman at ${lib.at} has forgotten your face. Sign in again.`;
-  $('librarySignOut').hidden = !lib;
+  $('libraryInstall').parentElement.hidden = !inApp || !m || !!lib;
+  $('libraryForm').hidden = !inApp || !lib;
+  $('librarySignOut').hidden = !lib?.at;
   $('librarySignIn').textContent = signedIn ? 'Sign in again' : 'Sign in';
-  if (lib && !$('libraryAt').value && document.activeElement !== $('libraryAt')) $('libraryAt').value = lib.at;
-  if (!inApp) $('libraryNote').textContent = 'Sign in from the OpenSing app.';
-  if (inApp && lib && !signedIn && !libraryAsked) {
+  if (lib?.at && !$('libraryAt').value && document.activeElement !== $('libraryAt')) $('libraryAt').value = lib.at;
+  if (!inApp) $('libraryNote').textContent = 'Set it up in the OpenSing app.';
+  if (inApp && lib?.at && !signedIn && !libraryAsked) {
     libraryAsked = true;
     $('libraryToastText').textContent = `Sign in to ${lib.at} again, so this kitchen can reach the bowl.`;
     $('libraryToast').hidden = false;
   }
-  if (signedIn || !lib) $('libraryToast').hidden = true;
+  if (signedIn || !lib?.at) $('libraryToast').hidden = true;
   $('bananaState').hidden = !state.set.banana;
   $('remoteOn').checked = state.remote.on;
   $('remoteQr').hidden = !state.remote.on;
@@ -1258,10 +1262,11 @@ $('folderChoose').onclick = async () => {
 };
 $('folderClear').onclick = () => send({ type: 'set', folder: '' });
 let libraryAsked = false;
-const librarySignIn = (at) => appTask('libraryNote', [$('librarySignIn'), $('librarySignOut')], 'Finish signing in in the browser that opened…', () => window.opensing.librarySignIn(at));
+const librarySignIn = (at) => appTask('libraryNote', [$('librarySignIn'), $('librarySignOut')], 'Finish signing in in the browser that opened…', () => window.opensing.addon.run('cloud', 'sign-in', at));
 $('libraryForm').onsubmit = (e) => { e.preventDefault(); librarySignIn($('libraryAt').value); };
-$('librarySignOut').onclick = () => appTask('libraryNote', [$('librarySignIn'), $('librarySignOut')], 'Signing out…', () => window.opensing.librarySignOut());
-$('libraryToastYes').onclick = () => { $('libraryToast').hidden = true; librarySignIn(state.machine.library.at); };
+$('librarySignOut').onclick = () => appTask('libraryNote', [$('librarySignIn'), $('librarySignOut')], 'Signing out…', () => window.opensing.addon.run('cloud', 'sign-out'));
+$('libraryInstall').onclick = () => appTask('libraryNote', [$('libraryInstall')], 'Fetching a bowl…', () => window.opensing.addon.install('cloud'));
+$('libraryToastYes').onclick = () => { $('libraryToast').hidden = true; librarySignIn(state.machine.addons.cloud.at); };
 $('libraryToastNo').onclick = () => { $('libraryToast').hidden = true; };
 // Tickling the version: it tries very hard to keep its secret, then gives in on the 16th click.
 const TICKLES = {
@@ -1304,7 +1309,7 @@ $('version').onclick = () => {
   bananaRain();
   setTimeout(() => $('searchCard').scrollIntoView({ block: 'nearest' }), 300);
 };
-$('searchInstall').onclick = () => appTask('searchNote', [$('searchInstall')], 'Installing. This takes a minute…', () => window.opensing.installSearch());
+$('searchInstall').onclick = () => appTask('searchNote', [$('searchInstall')], 'Installing. This takes a minute…', () => window.opensing.addon.install('banana'));
 
 function showMaker() {
   const m = state.machine;

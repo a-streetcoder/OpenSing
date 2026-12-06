@@ -4,7 +4,6 @@
 // and to close once the host has said yes (preload.cjs).
 //   npm run app              phones on the same Wi-Fi can join
 //   npm run app -- --local   this PC only
-import { createServer } from 'node:http';
 import { app, BrowserWindow, dialog, ipcMain, Notification, powerSaveBlocker, shell } from 'electron';
 import { spawn, execFileSync } from 'node:child_process';
 import { appendFileSync, createWriteStream, existsSync, mkdirSync, readdirSync, renameSync, rm, writeFileSync } from 'node:fs';
@@ -25,12 +24,21 @@ const log = path.join(data, 'helper/.tmp/app.log');
 const note = (text) => { try { appendFileSync(log, text); } catch { /* skipped */ } };
 const icon = (ext) => path.join(import.meta.dirname, `icon.${ext}`);
 const loading = path.join(import.meta.dirname, 'loading.html');
-// Two versions share this code: the public one (github.com/a-streetcoder/OpenSing) and the full one, which also has
-// helper/banana.py, in the install folder or added later to the data folder (ADDON). Each updates from its own repo.
+// Add-ons: optional files for the helper (helper/addons.py says what one can do). OpenSing ships none. This is the
+// whole list of those the app will fetch: one Python file each, from this address, and only if it has this SHA-256,
+// so nothing else can be slipped in. It goes in the data folder (ADDON), never the install folder. pip is a package
+// the add-on needs, brought up to date each time its card asks. A new version of a file is a new address and
+// SHA-256 here: a file already out is never replaced, or every installed app would refuse it.
 const ADDON = path.join(data, 'helper/addon');
-const ADDON_URL = 'https://github.com/almoretti/robinsing-builds/releases/download/addon-1/banana.py';
-const ADDON_SHA256 = '6c37c5c369c0ed01f04213c455ccff1c53d38e5c61e225b9c7e4fa1e73483af8';
-let FULL = existsSync(path.join(root, 'helper/banana.py')) || existsSync(path.join(ADDON, 'banana.py'));
+const BUILDS = 'https://github.com/almoretti/robinsing-builds/releases/download';
+const ADDONS = {
+  banana: { url: `${BUILDS}/addon-1/banana.py`, sha256: '6c37c5c369c0ed01f04213c455ccff1c53d38e5c61e225b9c7e4fa1e73483af8', pip: 'yt-dlp[default]' },
+  cloud: { url: `${BUILDS}/fruit-bowl-1/cloud.py`, sha256: '16701f2af273e673751ecd63d6e67197ac8f9b8e735a9628ff2659f12c1d7dc3' },
+};
+const has = (name) => [ADDON, path.join(root, 'helper')].some((dir) => existsSync(path.join(dir, `${name}.py`)));
+// Two versions share this code: the public one (github.com/a-streetcoder/OpenSing) and the full one, which also has
+// the banana add-on, in the install folder or added later. Each updates from its own repo.
+let FULL = has('banana');
 const FULL_FEED = 'almoretti/robinsing-builds';
 const FEED = FULL ? FULL_FEED : 'a-streetcoder/OpenSing';
 const latest = async (repo) => {
@@ -167,21 +175,28 @@ function run() {
       });
     });
     ipcMain.handle('modal-key-remove', (e) => mine(e) && runPython([path.join(root, 'helper/helper.py'), '--modal-key-remove']));
-    // Installs the add-on, or updates yt-dlp to the newest version, since YouTube changes often. Without banana.py,
-    // this is the public version: it adds banana.py to the data folder first, after a warning.
-    ipcMain.handle('install-search', async (e) => {
-      if (!mine(e)) return false;
-      if (!FULL) {
-        if (!(await unofficial())) return { ok: false, text: 'Nothing was changed.' };
-        try { await addAddon(); } catch (err) { note(`\nAdd-on: ${err.message}\n`); return { ok: false, text: err.message }; }
+    // A card in Settings installs its add-on: the file, after a warning, then the package it needs, brought up to date
+    // (the banana's goes off often). Installed already, only the package.
+    ipcMain.handle('addon-install', async (e, name) => {
+      if (!mine(e) || !Object.hasOwn(ADDONS, name)) return false;
+      if (!has(name)) {
+        if (!(await unofficial(name))) return { ok: false, text: 'Nothing was changed.' };
+        try { await addAddon(name); } catch (err) { note(`\nAdd-on ${name}: ${err.message}\n`); return { ok: false, text: err.message }; }
       }
-      return runPython(['-m', 'pip', 'install', '--upgrade', 'yt-dlp[default]']);
+      return ADDONS[name].pip ? runPython(['-m', 'pip', 'install', '--upgrade', ADDONS[name].pip]) : { ok: true };
     });
-    // It turns this into a personal version, so it says so plainly first.
-    const unofficial = () => confirm('This isn’t the official OpenSing',
-      'This turns OpenSing into a personal version that one person made for their own parties. We’re not sure how you got '
+    // A card asks its add-on to do something (the add-on's ACTIONS), with the card's text on stdin, never on the
+    // command line. The answer is the last line it prints.
+    ipcMain.handle('addon-run', (e, name, word, text) => (mine(e) && Object.hasOwn(ADDONS, name) && has(name) && /^[a-z-]{1,30}$/.test(word)
+      ? runPython([path.join(root, 'helper/addons.py'), name, word], `${text}\n`) : { ok: false }));
+    // An add-on isn't OpenSing's, so it says so plainly first. The banana also turns this into the personal version.
+    const unofficial = (name) => confirm('This isn’t the official OpenSing', name === 'banana'
+      ? 'This turns OpenSing into a personal version that one person made for their own parties. We’re not sure how you got '
         + 'here. It isn’t the official app, it isn’t supported, and it isn’t meant to be used by anyone else. From then on, '
-        + 'OpenSing updates to that personal version. You use it at your own risk.', 'I take full responsibility', 'Cancel');
+        + 'OpenSing updates to that personal version. You use it at your own risk.'
+      : 'This adds something one person made for their own parties. We’re not sure how you got here. It isn’t part of the '
+        + 'official app, it isn’t supported, and it isn’t meant to be used by anyone else. You use it at your own risk.',
+    'I take full responsibility', 'Cancel');
     // A question in admin's own style (its notice dialog, through preload.cjs onConfirm): true for yes. With no second
     // answer, a message with one button. lead is the highlighted answer: the safe one, unless it's yes.
     const confirm = (title, text, yes, no, lead = 'no') => new Promise((done) => {
@@ -190,49 +205,15 @@ function run() {
       ipcMain.on('confirm-answer', answer);
       win.webContents.send('confirm', { id, title, text, yes, no, lead });
     });
-    // One file, checked against its known SHA-256, so nothing else can be slipped in.
-    async function addAddon() {
-      const r = await fetch(ADDON_URL);
+    async function addAddon(name) {
+      const r = await fetch(ADDONS[name].url);
       if (!r.ok) throw new Error('Couldn’t download it. Check the internet connection and try again.');
       const bytes = Buffer.from(await r.arrayBuffer());
-      if (createHash('sha256').update(bytes).digest('hex') !== ADDON_SHA256) throw new Error('The download didn’t match, so it wasn’t added.');
+      if (createHash('sha256').update(bytes).digest('hex') !== ADDONS[name].sha256) throw new Error('The download didn’t match, so it wasn’t added.');
       mkdirSync(ADDON, { recursive: true });
-      writeFileSync(path.join(ADDON, 'banana.py'), bytes);
-      FULL = true;
+      writeFileSync(path.join(ADDON, `${name}.py`), bytes);
+      FULL = has('banana');
     }
-    // The host's own song library (helper/cloud.py): a Worker of theirs behind Cloudflare Access. They log in on their
-    // Zero Trust page in their usual browser, where their passwords and passkeys are. The library then hands the
-    // browser a form that posts the pass to this computer, on a port open only for that and only until it arrives.
-    const signIn = (origin) => new Promise((done) => {
-      const state = randomUUID();
-      const listener = createServer((req, res) => {
-        let body = '';
-        req.on('data', (d) => { if (body.length < 9000) body += d; });
-        req.on('end', () => {
-          const form = new URLSearchParams(body), ok = req.method === 'POST' && form.get('state') === state;
-          res.writeHead(ok ? 200 : 400, { 'Content-Type': 'text/html; charset=utf-8' });
-          res.end(`<!doctype html><meta charset="utf-8"><title>OpenSing</title><body style="font:1.2rem system-ui;margin:15vh auto;max-width:30em;text-align:center">${
-            ok ? 'You’re signed in. Close this tab and go back to OpenSing.' : 'That didn’t work. Go back to OpenSing and try again.'}`);
-          if (ok) finish(form.get('token'));
-        });
-      });
-      const finish = (token) => { clearTimeout(timer); listener.close(); listener.closeAllConnections(); done(token); };
-      const timer = setTimeout(finish, 5 * 60_000);
-      listener.on('error', () => finish());
-      listener.listen(0, '127.0.0.1', () => shell.openExternal(`${origin}/signin?port=${listener.address().port}&state=${state}`));
-    });
-    ipcMain.handle('library-sign-in', async (e, address) => {
-      if (!mine(e)) return { ok: false };
-      let url;
-      try { url = new URL(/^https?:/i.test(address.trim()) ? address.trim() : `https://${address.trim()}`); } catch { /* not an address */ }
-      if (url?.protocol !== 'https:' || !url.hostname.includes('.')) return { ok: false, text: 'That isn’t a web address. It looks like library.example.com' };
-      const token = await signIn(url.origin);
-      if (!/^[\w-]+\.[\w-]+\.[\w-]+$/.test(token ?? '')) return { ok: false, text: 'Signing in didn’t finish. Try again.' };
-      return runPython([path.join(root, 'helper/cloud.py'), '--save'], `${url.origin}
-${token}
-`);
-    });
-    ipcMain.handle('library-sign-out', (e) => mine(e) && runPython([path.join(root, 'helper/cloud.py'), '--sign-out']));
     ipcMain.handle('choose-folder', async (e) => {
       if (!mine(e)) return null;
       const r = await dialog.showOpenDialog(win, { title: 'Choose your music folder', properties: ['openDirectory'] });
