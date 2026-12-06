@@ -10,7 +10,9 @@ starts this as its own small program and it talks to the sound card directly:
 Bluetooth is always too late to sing with.
 
 Admin's Voice mix tab sends the settings to http://127.0.0.1:8791 and remembers them; this program keeps none.
-The first two inputs are one microphone each, with their own volume. They share an echo.
+The first four inputs of the card are one microphone each, with their own volume and their own amount of echo.
+Each answer also carries how loud every input has been since the last one, so the tab can show which input a
+microphone is on.
 
 Check the echo:  python voice.py --check
 """
@@ -32,8 +34,10 @@ except Exception as e:  # not installed: the tab says so
     np = sd = None
     missing = str(e)
 
-levels = {"mic1": 0.8, "mic2": 0.8, "echo": 0.2}
+MICS = 4
+levels = {**{f"mic{k}": 0.8 for k in range(1, MICS + 1)}, **{f"echo{k}": 0.2 for k in range(1, MICS + 1)}}
 stream = opened = None
+count, peaks = 0, [0.0] * MICS
 
 
 def cards():
@@ -84,39 +88,47 @@ class Echo:
 
 
 def close():
-    global stream, opened
+    global stream, opened, count
     if stream:
         stream.close()
     stream = opened = None
+    count = 0
 
 
 def open_card(name, card):
     global stream, opened
     close()
     mic, speakers, api = card
-    mics = min(2, sd.query_devices(mic)["max_input_channels"])
-    echo = None
+    global count
+    count = min(MICS, sd.query_devices(mic)["max_input_channels"])
+    mics, echo = count, None
 
     def play(heard, out, frames, time, status):
-        voice = heard[:, 0] * levels["mic1"]
-        if mics > 1:
-            voice = voice + heard[:, 1] * levels["mic2"]
-        voice = voice + echo(voice) * levels["echo"]
+        vol = np.array([levels[f"mic{k + 1}"] for k in range(mics)], np.float32)
+        send = vol * np.array([levels[f"echo{k + 1}"] for k in range(mics)], np.float32)
+        for k in range(mics):
+            peaks[k] = max(peaks[k], float(np.abs(heard[:, k]).max()))
+        voice = heard[:, :mics] @ vol + echo(heard[:, :mics] @ send)  # one hall, and each microphone sends its share
         out[:] = np.clip(voice, -1, 1)[:, None]  # the same in both speakers
 
     # An ASIO card sets its own buffer. Elsewhere, ask for the smallest: left to itself PortAudio adds a fifth of a
     # second between a microphone and speakers that aren't one card (measured on a Mac, 2026-12-06). Some cards
     # refuse that at the first try (a Traktor did, on the Mac), so try twice, then take what they offer. A microphone and speakers may also run at different rates, which
     # Windows converts between.
-    for latency, pieces in [("low", 0)] if api == "ASIO" else [(0.0, 128), (0.0, 128), ("low", 0)]:
+    tries = [("low", 0)] if api == "ASIO" else [(0.0, 128), (0.0, 128), ("low", 0)]
+    # The rate the card says it uses, then the two usual ones: a virtual card (Voicemeeter) named one it refused.
+    rates = list(dict.fromkeys([sd.query_devices(speakers)["default_samplerate"], 48000.0, 44100.0]))
+    problem = None
+    for rate, (latency, pieces) in [(r, t) for r in rates for t in tries]:
         try:
-            stream = sd.Stream(device=(mic, speakers), samplerate=sd.query_devices(speakers)["default_samplerate"],
-                               channels=(mics, 2), dtype="float32", latency=latency, blocksize=pieces, callback=play,
+            stream = sd.Stream(device=(mic, speakers), samplerate=rate, channels=(mics, 2), dtype="float32",
+                               latency=latency, blocksize=pieces, callback=play,
                                extra_settings=sd.WasapiSettings(auto_convert=True) if api == "Windows WASAPI" else None)
             break
-        except sd.PortAudioError:
-            if latency == "low":
-                raise
+        except sd.PortAudioError as e:
+            problem = problem or e
+    else:
+        raise problem
     echo = Echo(stream.samplerate)
     stream.start()
     opened = name
@@ -148,7 +160,9 @@ def apply(want):
     except Exception as e:
         close()
         found, error = {}, str(e)
-    return {"devices": list(found), "on": bool(stream), "device": opened, "error": error,
+    heard = [round(p, 3) for p in peaks[:count]]
+    peaks[:] = [0.0] * MICS
+    return {"devices": list(found), "on": bool(stream), "device": opened, "error": error, "mics": count, "peaks": heard,
             "ms": round(sum(stream.latency) * 1000) if stream else None,
             **{k: round(v * 100) for k, v in levels.items()}}
 

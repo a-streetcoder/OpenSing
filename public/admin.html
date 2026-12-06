@@ -89,6 +89,10 @@
   #out { display: grid; grid-template-columns: 1fr 1fr; max-width: 320px; }
   #voicePanel { display: grid; gap: 16px; }
   #voicePanel[hidden] { display: none; }
+  #micsMix { display: grid; gap: 12px; }
+  #micsMix[hidden] { display: none; }
+  .meter { height: 14px; background: var(--deep); border: 3px solid #000; }
+  .meter i { display: block; height: 100%; width: 0; background: var(--gel); transition: width .15s linear; }
   #micsDevice { max-width: 420px; min-height: 40px; padding: 6px 8px; background: var(--pale); color: #000; border: 3px solid #000; font: inherit; font-weight: 600; }
   #controlsMenu button { min-height: 40px; }
   h1 { display: flex; align-items: center; gap: 12px; font: 750 1.05rem/1 var(--display); color: var(--muted); }
@@ -468,11 +472,7 @@
     <label class="check"><input type="checkbox" class="switch" id="micsOn"> Play the microphones through this computer</label>
     <select id="micsDevice" aria-label="Microphone or sound card" hidden></select>
     <p class="note" id="micsNote" aria-live="polite"></p>
-    <div class="mixrow" id="micsMix" hidden>
-      <div class="mix"><label for="mic1">Mic 1 <output id="mic1Out"></output></label><input id="mic1" type="range" min="0" max="100"></div>
-      <div class="mix"><label for="mic2">Mic 2 <output id="mic2Out"></output></label><input id="mic2" type="range" min="0" max="100"></div>
-      <div class="mix"><label for="echo">Echo <output id="echoOut"></output></label><input id="echo" type="range" min="0" max="100"></div>
-    </div>
+    <div id="micsMix" hidden></div>
   </div>
 </section>
 
@@ -1576,7 +1576,14 @@ addEventListener('keydown', wake);
 /* ---- Voice mix: the microphones are played by the helper's voice program, on this computer only ---- */
 // It keeps no settings, so they're remembered here and sent again after a restart. If it's already playing, another
 // admin window started it, and this one shows what it is doing.
-const VOICE = 'http://127.0.0.1:8791', MICS = ['mic1', 'mic2', 'echo'];
+const VOICE = 'http://127.0.0.1:8791', MICS = [1, 2, 3, 4], KNOBS = MICS.flatMap((k) => [`mic${k}`, `echo${k}`]);
+const mics = { on: false, device: '', ...Object.fromEntries(KNOBS.map((id) => [id, id.startsWith('mic') ? 80 : 20])), ...JSON.parse(store.get('mics') || '{}') };
+// One row for each microphone: its volume, its echo, and how loud its input is, to find which input a microphone is on.
+$('micsMix').innerHTML = MICS.map((k) => `<div class="mixrow" id="micRow${k}">
+  <div class="mix"><label for="mic${k}">Mic ${k} <output id="mic${k}Out"></output></label><input id="mic${k}" type="range" min="0" max="100"></div>
+  <div class="mix"><label for="echo${k}">Mic ${k} echo <output id="echo${k}Out"></output></label><input id="echo${k}" type="range" min="0" max="100"></div>
+  <div class="mix"><span class="name">Input ${k} hears</span><div class="meter" role="img" aria-label="How loud input ${k} is"><i id="meter${k}"></i></div></div>
+</div>`).join('');
 // What to expect from the way the party is set up now, and what would make it better.
 function voiceAdvice() {
   if (!state) return;
@@ -1589,42 +1596,47 @@ function voiceAdvice() {
   if (!tv && mics.on) tips.push('Microphones and the song share this computer’s speakers: the best way to sing.');
   $('voiceAdvice').textContent = tips.join(' ');
 }
-const mics = { on: false, device: '', mic1: 80, mic2: 80, echo: 20, ...JSON.parse(store.get('mics') || '{}') };
+const ask = (send) => fetch(VOICE, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(send) }).then((r) => r.json());
+const meters = (r) => MICS.forEach((k) => { $(`meter${k}`).style.width = `${Math.min(100, Math.sqrt(r.peaks?.[k - 1] || 0) * 100)}%`; });
 let micsAgain;
 async function voice(send = mics) {
   if (send === mics) store.set('mics', JSON.stringify(mics));
   clearTimeout(micsAgain);
   let r;
   try {
-    r = await (await fetch(VOICE, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(send) })).json();
+    r = await ask(send);
   } catch { // the helper starts after admin opens
     micsAgain = setTimeout(voice, 3000, send);
     $('micsNote').textContent = mics.on ? 'Waiting for the helper…' : '';
     return;
   }
   if (send !== mics && !r.on && mics.on) return voice(); // it has restarted: turn the microphones back on
-  if (r.on) Object.assign(mics, { on: true, device: r.device, mic1: r.mic1, mic2: r.mic2, echo: r.echo });
+  if (r.on) Object.assign(mics, { on: true, device: r.device }, Object.fromEntries(KNOBS.map((id) => [id, r[id]])));
   else if (r.error) mics.on = false;
   $('micsOn').checked = mics.on;
   $('micsDevice').hidden = $('micsMix').hidden = !mics.on;
   $('micsDevice').replaceChildren(...(r.devices || []).map((d) => new Option(d)));
   $('micsDevice').value = r.device || '';
-  for (const id of MICS) {
+  for (const k of MICS) $(`micRow${k}`).hidden = k > r.mics;
+  for (const id of KNOBS) {
     $(id).value = mics[id];
     $(`${id}Out`).textContent = `${mics[id]}%`;
     $(id).style.setProperty('--a', '0%');
     $(id).style.setProperty('--b', `${mics[id]}%`);
   }
+  meters(r);
   voiceAdvice();
   $('micsNote').textContent = r.error ? `Couldn’t turn the microphones on: ${r.error}` : !r.on ? ''
-    : r.ms <= 25 ? `The voice comes out about ${r.ms} ms late, which feels instant.`
-    : `The voice comes out about ${r.ms} ms late, which sounds like an echo. ${/ASIO/.test(r.device) ? 'Choose a smaller buffer size in the sound card’s own settings.' : navigator.platform.startsWith('Win') ? 'On Windows, only a sound card with an ASIO driver is quick enough.' : 'A USB sound card with the microphone and the speakers on it is much quicker.'}`;
+    : `${r.mics === 1 ? 'This card has one input.' : `Inputs 1 to ${r.mics} of this card are one microphone each.`} ` + (r.ms <= 25 ? `The voice comes out about ${r.ms} ms late, which feels instant.`
+    : `The voice comes out about ${r.ms} ms late, which sounds like an echo. ${/ASIO/.test(r.device) ? 'Choose a smaller buffer size in the sound card’s own settings.' : navigator.platform.startsWith('Win') ? 'On Windows, only a sound card with an ASIO driver is quick enough.' : 'A USB sound card with the microphone and the speakers on it is much quicker.'}`);
 }
 if (!remote) {
   $('micsOn').onchange = () => { mics.on = $('micsOn').checked; voice(); };
   $('micsDevice').onchange = () => { mics.device = $('micsDevice').value; voice(); };
-  for (const id of MICS) $(id).oninput = () => { mics[id] = +$(id).value; voice(); };
+  for (const id of KNOBS) $(id).oninput = () => { mics[id] = +$(id).value; voice(); };
   voice({}); // only asks
+  // The input levels, while the tab is being looked at.
+  setInterval(() => { if (mics.on && !$('voicePanel').hidden && !document.hidden) ask({}).then(meters, () => {}); }, 300);
 }
 
 // An optional add-on script for this computer's admin. Nothing ships one.
