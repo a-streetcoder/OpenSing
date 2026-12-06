@@ -38,11 +38,11 @@
     {
       "name": "lrc-songs",
       "title": "Songs with their own words",
-      "description": "An example that changes several parts at once: .lrc files become a kind of song, give their words to songs being made, and can be written for the songs OpenSing times.",
-      "version": "1.0.0",
+      "description": "Songs with .lrc files of words: they become a kind of song OpenSing plays, give their words to songs being made, and can be written for the songs OpenSing times.",
+      "version": "1.0.1",
       "path": "addons/lrc-songs",
       "files": {
-        "addon.json": "81b15dd44735a945b8bf0f10241f3f2b84a11adf1cc34da0b8727019c968e0f9",
+        "addon.json": "c684a9a63e336c711531cae1c23a00b52322330e9109e78bb7b87ca907dcdb24",
         "addon.py": "930195832e2c62fae150d49572fa618e1f6a45ab30a19b6335df217f47645002"
       }
     },
@@ -73,11 +73,11 @@
     {
       "name": "tremolo",
       "title": "Tremolo",
-      "description": "An example of a voice effect: the voice wobbles in loudness. It adds a slider to every microphone, a preset, and its own setting.",
-      "version": "1.0.0",
+      "description": "A voice effect: the voice wobbles in loudness. It adds a slider to every microphone, a preset, and a setting for how fast.",
+      "version": "1.0.1",
       "path": "addons/tremolo",
       "files": {
-        "addon.json": "72a358fba4ee4939ed76d39570443043bda428a793aa7835c36a52b000e66fd2",
+        "addon.json": "cf4c631ce36dfda303883e9c1e942b77192d667be35ede4912fe948e9ee7fb7c",
         "addon.py": "6fa030666bf12769c82ef4fcb84a398825f0b67b29561e0d6ce40f8960fcef3d"
       }
     }
