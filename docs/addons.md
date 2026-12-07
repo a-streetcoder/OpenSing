@@ -185,6 +185,11 @@ A song from a store comes to this computer when someone asks for it. A store tha
 under Songs and playable without the internet, calls `opensing.keep(id)` for each: the helper brings them in one
 at a time, through `fetch`, when it isn't making a song.
 
+A store shared by several computers can keep them the same. `opensing.songs()` says when each song here was
+made, `opensing.keep(id, again=True)` replaces one with the store's newer copy, the `song_removed` event and
+`opensing.remove(id)` pass a deletion on, and `opensing.lists()`, the `lists_changed` event and
+`opensing.set_lists()` do the same for the host's lists.
+
 [A finished song](#a-finished-song) says what those files are. The simplest store keeps the files OpenSing made,
 unchanged, and gets them from [OpenSing on this computer](#opensing-on-this-computer).
 

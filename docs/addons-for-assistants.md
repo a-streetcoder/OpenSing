@@ -148,6 +148,14 @@ About `find`:
 - You may return songs this computer already has: OpenSing leaves those out itself.
 - `kind` is `"cdg"` for a song whose `lyrics` word is `cdg`, `"video"` for `video`, and `"audio"` for everything else.
 - Several stores can be installed at once. All are searched, and for `fetch` the first that has the song supplies it.
+- **A store that several computers share** has what it needs to keep them the same:
+  `opensing.songs()` lists this computer's songs with `made_at` ("YYYY-MM-DD HH:MM:SS", UTC), `stats` and `old`
+  (made with other models than this OpenSing uses now); `opensing.keep(id, again=True)` replaces a song here with
+  your store's copy, and your `fetch` may return `"made_at"` so it keeps the time it was made; the `song_removed`
+  event says the host deleted one (`{"id", "title", "artist"}`) and `opensing.remove(id)` deletes one here (never
+  one in the queue; not passed back as an event); `opensing.lists()` gives the host's own lists
+  (`[{"name", "songs", "hidden"}]`), the `lists_changed` event their changes, and `opensing.set_lists(lists)`
+  replaces them (not passed back). Deleting is for good: keep your own copy if the host may want it back.
 - **`opensing.keep(song_id)`** brings one of your store's songs into this computer's library now, without anyone
   asking for it: for a store that wants its whole collection listed under Songs and playable with no internet. The
   helper takes them one at a time, through your `fetch`, and never while a song is being made; a song already here
@@ -381,6 +389,8 @@ def create(rate):                    # once per microphone, each time the microp
 | Event | Arguments | When |
 |---|---|---|
 | `"ready"` | none | The helper has started. `opensing.server` and `opensing.auth` are now set. |
+| `"song_removed"` | `song`: `{"id", "title", "artist"}` | The host deleted a song from the library (Songs tab, Delete). Not sent for `opensing.remove()`. |
+| `"lists_changed"` | `lists`: `[{"name", "songs", "hidden"}]` | The host changed their lists under Songs. Not sent for `opensing.set_lists()`. |
 | `"party_started"` | none | The host began a new party: the queue, the singers and everything add-ons were showing are gone. Clear your scores and votes here. |
 | `"song_started"` | `entry`: `{"qid", "song", "title", "artist", "singer", "singer_id"}` | A song has begun to play. Also sent when the helper starts in the middle of one, so the same `qid` can come twice: it is the same performance. |
 | `"song_ended"` | `entry`, plus `"how"`: `"sung"` or `"skipped"` | It is over. |
@@ -443,7 +453,10 @@ opensing.log("text") # the helper's log
 opensing.name, opensing.title, opensing.version, opensing.folder   # from addon.json; folder is a pathlib.Path
 opensing.closed      # True once this add-on has been loaded again: threads you started should stop
 opensing.refresh()   # have status() and ready() asked again now
-opensing.keep(song_id)   # bring one of your store's songs into this computer's library now
+opensing.keep(song_id)   # bring one of your store's songs into this computer's library now (again=True replaces)
+opensing.songs()         # this computer's songs, with made_at, stats and old
+opensing.remove(song_id) # delete a song here
+opensing.lists(); opensing.set_lists(lists)   # the host's own lists
 opensing.burst("🔥", by="Ann")   # floats up the TV and fades; where="across", phones=True
 opensing.tv_css(css)             # styles for the TV, on top of any look
 opensing.scene("fireworks", seconds=5, text="Bravo!")   # your own animation, drawn by those styles

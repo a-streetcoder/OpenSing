@@ -70,14 +70,27 @@ outbox = None  # the helper sets this: a function that sends the party a message
 class Settings:
     """A few values the add-on wants kept, in a file of its own in the data folder."""
 
+    turn = __import__("threading").RLock()  # in this program, one reader or writer of settings at a time
+
     def __init__(self, name):
         self.file = make.DATA / "addon-settings" / f"{name}.json"
 
-    def all(self):
-        try:
-            return json.loads(self.file.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            return {}
+    def all(self, sure=False):
+        # On Windows a file being swapped in by a writer can't be read for an instant. That must never look like
+        # "nothing saved": a reader would get defaults, and a writer would save over everything else. So it is tried
+        # again for a second, and a writer (sure) gives up rather than write over what it couldn't read.
+        import time
+        for _ in range(20):
+            try:
+                with Settings.turn:
+                    return json.loads(self.file.read_text(encoding="utf-8"))
+            except FileNotFoundError:
+                return {}
+            except (OSError, ValueError):  # another program (a card's button) is writing it this instant
+                time.sleep(0.05)
+        if sure:
+            raise OSError(f"{self.file.name} can't be read just now")
+        return {}
 
     def get(self, key, default=None):
         return self.all().get(key, default)
@@ -85,10 +98,17 @@ class Settings:
     def set(self, key, value):
         # The whole file is read, changed and swapped in, so a reader never sees half a file. Two writers at the same
         # moment (the helper and a card's button) can still lose one of the two changes.
+        import time
         self.file.parent.mkdir(parents=True, exist_ok=True)
-        fresh = self.file.with_suffix(f".{__import__('os').getpid()}.tmp")
-        fresh.write_text(json.dumps({**self.all(), key: value}, indent=1), encoding="utf-8")
-        fresh.replace(self.file)
+        fresh = self.file.with_suffix(f".{__import__('os').getpid()}.{__import__('threading').get_ident()}.tmp")
+        with Settings.turn:
+            fresh.write_text(json.dumps({**self.all(sure=True), key: value}, indent=1), encoding="utf-8")
+            for attempt in range(40):
+                try:
+                    return fresh.replace(self.file)
+                except PermissionError:  # another program is reading it this instant
+                    time.sleep(0.05)
+            fresh.replace(self.file)
 
 
 class Secrets:
