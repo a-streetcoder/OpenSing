@@ -219,8 +219,13 @@
   li .acts button.icon.danger.sure { color: #000; background: var(--red); border-radius: 3px; }
   li small.old { display: block; font-style: italic; color: var(--muted); }
   /* The list that drops from the name box: three names show, the rest scroll. */
-  .combo { display: grid; }
-  /* It stays open under the box while there are names to offer, so Cancel and Add never move under the pointer. */
+  .combo { position: relative; display: grid; }
+  #askName { padding-right: 44px; }
+  #askOpen { position: absolute; top: 0; right: 0; width: 44px; height: 100%; max-height: 52px; display: grid; place-items: center; padding: 0; border: 0; background: none; box-shadow: none; color: #000; }
+  #askOpen[hidden] { display: none; }
+  #askOpen svg { width: 18px; height: 18px; transition: rotate .12s; }
+  #askOpen[aria-expanded="true"] svg { rotate: 180deg; }
+  /* Open, it sits under the box and pushes what is below it down, so nothing is ever covered. */
   #askSingers { margin: 0; padding: 0; list-style: none; max-height: calc(3 * 40px + 3px); overflow-y: auto; background: var(--ground); border: 3px solid #000; border-top: 0; box-shadow: 4px 4px 0 var(--pale); }
   #askSingers[hidden] { display: none; }
   #askSingers li { display: block; min-height: 40px; padding: 9px 14px; border: 0; font-weight: 650; cursor: pointer; }
@@ -656,8 +661,10 @@
     <p id="askSong" class="note"></p>
     <div class="combo">
       <input id="askName" maxlength="24" autocomplete="off" placeholder="Name" aria-labelledby="askTitle" required pattern=".*\S.*" title="Enter a name" autofocus role="combobox" aria-controls="askSingers" aria-autocomplete="list">
-      <!-- Who has sung tonight, in a list that drops from the box: three show, the rest scroll, and typing narrows it. Down and
-           Up move through it and Enter takes one. (The browser's own list of suggestions can't be given the app's look.) -->
+      <!-- Who has sung tonight, in a list that drops from the box. It is closed until the host opens it (the arrow in the
+           box, or Down) or starts typing; then three show, the rest scroll, and typing narrows it. Down and Up move
+           through it, Enter takes one, Escape closes it. (The browser's own list of suggestions can't be given the app's look.) -->
+      <button type="button" id="askOpen" aria-label="Singers so far" aria-expanded="false" tabindex="-1" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
       <ul id="askSingers" role="listbox" aria-label="Singers so far" hidden></ul>
     </div>
     <p id="askOld" class="note" hidden><i>Made the old way.</i> It can be made again while it waits its turn: it plays as it is if its turn comes first.</p>
@@ -959,11 +966,11 @@ function add(song) {
   };
   singerAt = -1;
   $('ask').showModal();
-  showSingers();
+  showSingers(false); // closed until asked for
 }
 // The singers so far whose names have what is typed (all of them while nothing is), in a list under the box.
-let singerAt = -1;
-function showSingers(open = true) {
+let singerAt = -1, singersOpen = false;
+function showSingers(open = singersOpen) {
   const typed = $('askName').value.trim().toLowerCase();
   const names = (state?.singers ?? []).filter((n) => n.toLowerCase().includes(typed) && n.toLowerCase() !== typed)
     .sort((a, b) => a.toLowerCase().startsWith(typed) < b.toLowerCase().startsWith(typed) ? 1 : -1); // names that start with it first
@@ -975,27 +982,36 @@ function showSingers(open = true) {
     li.onclick = () => takeSinger(n);
     return li;
   }));
-  $('askSingers').hidden = !open || !names.length;
+  singersOpen = open && names.length > 0;
+  $('askSingers').hidden = !singersOpen;
+  $('askOpen').hidden = !(state?.singers ?? []).length; // nobody has sung yet: nothing to open
+  $('askOpen').setAttribute('aria-expanded', singersOpen);
   $('askSingers').querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' });
 }
 function takeSinger(name) {
   $('askName').value = name;
   singerAt = -1;
-  showSingers(); // the name is taken, so it leaves the list
+  showSingers(false);
   $('askName').focus();
 }
-$('askName').addEventListener('input', () => { singerAt = -1; showSingers(); });
+$('askName').addEventListener('input', () => { singerAt = -1; showSingers(true); }); // typing opens it, narrowed
+$('askOpen').onclick = () => { singerAt = -1; showSingers(!singersOpen); $('askName').focus(); };
+$('askOpen').onmousedown = (e) => e.preventDefault(); // the cursor stays in the box
 $('askSingers').onmousedown = (e) => e.preventDefault(); // scrolling or pressing in the list keeps the cursor in the box, so the list stays
 $('askName').addEventListener('keydown', (e) => {
   const options = [...$('askSingers').children], shown = !$('askSingers').hidden;
   if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
     e.preventDefault();
     if (!options.length) return;
-    singerAt = !shown ? 0 : (singerAt + (e.key === 'ArrowDown' ? 1 : -1) + options.length + (singerAt < 0 && e.key === 'ArrowUp' ? 1 : 0)) % options.length;
-    showSingers();
+    if (!shown) { singerAt = 0; return showSingers(true); } // Down opens it
+    singerAt = (singerAt + (e.key === 'ArrowDown' ? 1 : -1) + options.length + (singerAt < 0 && e.key === 'ArrowUp' ? 1 : 0)) % options.length;
+    showSingers(true);
   } else if (e.key === 'Enter' && shown && singerAt >= 0) {
     e.preventDefault(); // takes the name; Enter again adds the song
     takeSinger(options[singerAt].textContent);
+  } else if (e.key === 'Escape' && shown) {
+    e.preventDefault(); // closes the list, not the box
+    showSingers(false);
   }
 });
 $('askCancel').onclick = () => $('ask').close();
