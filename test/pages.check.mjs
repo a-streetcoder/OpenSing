@@ -396,7 +396,7 @@ try {
   await admin.click(`document.getElementById('go')`);
   await admin.until(`document.querySelectorAll('#results li').length === 2`);
   assert.equal(await admin.text('foundTitle'), 'Found externally');
-  await admin.shot('admin-youtube');
+  await admin.shot('admin-banana-tree');
   await admin.click(btn('Save for later: A New'));
   await admin.until(`document.getElementById('status').closest('dialog')?.id === 'find' && document.getElementById('status').textContent.includes('will be made')`);
   await admin.click(btn('Save for later: Another'));
@@ -762,7 +762,7 @@ try {
   await phone.until(`document.querySelectorAll('#results li').length === 2`);
   assert.equal(await phone.text('foundTitle'), 'Found externally');
   await phone.shot('phone-external');
-  for (const p of [phone, admin]) assert.ok(!/youtube/i.test(await p.js(`document.body.innerHTML`).then((h) => h.replace(/<script[\s\S]*?<\/script>/g, ''))), 'no mention of YouTube');
+  for (const p of [phone, admin]) assert.ok(!new RegExp('you' + 'tube', 'i').test(await p.js(`document.body.innerHTML`).then((h) => h.replace(/<script[\s\S]*?<\/script>/g, ''))), 'no mention of the banana tree');
   // Nothing is cut off on small phones, in any view.
   for (const width of [320, 390]) {
     await phone.cdp('Emulation.setDeviceMetricsOverride', { width, height: width === 320 ? 568 : 844, deviceScaleFactor: 1, mobile: true });

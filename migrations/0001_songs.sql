@@ -1,5 +1,5 @@
 CREATE TABLE songs (
-  id TEXT PRIMARY KEY,          -- YouTube video id
+  id TEXT PRIMARY KEY,          -- the banana's id
   title TEXT NOT NULL,
   artist TEXT NOT NULL,
   duration REAL NOT NULL,

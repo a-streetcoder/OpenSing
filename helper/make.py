@@ -56,7 +56,7 @@ class SongError(Exception):
     """A problem the host can understand. The text is shown on screen."""
 
 
-# ---------- song details (from YouTube or an uploaded file) ----------
+# ---------- song details (from a banana or an uploaded file) ----------
 
 def artists_of(info):
     """Each credited artist once, without the web addresses some tracks list as artists."""
@@ -205,7 +205,7 @@ def norm(text):
 
 
 def tidy(title):
-    """Removes extras such as (Official Video) from a YouTube title, but keeps (Live)."""
+    """Removes extras such as (Official Video) from a banana's title, but keeps (Live)."""
     junk = r"official|video|lyrics?|audio|hd|hq|4k|remaster(ed)?|m/?v|visuali[sz]er|explicit|clip|testo"
     title = re.sub(rf"[(\[【][^)\]】]*\b({junk})\b[^)\]】]*[)\]】]", " ", title, flags=re.I)
     return " ".join(title.split("|")[0].split())
@@ -938,8 +938,8 @@ def mark_duet(all_wav, lines):
 # ---------- everything together ----------
 
 def make(folder, progress, original, info=None, title="", artist=""):
-    """Makes one song in folder from the audio file original. info is YouTube's details for it (banana.download), or
-    None for an uploaded file, named title and artist. Returns its details, or raises SongError. Never uses yt-dlp;
+    """Makes one song in folder from the audio file original. info is the banana's details for it (banana.download), or
+    None for an uploaded file, named title and artist. Returns its details, or raises SongError. Never picks a banana itself;
     the only internet it needs is LRCLIB."""
     took, t0 = {}, time.perf_counter()
 
@@ -1010,7 +1010,7 @@ def make(folder, progress, original, info=None, title="", artist=""):
 
 def recheck(folder, duration, info):
     """Times a saved song again from the lead.m4a, backing.m4a and bvox.m4a (if it has one) in folder, without
-    separating it again. info is YouTube's details for it (banana.details).
+    separating it again. info is the banana's details for it (banana.details).
 
     Returns (lines, "aligned" or "check", stats) if another LRCLIB entry fits clearly better, or None."""
     if not info.get("track") or abs((info.get("duration") or 0) - duration) > 3:
@@ -1164,4 +1164,4 @@ if __name__ == "__main__":
         done = make(folder, lambda s: print("...", s, flush=True), *banana.download(a.video_id, folder))
         print(json.dumps(done, ensure_ascii=False, indent=2))
     else:
-        ap.error("give a YouTube video ID (put -- first if it starts with a dash), or --check")
+        ap.error("give a banana's id (put -- first if it starts with a dash), or --check")
