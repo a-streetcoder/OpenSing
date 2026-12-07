@@ -26,6 +26,8 @@
   button:active:not(:disabled) { translate: 4px 4px; box-shadow: 0 0 0 var(--pale); }
   button:disabled { opacity: .6; cursor: default; }
   button.plain { background: transparent; color: var(--pale); border-color: var(--pale); box-shadow: none; }
+  /* Cancel is red wherever it is, as in admin. */
+  button.cancel { color: #ff5a4a; border-color: #ff5a4a; }
   button.plain:active { translate: none; }
   .big { min-height: 56px; font-size: 1.2rem; }
   :focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
@@ -151,7 +153,7 @@
       <input id="code" maxlength="16" autocomplete="off" autocapitalize="characters" spellcheck="false" required pattern="\s*([A-Za-z0-9]\s*){4,12}" title="4 to 12 letters or numbers">
     </div>
     <button class="big" id="joinGo">Join the party</button>
-    <button type="button" class="plain" id="joinCancel" hidden>Cancel</button>
+    <button type="button" class="plain cancel" id="joinCancel" hidden>Cancel</button>
   </form>
 
   <div id="app" hidden>
@@ -191,7 +193,7 @@
     <fieldset class="colours"><legend>Colour on the TV</legend></fieldset>
     <div id="askMore"></div><!-- more to fill in, from the host's add-ons -->
     <div class="acts">
-      <button type="button" class="plain big" id="askCancel">Cancel</button>
+      <button type="button" class="plain big cancel" id="askCancel">Cancel</button>
       <button class="big" id="askGo" autofocus></button>
     </div>
   </form>

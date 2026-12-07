@@ -27,6 +27,9 @@
   /* Buttons: outlined by default. The main action in each part of the page is a gel block with a shadow. */
   button { min-height: 40px; padding: 6px 12px; background: transparent; color: var(--pale); border: 2px solid var(--pale); border-radius: 0; font: 750 .95rem/1.15 var(--display); cursor: pointer; transition: background-color .12s, color .12s, translate .1s, box-shadow .1s; }
   @media (hover: hover) { button:hover:not(:disabled) { background: var(--pale); color: var(--ink); } }
+  /* Cancel is red wherever it is, so backing out always looks the same. */
+  button.cancel { color: var(--red); border-color: var(--red); }
+  @media (hover: hover) { button.cancel:hover:not(:disabled) { background: var(--red); color: #000; } }
   button:disabled { opacity: .4; cursor: default; }
   button.primary, button[aria-pressed="true"] { background: var(--gel); color: #000; border: 3px solid #000; }
   button.primary { box-shadow: 4px 4px 0 var(--pale); }
@@ -576,7 +579,7 @@
       <form id="newListForm" hidden>
         <input id="newList" maxlength="40" autocomplete="off" placeholder="List name" aria-label="New list name" required pattern=".*\S.*">
         <button class="primary">Create</button>
-        <button type="button" id="newListCancel">Cancel</button>
+        <button type="button" id="newListCancel" class="cancel">Cancel</button>
       </form>
     </div>
     <div id="listBar" hidden>
@@ -668,7 +671,7 @@
       <ul id="askSingers" role="listbox" aria-label="Singers so far" hidden></ul>
     </div>
     <p id="askOld" class="note" hidden><i>Made the old way.</i> It can be made again while it waits its turn: it plays as it is if its turn comes first.</p>
-    <div class="row"><button type="button" id="askCancel">Cancel</button><button type="button" id="askAgain" hidden>Add and make again</button><button class="primary">Add</button></div>
+    <div class="row"><button type="button" id="askCancel" class="cancel">Cancel</button><button type="button" id="askAgain" hidden>Add and make again</button><button class="primary">Add</button></div>
   </form>
 </dialog>
 <dialog id="session" aria-labelledby="sessionTitle">
@@ -681,7 +684,7 @@
     <label for="newCode">Code for a new session</label>
     <input id="newCode" maxlength="16" autocomplete="off" spellcheck="false" required pattern="\s*([A-Za-z0-9]\s*){4,12}" title="4 to 12 letters or numbers">
     <p class="note">Guests type it, or scan the QR code on the TV. A new session clears the queue, singers, requests and played list, disconnects guests’ phones, and opens requests if they’re closed. Your songs, lists and settings stay.</p>
-    <div class="row"><button type="button" id="sessionCancel">Cancel</button><button class="primary">Start a new session</button></div>
+    <div class="row"><button type="button" id="sessionCancel" class="cancel">Cancel</button><button class="primary">Start a new session</button></div>
   </form>
 </dialog>
 <!-- In the app: closing the window during a song asks here first. -->
@@ -1861,7 +1864,7 @@ window.opensing?.onConfirm?.(({ title, text, yes, no, lead }) => new Promise((do
   $('noticeYes').hidden = !no;
   $('noticeNo').textContent = no || yes;
   $('noticeYes').className = no && lead === 'yes' ? 'primary' : '';
-  $('noticeNo').className = no && lead === 'yes' ? '' : 'primary';
+  $('noticeNo').className = no === 'Cancel' ? 'cancel' : no && lead === 'yes' ? '' : 'primary'; // the app's questions too
   $('noticeYes').onclick = () => { $('notice').close('yes'); };
   $('notice').onclose = () => done(no ? $('notice').returnValue === 'yes' : true);
   $('notice').returnValue = '';
