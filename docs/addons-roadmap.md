@@ -49,9 +49,9 @@ Every part of the app, what is fixed in it today, and what opens up. "Built" is 
 | Part | Fixed today | What an add-on adds | Stage |
 |---|---|---|---|
 | Where songs come from | The music folder, uploaded files | A **source**: search, and a song's audio | Built |
-| Where finished songs are kept | This computer | A **store**: find and fetch | Built |
+| Where finished songs are kept | This computer | A **store**: find and fetch. One that keeps two computers the same can also be handed each song as it is made, list what it holds, and remove a song | Built |
 | Karaoke file types | Audio files, CD+G discs, karaoke videos | A **file type**: read a file into a song OpenSing plays | Built |
-| Song lists | The built-in lists by country | A list **pack**; later, a list that updates itself | 2 |
+| Song lists | The built-in lists by country, and the host's own | An add-on can read the host's lists and set them, so they can be shared between computers. A list **pack**, with no code; later, a list that updates itself | Reading and setting built; packs in 2 |
 | Reading names from files | Tags, then the file's name | A **namer**: title and artist from a collection's own naming | 3 |
 
 ### Making a song
@@ -81,7 +81,7 @@ step is one fixed method today.
 
 | Part | Fixed today | What an add-on adds | Stage |
 |---|---|---|---|
-| Things that happen | None | **Events**: ready, a song made, requested, started, ended. Later: a singer joins, the queue changes, a new party | Built; more in 2 |
+| Things that happen | None | **Events**: ready, a song made, requested, started, ended and removed, a new party, the lists changed. Each guest's phone has an id of its own, sent with what they do. Later: a singer joins, the queue changes | Built; more in 2 |
 | Whose turn it is | One song per singer per round | A **turn rule** | 4 |
 | What a request carries | A song and a singer | **More to fill in**: a note, a dedication | Built |
 | Voting on who sings next | Nothing | A **button** on each song in the guests' queue and a **label** the host sees. The order stays the host's | Built |
@@ -106,7 +106,7 @@ step is one fixed method today.
 
 | Part | Fixed today | What an add-on adds | Stage |
 |---|---|---|---|
-| An add-on's own card, in the Add-ons tab | Text boxes, passwords, choices, switches, sliders, buttons | A folder picker, a list | Built; more in 2 |
+| An add-on's own card, in the Add-ons tab | Text boxes, passwords, choices, switches, sliders, buttons, a guide, steps to follow, and a part kept under Advanced. An add-on can ask for its card to be drawn again | A folder picker, a list | Built; more in 2 |
 | The built-in cards | Written by hand | Described the same way as an add-on's, so an add-on can add a field or a choice to any of them | 4 |
 | What a setting applies to | The whole party | A setting per singer, per song, or per microphone | 4 |
 
@@ -120,13 +120,19 @@ Each stage ends with real add-ons using it, a documented API, and an example tha
 - Making a song: a place to find lyrics, and a last step.
 - Sound: voice effects, watched so a bad one can't spoil the singing, and presets.
 - Settings: a card with text, passwords, choices, switches, sliders and buttons, which also says what its add-on adds.
-- Events: ready, a song made, requested, started and ended.
+- Events: ready, a song made, requested, started, ended and removed, a new party, and the lists changed.
+- Stores that keep computers the same: handed each new song, listing what they hold, removing a song, and reading and
+  setting the host's lists.
 - Choices on the song being sung, for guests: a rating.
 - Marketplaces, installing with fingerprints, loading an add-on from a folder, and a command to try every part
   without the app.
 - Where songs are made: a maker, chosen in Settings like the built-in ones.
 - Sound cards: a layout, for cards wired unlike ours.
-- The TV: a look, which restyles everything but the join code.
+- The TV: a look, which restyles everything but the join code; a box of words, bursts that float up, and scenes of
+  the add-on's own for a few seconds. Bursts and scenes show in admin's preview too.
+- Admin: a card for the host on the Live tab, and a button on each song in the queue.
+- Another way in for guests: an add-on brings them to a door OpenSing opens for it.
+- A notice in the app when an installed add-on has a newer version in its marketplace.
 - Guests' phones, in the page's own places: more to fill in with a request, more colours, a button and a label on
   each song in the queue. And a card of the add-on's own under a More tab, for what fits nowhere else. The guests' page and admin keep OpenSing's look: an
   add-on describes what it wants there, and OpenSing draws it.
