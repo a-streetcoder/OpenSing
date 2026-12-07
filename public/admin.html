@@ -205,16 +205,26 @@
   li small.bad { color: var(--warn); }
   li .acts { display: flex; flex-wrap: wrap; justify-content: end; gap: 6px; }
   li .acts button { min-height: 36px; padding: 4px 10px; font-size: .88rem; }
-  /* The lesser things to do with a saved song are icons, each with its name as a tooltip; deleting is the red one. */
-  li .acts button.icon { display: inline-grid; place-items: center; width: 36px; padding: 0; }
+  /* A saved song's card: the lesser things to do with it are small icons in its top right corner, like the lights in the
+     top bar, each with its name as a tooltip; deleting is the red one. Add sits under them, at the bottom right. */
+  li.song { align-items: stretch; flex-wrap: nowrap; }
+  li.song > div:first-child { flex: 1; min-width: 0; }
+  li.song .acts { flex-direction: column; flex-wrap: nowrap; justify-content: space-between; align-items: flex-end; gap: 10px; }
+  li.song .icons { display: flex; gap: 12px; }
+  li .acts button.icon { display: inline-grid; place-items: center; width: 22px; height: 22px; min-height: 0; padding: 0; border: 0; background: none; box-shadow: none; color: var(--muted); }
+  li .acts button.icon:is(:hover, :focus-visible) { color: var(--pale); }
   li .acts button.icon svg { width: 18px; height: 18px; }
   li .acts button.icon[data-tip]::after { right: 0; }
-  li .acts button.icon.danger { color: var(--red); border-color: var(--red); }
-  li .acts button.icon.danger.sure { background: var(--red); color: #000; }
+  li .acts button.icon.danger { color: var(--red); }
+  li .acts button.icon.danger.sure { color: #000; background: var(--red); border-radius: 3px; }
   li small.old { display: block; font-style: italic; color: var(--muted); }
-  #askSingers { flex-wrap: wrap; gap: 6px; max-height: 8.5em; overflow: auto; }
-  #askSingers button { min-height: 34px; padding: 4px 10px; font-size: .88rem; }
+  /* The list that drops from the name box: three names show, the rest scroll. */
+  .combo { display: grid; }
+  /* It stays open under the box while there are names to offer, so Cancel and Add never move under the pointer. */
+  #askSingers { margin: 0; padding: 0; list-style: none; max-height: calc(3 * 40px + 3px); overflow-y: auto; background: var(--ground); border: 3px solid #000; border-top: 0; box-shadow: 4px 4px 0 var(--pale); }
   #askSingers[hidden] { display: none; }
+  #askSingers li { display: block; min-height: 40px; padding: 9px 14px; border: 0; font-weight: 650; cursor: pointer; }
+  #askSingers li:is([aria-selected="true"], :hover) { background: var(--gel); color: #000; }
   li .acts button.primary { box-shadow: 3px 3px 0 var(--pale); }
   #queue { counter-reset: turn; }
   #queue li { cursor: grab; user-select: none; }
@@ -644,9 +654,12 @@
   <form id="askForm">
     <h2 id="askTitle">Who’s singing?</h2>
     <p id="askSong" class="note"></p>
-    <input id="askName" maxlength="24" autocomplete="off" placeholder="Name" aria-labelledby="askTitle" required pattern=".*\S.*" title="Enter a name" autofocus>
-    <!-- Who has sung tonight, as buttons: narrowed as a name is typed. (The browser's own list of suggestions can't be given the app's look.) -->
-    <div id="askSingers" class="row" role="group" aria-label="Singers so far"></div>
+    <div class="combo">
+      <input id="askName" maxlength="24" autocomplete="off" placeholder="Name" aria-labelledby="askTitle" required pattern=".*\S.*" title="Enter a name" autofocus role="combobox" aria-controls="askSingers" aria-autocomplete="list">
+      <!-- Who has sung tonight, in a list that drops from the box: three show, the rest scroll, and typing narrows it. Down and
+           Up move through it and Enter takes one. (The browser's own list of suggestions can't be given the app's look.) -->
+      <ul id="askSingers" role="listbox" aria-label="Singers so far" hidden></ul>
+    </div>
     <p id="askOld" class="note" hidden><i>Made the old way.</i> It can be made again while it waits its turn: it plays as it is if its turn comes first.</p>
     <div class="row"><button type="button" id="askCancel">Cancel</button><button type="button" id="askAgain" hidden>Add and make again</button><button class="primary">Add</button></div>
   </form>
@@ -944,17 +957,47 @@ function add(song) {
     $('q').value = '';
     type();
   };
-  showSingers();
+  singerAt = -1;
   $('ask').showModal();
+  showSingers();
 }
-// The singers so far whose names start with what is typed (all of them while nothing is): press one to choose it.
-function showSingers() {
+// The singers so far whose names have what is typed (all of them while nothing is), in a list under the box.
+let singerAt = -1;
+function showSingers(open = true) {
   const typed = $('askName').value.trim().toLowerCase();
-  const names = (state?.singers ?? []).filter((n) => n.toLowerCase().startsWith(typed) && n.toLowerCase() !== typed).slice(0, 12);
-  $('askSingers').replaceChildren(...names.map((n) => button(n, () => { $('askName').value = n; showSingers(); $('askName').focus(); }, `Singer: ${n}`)));
-  $('askSingers').hidden = !names.length;
+  const names = (state?.singers ?? []).filter((n) => n.toLowerCase().includes(typed) && n.toLowerCase() !== typed)
+    .sort((a, b) => a.toLowerCase().startsWith(typed) < b.toLowerCase().startsWith(typed) ? 1 : -1); // names that start with it first
+  singerAt = Math.min(singerAt, names.length - 1);
+  $('askSingers').replaceChildren(...names.map((n, i) => {
+    const li = el('li', n);
+    li.setAttribute('role', 'option');
+    li.setAttribute('aria-selected', i === singerAt);
+    li.onclick = () => takeSinger(n);
+    return li;
+  }));
+  $('askSingers').hidden = !open || !names.length;
+  $('askSingers').querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' });
 }
-$('askName').addEventListener('input', showSingers);
+function takeSinger(name) {
+  $('askName').value = name;
+  singerAt = -1;
+  showSingers(); // the name is taken, so it leaves the list
+  $('askName').focus();
+}
+$('askName').addEventListener('input', () => { singerAt = -1; showSingers(); });
+$('askSingers').onmousedown = (e) => e.preventDefault(); // scrolling or pressing in the list keeps the cursor in the box, so the list stays
+$('askName').addEventListener('keydown', (e) => {
+  const options = [...$('askSingers').children], shown = !$('askSingers').hidden;
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+    e.preventDefault();
+    if (!options.length) return;
+    singerAt = !shown ? 0 : (singerAt + (e.key === 'ArrowDown' ? 1 : -1) + options.length + (singerAt < 0 && e.key === 'ArrowUp' ? 1 : 0)) % options.length;
+    showSingers();
+  } else if (e.key === 'Enter' && shown && singerAt >= 0) {
+    e.preventDefault(); // takes the name; Enter again adds the song
+    takeSinger(options[singerAt].textContent);
+  }
+});
 $('askCancel').onclick = () => $('ask').close();
 
 /* ---- Songs: the catalogue, and the lists as ways of looking at it ---- */
@@ -979,10 +1022,9 @@ const songRow = (s, more = true) => {
   go.className = 'primary';
   const acts = [go];
   const l = more && lists().find((x) => x.id === saved.chosen);
+  const icons = el('div', null, 'icons');
   if (more) {
-    acts.push(icon('lists', 'Lists', () => pick(s), `Lists: ${full(s)}`));
     // Made again from its original recording, with what OpenSing makes songs with now; and deleted for good, which asks twice.
-    acts.push(icon('again', 'Make again', () => { send({ type: 'remake', id: s.id }); say(`${s.title} will be made again. It plays as it is until then.`); }, `Make again: ${full(s)}`));
     const gone = icon('bin', 'Delete', () => {
       if (gone.classList.contains('sure')) return send({ type: 'deleteSong', id: s.id });
       gone.classList.add('sure');
@@ -990,10 +1032,13 @@ const songRow = (s, more = true) => {
       setTimeout(() => { gone.classList.remove('sure'); gone.dataset.tip = 'Delete'; }, 4000);
     }, `Delete: ${full(s)}`);
     gone.classList.add('danger');
-    acts.push(gone);
+    icons.append(icon('lists', 'Lists', () => pick(s), `Lists: ${full(s)}`),
+      icon('again', 'Make again', () => { send({ type: 'remake', id: s.id }); say(`${s.title} will be made again. It plays as it is until then.`); }, `Make again: ${full(s)}`), gone);
   }
   if (l && !$('filter').value.trim()) acts.push(button('Remove', () => edit('remove', l.id, { song: s.id }), `Remove from ${l.name}: ${full(s)}`));
-  return line({ title: s.title, detail: about(s), bad: s.lyrics === 'check' || s.lyrics === 'none', acts, note: s.old ? 'Made the old way' : '' });
+  const li = line({ title: s.title, detail: about(s), bad: s.lyrics === 'check' || s.lyrics === 'none', acts: more ? [icons, ...acts.reverse()] : acts, note: s.old ? 'Made the old way' : '' });
+  if (more) li.classList.add('song');
+  return li;
 };
 const saved = songList({ input: $('filter'), chips: $('chips'), list: $('songs'), failed: say, row: (s) => songRow(s), auth: () => ({ Authorization: `Bearer ${key}` }) });
 
