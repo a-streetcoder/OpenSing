@@ -722,7 +722,7 @@ try {
   await phone.type('#name', 'Annabella Wwwwwwwwwwwwww');
   await phone.click(`document.querySelector('#join [aria-label="Blue"]')`);
   await phone.click(`document.getElementById('joinGo')`);
-  await admin.until(`[...document.querySelectorAll('#singers option')].some((o) => o.value.startsWith('Annabella'))`);
+  await admin.until(`document.getElementById('askSingers').dataset.all?.includes('Annabella')`);
   assert.equal(await look(), '#8fb4ff');
   // Phones search the host's music folder too, as they type.
   assert.equal(await phone.js(`document.getElementById('q').placeholder`), 'Song or artist');

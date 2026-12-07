@@ -258,7 +258,8 @@ export class Party extends DurableObject {
       ...(this.s.labels?.[q.qid] && { labels: Object.values(this.s.labels[q.qid]) }), // a few words from add-ons: "3 votes"
       ...(q.notes && (!gid || belongs(q, gid)) && { notes: q.notes }), // what was filled in with the request: for the host, and whoever asked
       you: !!gid && q.gid === gid,
-      job: jobView(job),
+      // A saved song being made again is ready to sing as it is: only its line among the songs being made says so.
+      job: jobView(job?.remake ? undefined : job),
     };
   }
 
@@ -1007,7 +1008,7 @@ export class Party extends DurableObject {
     if (m.type === 'progress' && job) {
       job.step = clean(m.step, 60);
     } else if (m.type === 'failed' && job) {
-      this.s.jobs[m.id] = { stage: 'failed', error: clean(m.error, 200) };
+      this.s.jobs[m.id] = { stage: 'failed', error: clean(m.error, 200), ...(job.remake && { remake: true }) };
     } else if (m.type === 'done') {
       const title = clean(m.title, 150);
       const artist = clean(m.artist, 100);

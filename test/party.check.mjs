@@ -330,6 +330,12 @@ try {
   await until(async () => !(await plain()).some((x) => x.id === 'ccccccccccc'), 'tidied');
   admin.send({ type: 'remake', id: KEEP });
   await until(() => admin.state.wishes.some((w) => w.song === KEEP && w.job), 'Make again puts the song in line to be made');
+  // Added to the queue meanwhile, it is ready to sing as it is: being made again doesn't hold its turn.
+  admin.send({ type: 'add', id: KEEP, name: 'Ann' });
+  await until(() => admin.state.queue.some((q) => q.song === KEEP), 'queued');
+  assert.equal(admin.state.queue.find((q) => q.song === KEEP).job, undefined, 'and not shown as waiting to be made');
+  admin.send({ type: 'remove', qid: admin.state.queue.find((q) => q.song === KEEP).qid });
+  await until(() => !admin.state.queue.some((q) => q.song === KEEP), 'taken out again');
   // It is handed to the helper in its turn, marked as one to make again (when nothing else is being made).
   const turn = newer.log.findLast((m) => m.type === 'job' && m.id === KEEP);
   if (turn) assert.equal(turn.remake, true);

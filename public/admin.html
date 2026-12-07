@@ -212,6 +212,9 @@
   li .acts button.icon.danger { color: var(--red); border-color: var(--red); }
   li .acts button.icon.danger.sure { background: var(--red); color: #000; }
   li small.old { display: block; font-style: italic; color: var(--muted); }
+  #askSingers { flex-wrap: wrap; gap: 6px; max-height: 8.5em; overflow: auto; }
+  #askSingers button { min-height: 34px; padding: 4px 10px; font-size: .88rem; }
+  #askSingers[hidden] { display: none; }
   li .acts button.primary { box-shadow: 3px 3px 0 var(--pale); }
   #queue { counter-reset: turn; }
   #queue li { cursor: grab; user-select: none; }
@@ -641,9 +644,11 @@
   <form id="askForm">
     <h2 id="askTitle">Who’s singing?</h2>
     <p id="askSong" class="note"></p>
-    <input id="askName" maxlength="24" list="singers" autocomplete="off" placeholder="Name" aria-labelledby="askTitle" required pattern=".*\S.*" title="Enter a name" autofocus>
-    <datalist id="singers"></datalist>
-    <div class="row"><button type="button" id="askCancel">Cancel</button><button class="primary">Add</button></div>
+    <input id="askName" maxlength="24" autocomplete="off" placeholder="Name" aria-labelledby="askTitle" required pattern=".*\S.*" title="Enter a name" autofocus>
+    <!-- Who has sung tonight, as buttons: narrowed as a name is typed. (The browser's own list of suggestions can't be given the app's look.) -->
+    <div id="askSingers" class="row" role="group" aria-label="Singers so far"></div>
+    <p id="askOld" class="note" hidden><i>Made the old way.</i> It can be made again while it waits its turn: it plays as it is if its turn comes first.</p>
+    <div class="row"><button type="button" id="askCancel">Cancel</button><button type="button" id="askAgain" hidden>Add and make again</button><button class="primary">Add</button></div>
   </form>
 </dialog>
 <dialog id="session" aria-labelledby="sessionTitle">
@@ -926,16 +931,30 @@ function pendingRow(q) {
 function add(song) {
   $('askSong').textContent = full(song);
   $('askForm').reset();
+  // A song made the old way can be made again as it is added: the second button, there only for those.
+  $('askOld').hidden = $('askAgain').hidden = !song.old;
+  $('askAgain').onclick = () => { if ($('askForm').reportValidity()) { remade = true; $('askForm').requestSubmit(); } };
+  let remade = false;
   $('askForm').onsubmit = (e) => {
     e.preventDefault();
     if (!send({ type: 'add', id: song.id, title: song.title, artist: song.artist, name: $('askName').value.trim() })) return;
+    if (remade) send({ type: 'remake', id: song.id });
     $('ask').close();
     $('find').close();
     $('q').value = '';
     type();
   };
+  showSingers();
   $('ask').showModal();
 }
+// The singers so far whose names start with what is typed (all of them while nothing is): press one to choose it.
+function showSingers() {
+  const typed = $('askName').value.trim().toLowerCase();
+  const names = (state?.singers ?? []).filter((n) => n.toLowerCase().startsWith(typed) && n.toLowerCase() !== typed).slice(0, 12);
+  $('askSingers').replaceChildren(...names.map((n) => button(n, () => { $('askName').value = n; showSingers(); $('askName').focus(); }, `Singer: ${n}`)));
+  $('askSingers').hidden = !names.length;
+}
+$('askName').addEventListener('input', showSingers);
 $('askCancel').onclick = () => $('ask').close();
 
 /* ---- Songs: the catalogue, and the lists as ways of looking at it ---- */
@@ -1603,9 +1622,8 @@ function show() {
   $('liveCount').textContent = pending.length || queue.length || '';
   $('liveCount').classList.toggle('hot', !!pending.length);
   $('liveCount').title = pending.length ? `${pending.length} to answer` : '';
-  if ($('singers').childElementCount !== state.singers.length || [...$('singers').children].some((o, n) => o.value !== state.singers[n])) {
-    $('singers').replaceChildren(...state.singers.map((name) => Object.assign(el('option'), { value: name })));
-  }
+  $('askSingers').dataset.all = state.singers.join('|'); // who has sung so far, for the Who's singing box
+  if ($('ask').open) showSingers();
   saved.setLists(withOld());
   if (made) {
     const l = lists().findLast((x) => x.name === made);
