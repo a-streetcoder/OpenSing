@@ -179,7 +179,9 @@ opensing.store(find, fetch)
   OpenSing makes it as usual. Call `progress("a few words")` to say what is happening. If the store has the song
   but can't hand it over, raise `opensing.Problem` with the reason, and the host sees it.
 
-Several stores can be installed at once: all are searched, and the first that has a song supplies it.
+Several stores can be installed at once: all are searched, and the first that has a song supplies it. A store that
+keeps original recordings can pass `original=` too: it is asked when the host presses Make again on a song whose
+original isn't on this computer.
 
 A song from a store comes to this computer when someone asks for it. A store that wants them all here, listed
 under Songs and playable without the internet, calls `opensing.keep(id)` for each: the helper brings them in one
@@ -430,7 +432,9 @@ opensing.scene("fireworks", seconds=5, text="Bravo!")    # when the moment comes
 A scene is an empty layer OpenSing puts over the TV for a few seconds: `<div class="scene scene-fireworks">` with
 the text in a `<b>` and forty empty `<i>` elements. Your styles turn those into sparks, confetti or a curtain and
 move them with CSS animations. Nothing of the add-on's runs on the TV but CSS, and the join code stays on top: a
-scene that covers it takes the add-on's styles off. `addons/fireworks` shows the whole thing.
+scene that covers it takes the add-on's styles off. With `solid=True` the scene is a screen of its own for those
+seconds, covering what the page was showing: the way to say something when a song ends, before the page says who
+is next. `addons/fireworks` shows the whole thing.
 
 `burst` is for what happens in the moment: a reaction, a cheer. OpenSing draws and moves it, clear of the lyrics,
 and drops the extra ones when too many come at once, so the screen stays readable.

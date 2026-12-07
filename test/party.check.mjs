@@ -44,7 +44,7 @@ async function client(hello, { from, base = BASE } = {}) {
 
 async function until(test, what) {
   for (let i = 0; i < 100; i++) {
-    if (test()) return;
+    if (await test()) return; // a condition may need to ask the server
     await sleep(50);
   }
   assert.fail(`timed out: ${what}`);
@@ -171,7 +171,7 @@ try {
   assert.equal(helper.log.findLast((m) => m.type === 'job').upload, true);
 
   // A newer helper takes over from the old one.
-  const newer = await client({ role: 'helper', key: KEY, busy: null, gpu: 'Test card',
+  const newer = await client({ role: 'helper', key: KEY, busy: null, gpu: 'Test card', maker: 2,
     addons: { hello: { title: 'Hello', status: { text: 'Hi' } }, quiz: { title: 'Quiz' } },
     hostButtons: [{ id: 'quiz', label: 'Star' }], host: [{ id: 'quiz', title: 'Announce', note: 'Tell everyone.', fields: [{ name: 'say', label: 'What' }], actions: [{ name: 'go', label: 'Announce', primary: true }] }], makers: [{ id: 'far-away', label: 'Far away' }, { id: 'Bad Id', label: 'x' }, { id: 'asleep', label: 'Asleep', ready: false, why: 'Paste your key first' }],
     now: [{ id: 'quiz', title: 'Rate', labels: ['1', '2', '3'] }],
@@ -302,7 +302,8 @@ try {
   newer.send({ type: 'scene', addon: 'quiz', name: 'fireworks', seconds: 99, text: 'Bravo' });
   await until(() => ann.log.some((m) => m.type === 'burst' && m.where === 'across'), 'a guest gets it');
   await until(() => tv.log.some((m) => m.type === 'scene'), 'the TV gets the scene');
-  assert.deepEqual(tv.log.find((m) => m.type === 'scene'), { type: 'scene', name: 'fireworks', seconds: 30, text: 'Bravo' });
+  assert.deepEqual(tv.log.find((m) => m.type === 'scene'), { type: 'scene', name: 'fireworks', seconds: 30, text: 'Bravo', solid: false });
+  assert.ok(admin.log.some((m) => m.type === 'scene') && admin.log.some((m) => m.type === 'burst'), 'admin gets them too, for its preview of the TV');
   // An add-on can hide its choices on the song being sung: the host's off switch.
   newer.send({ type: 'nowOn', addon: 'quiz', on: false });
   await until(() => ann.state.nowButtons.length === 0, 'hidden');
@@ -315,6 +316,18 @@ try {
   const kept = (await songsNow()).find((x) => x.id === KEEP);
   assert.deepEqual([kept.made_at, kept.stats.models], ['2026-01-02 03:04:05', ['old.ckpt']], 'with when it was made, and how');
   assert.ok(!('made_at' in (await (await fetch(`${BASE}/api/songs`, { headers: { Authorization: `Bearer ${KEY}` } })).json())[0]), 'the plain list stays plain');
+  // Which songs were made the old way: by an earlier generation of song making than the helper's now. The host's list says so.
+  const plain = async () => (await fetch(`${BASE}/api/songs`, { headers: { Authorization: `Bearer ${KEY}` } })).json();
+  newer.send({ type: 'done', id: 'nnnnnnnnnnn', title: 'New', artist: 'Store', duration: 10, lyrics: 'aligned', stats: { maker: 2 } });
+  newer.send({ type: 'done', id: 'ooooooooooo', title: 'Old', artist: 'Store', duration: 10, lyrics: 'aligned', stats: { seconds: {} } });
+  newer.send({ type: 'done', id: 'ccccccccccc', title: 'Disc', artist: 'Store', duration: 10, lyrics: 'cdg', stats: {} });
+  await until(async () => (await plain()).some((x) => x.id === 'ccccccccccc'), 'two more');
+  const olds = Object.fromEntries((await plain()).map((x) => [x.id, !!x.old]));
+  assert.deepEqual([olds[KEEP], olds.nnnnnnnnnnn, olds.ccccccccccc], [false, false, false], 'one that wrote its models down, one of this generation, and a karaoke disc are not old');
+  assert.equal(olds.ooooooooooo, true, 'one made before any of that was written down is');
+  assert.equal((await songsNow()).find((x) => x.id === 'ooooooooooo').old, true, 'and add-ons are told the same');
+  for (const id of ['nnnnnnnnnnn', 'ccccccccccc', 'ooooooooooo']) newer.send({ type: 'removeSong', id });
+  await until(async () => !(await plain()).some((x) => x.id === 'ccccccccccc'), 'tidied');
   admin.send({ type: 'remake', id: KEEP });
   await until(() => admin.state.wishes.some((w) => w.song === KEEP && w.job), 'Make again puts the song in line to be made');
   // It is handed to the helper in its turn, marked as one to make again (when nothing else is being made).

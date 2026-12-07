@@ -205,6 +205,13 @@
   li small.bad { color: var(--warn); }
   li .acts { display: flex; flex-wrap: wrap; justify-content: end; gap: 6px; }
   li .acts button { min-height: 36px; padding: 4px 10px; font-size: .88rem; }
+  /* The lesser things to do with a saved song are icons, each with its name as a tooltip; deleting is the red one. */
+  li .acts button.icon { display: inline-grid; place-items: center; width: 36px; padding: 0; }
+  li .acts button.icon svg { width: 18px; height: 18px; }
+  li .acts button.icon[data-tip]::after { right: 0; }
+  li .acts button.icon.danger { color: var(--red); border-color: var(--red); }
+  li .acts button.icon.danger.sure { background: var(--red); color: #000; }
+  li small.old { display: block; font-style: italic; color: var(--muted); }
   li .acts button.primary { box-shadow: 3px 3px 0 var(--pale); }
   #queue { counter-reset: turn; }
   #queue li { cursor: grab; user-select: none; }
@@ -782,7 +789,7 @@ function fill(id, items, row, empty) {
   else if (label) [...$(id).querySelectorAll('button')].find((b) => b.getAttribute('aria-label') === label && !b.disabled)?.focus();
 }
 
-function line({ name, colour, title, detail, bad, acts }) {
+function line({ name, colour, title, detail, bad, acts, note }) {
   const li = el('li'), text = el('div'), box = el('div', null, 'acts');
   if (name) {
     const who = el('b'), dot = el('i', null, 'dot');
@@ -792,12 +799,15 @@ function line({ name, colour, title, detail, bad, acts }) {
     text.append(who, el('span', title));
   } else text.append(el('b', title));
   text.append(el('small', detail, bad ? 'bad' : ''));
+  if (note) text.append(el('small', note, 'old')); // a quieter line of its own, under who sings it
   box.append(...acts);
   li.append(text, box);
   return li;
 }
 
 const full = (q) => [q.title, q.artist].filter(Boolean).join(', ');
+// The host's lists, and after them one OpenSing keeps itself: the songs made the old way, to make again.
+const withOld = () => { const old = saved.songs.filter((x) => x.old).map((x) => x.id); return old.length ? [...lists(), { id: 'old', name: `Made the old way (${old.length})`, songs: old }] : lists(); };
 
 function fixes(q) {
   if (q.job?.stage !== 'failed') return [];
@@ -932,30 +942,45 @@ $('askCancel').onclick = () => $('ask').close();
 const lists = () => state?.lists ?? [];
 const edit = (op, id, more) => send({ type: 'list', op, id, ...more });
 const about = (s) => `${s.artist}, ${mins(s.duration)}${s.lyrics === 'check' ? ', check the timing' : s.lyrics === 'none' ? ', no lyrics' : s.lyrics === 'cdg' ? ', karaoke file (CD+G)' : s.lyrics === 'video' ? ', karaoke video' : ''}`;
+// A button that is a picture, with its name as a tooltip and for screen readers.
+const ICONS = {
+  lists: '<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>',
+  again: '<path d="M21 12a9 9 0 1 1-3-6.7"/><path d="M21 3v6h-6"/>',
+  bin: '<path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14M10 11v5M14 11v5"/>',
+};
+function icon(name, tip, onclick, label) {
+  const b = button('', onclick, label);
+  b.className = 'icon';
+  b.dataset.tip = tip;
+  b.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name]}</svg>`;
+  return b;
+}
 const songRow = (s, more = true) => {
   const go = button('Add', () => add(s), `Add: ${full(s)}`);
   go.className = 'primary';
   const acts = [go];
   const l = more && lists().find((x) => x.id === saved.chosen);
-  if (more) acts.push(button('Lists', () => pick(s), `Lists: ${full(s)}`));
-  // Made again from its original recording, with what OpenSing makes songs with now; and deleted for good, which asks twice.
-  if (more) acts.push(button('Make again', () => { send({ type: 'remake', id: s.id }); say(`${s.title} will be made again. It plays as it is until then.`); }, `Make again: ${full(s)}`));
   if (more) {
-    const gone = button('Delete', () => {
-      if (gone.dataset.sure) return send({ type: 'deleteSong', id: s.id });
-      gone.dataset.sure = '1';
-      gone.textContent = 'Really delete?';
-      setTimeout(() => { delete gone.dataset.sure; gone.textContent = 'Delete'; }, 4000);
+    acts.push(icon('lists', 'Lists', () => pick(s), `Lists: ${full(s)}`));
+    // Made again from its original recording, with what OpenSing makes songs with now; and deleted for good, which asks twice.
+    acts.push(icon('again', 'Make again', () => { send({ type: 'remake', id: s.id }); say(`${s.title} will be made again. It plays as it is until then.`); }, `Make again: ${full(s)}`));
+    const gone = icon('bin', 'Delete', () => {
+      if (gone.classList.contains('sure')) return send({ type: 'deleteSong', id: s.id });
+      gone.classList.add('sure');
+      gone.dataset.tip = 'Press again to delete it for good';
+      setTimeout(() => { gone.classList.remove('sure'); gone.dataset.tip = 'Delete'; }, 4000);
     }, `Delete: ${full(s)}`);
+    gone.classList.add('danger');
     acts.push(gone);
   }
   if (l && !$('filter').value.trim()) acts.push(button('Remove', () => edit('remove', l.id, { song: s.id }), `Remove from ${l.name}: ${full(s)}`));
-  return line({ title: s.title, detail: about(s), bad: s.lyrics === 'check' || s.lyrics === 'none', acts });
+  return line({ title: s.title, detail: about(s), bad: s.lyrics === 'check' || s.lyrics === 'none', acts, note: s.old ? 'Made the old way' : '' });
 };
 const saved = songList({ input: $('filter'), chips: $('chips'), list: $('songs'), failed: say, row: (s) => songRow(s), auth: () => ({ Authorization: `Bearer ${key}` }) });
 
 async function loadSongs() {
   await saved.load();
+  saved.setLists(withOld()); // which are old is known once the songs are
   showHits();
   showListBar();
   $('songsTitle').textContent = `Songs (${saved.songs.length})`;
@@ -964,7 +989,7 @@ async function loadSongs() {
 // The chosen list's name and settings, above its songs.
 function showListBar() {
   const l = lists().find((x) => x.id === saved.chosen), n = lists().indexOf(l);
-  if (saved.chosen && !l) saved.choose(''); // it was deleted
+  if (saved.chosen && !l && saved.chosen !== 'old') saved.choose(''); // it was deleted
   $('listBar').hidden = !l || !!$('filter').value.trim();
   if (!l) return;
   if (document.activeElement !== $('listName')) $('listName').value = l.name;
@@ -1581,7 +1606,7 @@ function show() {
   if ($('singers').childElementCount !== state.singers.length || [...$('singers').children].some((o, n) => o.value !== state.singers[n])) {
     $('singers').replaceChildren(...state.singers.map((name) => Object.assign(el('option'), { value: name })));
   }
-  saved.setLists(lists());
+  saved.setLists(withOld());
   if (made) {
     const l = lists().findLast((x) => x.name === made);
     if (l) { made = null; saved.choose(l.id); }

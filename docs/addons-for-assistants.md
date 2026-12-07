@@ -36,7 +36,10 @@ page, not a way for the people using that page to add to it.
   last step, maker, guest card, host card and button run in OpenSing's **helper** process, in threads. A `card`
   action (the Add-ons tab) runs in a **separate process**. An effect runs in the **voice mix**, another process.
   They share nothing in memory: only `opensing.settings` and `opensing.secrets`.
-- **`opensing.tv_css(css)` and `opensing.scene(name, seconds=5, text="")`: an animation of your own on the TV.**
+- **`opensing.tv_css(css)` and `opensing.scene(name, seconds=5, text="", solid=False)`: an animation of your own on the TV.**
+  `solid=True` makes the scene a screen of its own (the page beneath is covered while it shows): use it at
+  `song_ended`, or the page's own "who is next" shows through your scene. Scenes and bursts show wherever the TV
+  page is: the TV window, a Chromecast, and admin's preview.
   `tv_css` (call it in `setup`) adds styles to the TV page whatever look it wears; every add-on's are added. `scene`
   puts `<div class="scene scene-NAME">` over the page for `seconds` (30 at most), holding `<b>text</b>` when there
   is text and forty empty `<i>` elements (`i:nth-of-type(n)`), then takes it away. Your styles draw and move it:
@@ -129,7 +132,7 @@ def details(song_id):        # optional; -> {"title", "artist", "album", "durati
 OpenSing then removes the vocals from that audio and finds and times the lyrics. Only the first source loaded is used.
 `search` gets what the person typed, at least 2 characters, when they press the search button.
 
-### `opensing.store(find, fetch)`: somewhere finished songs are kept
+### `opensing.store(find, fetch, original=None)`: somewhere finished songs are kept
 
 ```python
 def find(text):                       # -> [{"id", "title", "artist", "duration", "kind"}]   kind: "audio", "cdg" or "video"
@@ -148,6 +151,10 @@ About `find`:
 - You may return songs this computer already has: OpenSing leaves those out itself.
 - `kind` is `"cdg"` for a song whose `lyrics` word is `cdg`, `"video"` for `video`, and `"audio"` for everything else.
 - Several stores can be installed at once. All are searched, and for `fetch` the first that has the song supplies it.
+- `original(song_id, folder)`, if you keep original recordings: write that song's into `folder` and return its path,
+  or `None`. It is asked when the host presses Make again on a song whose original isn't on this computer.
+- A song's `stats` may carry `"maker"`, the generation of song making that made it. Pass a song's `stats` on
+  unchanged when you store and hand back a song, so every computer agrees on which songs were made the old way.
 - **A store that several computers share** has what it needs to keep them the same:
   `opensing.songs()` lists this computer's songs with `made_at` ("YYYY-MM-DD HH:MM:SS", UTC), `stats` and `old`
   (made with other models than this OpenSing uses now); `opensing.keep(id, again=True)` replaces a song here with

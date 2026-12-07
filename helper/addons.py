@@ -182,12 +182,14 @@ class Addon:
         details(id) returns those details alone: what make.py reads to find the song's lyrics."""
         self._source = {"search": search, "get": get, "details": details}
 
-    def store(self, find, fetch):
+    def store(self, find, fetch, original=None):
         """Somewhere finished songs are kept. find(text) returns songs it has that this computer may not:
         {"id", "title", "artist", "duration", "kind"}, kind being audio, cdg or video.
         fetch(id, folder, progress) writes one song's finished files into folder and returns
-        {"title", "artist", "duration", "lyrics", "stats", "files": [their names]}, or None if it hasn't got it."""
-        self._store = {"find": find, "fetch": fetch}
+        {"title", "artist", "duration", "lyrics", "stats", "files": [their names]}, or None if it hasn't got it.
+        original(id, folder), if the store keeps original recordings: writes that song's into folder and returns its
+        path, or None. It is asked when the host presses Make again on a song whose original isn't on this computer."""
+        self._store = {"find": find, "fetch": fetch, "original": original}
 
     def format(self, extensions, read, name, about=None):
         """A kind of file in the host's music folder. extensions: [".xyz"]. name: what to call it in the list.
@@ -331,16 +333,18 @@ class Addon:
             raise Problem("tv_css must be text, 100,000 characters at most")
         self._styles[:] = [css]
 
-    def scene(self, name, seconds=5, text=""):
+    def scene(self, name, seconds=5, text="", solid=False):
         """An animation of this add-on's own on the TV, over everything but the join code, for a few seconds: fireworks
         when a song ends, a curtain when one starts. OpenSing puts an empty layer on the page and takes it away again;
         your tv_css draws and moves it. The layer is <div class="scene scene-NAME"> holding <b>text</b> (if any) and
         forty empty <i> elements to style as sparks, confetti, hands: i:nth-of-type(n) tells them apart.
+        solid=True makes it a screen of its own: what the page was showing (the song that ended, who is next) is
+        covered for those seconds, and comes back after. Without it the scene is drawn over the page, which shows through.
         name: lower-case letters, digits and hyphens. seconds: 30 at most. From anywhere in the helper."""
         if not NAME.fullmatch(str(name)):
             raise Problem("A scene's name is lower-case letters, digits and hyphens")
         if outbox:
-            outbox({"type": "scene", "addon": self.name, "name": name, "seconds": max(1, min(30, float(seconds))), "text": str(text)[:60]})
+            outbox({"type": "scene", "addon": self.name, "name": name, "seconds": max(1, min(30, float(seconds))), "text": str(text)[:60], "solid": bool(solid)})
 
     def burst(self, text, by=None, where="right", phones=False):
         """Something that floats up the TV and fades away in a few seconds, like a reaction in a video call: an
@@ -372,13 +376,12 @@ class Addon:
 
     def songs(self):
         """The songs in this computer's library: [{"id", "title", "artist", "duration", "lyrics", "made_at", "stats",
-        "old"}]. made_at is when it was made ("YYYY-MM-DD HH:MM:SS", UTC). old is True for a song made with other
-        models than this OpenSing makes songs with now: one worth making again. From the helper, once it is ready."""
+        "old"}]. made_at is when it was made ("YYYY-MM-DD HH:MM:SS", UTC). old is True for a song made by an earlier
+        generation of song making than this OpenSing's: one worth making again (Make again, under Songs). From the helper, once it is ready."""
         import requests
         r = requests.get(f"{self.server}/api/songs?full=1", headers=self.auth, timeout=30)
         r.raise_for_status()
-        now = {make.KARAOKE, make.VOCALS}
-        return [{**s, "old": bool(s.get("stats", {}).get("models")) and not set(s["stats"]["models"]) <= now} for s in r.json()]
+        return r.json()  # the party says which are old, as it does for the Songs tab
 
     def remove(self, song):
         """Takes a song out of this computer's library, files and all: for a store whose host threw it away on another
@@ -609,6 +612,20 @@ def fetch(song, folder, progress):
                 continue
             if ready:
                 return ready
+    return None
+
+
+def original(song, folder):
+    """A song's original recording, from the first store that keeps it: its path in folder, or None."""
+    for a in loaded.values():
+        if a._store and a._store.get("original"):
+            try:
+                path = a._store["original"](song, folder)
+            except Exception as e:
+                logging.warning("%s: couldn't supply the original of %s: %s", a.title, song, e)
+                continue
+            if path:
+                return Path(path)
     return None
 
 
@@ -1043,7 +1060,7 @@ def try_out(folder, what=None, arg=None):
     TRY = True
     outbox = lambda m: out.append("refresh()" if m["type"] == "refresh" else f"keep({m['song']!r}" + (", again=True)" if m.get("again") else ")") if m["type"] == "keep" else f"remove({m['id']!r})" if m["type"] == "removeSong"
                                   else f"set_lists({json.dumps(m['lists'], ensure_ascii=False)[:200]})" if m["type"] == "setLists" else f"burst({m['text']!r}" + (f", by={m['by']!r}" if m["by"] else "") + ("" if m["where"] == "right" else f", where={m['where']!r}") + (", phones=True)" if m["phones"] else ")") if m["type"] == "burst"
-                                  else m["text"] if m["type"] == "note" else f"scene({m['name']!r}, seconds={m['seconds']:g}" + (f", text={m['text']!r})" if m["text"] else ")") if m["type"] == "scene"
+                                  else m["text"] if m["type"] == "note" else f"scene({m['name']!r}, seconds={m['seconds']:g}" + (f", text={m['text']!r}" if m["text"] else "") + (", solid=True)" if m.get("solid") else ")") if m["type"] == "scene"
                                   else f"now_buttons_on({m['on']})" if m["type"] == "nowOn" else f"show({m['where']!r}): {m['text']}" if m["type"] == "show" else f"label({m['qid']!r}): {m['text']}" if m["type"] == "label"
                                   else f"join_address: {m['url']} (shown as {m['shown'] or 'the address'})" if m["type"] == "join" else str(m))
     words = [arg] if isinstance(arg, str) else list(arg or [])

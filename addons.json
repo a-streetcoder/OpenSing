@@ -17,11 +17,11 @@
       "name": "fireworks",
       "title": "Fireworks",
       "description": "Applause on the TV when a song starts, and fireworks when it has been sung.",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "path": "addons/fireworks",
       "files": {
-        "addon.json": "33579bb699424964fe5ca3caede299019962756687ad0915f929e4cc9a0d3327",
-        "addon.py": "16b01bcb7175b36beeace7cdf7d5d41ccf81a32baac6ef01ad402d2472674823"
+        "addon.json": "4f092e30343f8c6545498399da60af933f8a0a5e35358a8cff2cc073920a6124",
+        "addon.py": "553ea1e204a2f82fb8c06bed6218cedf3833e5783fe5a16a0bf4baa4083452ec"
       }
     },
     {

@@ -23,6 +23,10 @@ DATA = Path(os.environ["OPENSING_DATA"]) / "helper" if os.environ.get("OPENSING_
 WORK = DATA / "work"
 MODELS = DATA / "models"
 TMP = DATA / ".tmp"
+# Which generation of song making this is. Raise it when songs made now are worth more than the ones made before (a
+# better model, a backing-vocals track, better timing): songs with a lower number, or none, are then shown as made the
+# old way, with Make again beside them. 1: the first releases. 2: since 0.2, with the backing-vocals track.
+MAKER = 2
 KARAOKE = "mel_band_roformer_karaoke_aufr33_viperx_sdr_10.1956.ckpt"  # takes out the lead, keeps backing vocals
 VOCALS = "model_bs_roformer_ep_317_sdr_12.9755.ckpt"  # takes out every voice
 OVERLAP = 2  # how many times each moment is processed. 4 is the karaoke model's own setting, but takes about twice as long

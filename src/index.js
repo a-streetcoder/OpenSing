@@ -108,11 +108,21 @@ export default {
         return new Response('Session code needed', { status: 401 });
       }
       // ?full=1, for the host (and so for add-ons): also when each was made, and how.
+      // For the host, each song also says whether it was made the old way: by an earlier generation of song making
+      // than the helper's now (helper/make.py MAKER). Songs made before that was written down count as old, unless
+      // they wrote their models down, which only the newest of them did. Karaoke files and videos aren't made at all.
       const full = host && url.searchParams.get('full') === '1';
       const { results } = await env.DB.prepare(
-        `SELECT id, title, artist, duration, lyrics${full ? ', made_at, stats' : ''} FROM songs ORDER BY artist, title LIMIT 2000`,
+        `SELECT id, title, artist, duration, lyrics${host ? ', made_at, stats' : ''} FROM songs ORDER BY artist, title LIMIT 2000`,
       ).all();
-      return Response.json(full ? results.map((r) => { let stats = {}; try { stats = JSON.parse(r.stats); } catch { /* none */ } return { ...r, stats }; }) : results);
+      if (!host) return Response.json(results);
+      const now = await party.makerNow();
+      return Response.json(results.map(({ made_at, stats: text, ...r }) => {
+        let stats = {};
+        try { stats = JSON.parse(text); } catch { /* none */ }
+        const old = !!now && !['cdg', 'video'].includes(r.lyrics) && !(stats.maker >= now) && !(stats.maker === undefined && stats.models);
+        return full ? { ...r, made_at, stats, old } : { ...r, ...(old && { old }) };
+      }));
     }
 
     const file = url.pathname.match(/^\/api\/files\/([^/]+)\/([^/]+)$/);
@@ -173,6 +183,11 @@ export class Party extends DurableObject {
     const ok = codeOf(code) === this.s.session.code;
     if (!ok) this.wrong(ip);
     return ok;
+  }
+
+  // The generation of song making the helper has now; the last one known while the helper is off.
+  makerNow() {
+    return this.s.maker ?? 0;
   }
 
   // The password for admin on another device. Wrong ones count towards the device's limit, like wrong codes.
@@ -431,6 +446,7 @@ export class Party extends DurableObject {
     if (m.role === 'helper') {
       // What the helper can make songs with: its graphics card. And what each of its
       // add-ons (helper/addons.py) says about itself and brings.
+      if (Number.isInteger(m.maker) && m.maker !== this.s.maker) { this.s.maker = m.maker; this.ctx.storage.kv.put('state', this.s); } // kept, so it is known while the helper is off
       this.machine = { gpu: clean(m.gpu, 80), search: clean(m.search, 40), stores: m.stores === true, addons: addons(m.addons),
         guest: guestCards(m.guest),
         // Buttons on the song being sung, on the guests' phones: a few choices from an add-on, such as a rating.
@@ -936,14 +952,15 @@ export class Party extends DurableObject {
       if (!text || this.bursts.length >= 12) return; // a dozen a second is plenty: the rest are dropped
       this.bursts.push(now);
       const where = ['left', 'across'].includes(m.where) ? m.where : 'right';
-      for (const ws of [...this.byRole('tv'), ...this.byRole('screen'), ...(m.phones === true ? this.byRole('guest') : [])]) this.send(ws, { type: 'burst', text, by: clean(m.by, 14), where });
+      // (admin too: its preview of the TV is the same page, connected as admin)
+      for (const ws of [...this.byRole('tv'), ...this.byRole('screen'), ...this.byRole('admin'), ...(m.phones === true ? this.byRole('guest') : [])]) this.send(ws, { type: 'burst', text, by: clean(m.by, 14), where });
       return;
     }
     if (m.type === 'scene') { // an animation of an add-on's own on the TV for a few seconds; its styles draw it
       const now = Date.now(), name = clean(m.name, 40);
       if (!/^[a-z0-9][a-z0-9-]{0,39}$/.test(name) || now - (this.lastScene ?? 0) < 500) return;
       this.lastScene = now;
-      for (const ws of [...this.byRole('tv'), ...this.byRole('screen')]) this.send(ws, { type: 'scene', name, seconds: Math.max(1, Math.min(30, +m.seconds || 5)), text: clean(m.text, 60) });
+      for (const ws of [...this.byRole('tv'), ...this.byRole('screen'), ...this.byRole('admin')]) this.send(ws, { type: 'scene', name, seconds: Math.max(1, Math.min(30, +m.seconds || 5)), text: clean(m.text, 60), solid: m.solid === true });
       return;
     }
     if (m.type === 'nowOn') { // an add-on shows or hides its choices on the song being sung

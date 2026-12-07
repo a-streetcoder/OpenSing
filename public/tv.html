@@ -105,14 +105,15 @@
   body:has(.singing) #extra { left: auto; right: 3vw; bottom: auto; top: 34vh; max-width: 24vw; }
   /* What add-ons float up the screen (opensing.burst): each rises from the bottom and fades, in a strip on the right
      that is clear of the lyrics, under the join code's corner. A look can restyle them as .burst. */
-  .burst { position: absolute; bottom: 12vh; z-index: 3; display: grid; justify-items: center; font-size: max(34px, 4.2vw); line-height: 1; pointer-events: none; animation: burst-rise 3.2s ease-out forwards; }
+  .burst { position: absolute; bottom: 12vh; z-index: 6; display: grid; justify-items: center; font-size: max(34px, 4.2vw); line-height: 1; pointer-events: none; animation: burst-rise 3.2s ease-out forwards; }
   .burst small { font: 700 max(12px, 1.1vw)/1.2 "Anybody", "Arial Narrow", sans-serif; color: var(--pale); text-shadow: 0 0 .4em #000; }
   /* An add-on's scene (opensing.scene): an empty layer over the page for a few seconds, drawn and moved by that add-on's
      styles. The join code stays on top. */
-  .scene { position: absolute; inset: 0; z-index: 2; overflow: hidden; pointer-events: none; }
+  .scene { position: absolute; inset: 0; z-index: 5; overflow: hidden; pointer-events: none; } /* over everything the page shows, the screen between songs too */
+  .scene.solid { background: var(--deep); } /* a screen of its own: the page beneath is covered while it shows */
   .scene b { position: absolute; inset: 40% 0 auto; text-align: center; font-size: 6vw; }
   .scene i { position: absolute; display: block; }
-  #join { z-index: 3; }
+  #join { z-index: 7; }
   @keyframes burst-rise { from { opacity: 0; transform: translateY(0) scale(.6); } 12% { opacity: 1; transform: translateY(-6vh) scale(1.1); } to { opacity: 0; transform: translateY(-52vh) scale(1); } }
   @keyframes burst-fade { from, 70% { opacity: 1; } to { opacity: 0; } }
   @media (prefers-reduced-motion: reduce) { .burst { animation-name: burst-fade; } }
@@ -506,9 +507,9 @@ function burst({ text, by, where }) {
 }
 
 // An add-on's own animation: a layer with forty empty pieces, which its styles draw and move, taken away afterwards.
-function scene({ name, seconds, text }) {
+function scene({ name, seconds, text, solid }) {
   document.querySelector('.scene')?.remove();
-  const layer = el('div', '', `scene scene-${name}`);
+  const layer = el('div', '', `scene scene-${name}${solid ? ' solid' : ''}`);
   if (text) layer.append(el('b', text));
   for (let i = 0; i < 40; i++) layer.append(document.createElement('i'));
   document.body.append(layer);

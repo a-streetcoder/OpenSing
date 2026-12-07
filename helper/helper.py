@@ -105,8 +105,10 @@ def run_job(job, progress):
         if again:
             try:
                 original, info = get(song, "original", folder / "original.bin"), None
-            except requests.HTTPError:
-                raise make.SongError("Its original recording isn't kept here, so it can't be made again") from None
+            except requests.HTTPError:  # it came from an add-on's store without it: the store may still have it
+                original = addons.original(song, folder)
+                if not original:
+                    raise make.SongError("Its original recording isn't kept here, so it can't be made again") from None
         elif local:  # a song from the music folder: made from the file itself, which is only read
             original, info = local, None
         elif job.get("upload"):
@@ -128,8 +130,10 @@ def run_job(job, progress):
             done = {"original": str(original), **maker["make"](folder, progress, original, info, **names)}
             if not all((folder / name).is_file() for name in PARTS):
                 raise make.SongError(f"{maker['label']} didn't hand back a whole song")
+            done["stats"] = {**(done.get("stats") or {}), "maker": make.MAKER}
         else:
             done = make.make(folder, progress, original, info, **names)
+            done["stats"] = {**(done.get("stats") or {}), "maker": make.MAKER}  # which generation of making made it
         # Add-ons' last steps, on the finished files, before they are saved.
         addons.finish(folder, {"id": song, "file": str(local) if local else None, **{k: done.get(k) for k in ("title", "artist", "duration", "lyrics")}})
         for name in PARTS:
@@ -397,7 +401,7 @@ class Helper:
             try:
                 async with websockets.connect(url, max_size=64_000) as ws:
                     await ws.send(json.dumps({"type": "hello", "role": "helper", "key": KEY, "busy": self.busy,
-                                              "gpu": GPU, "search": "on" if addons.sources() else "", "stores": addons.stores(),
+                                              "gpu": GPU, "maker": make.MAKER, "search": "on" if addons.sources() else "", "stores": addons.stores(),
                                               "makers": await asyncio.to_thread(addons.maker_list), "now": addons.now_buttons(),
                                               "guest": addons.guest_cards(), "queue": addons.queue_buttons(),
                                               "hostButtons": addons.host_buttons(), "host": addons.host_cards(),

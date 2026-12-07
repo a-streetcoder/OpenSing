@@ -39,7 +39,8 @@ def setup(opensing):
 
     def ended(entry):
         if entry["how"] == "sung":
-            opensing.scene("fireworks", seconds=5, text=f"Bravo, {entry['singer']}!" if entry["singer"] else "Bravo!")
+            # solid: a screen of its own for five seconds, before the page says who is next
+            opensing.scene("fireworks", seconds=5, text=f"Bravo, {entry['singer']}!" if entry["singer"] else "Bravo!", solid=True)
 
     opensing.on("song_started", started)
     opensing.on("song_ended", ended)
