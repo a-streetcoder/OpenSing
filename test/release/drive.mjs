@@ -1,5 +1,6 @@
 // Drives an installed OpenSing for the release test (.github/workflows/release-test.yml). Needs Node 22.
 //   node drive.mjs wait <port> <seconds>                    until the admin page answers
+//   node drive.mjs works <port>                             the pages a party needs answer
 //   node drive.mjs click <debug port> <seconds> <button>    presses a button the app shows, by its words
 //   node drive.mjs text <debug port> <seconds> <words>      until the app shows these words
 //   node drive.mjs feed <folder> <port>                     a pretend release: serves the folder, and latest.json
@@ -37,6 +38,13 @@ async function until(seconds, what, check) {
 
 if (cmd === 'wait') {
   await until(Number(b), `admin page on port ${a}`, () => fetch(`http://127.0.0.1:${a}/admin`).then((r) => r.ok, () => false));
+} else if (cmd === 'works') {
+  // The host's page, the guests' page, the TV, and the song list (which only the host may read: 401 without the key).
+  for (const [page, want] of [['/admin', 200], ['/', 200], ['/tv', 200], ['/api/songs', 401]]) {
+    const got = await fetch(`http://127.0.0.1:${a}${page}`).then((r) => r.status, () => 0);
+    console.log(`${page}: ${got}`);
+    if (got !== want) { console.error(`${page} should answer ${want}`); process.exit(1); }
+  }
 } else if (cmd === 'click') {
   await until(Number(b), `pressed "${words}"`, () => inPages(a, `(() => { const b = [...document.querySelectorAll('button')]
     .find((x) => x.offsetParent && x.textContent.trim() === ${JSON.stringify(words)}); if (b) b.click(); return !!b; })()`));
