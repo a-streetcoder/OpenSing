@@ -6,7 +6,7 @@ import { randomBytes } from 'node:crypto';
 import { networkInterfaces } from 'node:os';
 import path from 'node:path';
 import { relay } from './relay.mjs';
-import { data, python } from './runtime-paths.mjs';
+import { data, installed, python } from './runtime-paths.mjs';
 
 const root = import.meta.dirname;
 const lan = !process.argv.includes('--local');
@@ -21,7 +21,21 @@ const INNER = PORT + 10000;
 const DOOR = PORT + 10001;
 const wrangler = path.join(root, 'node_modules/wrangler/bin/wrangler.js');
 const tmp = path.join(data, 'helper/.tmp');
-const state = ['--persist-to', path.join(data, '.wrangler/state')]; // the songs and the party
+// Wrangler keeps its scratch files (.wrangler/tmp) beside its configuration. Installed, it gets a copy of the
+// configuration in the data folder, pointing back here, so nothing is written inside the app (runtime-paths.mjs).
+function config() {
+  if (!installed) return [];
+  const c = JSON.parse(readFileSync(path.join(root, 'wrangler.jsonc'), 'utf8').replace(/^\s*\/\/.*$/gm, ''));
+  delete c.$schema;
+  c.main = path.join(root, c.main);
+  c.assets.directory = path.join(root, c.assets.directory);
+  for (const d of c.d1_databases) d.migrations_dir = path.join(root, d.migrations_dir);
+  const file = path.join(data, 'wrangler.json');
+  mkdirSync(data, { recursive: true });
+  writeFileSync(file, JSON.stringify(c, null, 2));
+  return ['--config', file];
+}
+const state = [...config(), '--persist-to', path.join(data, '.wrangler/state')]; // the songs and the party
 
 if (!existsSync(wrangler) || !existsSync(python)) {
   console.error('OpenSing isn’t installed yet. Follow the install steps in README.md.');
