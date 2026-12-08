@@ -2,7 +2,8 @@
 # signs nothing, so it has no approval step. Started by hand with the numbers of the two signing runs (the number at
 # the end of a run's address).
 #
-# - A fresh install: the whole first start, the party's pages, the helper, and one short song made.
+# - A fresh install: the whole first start, the party's pages, the helper, and one short song made (on the Mac; on
+#   Windows, only that the song maker loads, since these machines have no graphics card).
 # - The app updating itself from a pretend release (OPENSING_TEST_FEED): refused when it isn't signed by StreetCoding,
 #   installed when it is.
 # - An update from the newest release to this build, with that release's own updater. Releases before 0.2.5 can't be
@@ -70,14 +71,16 @@ jobs:
           Select-String -Path $log -Pattern 'Graphics card|Connected to the party' | ForEach-Object { $_.Line }
           taskkill /PID (Get-Content app.pid) /T /F
 
-      - name: A short song is made
+      # No song is made here: without a graphics card one takes hours (14 minutes for each of 7 pieces of a 30 second
+      # clip, 2026-12-08). The Mac job makes one. This checks that what a song needs was installed and loads.
+      - name: What a song needs is installed and loads
         run: |
           $root = "$env:LOCALAPPDATA\Programs\opensing\resources\app"
           $env:OPENSING_DATA = "$env:LOCALAPPDATA\OpenSing"
           $env:PATH = "$root\runtime\ffmpeg;$env:PATH"
-          $env:PYTHONUTF8 = '1'
-          & "$env:LOCALAPPDATA\OpenSing\python\Scripts\python.exe" test/release/song.py "$root\helper"
-          if ($LASTEXITCODE) { throw 'The song was not made' }
+          ffmpeg -version | Select-Object -First 1
+          & "$env:LOCALAPPDATA\OpenSing\python\Scripts\python.exe" -c "import sys; sys.path.insert(0, sys.argv[1]); import make, torch, torchaudio, onnxruntime, soundfile; from audio_separator.separator import Separator; print('torch', torch.__version__, '| the song maker loads')" "$root\helper"
+          if ($LASTEXITCODE) { throw 'The song maker does not load' }
 
       - name: An update that isn't signed by StreetCoding is refused
         run: |
