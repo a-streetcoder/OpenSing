@@ -10,6 +10,10 @@
 #   pointed at a pretend release: on Windows the new installer is then run the way their updater runs it, and on a Mac
 #   (which didn't update itself before 0.2.5) the job says so and stops.
 #
+# CLEAN: these steps run in PowerShell 7, which leaves its own module folders in PSModulePath. An app started from
+# here hands that on to Windows PowerShell, which then can't load its own commands, and the updater's signature
+# check comes back empty (seen 2026-12-08). So the app is started without it, as from the Start menu.
+#
 # Not tested here: the timing of the words (the test song has none), microphones, and a song on a real graphics card.
 name: Release test
 
@@ -59,7 +63,8 @@ jobs:
 
       - name: First start, with the whole download
         run: |
-          (Start-Process $env:APP -ArgumentList '--local', '--remote-debugging-port=9333' -PassThru).Id > app.pid
+          $clean = @{ Environment = @{ PSModulePath = $null } } # see CLEAN at the top
+          (Start-Process $env:APP -ArgumentList '--local', '--remote-debugging-port=9333' -PassThru @clean).Id > app.pid
           ${{ env.DRIVE }} wait 8787 ${{ env.FIRST_START }}
 
       - name: The party's pages answer and the helper has joined
@@ -84,13 +89,14 @@ jobs:
 
       - name: An update that isn't signed by StreetCoding is refused
         run: |
+          $clean = @{ Environment = @{ PSModulePath = $null } } # see CLEAN at the top
           New-Item -ItemType Directory bad | Out-Null
           $exe = (Get-ChildItem new -Recurse -Filter OpenSing-Setup-*.exe)[0]
           Copy-Item $exe.FullName "bad\$($exe.Name)"
           Add-Content "bad\$($exe.Name)" 'x' # one more byte: the signature no longer matches the file
           $feed = Start-Process node -ArgumentList 'test/release/drive.mjs', 'feed', 'bad', '8765' -PassThru
           $env:OPENSING_TEST_FEED = 'http://127.0.0.1:8765/latest.json'
-          (Start-Process $env:APP -ArgumentList '--local', '--remote-debugging-port=9333' -PassThru).Id > app.pid
+          (Start-Process $env:APP -ArgumentList '--local', '--remote-debugging-port=9333' -PassThru @clean).Id > app.pid
           ${{ env.DRIVE }} click 9333 300 Update now
           ${{ env.DRIVE }} text 9333 900 signed by StreetCoding
           ${{ env.DRIVE }} wait 8787 10
@@ -99,10 +105,11 @@ jobs:
 
       - name: A signed update installs, and OpenSing opens again by itself
         run: |
+          $clean = @{ Environment = @{ PSModulePath = $null } } # see CLEAN at the top
           $exe = (Get-ChildItem new -Recurse -Filter OpenSing-Setup-*.exe)[0]
           Start-Process node -ArgumentList 'test/release/drive.mjs', 'feed', $exe.DirectoryName, '8765'
           $env:OPENSING_TEST_FEED = 'http://127.0.0.1:8765/latest.json'
-          $old = (Start-Process $env:APP -ArgumentList '--local', '--remote-debugging-port=9333' -PassThru).Id
+          $old = (Start-Process $env:APP -ArgumentList '--local', '--remote-debugging-port=9333' -PassThru @clean).Id
           ${{ env.DRIVE }} click 9333 300 Update now
           for ($i = 0; $i -lt 180 -and (Get-Process -Id $old -ErrorAction SilentlyContinue); $i++) { Start-Sleep 5 }
           if (Get-Process -Id $old -ErrorAction SilentlyContinue) { throw 'OpenSing did not close to update' }
@@ -132,6 +139,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           OLD: ${{ inputs.old }}
         run: |
+          $clean = @{ Environment = @{ PSModulePath = $null } } # see CLEAN at the top
           netsh advfirewall firewall add rule name=OpenSing dir=in action=allow protocol=TCP localport=8787 | Out-Null
           if (-not $env:OLD) { $env:OLD = gh release view --repo $env:GITHUB_REPOSITORY --json tagName --jq .tagName }
           "Updating from $env:OLD"
@@ -142,7 +150,7 @@ jobs:
           $app = "$env:LOCALAPPDATA\Programs\opensing\OpenSing.exe"
           for ($i = 0; $i -lt 60 -and -not (Test-Path $app); $i++) { Start-Sleep 5 }
           "APP=$app" >> $env:GITHUB_ENV
-          $p = Start-Process $app -ArgumentList '--local' -PassThru
+          $p = Start-Process $app -ArgumentList '--local' -PassThru @clean
           ${{ env.DRIVE }} wait 8787 ${{ env.FIRST_START }}
           taskkill /PID $p.Id /T /F
           (Get-FileHash "$env:LOCALAPPDATA\OpenSing\.dev.vars").Hash > key.hash
@@ -150,10 +158,11 @@ jobs:
       - name: The release updates itself to this build
         if: env.OWN_UPDATER == 'True'
         run: |
+          $clean = @{ Environment = @{ PSModulePath = $null } } # see CLEAN at the top
           $exe = (Get-ChildItem new -Recurse -Filter OpenSing-Setup-*.exe)[0]
           Start-Process node -ArgumentList 'test/release/drive.mjs', 'feed', $exe.DirectoryName, '8765'
           $env:OPENSING_TEST_FEED = 'http://127.0.0.1:8765/latest.json'
-          $old = (Start-Process $env:APP -ArgumentList '--local', '--remote-debugging-port=9333' -PassThru).Id
+          $old = (Start-Process $env:APP -ArgumentList '--local', '--remote-debugging-port=9333' -PassThru @clean).Id
           ${{ env.DRIVE }} click 9333 300 Update now
           for ($i = 0; $i -lt 180 -and (Get-Process -Id $old -ErrorAction SilentlyContinue); $i++) { Start-Sleep 5 }
           if (Get-Process -Id $old -ErrorAction SilentlyContinue) { throw 'OpenSing did not close to update' }
