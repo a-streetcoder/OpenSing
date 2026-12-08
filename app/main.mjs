@@ -27,7 +27,9 @@ const icon = (ext) => path.join(import.meta.dirname, `icon.${ext}`);
 const loading = path.join(import.meta.dirname, 'loading.html');
 const FEED = 'a-streetcoder/OpenSing';
 const latest = async (repo) => {
-  const r = await fetch(`https://api.github.com/repos/${repo}/releases/latest`, { headers: { 'User-Agent': 'OpenSing' } });
+  // OPENSING_TEST_FEED is for trying an update before a release: an address that answers like GitHub's. What it offers
+  // must still be signed by StreetCoding, as any update must.
+  const r = await fetch(process.env.OPENSING_TEST_FEED || `https://api.github.com/repos/${repo}/releases/latest`, { headers: { 'User-Agent': 'OpenSing' } });
   if (!r.ok) throw new Error('Couldn’t reach GitHub. Check the internet connection and try again.');
   return r.json();
 };
