@@ -562,17 +562,18 @@ python helper/addons.py try <your folder> event song_started singer=Ann qid=2   
 In these, `singer=`, `qid=` (default 1: give each song its own), `as=Name` (a guest; `id=` too, for two guests with
 one name) and, for `song_ended`, `how=skipped` change what the add-on is told.
 python helper/addons.py try <your folder> <action> field=value other="two words"
-python helper/addons.py try <your folder> event singer_joined singer=Ann then queue as=Ann then queue as=Ann
+python helper/addons.py try <your folder> event singer_joined singer=Ann --then queue as=Ann --then queue as=Ann
 ```
 
-Several steps go in one call with `then` between them: they run in order on the add-on loaded once, so state kept in
-memory carries over between them, and each step's result is printed under `Step 1: ...`, `Step 2: ...`. The exit code
-is 1 if any step is wrong. A step's own words can't include `then` (it always splits); use one call for that step.
+Several steps go in one call with `--then` between them: they run in order on the add-on loaded once, so state kept in
+memory carries over between them, and each step's result is printed under `Step 1: ...`, `Step 2: ...` (with the
+values of its secret fields shown as `•••`). A step that fails, a choice that isn't there, or a press that crashes
+is wrong, the next steps still run, and the exit code is 1. A refusal with `opensing.Problem` is not wrong.
 
 Each prints the add-on's answer and checks its shape. `WRONG: ...` lines say what to fix, and the exit code is 1.
 An action that refuses with `opensing.Problem` prints its words and still counts as the right shape (exit code 0).
 
-Each `try` is a fresh process: state kept only in memory is gone by the next one (but not between its `then` steps), so keep what must last in
+Each `try` is a fresh process: state kept only in memory is gone by the next one, so keep what must last in
 `opensing.settings`. `try` prints every `show(...)`, `label(...)` and `join_address` the add-on calls, each `progress` line of a card
 action or a maker, and (with nothing after the folder) whether each maker says it is ready. A `status()`
 that fails, or an action name that doesn't exist, is reported as wrong.

@@ -64,10 +64,10 @@ python helper/addons.py try my-addon guest vote for=Ann as=Bob                  
 python helper/addons.py try my-addon host go say=Hello                           a host card button
 python helper/addons.py try my-addon now 5 singer=Ann as=Bob                     a choice on the song being sung
 python helper/addons.py try my-addon event song_started singer=Ann               as if it happened at the party
-python helper/addons.py try addons/banana-welcome event singer_joined singer=Ann then event queue_changed songs=1
+python helper/addons.py try addons/banana-welcome event singer_joined singer=Ann --then event queue_changed songs=1
 ```
 
-The last runs two steps in one go: put `then` between them. They run in order on the add-on loaded once, so what it
+The last runs two steps in one go: put `--then` between them. They run in order on the add-on loaded once, so what it
 keeps in memory carries over from one step to the next, as at a party, and each step's result is printed under its
 number.
 
