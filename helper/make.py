@@ -96,6 +96,46 @@ def is_duet(info):
     return len(singers_of(info)) > 1
 
 
+def lookup_duet(title, artist=""):
+    """Fallback lookup (MusicBrainz, then iTunes) to detect duets without false-positives on band names."""
+    t = re.sub(r'["\\]', " ", str(title or "")).strip()
+    if not t:
+        return False
+    a = re.sub(r'["\\]', " ", str(artist or "")).strip()
+    try:
+        import requests
+        q = f'recording:"{t}"' + (f' AND artist:"{a}"' if a else "")
+        r = requests.get(
+            "https://musicbrainz.org/ws/2/recording/",
+            params={"query": q, "fmt": "json", "limit": 3},
+            headers={"User-Agent": "OpenSing/0.2.5 (https://github.com/a-streetcoder/OpenSing)"},
+            timeout=4,
+        )
+        if r.ok:
+            recs = [rec for rec in (r.json().get("recordings") or []) if int(rec.get("score") or 0) >= 85]
+            if recs:
+                return any(len(rec.get("artist-credit") or []) > 1 for rec in recs)
+        it = requests.get(
+            "https://itunes.apple.com/search",
+            params={"term": f"{t} {a}".strip(), "entity": "song", "limit": 3},
+            timeout=4,
+        )
+        if it.ok:
+            tl = re.sub(r"[^a-z0-9]+", " ", t.lower().replace("'", "")).strip()
+            for item in it.json().get("results") or []:
+                track = str(item.get("trackName") or "")
+                tr_norm = re.sub(r"[^a-z0-9]+", " ", track.lower().replace("'", "")).strip()
+                if tl not in tr_norm and tr_norm not in tl:
+                    continue
+                it_artist = str(item.get("artistName") or "")
+                if re.search(r"\b(feat\.?|ft\.?|duet|with)\b", f"{track} {it_artist}", re.I):
+                    return True
+                return " & " in it_artist and "," not in it_artist and it_artist.lower() != a.lower()
+    except Exception as e:
+        logging.debug("Duet lookup skipped: %s", e)
+    return False
+
+
 # ---------- audio ----------
 
 def ffmpeg(*args):
@@ -962,7 +1002,7 @@ def make(folder, progress, original, info=None, title="", artist=""):
         raise SongError("Songs can be up to 10 minutes long")
     lap("audio")
 
-    duet = is_duet(info)
+    duet = is_duet(info) or lookup_duet(*wanted)
     duration = split(wav, folder, progress)
     lap("separate")
 
