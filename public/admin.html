@@ -966,6 +966,8 @@ function add(song) {
     $('find').close();
     $('q').value = '';
     type();
+    // On a phone the list is long and the queue is at the top; on a big screen, stay where the host was.
+    if (remote || matchMedia('(max-width: 700px)').matches) scrollTo({ top: 0 });
   };
   singerAt = -1;
   $('ask').showModal();
