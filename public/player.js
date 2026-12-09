@@ -5,11 +5,12 @@
 import { connect, voices } from '/party.js';
 
 export function soundPlayer(key, changed) {
-  let party, state = null, ac, master, leadGain, bvoxGain, fader, sources = [], startAt = 0, length = 0, loading = 0;
+  let party, state = null, ac, master, leadGain, bvoxGain, fader, sources = [], loadedBuffers = null, startAt = 0, length = 0, loading = 0;
   // off (not started), waiting (for a click), idle, loading, playing, paused, error, or moved (another page took over)
   let phase = 'off';
   let myTake = null; // the take this page has loaded
   let ended = false; // this take has finished, but the server may not know yet
+  let fading = false; // true while ending early with a fade-out
   let problem = '', reported = false, parts = [], duet = false, bvox = false, gap = null;
   const on = () => phase === 'playing' || phase === 'paused';
 
@@ -64,10 +65,39 @@ export function soundPlayer(key, changed) {
     return r;
   }
 
+  function startSources(offset = 0) {
+    if (!loadedBuffers || !ac) return;
+    silence();
+    const { backing, lead, backingVocals } = loadedBuffers;
+    const at = Math.min(Math.max(0, offset), Math.max(0, length - 0.15));
+    const when = ac.currentTime + 0.05;
+    startAt = when - at;
+    mix();
+    gap = null;
+    fader.gain.cancelScheduledValues(0);
+    fader.gain.setValueAtTime(1, ac.currentTime);
+    for (const [buffer, out] of [[backing, master], [lead, leadGain], [backingVocals, bvoxGain]]) {
+      if (!buffer) continue;
+      const s = ac.createBufferSource();
+      s.buffer = buffer;
+      s.connect(out);
+      s.start(when, at);
+      sources.push(s);
+    }
+    sources[0].onended = () => {
+      silence();
+      ended = true;
+      setPhase('idle');
+      tellEnded();
+    };
+  }
+
   async function playCurrent() {
     const cur = state.current, mine = ++loading;
     myTake = state.take;
     ended = false;
+    fading = false;
+    loadedBuffers = null;
     parts = []; duet = false; bvox = false; length = 0;
     mix();
     setPhase('loading');
@@ -86,26 +116,9 @@ export function soundPlayer(key, changed) {
       duet = words.lines.some((l) => l.who !== undefined);
       parts = duet ? voices(words.lines) : [];
       length = backing.duration;
-      startAt = ac.currentTime + 0.1;
-      mix();
-      gap = null;
-      fader.gain.cancelScheduledValues(0);
-      fader.gain.setValueAtTime(1, ac.currentTime);
       bvox = !!backingVocals;
-      for (const [buffer, out] of [[backing, master], [lead, leadGain], [backingVocals, bvoxGain]]) {
-        if (!buffer) continue;
-        const s = ac.createBufferSource();
-        s.buffer = buffer;
-        s.connect(out);
-        s.start(startAt);
-        sources.push(s);
-      }
-      sources[0].onended = () => {
-        silence();
-        ended = true;
-        setPhase('idle');
-        tellEnded();
-      };
+      loadedBuffers = { backing, lead, backingVocals };
+      startSources(0);
       setPhase('playing');
       follow(); // it may have been paused while loading
     } catch (e) {
@@ -115,7 +128,8 @@ export function soundPlayer(key, changed) {
 
   // The host ended the song early. Stopping the audio then ends the song as usual.
   function fadeOut() {
-    if (phase !== 'playing' || fader.gain.value < 1) return; // not playing, or already fading
+    if (phase !== 'playing' || fading || fader.gain.value < 1) return; // not playing, or already fading
+    fading = true;
     const end = ac.currentTime + 4;
     fader.gain.setValueAtTime(1, ac.currentTime);
     fader.gain.linearRampToValueAtTime(0, end);
@@ -132,7 +146,9 @@ export function soundPlayer(key, changed) {
       loading++; // drops a song that's still loading
       if (state.current && state.playing) return playCurrent();
       myTake = null;
+      loadedBuffers = null;
       ended = false;
+      fading = false;
       length = 0;
       setPhase('idle');
     } else if (ended) {
@@ -145,6 +161,11 @@ export function soundPlayer(key, changed) {
 
   function receive(m) {
     if (m.type === 'fade' && m.take === myTake) return fadeOut();
+    if (m.type === 'seek' && m.take === myTake && !fading && loadedBuffers && on() && Number.isFinite(m.pos)) {
+      startSources(m.pos);
+      report();
+      return;
+    }
     if (m.type !== 'state') return;
     state = m;
     mix();
