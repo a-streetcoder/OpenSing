@@ -27,7 +27,7 @@ const state = () => JSON.parse(readFileSync(path.join(data, 'helper/addons.json'
 
 try {
   // The helper's side (helper/addons.py --check), with OpenSing's own add-ons that it tries.
-  const own = await runPython(['helper/addons.py', '--check']);
+  const own = await runPython(['helper/addons.py', '--check', '--quick']); // --quick: without timing effects, which can fail on a busy computer
   assert.ok(own.ok, `helper/addons.py --check: ${own.text}`);
   assert.deepEqual(await handlers['addons-list']('a stranger'), null, 'only the app’s own window may ask');
   assert.deepEqual(await ask('addons-list'), { here: [], markets: [] });

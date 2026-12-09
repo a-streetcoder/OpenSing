@@ -11,6 +11,9 @@ const STATE = 'helper/.tmp/check-state';
 const KEY = readFileSync('.dev.vars', 'utf8').match(/^HOST_KEY=(.+)$/m)[1].trim();
 const WRANGLER = 'node_modules/wrangler/bin/wrangler.js';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+// The public id add-ons are given for a guest (src/index.js), and a queue as add-ons are told it.
+const guestId = (gid) => { let h = 5381; for (const c of gid) h = ((h * 33) ^ c.charCodeAt(0)) >>> 0; return `g${h.toString(36)}`; };
+const asTold = (queue) => queue.map(({ qid, song, title, artist, singer }) => ({ qid, song, title, artist, singer }));
 
 rmSync(STATE, { recursive: true, force: true });
 execFileSync(process.execPath, [WRANGLER, 'd1', 'migrations', 'apply', 'opensing', '--local', '--persist-to', STATE], {
@@ -180,6 +183,8 @@ try {
     guest: [{ id: 'vote', title: 'Cheer', note: 'Cheer for a singer.', fields: [{ name: 'for', label: 'Who' }], actions: [{ name: 'cheer', label: 'Cheer', primary: true, run: 'no' }] }] });
   await until(() => helper.closed === 4000, 'old helper replaced');
   await until(() => newer.log.some((m) => m.type === 'job' && m.id === A), 'job handed over');
+  const heard = (name) => newer.log.filter((m) => m.type === 'event' && m.name === name).map((m) => m.data);
+  assert.deepEqual(heard('queue_changed'), [asTold(tv.state.queue)], 'a helper that connects hears the queue as it is');
 
   assert.equal(newer.log.findLast((m) => m.type === 'job').where, 'computer', 'songs are made on this computer unless the host chose otherwise');
   await until(() => admin.state.machine?.gpu === 'Test card', 'admin sees the helper’s machine');
@@ -456,7 +461,6 @@ try {
   await until(() => bob.log.some((m) => m.type === 'error' && /taking requests/.test(m.text)), 'closed requests refused');
 
   // The host can add a song for someone without a phone, and move songs.
-  const heard = (name) => newer.log.filter((m) => m.type === 'event' && m.name === name).map((m) => m.data);
   const joinedBefore = heard('singer_joined').length;
   admin.send({ type: 'add', id: B, name: 'Nonna' });
   admin.send({ type: 'add', id: B, name: 'BOB' });
@@ -468,7 +472,7 @@ try {
   // Add-ons hear of a name the host added (Bob was here already), and of every change to the queue: the songs
   // waiting, in order, as guests see them, without anyone's id.
   await until(() => heard('queue_changed').at(-1)?.[0]?.qid === last.qid, 'add-ons hear of the move');
-  assert.deepEqual(heard('queue_changed').at(-1), tv.state.queue.map(({ qid, song, title, artist, singer }) => ({ qid, song, title, artist, singer })));
+  assert.deepEqual(heard('queue_changed').at(-1), asTold(tv.state.queue));
   assert.deepEqual(heard('singer_joined').slice(joinedBefore).map((s) => s.singer), ['Nonna'], 'a new name joins, a known one doesn’t');
   assert.match(heard('singer_joined').at(-1).singer_id, /^g[0-9a-z]+$/);
 
@@ -482,6 +486,14 @@ try {
   newer.send({ type: 'failed', id: A, error: 'No audio' });
   await until(() => given().includes(D), 'the queue goes first');
   assert.ok(!given().includes(C));
+  // Making progress and an add-on's label aren't changes to the queue, so add-ons aren't told of them.
+  const queues = heard('queue_changed').length, four = admin.state.queue.find((q) => q.song === D);
+  newer.send({ type: 'progress', id: D, step: 'Separating' });
+  newer.send({ type: 'label', addon: 'votes', qid: four.qid, text: '2 votes' });
+  await until(() => { const q = admin.state.queue.find((x) => x.qid === four.qid); return q?.job?.step === 'Separating' && q.labels?.includes('2 votes'); }, 'progress and a label');
+  newer.send({ type: 'label', addon: 'votes', qid: four.qid, text: '' });
+  await until(() => !admin.state.queue.find((x) => x.qid === four.qid).labels, 'the label taken off');
+  assert.equal(heard('queue_changed').length, queues, 'no queue_changed for progress or labels');
   admin.send({ type: 'set', hold: true });
   await until(() => admin.state.set.hold, 'on hold');
   newer.send({ type: 'done', id: D, title: 'Four', artist: '', duration: 10, lyrics: 'aligned' });
@@ -652,6 +664,15 @@ try {
   cat.ws.close();
   const catAgain = await client({ role: 'guest', gid: 'cat-cat-cat-cat-1', name: 'Cat', code: CODE });
   await until(() => catAgain.state, 'a guest who joined gets back in');
+  // A very long queue reaches add-ons cut short, small enough for the helper to take (64,000 bytes a message).
+  const Z = 'zzzzzzzzzzz', long = '🍌'.repeat(75);
+  for (let i = 0; i < 100; i++) admin.send({ type: 'add', id: Z, title: long, artist: long, name: 'Nonna' });
+  await until(() => admin.state.queue.length >= 100, 'a hundred songs added');
+  await sleep(300);
+  const big = newer.log.findLast((m) => m.type === 'event' && m.name === 'queue_changed');
+  assert.ok(Buffer.byteLength(JSON.stringify(big)) < 50_000 && big.data.length > 50 && big.data.length < admin.state.queue.length, `cut to ${big.data.length} songs`);
+  assert.deepEqual(big.data, asTold(admin.state.queue).slice(0, big.data.length), 'its first songs');
+  newer.send({ type: 'failed', id: Z, error: 'Not a real song' }); // so it isn't left being made after the new party
   admin.send({ type: 'newSession', code: 'ab' });
   admin.send({ type: 'newSession', code: 'x'.repeat(13) });
   await sleep(300);
@@ -673,7 +694,7 @@ try {
   await until(() => gus.state && admin.state.singers.includes('Gus'), 'the new code works');
   assert.equal(gus.state.sessionStarted, admin.state.session.started);
   await until(() => heard('singer_joined').at(-1)?.singer === 'Gus', 'add-ons hear Gus join');
-  assert.deepEqual(heard('singer_joined').slice(joinedSoFar).map((s) => s.singer), ['Gus'], 'Cat coming back, or Fay kept out, isn’t a new singer');
+  assert.deepEqual(heard('singer_joined').slice(joinedSoFar), [{ singer: 'Gus', singer_id: guestId('gus-gus-gus-gus-1') }], 'Cat coming back, or Fay kept out, isn’t a new singer');
   assert.deepEqual(heard('queue_changed').at(-1), [], 'the new party’s queue is empty');
   gus.ws.close();
 

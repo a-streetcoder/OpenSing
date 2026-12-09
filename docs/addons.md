@@ -31,7 +31,7 @@ Each of these is a complete add-on:
 |---|---|
 | `examples/addons/hello` | A card with a setting, a store with one short song, an event |
 | `addons/fireworks` | Applause when a song starts and fireworks when it ends: events, bursts, an animation of its own on the TV |
-| `addons/banana-welcome` | Bananas for every new singer and a count of the songs waiting: `singer_joined`, `queue_changed`, words on the TV |
+| `addons/banana-welcome` | A banana for every new singer and a count of the songs waiting: `singer_joined`, `queue_changed`, words on the TV |
 | `addons/tremolo` | A voice effect, a preset that uses it, a slider on its card |
 | `addons/lrc-songs` | Several parts in one: a file type, a place to find lyrics, a last step, two switches |
 
@@ -553,10 +553,8 @@ opensing.on("song_made", lambda song: ...)   # a song was just made, or supplied
 
 Handlers run in the helper's own threads, so start a thread of your own for anything slow.
 
-`singer_joined` comes once for each new singer: a guest joining from their phone, or a name the host (or a guest)
-adds a song for. A phone that comes back isn't new. `queue_changed` comes whenever the queue changes, and when the
-helper starts; it can come again with the same queue. These two arrive one at a time, in the order they happened, so
-the last queue you hear is the queue now.
+A name the host added who later joins from their own phone is a second `singer_joined`, as the party keeps them as
+two. A singer who joins while the helper is off isn't told again later. A very long queue is cut to its first songs.
 
 ### A card
 

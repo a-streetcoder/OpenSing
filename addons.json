@@ -16,12 +16,12 @@
     {
       "name": "banana-welcome",
       "title": "Banana welcome",
-      "description": "A burst of bananas on the TV for every new singer, and a count of the songs waiting in the bunch.",
+      "description": "A banana on the TV for every new singer, and a count of the songs waiting in the bunch.",
       "version": "1.0.0",
       "path": "addons/banana-welcome",
       "files": {
-        "addon.json": "53aa0c33aadb7ea9dd2da9ed44364db66a7d843e1603b94387168184043f1ad7",
-        "addon.py": "d4241ce26fa5ffdc254ab679557f34a47117268d2e9eeeaf7f3d26a1651f2be0"
+        "addon.json": "261cc0ec3659f82092cbb1fdea29d10f89b00ff887acab08ee306a904ffc9549",
+        "addon.py": "f8c49e736b4b8fdfcfa80d45adf99bb04478179e299e11691e97fa2730cccf2d"
       }
     },
     {

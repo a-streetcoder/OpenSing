@@ -430,9 +430,10 @@ class Helper:
                             self.spawn(self.files(m))
                         elif m["type"] == "event" and m.get("name") in ("song_started", "song_ended"):  # from the party
                             self.spawn(asyncio.to_thread(addons.emit, m["name"], m.get("data") or {}))
-                        elif m["type"] == "event" and m.get("name") in ("singer_joined", "queue_changed"):
-                            # One after another, in the order they came, so the newest queue is the one heard last.
-                            asyncio.get_running_loop().run_in_executor(IN_ORDER, addons.emit, m["name"], m.get("data"))
+                        elif m["type"] == "event" and m.get("name") in ("singer_joined", "queue_changed", "party_started"):
+                            # One after another, in the order they came: the newest queue is the one heard last, and a
+                            # new party can't overtake someone joining it.
+                            asyncio.get_running_loop().run_in_executor(IN_ORDER, addons.emit, m["name"], *([] if m["name"] == "party_started" else [m.get("data")]))
                         elif m["type"] == "event" and m.get("name") == "song_removed":
                             _saved["ids"].discard((m.get("data") or {}).get("id"))
                             self.spawn(asyncio.to_thread(addons.emit, "song_removed", m.get("data") or {}))
@@ -441,8 +442,6 @@ class Helper:
                             addons.lists_now = data.get("lists") or []
                             if not data.get("hello"):  # at hello it is only so opensing.lists() is right
                                 self.spawn(asyncio.to_thread(addons.emit, "lists_changed", addons.lists_now))
-                        elif m["type"] == "event" and m.get("name") == "party_started":
-                            self.spawn(asyncio.to_thread(addons.emit, "party_started"))
                         elif m["type"] == "requested":  # a guest asked for a song: add-ons that listen are told
                             self.spawn(asyncio.to_thread(addons.requested, m.get("request") or {}))
                         elif m["type"] == "guest":  # a guest pressed a button on an add-on's card

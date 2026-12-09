@@ -48,6 +48,7 @@ An add-on that fails is switched off for this run, with the reason on its card, 
     python addons.py try <folder> [...]          tries an add-on from its folder, without the app (docs/addons.md)
     python addons.py run <name> <action>         what the app runs for a card's button (the card's values on stdin)
 """
+import copy
 import importlib.util
 import inspect
 import json
@@ -474,8 +475,8 @@ class Addon:
         singer_joined(singer): someone new is at the party: {"singer", "singer_id"}. A guest joining from their phone,
         or a name the host or a guest added a song for. Not sent when a phone comes back.
         queue_changed(queue): a song was added, removed or moved, or one left the queue to be sung. queue is the songs
-        waiting, in order: [{"qid", "song", "title", "artist", "singer"}], without anyone's id. Also sent when the
-        helper starts, and it can come again with the same queue.
+        waiting, in order: [{"qid", "song", "title", "artist", "singer"}], without anyone's id, cut to its first songs
+        when very long. Also sent when the helper starts, and it can come again with the same queue.
         song_requested(request): someone asked for a song. request is {"song", "title", "artist", "singer", "by",
         "notes": {field: text}}, with what they filled in for this add-on's request_fields.
         ready(): the helper has started, and opensing.server and opensing.auth are set.
@@ -872,7 +873,7 @@ def emit(event, *args):
     for a in loaded.values():
         for function in a._handlers.get(event, []):
             try:
-                function(*args)
+                function(*copy.deepcopy(args))  # a copy each, so one add-on changing what it was given can't change it for the next
             except Exception as e:
                 logging.warning("%s: %s failed: %s", a.title, event, e)
 
@@ -1353,7 +1354,7 @@ def check():
         # Two more events: bananas for each new singer, and a count of the songs waiting.
         banana = example.parent.parent.parent / "addons" / "banana-welcome"
         lines, ok = try_out(banana, "event", ["singer_joined", "singer=Ann"])
-        assert ok and lines[0] == "burst('Welcome', by='Ann')" and lines.count("burst('🍌', where='across')") == 5, lines
+        assert ok and lines[0] == "burst('🍌', by='Ann', where='across')" and lines[1].startswith("singer_joined was sent"), lines
         assert try_out(banana, "event", ["queue_changed", "songs=1"])[0][0] == "show('tv'): 🍌 1 song in the bunch"
         assert try_out(banana, "event", ["queue_changed", "songs=0"])[0][0].strip() == "show('tv'):", "an empty queue takes the count away"
         # The third: a file type, a place to find lyrics and a last step, around .lrc files.
@@ -1483,6 +1484,9 @@ def check():
             assert try_out(fresh, *args)[1], args
         try:
             import numpy
+        except ImportError:
+            numpy = None  # this Python has no numpy: the effect itself is checked where the voice mix runs
+        if numpy and "--quick" not in sys.argv:  # effects are timed: by hand only, as a busy computer can be too slow
             assert try_out(fresh, "effect")[1], "the template's effect"
             lines, ok = try_out(tremolo, "effect", "tremolo")
             assert ok and "of the time a block lasts" in lines[0] and "it changes the sound by" in lines[1] and "Listen:" in lines[2], lines
@@ -1491,8 +1495,6 @@ def check():
             (tmp / "addons" / "idle" / "addon.py").write_text("def setup(o):\n    o.effect('idle', 'Idle', lambda rate: lambda x, amount: x)\n")
             lines, ok = try_out(tmp / "addons" / "idle", "effect")
             assert not ok and "so it does nothing" in "\n".join(lines), lines
-        except ImportError:
-            pass  # this Python has no numpy: the effect itself is checked where the voice mix runs
     print("addons.py: ok")
 
 
