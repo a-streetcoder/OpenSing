@@ -156,9 +156,12 @@ export function status(q) {
 
 // Stays connected, and says hello again after every reconnect.
 export function connect(hello, onMessage, onLink) {
-  let ws, closed = false;
+  let ws, closed = false, timer = null, openedAt = 0;
   let wait = 500;
   const open = () => {
+    clearTimeout(timer);
+    timer = null;
+    openedAt = Date.now();
     ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/api/party`);
     ws.onopen = () => {
       wait = 500;
@@ -170,10 +173,21 @@ export function connect(hello, onMessage, onLink) {
       onLink(false, e.code);
       // Closed here, wrong host key, another page took over, a guest not let in, or a new session started.
       if (closed || [4000, 4001, 4002, 4003].includes(e.code)) return;
-      setTimeout(open, wait);
+      clearTimeout(timer);
+      timer = setTimeout(open, wait);
       wait = Math.min(wait * 2, 8000);
     };
   };
+  const reconnect = () => {
+    if (closed || ws?.readyState === WebSocket.OPEN) return;
+    if (ws?.readyState === WebSocket.CONNECTING && Date.now() - openedAt < 2000) return;
+    wait = 500;
+    try { ws?.close(); } catch { /* ignore */ }
+    open();
+  };
+  const onWake = () => { if (document.visibilityState === 'visible') reconnect(); };
+  document.addEventListener('visibilitychange', onWake);
+  addEventListener('online', reconnect);
   open();
   return {
     send(msg) {
@@ -181,8 +195,12 @@ export function connect(hello, onMessage, onLink) {
       ws.send(JSON.stringify(msg));
       return true;
     },
+    reconnect,
     close() {
       closed = true;
+      clearTimeout(timer);
+      document.removeEventListener('visibilitychange', onWake);
+      removeEventListener('online', reconnect);
       ws.close();
     },
   };

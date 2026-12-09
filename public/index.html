@@ -212,13 +212,17 @@ const fromQr = new URLSearchParams(location.hash.slice(1)).get('code');
 if (fromQr) { store.set('code', codeOf(fromQr)); history.replaceState(null, '', location.pathname); }
 
 let letIn = false; // has the server let this connection in yet
-let party, name = store.get('name') || '', state = { queue: [], pending: [], current: null, helper: false }, searching, sayTimer, asked = '';
+let party, name = store.get('name') || '', state = { queue: [], pending: [], current: null, helper: false }, searching, sayTimer, asked = '', pendingAdd = null;
 // Guests who joined before they could choose a colour keep the one the party gave them.
 let colour = /^[0-5]$/.test(store.get('colour')) ? Number(store.get('colour')) : null;
 
 // Messages go inside the window when it's open, because it covers the page.
 const place = () => ($('ask').open ? $('ask') : document.body).append($('status'));
-$('ask').onclose = place;
+$('ask').onclose = () => {
+  pendingAdd = null;
+  $('askGo').disabled = false;
+  place();
+};
 function say(text, keep) {
   place();
   $('status').textContent = text;
@@ -307,8 +311,17 @@ function ask(song) {
     e.preventDefault();
     const { who, colour } = $('askForm').elements;
     const notes = Object.fromEntries([...$('askMore').querySelectorAll('[data-note]')].map((b) => [b.dataset.note, b.value]));
-    if (!party.send({ type: 'add', id: song.id, title: song.title, artist: song.artist, name: who.value.trim(), colour: Number(colour.value), notes })) return offline();
-    $('ask').close();
+    const payload = { type: 'add', id: song.id, title: song.title, artist: song.artist, name: who.value.trim(), colour: Number(colour.value), notes };
+    if (party?.send(payload)) {
+      pendingAdd = null;
+      $('ask').close();
+      return;
+    }
+    pendingAdd = payload;
+    $('askGo').disabled = true;
+    $('askGo').textContent = 'Reconnecting…';
+    say('Reconnecting… your song will be added automatically.', true);
+    party?.reconnect?.();
   };
   $('ask').showModal();
 }
@@ -372,6 +385,11 @@ function receive(m) {
     if (moreGels(m.gels)) colourBoxes();
     if (!letIn) { letIn = true; saved.load(); }
     state = m;
+    if (pendingAdd && party?.send(pendingAdd)) {
+      pendingAdd = null;
+      $('askGo').disabled = false;
+      $('ask').close();
+    }
     if (colour === null) {
       colour = m.colour;
       if ($('join').hidden) paint(document.documentElement, colour);
