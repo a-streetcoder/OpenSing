@@ -221,10 +221,12 @@ const place = () => ($('ask').open ? $('ask') : document.body).append($('status'
 const askLabel = () => { $('askGo').textContent = state.requests === 'ask' ? 'Ask the host' : 'Add song'; };
 // Closing the window drops a song still waiting to be resent. Cancel does it at once, as a state could arrive
 // before the close event and send it.
+const waiting = 'Reconnecting… your song will be added automatically.';
 const dropAdd = () => {
   pendingAdd = null;
   $('askGo').disabled = false;
   askLabel();
+  if ($('status').textContent === waiting) say(letIn ? '' : 'Reconnecting…', true); // no song is coming any more
 };
 $('ask').oncancel = dropAdd; // Escape
 $('ask').onclose = () => {
@@ -323,7 +325,8 @@ function ask(song) {
     const { who, colour } = $('askForm').elements;
     const notes = Object.fromEntries([...$('askMore').querySelectorAll('[data-note]')].map((b) => [b.dataset.note, b.value]));
     const payload = { type: 'add', id: song.id, title: song.title, artist: song.artist, name: who.value.trim(), colour: Number(colour.value), notes };
-    if (party?.send(payload)) {
+    // Only once this connection's first state has come: it says whether the host started a new session meanwhile.
+    if (letIn && party?.send(payload)) {
       pendingAdd = null;
       $('ask').close();
       return;
@@ -331,7 +334,7 @@ function ask(song) {
     pendingAdd = { payload, session: state.sessionStarted }; // only for the session it was asked in
     $('askGo').disabled = true;
     $('askGo').textContent = 'Reconnecting…';
-    say('Reconnecting… your song will be added automatically.', true);
+    say(waiting, true);
     party?.reconnect?.();
   };
   $('ask').showModal();
