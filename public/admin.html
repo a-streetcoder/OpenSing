@@ -392,6 +392,8 @@
   @media (max-width: 999px) { .cards { grid-template-columns: minmax(0, 1fr); } }
   /* Cards from add-ons on the Live tab. OpenSing lays them out, each in a box of its own, so none runs into the next. */
   #hostCards { display: grid; gap: 14px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); align-items: start; }
+  #hostTitle { cursor: pointer; color: var(--gel); font: 800 1.35rem/1.15 var(--display); font-stretch: 92%; }
+  #hostDetails[open] > summary { margin-bottom: 12px; }
   .hostCard { display: grid; gap: 8px; min-width: 0; padding: 12px 14px 16px; border: 3px solid #000; background: rgb(0 0 0 / .18); }
   .hostCard h3 { font: 800 1.05rem/1.15 var(--display); font-stretch: 92%; color: var(--pale); }
   .hostCard p:empty { display: none; }
@@ -518,8 +520,10 @@
   <!-- Cards from the host's add-ons, to use during the party (helper/addons.py: opensing.host_card). Here, and so in
        admin on a phone too. -->
   <div class="group" id="hostGroup" hidden>
-    <h2>Add-ons</h2>
-    <div id="hostCards"></div>
+    <details id="hostDetails">
+      <summary id="hostTitle">Add-ons</summary>
+      <div id="hostCards"></div>
+    </details>
   </div>
   <div class="group">
     <h2>Played and removed</h2>
@@ -859,6 +863,7 @@ function showHostCards() {
   if (drawn === hostDrawn) return;
   hostDrawn = drawn;
   $('hostGroup').hidden = !cards.length;
+  $('hostTitle').textContent = cards.length ? `Add-ons (${cards.length})` : 'Add-ons';
   $('hostCards').replaceChildren(...cards.map((c) => {
     const form = document.createElement('form');
     form.className = 'row';
