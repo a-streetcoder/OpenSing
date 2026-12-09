@@ -966,6 +966,7 @@ function add(song) {
     $('find').close();
     $('q').value = '';
     type();
+    scrollTo({ top: 0, behavior: 'smooth' });
   };
   singerAt = -1;
   $('ask').showModal();
