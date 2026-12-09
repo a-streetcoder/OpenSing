@@ -5,7 +5,7 @@
 import { connect, voices } from '/party.js';
 
 export function soundPlayer(key, changed) {
-  let party, state = null, ac, master, leadGain, bvoxGain, fader, sources = [], startAt = 0, length = 0, loading = 0;
+  let party, state = null, ac, master, leadGain, bvoxGain, fader, pitchNode = null, pitchReady = null, sources = [], startAt = 0, length = 0, loading = 0;
   // off (not started), waiting (for a click), idle, loading, playing, paused, error, or moved (another page took over)
   let phase = 'off';
   let myTake = null; // the take this page has loaded
@@ -41,6 +41,8 @@ export function soundPlayer(key, changed) {
     if (!ac || !state) return;
     master.gain.setTargetAtTime(state.set.volume / 100, ac.currentTime, 0.03);
     bvoxGain.gain.setTargetAtTime(state.set.bvox / 100, ac.currentTime, 0.03);
+    const param = pitchNode?.parameters?.get('semitones');
+    if (param) param.setValueAtTime(state.current?.key ?? 0, ac.currentTime);
     const now = ac.currentTime, gain = leadGain.gain;
     gain.cancelScheduledValues(now);
     if (!parts.length) return gain.setTargetAtTime(state.set.lead / 100, now, 0.03);
@@ -73,6 +75,7 @@ export function soundPlayer(key, changed) {
     setPhase('loading');
     try {
       await ac.resume();
+      await pitchReady;
       const sound = (name, optional) => getFile(cur.song, name, optional).then((r) => r && r.arrayBuffer()).then((b) => b && ac.decodeAudioData(b));
       // Backing vocals have their own track in songs made since 2026-12-01. In older ones they're in backing.m4a.
       const [backing, lead, words, backingVocals] = await Promise.all([
@@ -177,6 +180,24 @@ export function soundPlayer(key, changed) {
       fader.connect(ac.destination);
       leadGain.connect(master);
       bvoxGain.connect(master);
+      pitchReady = (async () => {
+        if (!ac.audioWorklet) return;
+        const [wasmBytes] = await Promise.all([
+          fetch('/vendor/rubberband.wasm').then((r) => r.arrayBuffer()),
+          ac.audioWorklet.addModule('/pitch-worklet.js'),
+        ]);
+        const wasmModule = await WebAssembly.compile(wasmBytes);
+        pitchNode = new AudioWorkletNode(ac, 'pitch-shift', {
+          numberOfInputs: 1,
+          numberOfOutputs: 1,
+          outputChannelCount: [2],
+          processorOptions: { wasmModule },
+        });
+        master.disconnect(fader);
+        master.connect(pitchNode);
+        pitchNode.connect(fader);
+        mix();
+      })().catch(() => {});
       ac.onstatechange = () => { if (phase === 'waiting' && ac.state === 'running') take(); };
     }
     if (ac.state === 'running') return take();

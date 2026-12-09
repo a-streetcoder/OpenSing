@@ -489,6 +489,9 @@
         <div class="mix" title="For a TV that shows the picture late, like a Chromecast. The words on TVs move earlier by this much."><span class="name">TV delay</span>
           <div class="gap step" role="group" aria-label="TV delay"><button type="button" data-step="screenDelay" data-by="-1" aria-label="TV delay down">−</button><output id="screenDelayOut" aria-live="polite"></output><button type="button" data-step="screenDelay" data-by="1" aria-label="TV delay up">+</button></div>
           <input id="screenDelay" type="range" min="0" max="3000" step="50" hidden></div>
+        <div class="mix" id="keyMix"><span class="name">Song key</span>
+          <div class="gap step" role="group" aria-label="Song key"><button type="button" id="liveKeyDown" aria-label="Key down">−</button><output id="liveKeyOut" aria-live="polite">0</output><button type="button" id="liveKeyUp" aria-label="Key up">+</button></div>
+        </div>
         </div>
         <div class="mixrow" id="songMix" hidden>
         <div class="mix" id="solo"><label for="lead">Lead vocal <output id="leadOut"></output></label><input id="lead" type="range" min="0" max="100"></div>
@@ -671,6 +674,7 @@
       <ul id="askSingers" role="listbox" aria-label="Singers so far" hidden></ul>
     </div>
     <p id="askOld" class="note" hidden><i>Made the old way.</i> It can be made again while it waits its turn: it plays as it is if its turn comes first.</p>
+    <div class="row" style="align-items:center;gap:10px"><label for="askKey">Key</label><button type="button" id="askKeyDown" aria-label="Lower key" style="min-width:44px;min-height:44px;touch-action:manipulation">−</button><output id="askKeyOut" style="display:inline-block;width:5.5ch;min-width:5.5ch;text-align:center;font-variant-numeric:tabular-nums">0</output><button type="button" id="askKeyUp" aria-label="Raise key" style="min-width:44px;min-height:44px;touch-action:manipulation">+</button><input id="askKey" type="hidden" value="0"></div>
     <div class="row"><button type="button" id="askCancel" class="cancel">Cancel</button><button type="button" id="askAgain" hidden>Add and make again</button><button class="primary">Add</button></div>
   </form>
 </dialog>
@@ -878,8 +882,9 @@ function showHostCards() {
   }));
 }
 
+const fmtKey = (k) => (k > 0 ? `+${k}` : String(k || 0));
 // What the guest filled in for the fields add-ons added to a request, after the row's own line.
-const withNotes = (q, text) => [text, ...(q.labels ?? []), ...(q.notes ?? []).map((n) => `${n.label}: ${n.text}`)].filter(Boolean).join(' · ');
+const withNotes = (q, text) => [text, q.key ? `Key ${fmtKey(q.key)}` : '', ...(q.labels ?? []), ...(q.notes ?? []).map((n) => `${n.label}: ${n.text}`)].filter(Boolean).join(' · ');
 
 function queueRow(q, n, list) {
   const about = `${q.singer}, ${q.title}`;
@@ -950,17 +955,28 @@ function pendingRow(q) {
   });
 }
 
+function setAskKey(k) {
+  const clamped = Math.max(-12, Math.min(12, Math.round((Number(k) || 0) * 2) / 2));
+  $('askKey').value = String(clamped);
+  $('askKeyOut').textContent = fmtKey(clamped);
+  $('askKeyDown').disabled = clamped <= -12;
+  $('askKeyUp').disabled = clamped >= 12;
+}
+$('askKeyDown').onclick = () => setAskKey(Number($('askKey').value) - 0.5);
+$('askKeyUp').onclick = () => setAskKey(Number($('askKey').value) + 0.5);
+
 // Every song asks who's singing it.
 function add(song) {
   $('askSong').textContent = full(song);
   $('askForm').reset();
+  setAskKey(0);
   // A song made the old way can be made again as it is added: the second button, there only for those.
   $('askOld').hidden = $('askAgain').hidden = !song.old;
   $('askAgain').onclick = () => { if ($('askForm').reportValidity()) { remade = true; $('askForm').requestSubmit(); } };
   let remade = false;
   $('askForm').onsubmit = (e) => {
     e.preventDefault();
-    if (!send({ type: 'add', id: song.id, title: song.title, artist: song.artist, name: $('askName').value.trim() })) return;
+    if (!send({ type: 'add', id: song.id, title: song.title, artist: song.artist, name: $('askName').value.trim(), key: Number($('askKey').value) })) return;
     if (remade) send({ type: 'remake', id: song.id });
     $('ask').close();
     $('find').close();
@@ -1672,6 +1688,13 @@ function show() {
 
   for (const id of ['auto', 'hold']) $(id).checked = set[id];
   for (const id of Object.keys(UNITS)) if (performance.now() - (moved[id] ?? -1e4) > 1000) $(id).value = set[id];
+  const curKey = cur?.key ?? 0;
+  $('liveKeyOut').textContent = fmtKey(curKey);
+  $('liveKeyOut').style.fontVariantNumeric = 'tabular-nums';
+  $('liveKeyDown').disabled = !cur || curKey <= -12;
+  $('liveKeyUp').disabled = !cur || curKey >= 12;
+  $('liveKeyDown').onclick = () => cur && send({ type: 'setKey', qid: cur.qid, key: curKey - 0.5 });
+  $('liveKeyUp').onclick = () => cur && send({ type: 'setKey', qid: cur.qid, key: curKey + 0.5 });
   showMix();
   for (const b of $('requests').children) b.setAttribute('aria-pressed', b.dataset.mode === set.requests);
   $('requestsText').textContent = REQUESTS[set.requests][1];

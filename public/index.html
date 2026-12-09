@@ -90,6 +90,11 @@
   li span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; } /* some songs credit a whole cast */
   li small { font-size: .9rem; }
   #songs li:not(.note), #results li, #files li { padding: 14px 4px 14px 0; border-top: 2px solid color-mix(in srgb, var(--pale) 28%, transparent); }
+  .key-row { display: inline-flex; align-items: center; gap: 12px; }
+  .key-row button { min-width: 56px; min-height: 52px; padding: 0; font-size: 1.5rem; font-weight: 700; touch-action: manipulation; flex: 0 0 auto; }
+  .key-val { width: 5.5ch; min-width: 5.5ch; text-align: center; font-weight: 700; font-size: 1.25rem; font-variant-numeric: tabular-nums; flex: 0 0 auto; }
+  .key-acts { display: inline-flex; align-items: center; gap: 6px; }
+  .key-acts button { min-width: 48px; min-height: 44px; touch-action: manipulation; }
   .note { display: block; }
 
   /* Full colour blocks, like Warm up on the TV. Your own songs have a border and a shadow. */
@@ -191,6 +196,15 @@
       <input id="askName" name="who" maxlength="24" autocomplete="off" required pattern=".*\S.*" title="Enter a name">
     </div>
     <fieldset class="colours"><legend>Colour on the TV</legend></fieldset>
+    <div>
+      <label for="askKey">Key adjustment</label>
+      <div class="key-row">
+        <button type="button" class="plain" id="keyDown" aria-label="Lower key by 0.5 semitones">−</button>
+        <span id="askKeyVal" class="key-val">0</span>
+        <button type="button" class="plain" id="keyUp" aria-label="Raise key by 0.5 semitones">+</button>
+        <input type="hidden" id="askKey" name="key" value="0">
+      </div>
+    </div>
     <div id="askMore"></div><!-- more to fill in, from the host's add-ons -->
     <div class="acts">
       <button type="button" class="plain big cancel" id="askCancel">Cancel</button>
@@ -213,6 +227,7 @@ if (fromQr) { store.set('code', codeOf(fromQr)); history.replaceState(null, '', 
 
 let letIn = false; // has the server let this connection in yet
 let party, name = store.get('name') || '', state = { queue: [], pending: [], current: null, helper: false }, searching, sayTimer, asked = '';
+const fmtKey = (k) => (k > 0 ? `+${k}` : String(k || 0));
 // Guests who joined before they could choose a colour keep the one the party gave them.
 let colour = /^[0-5]$/.test(store.get('colour')) ? Number(store.get('colour')) : null;
 
@@ -287,12 +302,23 @@ function enter() {
   });
 }
 
+function setAskKey(k) {
+  const clamped = Math.max(-12, Math.min(12, Math.round((Number(k) || 0) * 2) / 2));
+  $('askKey').value = String(clamped);
+  $('askKeyVal').textContent = fmtKey(clamped);
+  $('keyDown').disabled = clamped <= -12;
+  $('keyUp').disabled = clamped >= 12;
+}
+$('keyDown').onclick = () => setAskKey(Number($('askKey').value) - 0.5);
+$('keyUp').onclick = () => setAskKey(Number($('askKey').value) + 0.5);
+
 /* ---- adding a song ---- */
 function ask(song) {
   if (state.requests === 'closed') return say('The host isn’t taking requests right now.');
   $('askTitle').textContent = song.title;
   $('askArtist').textContent = song.artist;
   fill($('askForm'), $('ask'), colour ?? 0);
+  setAskKey(0);
   // What the host's add-ons ask for with a request (a note, a dedication), drawn here like the rest of the form.
   $('askMore').replaceChildren(...(state.requestFields ?? []).map((f) => {
     const box = f.kind === 'choice' ? document.createElement('select') : Object.assign(document.createElement('input'), { maxLength: 200, placeholder: f.placeholder, autocomplete: 'off' });
@@ -305,9 +331,9 @@ function ask(song) {
   }));
   $('askForm').onsubmit = (e) => {
     e.preventDefault();
-    const { who, colour } = $('askForm').elements;
+    const { who, colour, key } = $('askForm').elements;
     const notes = Object.fromEntries([...$('askMore').querySelectorAll('[data-note]')].map((b) => [b.dataset.note, b.value]));
-    if (!party.send({ type: 'add', id: song.id, title: song.title, artist: song.artist, name: who.value.trim(), colour: Number(colour.value), notes })) return offline();
+    if (!party.send({ type: 'add', id: song.id, title: song.title, artist: song.artist, name: who.value.trim(), colour: Number(colour.value), key: Number(key.value), notes })) return offline();
     $('ask').close();
   };
   $('ask').showModal();
@@ -436,10 +462,20 @@ function show() {
   const entry = (q, detail) => {
     const li = el('li', null, `${q.mine ? 'mine' : ''} ${q === current ? 'now' : ''}`), text = el('div');
     li.style.setProperty('--c', GELS[q.colour].c);
-    text.append(el('b', q.singer), el('span', q.title), el('small', [detail, ...(q.labels ?? [])].filter(Boolean).join(' · ')));
+    const keyText = q.key ? `Key ${fmtKey(q.key)}` : '';
+    text.append(el('b', q.singer), el('span', q.title), el('small', [detail, keyText, ...(q.labels ?? [])].filter(Boolean).join(' · ')));
     li.append(text);
     // A button from each of the host's add-ons that wants one on the songs still waiting: a vote, say.
     if (queue.includes(q)) for (const b of state.queueButtons ?? []) li.append(button(b.label, () => { if (!party.send({ type: 'queueButton', addon: b.id, qid: q.qid })) offline(); }, `${b.label}: ${q.singer}, ${q.title}`));
+    if (q.mine) {
+      const kWrap = el('div', null, 'key-acts');
+      const kDown = button('−', () => { if (!party.send({ type: 'setKey', qid: q.qid, key: (q.key ?? 0) - 0.5 })) offline(); }, `Lower key for ${q.title}`);
+      const kUp = button('+', () => { if (!party.send({ type: 'setKey', qid: q.qid, key: (q.key ?? 0) + 0.5 })) offline(); }, `Raise key for ${q.title}`);
+      kDown.disabled = (q.key ?? 0) <= -12;
+      kUp.disabled = (q.key ?? 0) >= 12;
+      kWrap.append(kDown, kUp);
+      li.append(kWrap);
+    }
     if (q.mine && q !== current) li.append(button('Remove', () => { if (!party.send({ type: 'remove', qid: q.qid })) offline(); }, `Remove ${q.title}`));
     return li;
   };

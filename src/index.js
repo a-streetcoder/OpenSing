@@ -70,9 +70,11 @@ const TRIES_MS = 10 * 60_000; // ...in this long
 const BURST = 30; // messages a guest's page may send...
 const BURST_MS = 10_000; // ...in this long
 
+const clampKey = (v) => (Number.isFinite(Number(v)) ? Math.max(-12, Math.min(12, Math.round(Number(v) * 2) / 2)) : 0);
+
 // Admin on another device (the host's phone): off until the host turns it on in Settings and sets a password of
 // their own. It only gets the live controls below; the host key itself still only works on this computer.
-const REMOTE_TYPES = new Set(['search', 'next', 'play', 'restart', 'set', 'move', 'remove', 'add', 'again', 'approve', 'decline', 'files', 'hostPress']);
+const REMOTE_TYPES = new Set(['search', 'next', 'play', 'restart', 'set', 'setKey', 'move', 'remove', 'add', 'again', 'approve', 'decline', 'files', 'hostPress']);
 const REMOTE_SET = new Set(['type', 'volume', 'lead', 'lead1', 'lead2', 'bvox', 'sync', 'gap', 'screenDelay', 'requests', 'auto']);
 // ponytail: one salted SHA-256, because it's only reachable on the host's Wi-Fi and wrong tries are limited per device.
 // Use PBKDF2 if this password is ever accepted from the internet.
@@ -254,6 +256,7 @@ export class Party extends DurableObject {
       artist: q.artist,
       singer: singer.name,
       colour: q.colour ?? singer.colour,
+      key: clampKey(q.key),
       mine: belongs(q, gid),
       ...(this.s.labels?.[q.qid] && { labels: Object.values(this.s.labels[q.qid]) }), // a few words from add-ons: "3 votes"
       ...(q.notes && (!gid || belongs(q, gid)) && { notes: q.notes }), // what was filled in with the request: for the host, and whoever asked
@@ -531,10 +534,10 @@ export class Party extends DurableObject {
   }
 
   // by is the guest who added the song. colour is only for this song.
-  enqueue(gid, { song, title, artist, saved }, { by, colour, notes } = {}) {
+  enqueue(gid, { song, title, artist, saved }, { by, colour, notes, key } = {}) {
     const singer = this.s.singers[gid];
     singer.last = roundFor(this.s.current?.round ?? this.lowestRound(), singer.last);
-    this.s.queue.push({ qid: ++this.s.seq, gid, by, colour, notes, song, title, artist, round: singer.last });
+    this.s.queue.push({ qid: ++this.s.seq, gid, by, colour, notes, key: clampKey(key), song, title, artist, round: singer.last });
     if (!saved) this.s.jobs[song] ??= { stage: 'waiting' };
     this.resume();
     this.commit();
@@ -593,9 +596,15 @@ export class Party extends DurableObject {
         this.send(helper, { type: 'requested', request: { song: found.song, title: found.title, artist: found.artist, singer: s.singers[gid].name, by: own,
           notes: Object.fromEntries(filled.map(([f, text]) => [f.name, text])) } });
       }
+      const key = clampKey(m.key);
       this.send(ws, { type: 'added', title: found.title, name: s.singers[gid].name, ask });
-      if (!ask) return this.enqueue(gid, found, { by: me.gid, colour, notes });
-      s.pending.push({ qid: ++s.seq, gid, by: me.gid, colour, notes, song: found.song, title: found.title, artist: found.artist });
+      if (!ask) return this.enqueue(gid, found, { by: me.gid, colour, notes, key });
+      s.pending.push({ qid: ++s.seq, gid, by: me.gid, colour, notes, key, song: found.song, title: found.title, artist: found.artist });
+      this.commit();
+    } else if (m.type === 'setKey') {
+      const q = [s.current, ...s.queue, ...s.pending].find((x) => x?.qid === m.qid && belongs(x, me.gid));
+      if (!q) return;
+      q.key = clampKey(m.key);
       this.commit();
     } else if (m.type === 'remove') {
       const mine = (q) => q.qid === m.qid && belongs(q, me.gid);
@@ -670,8 +679,8 @@ export class Party extends DurableObject {
 
   // So admin can put a song back after a mistake.
   remember(q, how) {
-    const { gid, colour, song, title, artist } = q;
-    this.s.history.unshift({ hid: ++this.s.seq, gid, colour, song, title, artist, how, at: Date.now() });
+    const { gid, colour, song, title, artist, key } = q;
+    this.s.history.unshift({ hid: ++this.s.seq, gid, colour, key: clampKey(key), song, title, artist, how, at: Date.now() });
     this.s.history.length = Math.min(this.s.history.length, MAX_HISTORY);
   }
 
@@ -821,7 +830,12 @@ export class Party extends DurableObject {
       if (!found) return;
       const gid = this.singer(name);
       this.send(ws, { type: 'added', title: found.title, name: s.singers[gid].name });
-      this.enqueue(gid, found);
+      this.enqueue(gid, found, { key: m.key });
+    } else if (m.type === 'setKey') {
+      const q = [s.current, ...s.queue, ...s.pending].find((x) => x?.qid === m.qid);
+      if (!q) return;
+      q.key = clampKey(m.key);
+      this.commit();
     } else if (m.type === 'remote') {
       // Admin on another device: its password, and on or off. A new password or turning it off sends those devices away.
       const password = typeof m.password === 'string' ? m.password : '';
