@@ -403,7 +403,13 @@
   .hostCard .said { max-height: 11em; overflow: auto; white-space: pre-line; overflow-wrap: anywhere; }
   .hostCard form { flex-wrap: wrap; gap: 10px; }
   .card { display: grid; gap: 12px; align-content: start; padding: 16px 18px 18px; background: var(--ground); border: 3px solid #000; box-shadow: 4px 4px 0 var(--pale); min-width: 0; }
+  .card > * { min-width: 0; }
   .card .row { gap: 10px; }
+  .card .check { white-space: normal; }
+  .card :is(input, select) { min-width: 0; max-width: 100%; }
+  .card .newList { display: flex; flex-wrap: wrap; gap: 8px; }
+  .card .newList input { flex: 1 1 140px; min-width: 0; }
+  #folderList li span { min-width: 0; overflow-wrap: anywhere; }
   #folderText { overflow-wrap: anywhere; }
   .busy { color: var(--gel); }
 </style>
