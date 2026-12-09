@@ -167,7 +167,7 @@
   .bar { height: 10px; background: var(--line); overflow: hidden; }
   .bar i { display: block; height: 100%; background: var(--gel); transform-origin: left; transform: scaleX(0); }
   #time { display: flex; justify-content: space-between; gap: 12px; margin-top: 6px; font-weight: 600; font-variant-numeric: tabular-nums; }
-  /* Play takes what's left after the other two, which keep their labels on one line. */
+  /* Play takes what's left after the other two, which keep their labels on one line. +30s takes Start again's place in a break. */
   .play { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 12px; }
   .play button { min-height: 52px; }
   .play button:not(#play) { white-space: nowrap; padding-inline: 18px; }
@@ -467,6 +467,7 @@
       </div>
       <div class="play">
         <button type="button" class="primary" id="play"></button>
+        <button type="button" id="moreTime" hidden>+30s</button>
         <button type="button" id="restart">Start again</button>
         <button type="button" id="next">Next singer</button>
       </div>
@@ -966,6 +967,8 @@ function add(song) {
     $('find').close();
     $('q').value = '';
     type();
+    // On a phone the list is long and the queue is at the top; on a big screen, stay where the host was.
+    if (remote || matchMedia('(max-width: 700px)').matches) scrollTo({ top: 0 });
   };
   singerAt = -1;
   $('ask').showModal();
@@ -1670,6 +1673,8 @@ function show() {
   // The app asks before closing during a song.
   if ((!!cur && playing) !== appPlaying) window.opensing?.playing(appPlaying = !!cur && playing);
 
+  $('moreTime').hidden = state.rest?.left == null;
+  $('restart').hidden = !$('moreTime').hidden;
   for (const id of ['auto', 'hold']) $(id).checked = set[id];
   for (const id of Object.keys(UNITS)) if (performance.now() - (moved[id] ?? -1e4) > 1000) $(id).value = set[id];
   showMix();
@@ -1722,6 +1727,7 @@ for (const b of document.querySelectorAll('[data-step]')) {
 // The break between songs, in 30 second steps up to 10 minutes.
 const breakText = (g) => (!g ? 'No wait' : g < 60 ? `${g} sec` : `${Math.floor(g / 60)}${g % 60 ? '½' : ''} min`);
 const setGap = (by) => send({ type: 'set', gap: Math.max(0, Math.min(600, state.set.gap + by)) });
+$('moreTime').onclick = () => send({ type: 'moreTime', take: state.take });
 $('gapDown').onclick = () => setGap(-30);
 $('gapUp').onclick = () => setGap(30);
 for (const id of Object.keys(UNITS)) {

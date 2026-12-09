@@ -494,6 +494,13 @@ try {
   // "Next singer" gives the next singer a break too. The host can start early, or turn the countdown off.
   admin.send({ type: 'next', from: admin.state.current.qid });
   await until(() => tv.state.rest?.left > 0 && !tv.state.playing, 'a break after skipping');
+  // +30s adds half a minute, but never makes the break end more than 10 minutes from now.
+  admin.send({ type: 'moreTime', take: tv.state.take });
+  await until(() => tv.state.rest?.left > 30, '30 seconds more');
+  for (let i = 0; i < 25; i++) admin.send({ type: 'moreTime', take: tv.state.take });
+  await until(() => tv.state.rest?.left > 590, 'up to 10 minutes');
+  await sleep(200);
+  assert.ok(tv.state.rest.left <= 600);
   admin.send({ type: 'set', auto: false });
   await until(() => tv.state.rest?.left === null, 'the countdown stops');
   await sleep(2500);
