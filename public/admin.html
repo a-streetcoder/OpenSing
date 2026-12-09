@@ -1725,7 +1725,7 @@ for (const b of document.querySelectorAll('[data-step]')) {
 // The break between songs, in 30 second steps up to 10 minutes.
 const breakText = (g) => (!g ? 'No wait' : g < 60 ? `${g} sec` : `${Math.floor(g / 60)}${g % 60 ? '½' : ''} min`);
 const setGap = (by) => send({ type: 'set', gap: Math.max(0, Math.min(600, state.set.gap + by)) });
-$('moreTime').onclick = () => send({ type: 'moreTime' });
+$('moreTime').onclick = () => send({ type: 'moreTime', take: state.take });
 $('gapDown').onclick = () => setGap(-30);
 $('gapUp').onclick = () => setGap(30);
 for (const id of Object.keys(UNITS)) {

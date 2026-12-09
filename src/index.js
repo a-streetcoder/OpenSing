@@ -773,7 +773,7 @@ export class Party extends DurableObject {
       else this.advance(!s.current);
     } else if (m.type === 'play') {
       this.play(m);
-    } else if (m.type === 'moreTime' && s.rest?.until) {
+    } else if (m.type === 'moreTime' && s.rest?.until && m.take === s.take) {
       s.rest.until = Math.max(Date.now(), s.rest.until) + 30_000;
       this.ctx.storage.setAlarm(s.rest.until);
       this.commit();
