@@ -614,6 +614,16 @@
     <div class="row app-only"><button type="button" id="folderChoose">Choose a folder</button><button type="button" id="folderClear">Don’t use a folder</button></div>
   </div>
 
+  <div class="card">
+    <h2>Brand name</h2>
+    <p class="note">Shown on the TV, guests’ phones, and admin instead of OpenSing.</p>
+    <form id="brandForm" class="newList">
+      <input id="brandInput" maxlength="30" autocomplete="off" placeholder="OpenSing" aria-label="Brand name">
+      <button type="submit">Save</button>
+      <button type="button" id="brandReset" hidden>Reset</button>
+    </form>
+  </div>
+
   <!-- The host's phone: the live controls only, with a password the host chooses. Off until they turn it on. -->
   <div class="card" id="remoteCard">
     <h2>Admin on another device</h2>
@@ -1357,6 +1367,10 @@ function showSettings() {
   for (const el of document.querySelectorAll('.app-only')) el.hidden = !inApp;
   showAddons();
   $('bananaState').hidden = !state.set.banana;
+  const brand = state.set.brand || '';
+  document.title = `${brand || 'OpenSing'} admin`;
+  $('brandReset').hidden = !brand;
+  if (document.activeElement !== $('brandInput')) $('brandInput').value = brand;
   $('remoteOn').checked = state.remote.on;
   $('remoteQr').hidden = !state.remote.on;
   const adminAt = `http://${joinAt}/admin`;
@@ -1373,6 +1387,12 @@ function showSettings() {
   if (reach !== folderReach) { folderReach = reach; if ($('find').open) askFiles(); }
   $('version').textContent = `OpenSing ${state.version ?? ''}`;
 }
+$('brandForm').onsubmit = (e) => {
+  e.preventDefault();
+  send({ type: 'set', brand: $('brandInput').value.trim() });
+};
+$('brandReset').onclick = () => send({ type: 'set', brand: '' });
+
 $('folderChoose').onclick = async () => {
   const folder = await window.opensing.chooseFolder();
   if (folder) send({ type: 'set', folder });

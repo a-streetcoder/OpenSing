@@ -372,6 +372,9 @@ function receive(m) {
     if (moreGels(m.gels)) colourBoxes();
     if (!letIn) { letIn = true; saved.load(); }
     state = m;
+    const brand = m.brand || 'OpenSing';
+    document.querySelector('header h1').textContent = brand;
+    document.title = brand;
     if (colour === null) {
       colour = m.colour;
       if ($('join').hidden) paint(document.documentElement, colour);

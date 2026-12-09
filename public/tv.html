@@ -444,6 +444,8 @@ function receive(m) {
   if (m.type !== 'state') return;
   moreGels(m.gels);
   state = m;
+  $('logo').textContent = m.set.brand || lookLogo || 'OpenSing';
+  document.title = `${m.set.brand || 'OpenSing'} TV`;
   $('extra').replaceChildren(...(m.tvBox ?? []).slice(0, 3).map((text) => el('div', text))); // three add-ons at most have room
   $('extra').hidden = !$('extra').children.length;
   // An add-on's look was put on, changed or taken off: ask for it.
@@ -538,10 +540,12 @@ function joinShows() {
   layer?.style.removeProperty('pointer-events');
   return { shows: clear, size: Math.min(r.width, r.height) };
 }
+let lookLogo = '';
 function wear({ id, css, logo }) {
   const sheet = $('look');
   sheet.textContent = id ? css : '';
-  $('logo').textContent = (id && logo) || 'OpenSing';
+  lookLogo = id && logo ? logo : '';
+  $('logo').textContent = state?.set?.brand || lookLogo || 'OpenSing';
   document.documentElement.classList.toggle('looked', !!id);
   look.id = id;
   shownCode = null;
