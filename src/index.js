@@ -121,7 +121,8 @@ export default {
         let stats = {};
         try { stats = JSON.parse(text); } catch { /* none */ }
         const old = !!now && !['cdg', 'video'].includes(r.lyrics) && !(stats.maker >= now) && !(stats.maker === undefined && stats.models);
-        return full ? { ...r, made_at, stats, old } : { ...r, ...(old && { old }) };
+        const duet = !!stats?.checks?.duet;
+        return full ? { ...r, made_at, stats, old, ...(duet && { duet }) } : { ...r, ...(old && { old }), ...(duet && { duet }) };
       }));
     }
 
@@ -361,6 +362,7 @@ export class Party extends DurableObject {
         artist: next.artist,
         upload: !!jobs[next.song].upload,
         remake: !!jobs[next.song].remake,
+        ...(typeof jobs[next.song].duet === 'boolean' && { duet: jobs[next.song].duet }),
         folder: set.folder, // a song from the music folder is made from its file there
         where,
       });
@@ -893,7 +895,7 @@ export class Party extends DurableObject {
       const row = await this.env.DB.prepare('SELECT title, artist FROM songs WHERE id = ?').bind(m.id).first();
       if (!row) return;
       s.wishes = [...s.wishes.filter((w) => w.song !== m.id), { song: m.id, title: row.title, artist: row.artist }];
-      s.jobs[m.id] = { stage: 'waiting', remake: true };
+      s.jobs[m.id] = { stage: 'waiting', remake: true, ...(typeof m.duet === 'boolean' && { duet: m.duet }) };
       this.commit();
     } else if (m.type === 'retry' && Object.hasOwn(s.jobs, m.id) && s.jobs[m.id].stage === 'failed') {
       // maker: Try again, somewhere an add-on makes songs
