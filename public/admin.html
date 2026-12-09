@@ -167,9 +167,8 @@
   .bar { height: 10px; background: var(--line); overflow: hidden; }
   .bar i { display: block; height: 100%; background: var(--gel); transform-origin: left; transform: scaleX(0); }
   #time { display: flex; justify-content: space-between; gap: 12px; margin-top: 6px; font-weight: 600; font-variant-numeric: tabular-nums; }
-  /* Play takes what's left after the other two, which keep their labels on one line. */
-  .play { display: flex; flex-wrap: wrap; gap: 12px; }
-  .play .primary { flex: 1 1 140px; }
+  /* Play takes what's left after the other two, which keep their labels on one line. +30s takes Start again's place in a break. */
+  .play { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 12px; }
   .play button { min-height: 52px; }
   .play button:not(#play) { white-space: nowrap; padding-inline: 18px; }
   @media (max-width: 1179px) { .tabsbar kbd { display: none; } }
@@ -1673,6 +1672,7 @@ function show() {
   if ((!!cur && playing) !== appPlaying) window.opensing?.playing(appPlaying = !!cur && playing);
 
   $('moreTime').hidden = state.rest?.left == null;
+  $('restart').hidden = !$('moreTime').hidden;
   for (const id of ['auto', 'hold']) $(id).checked = set[id];
   for (const id of Object.keys(UNITS)) if (performance.now() - (moved[id] ?? -1e4) > 1000) $(id).value = set[id];
   showMix();

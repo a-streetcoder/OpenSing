@@ -774,7 +774,7 @@ export class Party extends DurableObject {
     } else if (m.type === 'play') {
       this.play(m);
     } else if (m.type === 'moreTime' && s.rest?.until && m.take === s.take) {
-      s.rest.until = Math.max(Date.now(), s.rest.until) + 30_000;
+      s.rest.until = Math.min(Date.now() + 600_000, Math.max(Date.now(), s.rest.until) + 30_000); // a break is 10 minutes at most
       this.ctx.storage.setAlarm(s.rest.until);
       this.commit();
     } else if (m.type === 'newSession') {
