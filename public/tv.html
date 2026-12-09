@@ -189,6 +189,15 @@ async function getFile(song, name) {
 /* ---- following the player in admin ---- */
 let heard = null; // { pos, at, running }: where the player's song was, and when we heard
 const playerTime = () => (heard ? heard.pos + (heard.running ? (performance.now() - heard.at) / 1000 : 0) : 0);
+function stopMedia() {
+  disc = null;
+  film = false;
+  document.body.style.backgroundColor = '';
+  $('disc').hidden = $('film').hidden = true;
+  $('film').pause();
+  if ($('film').src) URL.revokeObjectURL($('film').src);
+  $('film').removeAttribute('src');
+}
 function follow() {
   const p = state.player, cur = state.current;
   if (!cur || p?.take !== state.take || !['loading', 'playing', 'paused'].includes(p.phase)) {
@@ -199,6 +208,7 @@ function follow() {
     heard = null;
     $('bar').style.transform = '';
     phase = 'idle';
+    stopMedia();
     return;
   }
   heard = { pos: p.pos, at: performance.now(), running: p.phase === 'playing' };
@@ -208,13 +218,7 @@ function follow() {
     lines = [];
     duet = false;
     shown = -2;
-    disc = null;
-    film = false;
-    document.body.style.backgroundColor = '';
-    $('disc').hidden = $('film').hidden = true;
-    $('film').pause();
-    URL.revokeObjectURL($('film').src);
-    $('film').removeAttribute('src');
+    stopMedia();
     message(cur.singer, [cur.title, cur.artist].filter(Boolean).join(', '));
     const mine = ++loading;
     getFile(cur.song, 'lyrics.json').then((r) => r.json()).then((words) => {
