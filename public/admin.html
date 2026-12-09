@@ -1926,7 +1926,7 @@ $('sessionForm').onsubmit = (e) => {
 // What's new since the last Got it, after an update. Only the app knows; admin elsewhere shows nothing.
 window.opensing?.whatsNew().then((w) => {
   if (!w) return;
-  $('whatsNewTitle').textContent = `New in OpenSing ${w.version}`;
+  $('whatsNewTitle').textContent = `New in OpenSing ${w.notes[0].version}`; // the newest notes, even if this version has none
   // Each version's own heading only when there's more than one (an update that skipped some).
   $('whatsNewList').replaceChildren(...w.notes.flatMap((n) => {
     const list = el('ul');

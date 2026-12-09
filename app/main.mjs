@@ -151,7 +151,7 @@ function run() {
     const dismiss = () => {
       try { writeSeen(seenFile, app.getVersion()); seen = app.getVersion(); } catch (err) { note(`\nWhat's new: ${err.message}\n`); }
     };
-    if (!record && seen) dismiss(); // a fresh install starts the record
+    if (!record && seen === app.getVersion()) dismiss(); // a fresh install starts the record
     begin();
     // Settings. Only this window may ask.
     const mine = (e) => e.sender === win.webContents;

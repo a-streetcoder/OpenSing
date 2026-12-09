@@ -10,6 +10,7 @@ const versions = (current, seen) => unseen(changes, current, seen).map((n) => n.
 assert.ok(newer('v0.10.0', '0.9.9') && !newer('0.3.0', '0.3.0'));
 assert.deepEqual(versions('0.3.0', seenAtStart(null, false, '0.3.0')), [], 'a fresh install');
 assert.deepEqual(versions('0.3.0', seenAtStart(null, true, '0.3.0')), ['0.3.0'], 'an update from a version that kept no record');
+assert.deepEqual(versions('0.3.1', seenAtStart(null, true, '0.3.1')), ['0.3.1', '0.3.0'], 'and a second update without Got it');
 assert.deepEqual(versions('0.3.0', seenAtStart('0.3.0', true, '0.3.0')), [], 'dismissed');
 assert.deepEqual(versions('0.3.0', '0.2.5'), ['0.3.0'], 'an update');
 assert.deepEqual(versions('0.3.1', '0.2.5'), ['0.3.1', '0.3.0'], 'skipped versions, newest first');
