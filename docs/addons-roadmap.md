@@ -149,7 +149,6 @@ The reason add-ons exist: support what we don't own and haven't seen.
 - **Sound cards.** First as packs: the driver, buffer and channels that work for a card, so a host with that card
   gets a low delay without tuning. Then drivers, for devices the built-in library can't open.
 - **Packs**, as a kind of add-on with no code: presets, song lists, sound-card settings. No warning to install.
-- **For builders**: more of what a card can show while one is being built: its log, and how long each part took.
 
 ### Stage 3: making songs, and where sound goes
 

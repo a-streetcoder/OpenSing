@@ -39,7 +39,7 @@ One add-on may offer any number of these: they are parts to build with, not kind
     opensing.settings, opensing.secrets          its own saved values, and the computer's keychain
     opensing.server, opensing.auth               OpenSing on this computer, once "ready"
     opensing.Problem("words for the host")       raise it when something goes wrong
-    opensing.log("for the helper's log")
+    opensing.log("for the helper's log")         and, while it is being built, its card
 
 An add-on that fails is switched off for this run, with the reason on its card, and the party carries on.
 
@@ -50,12 +50,15 @@ An add-on that fails is switched off for this run, with the reason on its card, 
     python addons.py run <name> <action>         what the app runs for a card's button (the card's values on stdin)
 """
 import copy
+import functools
 import importlib.util
 import inspect
 import json
 import logging
 import sys
 import tempfile
+import time
+from collections import deque
 from pathlib import Path
 
 import make
@@ -67,6 +70,8 @@ NAME = __import__("re").compile(r"[a-z0-9][a-z0-9-]{0,39}")
 Problem = make.SongError  # its text is shown to the host or the guest as it is
 loaded = {}
 outbox = None  # the helper sets this: a function that sends the party a message, for opensing.label
+kept = {}  # for each add-on being built, by name: its recent log lines and how long each part last took. Kept when it
+           # is loaded again, so its card still shows what happened before the change
 
 
 class Settings:
@@ -164,8 +169,11 @@ class Addon:
     """What setup(opensing) is given. One per add-on."""
     Problem = Problem
 
-    def __init__(self, folder, about):
+    def __init__(self, folder, about, built=False):
         self.folder, self.name = folder, about["name"]
+        # Loaded from a folder where someone is building it: its card shows its own log and how long each part took.
+        self.built = built
+        self._log, self._took = kept.setdefault(self.name, (deque(maxlen=20), {})) if built else (None, None)
         self.title, self.version = str(about.get("title") or self.name)[:60], str(about.get("version") or "")[:20]
         self.settings, self.secrets = Settings(self.name), Secrets(self.name)
         self.server, self.auth = None, None
@@ -182,7 +190,7 @@ class Addon:
         {"items": that list, "note": "a line shown above them"}. An id is 11 letters, digits, - or _.
         get(id, folder) saves the song's audio in folder and returns (its path, details or None).
         details(id) returns those details alone: what make.py reads to find the song's lyrics."""
-        self._source = {"search": search, "get": get, "details": details}
+        self._source = {"search": self._timed("search", search), "get": self._timed("get", get), "details": self._timed("details", details)}
 
     def store(self, find, fetch, original=None):
         """Somewhere finished songs are kept. find(text) returns songs it has that this computer may not:
@@ -191,26 +199,26 @@ class Addon:
         {"title", "artist", "duration", "lyrics", "stats", "files": [their names]}, or None if it hasn't got it.
         original(id, folder), if the store keeps original recordings: writes that song's into folder and returns its
         path, or None. It is asked when the host presses Make again on a song whose original isn't on this computer."""
-        self._store = {"find": find, "fetch": fetch, "original": original}
+        self._store = {"find": self._timed("find", find), "fetch": self._timed("fetch", fetch), "original": self._timed("original", original)}
 
     def format(self, extensions, read, name, about=None):
         """A kind of file in the host's music folder. extensions: [".xyz"]. name: what to call it in the list.
         read(path, folder, progress) writes a finished song's files into folder and returns the same as a store's
         fetch. about(path), optional, returns {"title", "artist", "duration"} for the list; without it the file's
         name is used."""
-        self._formats.append({"extensions": [str(e).lower() for e in extensions], "read": read, "name": str(name)[:30], "about": about})
+        self._formats.append({"extensions": [str(e).lower() for e in extensions], "read": self._timed("read", read), "name": str(name)[:30], "about": about})
 
     def lyrics(self, find):
         """Somewhere a song's words come from. When a song is made on this computer, find(song) is asked before
         OpenSing looks elsewhere. song is {"title", "artist", "duration", "file": the audio's path}. Return the words
         as text, one line of the song per line, timed ("[01:02.50] words", the LRC way) or not; or None to pass."""
-        self._lyrics.append(find)
+        self._lyrics.append(self._timed("lyrics", find))
 
     def finish(self, function):
         """A last step when a song is made on this computer. function(folder, song) is called with the song's
         finished files in folder (backing.m4a, lead.m4a, lyrics.json, and bvox.m4a if it has one) and
         song = {"id", "title", "artist", "duration", "lyrics"}. It may change those files in place."""
-        self._finish.append(function)
+        self._finish.append(self._timed("last step", function))
 
     def maker(self, name, label, make, ready=None):
         """Somewhere songs are made, besides this computer: another machine, or a service. It becomes a choice under
@@ -223,7 +231,7 @@ class Addon:
         first"). While it can't, the choice is greyed out with that line, and songs are made on this computer."""
         if not NAME.fullmatch(str(name)) or name == "computer":
             raise Problem("A maker's name must be lower-case letters, digits and hyphens, and not computer")
-        self._makers.append({"id": name, "label": str(label)[:30], "make": make, "ready": ready})
+        self._makers.append({"id": name, "label": str(label)[:30], "make": self._timed("make", make), "ready": ready})
 
     def sound_card(self, match, inputs=None, outputs=None, latency=None, blocksize=None, rate=None):
         """How a sound card is laid out, for the voice mix. match: text in the card's name, in any case.
@@ -483,7 +491,7 @@ class Addon:
         ready(): the helper has started, and opensing.server and opensing.auth are set.
         song_made(song): a song was just made or added on this computer, also one a store supplied. song is
         {"id", "title", "artist", "duration", "lyrics"}, and its files can be read from opensing.server."""
-        self._handlers.setdefault(event, []).append(function)
+        self._handlers.setdefault(event, []).append(self._timed(event, function))
 
     def card(self, note="", fields=(), actions=(), status=None, guide=None, steps=(), **newer):
         """The add-on's card, in the Add-ons tab. The app draws it; no code of the add-on runs in the page.
@@ -503,6 +511,26 @@ class Addon:
 
     def log(self, text):
         logging.warning("%s: %s", self.title, text)
+        if self.built:
+            self._log.append(f"{time.strftime('%H:%M:%S')} {str(text)[:200]}")
+
+    def _timed(self, part, function):
+        """For an add-on being built: the function, timed each time it is called, and its failures kept for its card.
+        Only how long it took and what it raised are kept, never what it was given."""
+        if not self.built or not callable(function):
+            return function
+
+        @functools.wraps(function)
+        def timed(*args, **kwargs):
+            began = time.perf_counter()
+            try:
+                return function(*args, **kwargs)
+            except Exception as e:
+                self._log.append(f"{time.strftime('%H:%M:%S')} {part} failed: {e!r}"[:220])
+                raise
+            finally:
+                self._took[part] = round(time.perf_counter() - began, 3)
+        return timed
 
 
 def folders():
@@ -527,7 +555,7 @@ def load_folder(folder, off=(), only=None):
         return None
     if name in loaded or name in off or (only and name != only):
         return None
-    addon = loaded[name] = Addon(folder, about)
+    addon = loaded[name] = Addon(folder, about, built=folder.parent != ROOT)  # not installed: loaded from where it is built
     try:
         if about.get("api") != API:
             raise Problem(f"It was made for another version of OpenSing (add-on API {about.get('api')}, this is {API})")
@@ -933,6 +961,8 @@ def report():
                 says["status"] = (answered(c["status"]) if c["status"] else None) or {}
             except Exception as e:
                 says["status"] = {"text": f"It couldn't say how it is: {e}"[:200]}
+        if a.built:  # for its card's Advanced section, while it is being built
+            says["log"], says["took"] = list(a._log), {str(k)[:40]: v for k, v in list(a._took.items())[:20]}
         out[name] = says
     return out
 
@@ -1467,9 +1497,24 @@ def check():
         (tmp / "addons" / "live" / "addon.py").write_text("def setup(o):\n    o.store(lambda q: [1, 2], lambda s, f, p: None)\n")
         assert signature() != before and reload()["live"] is not old and old.closed and find("x") == [1, 2]
         assert signature(settings=True) != signature() or not list((tmp / "addon-settings").glob("*.json"))
-        STATE.write_text(json.dumps({"off": ["off", "sloppy"], "local": [str(example)]}))
+        STATE.write_text(json.dumps({"off": ["off", "sloppy"], "local": [str(example), str(banana)]}))
         loaded.clear()
         load()
+        # One being built (loaded from a folder) keeps its own log and how long each part last took, for its card.
+        # One installed keeps neither: its lines go to the helper's log only.
+        kept.pop("banana-welcome", None)
+        emit("singer_joined", {"singer": "Ann", "singer_id": "g-ann"})
+        emit("queue_changed", None)  # it can't count nothing: the failure is kept with the rest
+        loaded["banana-welcome"].log("Peeled <b>one</b>")
+        loaded["live"].log("Not kept")
+        find("x")
+        said = report()
+        assert sorted(said["banana-welcome"]["took"]) == ["queue_changed", "singer_joined"], said["banana-welcome"]
+        assert "queue_changed failed: TypeError" in said["banana-welcome"]["log"][0] and said["banana-welcome"]["log"][1].endswith(" Peeled <b>one</b>")
+        assert "find" in said["hello"]["took"] and "log" not in said["live"] and "took" not in said["live"], said["live"]
+        for n in range(30):
+            loaded["banana-welcome"].log("x" * 500)
+        assert len(report()["banana-welcome"]["log"]) == 20 and len(json.dumps(report())) < 20_000, "a few short lines, well inside the card's limit"
         # A maker and a sound card's layout, from an add-on made here.
         (tmp / "addons" / "wide").mkdir()
         (tmp / "addons" / "wide" / "addon.json").write_text('{"name": "wide", "title": "Wide", "api": 1}')

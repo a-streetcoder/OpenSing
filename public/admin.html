@@ -389,6 +389,7 @@
   details.addon details.more > * + * { margin-top: 10px; }
   details.addon details.more label { display: grid; gap: 6px; font-weight: 600; }
   details.addon details.more ol { display: grid; gap: 8px; padding-left: 1.4em; list-style: decimal; }
+  details.addon pre.log { max-height: 16em; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font-size: .85rem; }
   details.addon form select { min-height: 44px; padding: 6px 10px; font: inherit; }
   details.addon form output { font-weight: 800; }
   details.addon .manage { padding-top: 10px; border-top: 2px solid #000; }
@@ -1506,14 +1507,18 @@ function showAddons() {
     // until the host opens it, with the add-on's instructions as a link. OpenSing draws it, as it does the rest.
     const plain = (x) => !x.dataset.advanced, deep = (x) => !!x.dataset.advanced;
     const guide = /^https:\/\//.test(l?.guide ?? '') ? part('a', { href: l.guide, target: '_blank', rel: 'noreferrer', textContent: 'Instructions' }) : null;
-    const more = inputs.some(deep) || buttons.some(deep) ? part('details', { className: 'more', open: openMore.has(a.name) }, part('summary', { textContent: 'Advanced' }),
-      ...(guide ? [part('p', { className: 'note' }, guide)] : []), ...inputs.filter(deep), part('div', { className: 'row' }, ...buttons.filter(deep))) : null;
+    // One being built (loaded from a folder): how long each of its parts last took, and its own recent log lines. As text.
+    const took = Object.entries(l?.took ?? {}).map(([name, s]) => `${name} ${s} s`).join(', ');
+    const trace = Array.isArray(l?.log) ? [part('p', { className: 'note', textContent: took ? `Last took: ${took}.` : 'None of its parts has run yet.' }),
+      part('pre', { className: 'log', textContent: l.log.join('\n') ||'Nothing in its log yet.' })] : [];
+    const more = inputs.some(deep) || buttons.some(deep) || trace.length ? part('details', { className: 'more', open: openMore.has(a.name) }, part('summary', { textContent: 'Advanced' }),
+      ...(guide ? [part('p', { className: 'note' }, guide)] : []), ...inputs.filter(deep), part('div', { className: 'row' }, ...buttons.filter(deep)), ...trace) : null;
     if (more) more.dataset.more = a.name;
     // How to set it up, in the add-on's own steps: a numbered list, closed until the host wants it.
     const steps = l?.steps?.length ? part('details', { className: 'more', open: openMore.has(`${a.name} steps`) }, part('summary', { textContent: 'How to set it up' }),
       part('ol', {}, ...l.steps.map((text) => part('li', { textContent: text })))) : null;
     if (steps) steps.dataset.more = `${a.name} steps`;
-    const form = part('form', { hidden: !inApp || (!inputs.length && !buttons.length) }, ...inputs.filter(plain), part('div', { className: 'row' }, ...buttons.filter(plain)),
+    const form = part('form', { hidden: !inApp || (!inputs.length && !buttons.length && !trace.length) }, ...inputs.filter(plain), part('div', { className: 'row' }, ...buttons.filter(plain)),
       ...(more ? [more] : guide ? [part('p', { className: 'note' }, guide)] : []));
     form.oninput = (e) => { if (e.target.dataset.key) e.target.dataset.dirty = '1'; };
     form.onsubmit = (e) => { e.preventDefault(); buttons.find((b) => b.className === 'primary')?.click(); };
