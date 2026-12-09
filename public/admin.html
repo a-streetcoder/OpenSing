@@ -1361,7 +1361,7 @@ async function appTask(note, buttons, waiting, run, say) {
 function showSettings() {
   const folderList = foldersOf(state.set.folder);
   $('folderText').textContent = folderList.length ? '' : inApp ? 'No folder chosen yet. Add the folder with your music.' : 'No folder chosen yet. Choose it in the OpenSing app.';
-  $('folderList').replaceChildren(...folderList.map((f) => line({ title: f, acts: inApp ? [button('Remove', () => send({ type: 'set', folder: folderList.filter((x) => x !== f).join('\n') }), `Remove ${f}`)] : [] })));
+  fill('folderList', folderList, (f) => line({ title: f, acts: inApp ? [button('Remove', () => send({ type: 'set', folder: folderList.filter((x) => x !== f).join('\n') }), `Remove ${f}`)] : [] }), '');
   $('folderClear').hidden = folderList.length < 2; // one folder has its own Remove
   $('folderChoose').textContent = folderList.length ? 'Add another folder' : 'Add a folder';
   for (const el of document.querySelectorAll('.app-only')) el.hidden = !inApp;

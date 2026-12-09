@@ -929,6 +929,7 @@ export class Party extends DurableObject {
   async fromHelper(m) {
     if (m.type === 'files') {
       const ws = [...this.byRole('guest'), ...this.byRole('admin')].find((w) => this.who(w).fid === m.rid);
+      if (!ws) return; // they have typed again since, or gone
       const items = Array.isArray(m.items) ? m.items.filter((i) => ID.test(i?.id)).slice(0, 20)
         .map((i) => ({ id: i.id, title: clean(i.title, 150), artist: clean(i.artist, 100), duration: Number(i.duration) || 0, kind: i.kind === 'audio' ? undefined : clean(i.kind, 30) || undefined })) : null;
       // Admin is told which music folders can't be found. Guests never see the host's paths.
