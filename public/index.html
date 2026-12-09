@@ -212,13 +212,27 @@ const fromQr = new URLSearchParams(location.hash.slice(1)).get('code');
 if (fromQr) { store.set('code', codeOf(fromQr)); history.replaceState(null, '', location.pathname); }
 
 let letIn = false; // has the server let this connection in yet
-let party, name = store.get('name') || '', state = { queue: [], pending: [], current: null, helper: false }, searching, sayTimer, asked = '';
+let party, name = store.get('name') || '', state = { queue: [], pending: [], current: null, helper: false }, searching, sayTimer, asked = '', pendingAdd = null;
 // Guests who joined before they could choose a colour keep the one the party gave them.
 let colour = /^[0-5]$/.test(store.get('colour')) ? Number(store.get('colour')) : null;
 
 // Messages go inside the window when it's open, because it covers the page.
 const place = () => ($('ask').open ? $('ask') : document.body).append($('status'));
-$('ask').onclose = place;
+const askLabel = () => { $('askGo').textContent = state.requests === 'ask' ? 'Ask the host' : 'Add song'; };
+// Closing the window drops a song still waiting to be resent. Cancel does it at once, as a state could arrive
+// before the close event and send it.
+const waiting = 'Reconnecting… your song will be added automatically.';
+const dropAdd = () => {
+  pendingAdd = null;
+  $('askGo').disabled = false;
+  askLabel();
+  if ($('status').textContent === waiting) say(letIn ? '' : 'Reconnecting…', true); // no song is coming any more
+};
+$('ask').oncancel = dropAdd; // Escape
+$('ask').onclose = () => {
+  dropAdd();
+  place();
+};
 function say(text, keep) {
   place();
   $('status').textContent = text;
@@ -277,6 +291,9 @@ function enter() {
     if (closed === 4002 || closed === 4003) {
       party = null;
       endSearch();
+      // A song waiting to be resent belongs to the old session: drop it with its window.
+      pendingAdd = null;
+      if ($('ask').open) $('ask').close();
       if (closed === 4003) { store.set('code', ''); say('The host has started a new session. Enter its code from the TV.', true); }
       return profile();
     }
@@ -307,12 +324,22 @@ function ask(song) {
     e.preventDefault();
     const { who, colour } = $('askForm').elements;
     const notes = Object.fromEntries([...$('askMore').querySelectorAll('[data-note]')].map((b) => [b.dataset.note, b.value]));
-    if (!party.send({ type: 'add', id: song.id, title: song.title, artist: song.artist, name: who.value.trim(), colour: Number(colour.value), notes })) return offline();
-    $('ask').close();
+    const payload = { type: 'add', id: song.id, title: song.title, artist: song.artist, name: who.value.trim(), colour: Number(colour.value), notes };
+    // Only once this connection's first state has come: it says whether the host started a new session meanwhile.
+    if (letIn && party?.send(payload)) {
+      pendingAdd = null;
+      $('ask').close();
+      return;
+    }
+    pendingAdd = { payload, session: state.sessionStarted }; // only for the session it was asked in
+    $('askGo').disabled = true;
+    $('askGo').textContent = 'Reconnecting…';
+    say(waiting, true);
+    party?.reconnect?.();
   };
   $('ask').showModal();
 }
-$('askCancel').onclick = () => $('ask').close();
+$('askCancel').onclick = () => { dropAdd(); $('ask').close(); };
 $('askName').onfocus = () => $('askName').select(); // typing replaces the name
 
 function row(song, detail, label) {
@@ -372,6 +399,13 @@ function receive(m) {
     if (moreGels(m.gels)) colourBoxes();
     if (!letIn) { letIn = true; saved.load(); }
     state = m;
+    // A song asked for while offline goes now, unless the host started a new session meanwhile (even with the same
+    // code): then it belongs to the last party, and the window closes without it.
+    if (pendingAdd) {
+      const stale = pendingAdd.session !== m.sessionStarted;
+      if (stale || party?.send(pendingAdd.payload)) { dropAdd(); $('ask').close(); }
+      if (stale) say('The host has started a new session. Ask for your song again.');
+    }
     if (colour === null) {
       colour = m.colour;
       if ($('join').hidden) paint(document.documentElement, colour);
@@ -432,7 +466,7 @@ function show() {
     : pending.length ? `${pending[0].title}: the host needs to say yes` : state.requests === 'closed' ? 'The host isn’t taking requests right now.' : 'Add a song to take a turn.';
   $('tabQueue').textContent = queue.length ? `Queue (${queue.length})` : 'Queue';
   $('closed').hidden = state.requests !== 'closed';
-  $('askGo').textContent = state.requests === 'ask' ? 'Ask the host' : 'Add song'; // follows the host while the sheet is open
+  askLabel(); // follows the host while the sheet is open
   const entry = (q, detail) => {
     const li = el('li', null, `${q.mine ? 'mine' : ''} ${q === current ? 'now' : ''}`), text = el('div');
     li.style.setProperty('--c', GELS[q.colour].c);

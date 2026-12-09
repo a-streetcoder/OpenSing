@@ -494,6 +494,13 @@ try {
   // "Next singer" gives the next singer a break too. The host can start early, or turn the countdown off.
   admin.send({ type: 'next', from: admin.state.current.qid });
   await until(() => tv.state.rest?.left > 0 && !tv.state.playing, 'a break after skipping');
+  // +30s adds half a minute, but never makes the break end more than 10 minutes from now.
+  admin.send({ type: 'moreTime', take: tv.state.take });
+  await until(() => tv.state.rest?.left > 30, '30 seconds more');
+  for (let i = 0; i < 25; i++) admin.send({ type: 'moreTime', take: tv.state.take });
+  await until(() => tv.state.rest?.left > 590, 'up to 10 minutes');
+  await sleep(200);
+  assert.ok(tv.state.rest.left <= 600);
   admin.send({ type: 'set', auto: false });
   await until(() => tv.state.rest?.left === null, 'the countdown stops');
   await sleep(2500);
@@ -641,6 +648,7 @@ try {
   await sleep(300);
   assert.equal(admin.state.session.code, CODE, 'a code must be 4 to 12 letters or numbers');
   const lastStarted = admin.state.session.started;
+  assert.equal(catAgain.state.sessionStarted, lastStarted, 'guests know when their session started, to drop a request from the last one');
   admin.send({ type: 'newSession', code: 'sing night 2' });
   await until(() => newer.log.some((m) => m.type === 'event' && m.name === 'party_started'), 'add-ons are told a new party began');
   await until(() => admin.state.session.code === 'SINGNIGHT2', 'new session');
@@ -654,6 +662,7 @@ try {
   CODE = 'SINGNIGHT2';
   const gus = await client({ role: 'guest', gid: 'gus-gus-gus-gus-1', name: 'Gus', code: 'singnight2' });
   await until(() => gus.state && admin.state.singers.includes('Gus'), 'the new code works');
+  assert.equal(gus.state.sessionStarted, admin.state.session.started);
   gus.ws.close();
 
   // The host key only works from this computer, even if another device has it.
