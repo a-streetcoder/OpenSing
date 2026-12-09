@@ -408,7 +408,7 @@ function show() {
   $('song').textContent = quiet ? '' : full(cur);
   if (!cur) {
     if (next) message(next.singer, full(next), 'Up next');
-    else if (queue.length) message('Making the first song', status(queue[0]));
+    else if (queue.length) message(queue[0].singer ? `Making ${queue[0].singer}’s song` : 'Making the next song', status(queue[0]));
     else message('Who’s singing first?', state.requests === 'closed' ? 'Requests open soon' : 'Scan the code to add a song');
   } else if (!on() && phase !== 'loading') {
     message(cur.singer, full(cur), state.rest ? 'Up next' : '');
