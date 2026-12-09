@@ -566,8 +566,8 @@ python helper/addons.py try <your folder> event singer_joined singer=Ann --then 
 ```
 
 Several steps go in one call with `--then` between them: they run in order on the add-on loaded once, so state kept in
-memory carries over between them, and each step's result is printed under `Step 1: ...`, `Step 2: ...` (with the
-values of its secret fields shown as `•••`). A step that fails, a choice that isn't there, or a press that crashes
+memory carries over between them, and each step's result is printed under `Step 1: ...`, `Step 2: ...` (with no
+values: `field=•••`, and `{…}` for JSON). A step that fails, a choice that isn't there, or a press that crashes
 is wrong, the next steps still run, and the exit code is 1. A refusal with `opensing.Problem` is not wrong.
 
 Each prints the add-on's answer and checks its shape. `WRONG: ...` lines say what to fix, and the exit code is 1.

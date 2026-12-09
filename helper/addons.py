@@ -1069,16 +1069,15 @@ def try_steps(folder, words):
     try:
         for n, step in enumerate(steps, 1):
             faulted.clear()
+            # The heading never shows a value, as one may be a password: field=••• and {…} for a whole JSON argument.
+            shown = ["{…}" if w.lstrip().startswith(("{", "[")) else w.split("=")[0] + "=•••" if "=" in w else w for w in step]
+            lines = []  # what the step printed before any failure is kept
             try:
-                lines, ok = try_out(folder, step[0], step[1:], again=n > 1)
+                lines, ok = try_out(folder, step[0], step[1:], again=n > 1, out=lines)
             except Exception as e:  # the next steps still run
-                lines, ok = [f"WRONG: it failed: {e!r}"], False
+                lines, ok = lines + [f"WRONG: it failed: {e!r}"], False
             if faulted:
                 lines = [x for x in lines if x != "That has the right shape."] + [f"WRONG: {fault}" for fault in faulted]
-            addon = next(iter(loaded.values()), None)
-            secret = {f.get("name") for x in (addon._card, addon._host_card, addon._guest) if x for f in x["fields"]
-                      if f.get("kind") == "secret" or f.get("secret")} if addon else None
-            shown = [w.split("=")[0] + "=•••" if "=" in w and (secret is None or w.split("=")[0] in secret) else w for w in step]
             out += [f"Step {n}: {' '.join(shown)}"] + lines
             right = right and ok and not faulted
     finally:
@@ -1087,10 +1086,11 @@ def try_steps(folder, words):
     return out, right
 
 
-def try_out(folder, what=None, arg=None, again=False):
+def try_out(folder, what=None, arg=None, again=False, out=None):
     """Loads the add-on in a folder and tries one thing, checking the answer's shape. For building an add-on without
     the app: nothing here needs OpenSing to be running. Returns the lines to print; the last says whether it's right.
-    again=True goes on with the add-on as an earlier try left it, instead of loading it afresh."""
+    again=True goes on with the add-on as an earlier try left it, instead of loading it afresh. out: a list to print
+    into, so what was printed before a failure can still be shown."""
     folder = Path(folder).resolve()
     sys.dont_write_bytecode = True  # no __pycache__ left in the add-on's folder
     if not (folder / "addon.json").is_file() or not (folder / "addon.py").is_file():
@@ -1104,7 +1104,7 @@ def try_out(folder, what=None, arg=None, again=False):
     if addon.error:
         return [f"It didn't load: {addon.error}"], False
     text = arg if isinstance(arg, str) else " ".join(arg or [])  # what was typed after search, find, get or fetch
-    out, faults = [], []
+    out, faults = [] if out is None else out, []
     if importlib.util.find_spec("keyring") is None:  # OpenSing has it; a plain Python may not
         Secrets.trying = Path(tempfile.gettempdir()) / "opensing-try-secrets.json"
     # What the add-on shows and labels is printed, since nothing is there to draw it.
@@ -1404,25 +1404,32 @@ def check():
         assert try_out(banana, "event", ["queue_changed", "songs=1"])[0][0] == "show('tv'): 🍌 1 song in the bunch"
         assert try_out(banana, "event", ["queue_changed", "songs=0"])[0][0].strip() == "show('tv'):", "an empty queue takes the count away"
         lines, ok = try_steps(banana, ["event", "singer_joined", "singer=Bob", "--then", "event", "queue_changed", "songs=2"])  # a party moment
-        assert ok and lines[0] == "Step 1: event singer_joined singer=Bob" and lines[1] == "burst('🍌', by='Bob', where='across')", lines
-        assert "Step 2: event queue_changed songs=2" in lines and "show('tv'): 🍌 2 songs in the bunch" in lines, lines
-        # Steps: a secret isn't shown, a choice that isn't there or a press that crashes is wrong, and the rest still run.
+        assert ok and lines[0] == "Step 1: event singer_joined singer=•••" and lines[1] == "burst('🍌', by='Bob', where='across')", lines
+        assert "Step 2: event queue_changed songs=•••" in lines and "show('tv'): 🍌 2 songs in the bunch" in lines, lines
+        # Steps: no value is shown, a choice that isn't there or a press that crashes is wrong, and the rest still run.
         (tmp / "addons" / "steps").mkdir()
         (tmp / "addons" / "steps" / "addon.json").write_text('{"name": "steps", "api": 1}')
         (tmp / "addons" / "steps" / "addon.py").write_text(
             "def setup(o):\n"
             "    o.card('', [{'name': 'pass', 'label': 'Pass', 'kind': 'secret'}], [{'name': 'save', 'label': 'Save', 'run': lambda v: 'Saved.'}])\n"
             "    o.now_buttons(['1'], lambda entry, guest, choice: 1 / 0)\n"
-            "    o.on('song_ended', lambda entry: 1 / 0)\n"
+            "    o.on('song_ended', lambda entry: (o.show('tv', 'Ending'), 1 / 0))\n"
             "    o.on('song_started', lambda entry: None)\n")
         steps = tmp / "addons" / "steps"
-        lines, ok = try_steps(steps, ["save", "pass=dummy-pass", "note=hi", "--then", "card"])
-        assert ok and lines[0] == "Step 1: save pass=••• note=hi" and "dummy-pass" not in "\n".join(lines), lines
+        lines, ok = try_steps(steps, ["save", "pass=dummy-pass", "note=hi", "--then", "save", '{"pass": "dummy-pass"}', "--then", "card"])
+        assert ok and lines[0] == "Step 1: save pass=••• note=•••" and "Step 2: save {…}" in lines and "dummy-pass" not in "\n".join(lines), lines
+        (tmp / "addons" / "unset").mkdir()
+        (tmp / "addons" / "unset" / "addon.json").write_text('{"name": "unset", "api": 1}')
+        (tmp / "addons" / "unset" / "addon.py").write_text("def setup(o):\n    raise RuntimeError('no')\n")
+        lines, ok = try_steps(tmp / "addons" / "unset", ["save", "pass=dummy-pass", "--then", "card"])
+        assert not ok and lines[0] == "Step 1: save pass=•••" and "dummy-pass" not in "\n".join(lines), lines
         lines, ok = try_steps(steps, ["now", "bogus", "--then", "event", "song_started"])
         assert not ok and "WRONG: it has no choice 'bogus'" in lines and "Step 2: event song_started" in lines, lines
         lines, ok = try_steps(steps, ["now", "1", "--then", "event", "song_ended", "--then", "event", "song_started"])
         assert not ok and "WRONG: it failed: ZeroDivisionError('division by zero')" in lines and lines[-1] == "That has the right shape.", lines
         assert len([x for x in lines if "ZeroDivisionError" in x]) == 2 and loaded["steps"].closed, lines
+        ended = lines.index("Step 2: event song_ended")
+        assert lines[ended + 1:ended + 3] == ["show('tv'): Ending", "WRONG: it failed: ZeroDivisionError('division by zero')"], lines
         empty = try_steps(steps, ["card", "--then"])
         assert not empty[1] and empty == try_steps(steps, ["--then", "card"]) == try_steps(steps, ["card", "--then", "--then", "card"]), empty
         # The third: a file type, a place to find lyrics and a last step, around .lrc files.
