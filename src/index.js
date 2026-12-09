@@ -72,7 +72,7 @@ const BURST_MS = 10_000; // ...in this long
 
 // Admin on another device (the host's phone): off until the host turns it on in Settings and sets a password of
 // their own. It only gets the live controls below; the host key itself still only works on this computer.
-const REMOTE_TYPES = new Set(['search', 'next', 'play', 'restart', 'set', 'move', 'remove', 'add', 'again', 'approve', 'decline', 'files', 'hostPress']);
+const REMOTE_TYPES = new Set(['search', 'next', 'play', 'restart', 'moreTime', 'set', 'move', 'remove', 'add', 'again', 'approve', 'decline', 'files', 'hostPress']);
 const REMOTE_SET = new Set(['type', 'volume', 'lead', 'lead1', 'lead2', 'bvox', 'sync', 'gap', 'screenDelay', 'requests', 'auto']);
 // ponytail: one salted SHA-256, because it's only reachable on the host's Wi-Fi and wrong tries are limited per device.
 // Use PBKDF2 if this password is ever accepted from the internet.
@@ -773,6 +773,10 @@ export class Party extends DurableObject {
       else this.advance(!s.current);
     } else if (m.type === 'play') {
       this.play(m);
+    } else if (m.type === 'moreTime' && s.rest?.until) {
+      s.rest.until = Math.max(Date.now(), s.rest.until) + 30_000;
+      this.ctx.storage.setAlarm(s.rest.until);
+      this.commit();
     } else if (m.type === 'newSession') {
       // A fresh queue, singers, requests and played list, with the host's code. Songs, lists and settings stay.
       const code = codeOf(m.code);
