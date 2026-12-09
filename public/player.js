@@ -234,12 +234,13 @@ export function soundPlayer(key, changed) {
     changed();
     ac.resume();
   }
-  const onUnload = () => { if (on()) report(); };
+  const savePos = () => { if (on()) party?.send({ type: 'pos', take: myTake, pos: position() }); };
+  const onUnload = () => savePos();
 
   function take() {
     phase = 'idle';
     clearInterval(posTimer);
-    posTimer = setInterval(() => { if (phase === 'playing') report(); }, 5000);
+    posTimer = setInterval(() => { if (phase === 'playing') savePos(); }, 5000);
     addEventListener('pagehide', onUnload);
     party = connect(() => ({ role: 'tv', key }), receive, linked);
     changed();

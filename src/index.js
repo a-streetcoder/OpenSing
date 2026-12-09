@@ -762,14 +762,18 @@ export class Party extends DurableObject {
       // Just before a song starts, its position is a little below 0.
       const player = { phase: m.phase, take: m.take, pos: time(m.pos, -5), dur: time(m.dur), duet: m.duet === true, bvox: m.bvox === true, error: clean(m.error, 200), at: Date.now() };
       ws.serializeAttachment({ ...me, player });
-      if (this.s.current && m.take === this.s.take && (m.phase === 'playing' || m.phase === 'paused')) {
+      if (this.s.current && m.take === this.s.take && m.phase === 'paused') {
         this.s.resumePos = Math.max(0, player.pos);
-        if (m.phase === 'paused' || Date.now() - this.lastPosSave >= 5000) {
-          this.lastPosSave = Date.now();
-          this.ctx.storage.kv.put('state', this.s);
-        }
+        this.ctx.storage.kv.put('state', this.s);
       }
       this.broadcast();
+    } else if (m.type === 'pos' && this.s.current && m.take === this.s.take && Number.isFinite(m.pos)) {
+      // Silent position heartbeat for mid-song restart recovery: don't broadcast or snap the TV clock.
+      this.s.resumePos = Math.max(0, m.pos);
+      if (Date.now() - this.lastPosSave >= 5000) {
+        this.lastPosSave = Date.now();
+        this.ctx.storage.kv.put('state', this.s);
+      }
     } else if (m.type === 'ended') {
       // The take stops a repeated message from skipping the next song.
       if (this.s.current && m.take === this.s.take) this.advance(false);
