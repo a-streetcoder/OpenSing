@@ -129,7 +129,7 @@ def songs(folder):
         for p in sorted(files):
             tags = cache[str(p)]["tags"]
             if tags:
-                found.append({"id": song_id(p), "path": str(p), **tags, "kind": FORMATS[p.suffix.lower()]["name"] if p.suffix.lower() in FORMATS else "video" if p.suffix.lower() in VIDEO else "cdg" if pair(p) else "audio",
+                found.append({"id": song_id(p), "path": str(p), **tags, "ext": p.suffix.lstrip(".").upper(), "kind": FORMATS[p.suffix.lower()]["name"] if p.suffix.lower() in FORMATS else "video" if p.suffix.lower() in VIDEO else "cdg" if pair(p) else "audio",
                               "words": norm(" ".join((tags["title"], tags["artist"], tags["album"])))})
         if new:
             CACHE.parent.mkdir(parents=True, exist_ok=True)
@@ -145,7 +145,7 @@ def search(folder, query, limit=20):
         return []
     hits = [s for s in songs(folder) if all(w in s["words"].split() or any(x.startswith(w) for x in s["words"].split()) for w in words)]
     hits.sort(key=lambda s: (not all(w in norm(s["title"]) for w in words), norm(s["artist"]), norm(s["title"])))
-    return [{k: s[k] for k in ("id", "title", "artist", "duration", "kind")} for s in hits[:limit]]
+    return [{k: s[k] for k in ("id", "title", "artist", "duration", "kind", "ext") if k in s} for s in hits[:limit]]
 
 
 def path_of(folder, song):

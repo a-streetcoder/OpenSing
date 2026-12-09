@@ -105,7 +105,7 @@ export function versions(songs, text, items) {
 // The saved songs, filtered by the chosen list. If there's a search box, they're also filtered as you type.
 // The lists come with the party's updates, so call setLists with each one.
 // auth: the headers that let this page load the songs (the host key, or a guest's session code).
-export function songList({ input, chips, list, row, failed, auth }) {
+export function songList({ input, chips, list, row, failed, auth, filters = null }) {
   const all = { songs: [], lists: [], chosen: '', show, load, setLists, choose };
   let sig = '';
   function choose(id) {
@@ -114,16 +114,21 @@ export function songList({ input, chips, list, row, failed, auth }) {
   }
   function show() {
     const text = input?.value.trim() ?? '';
-    const picked = all.lists.find((l) => l.id === all.chosen);
-    const from = !text && picked ? picked.songs.map((id) => all.songs.find((s) => s.id === id)).filter(Boolean) : all.songs;
+    const filter = filters?.find((f) => f.id === all.chosen);
+    const picked = !filters && all.lists.find((l) => l.id === all.chosen);
+    const from = filter ? all.songs.filter(filter.test)
+      : !text && picked ? picked.songs.map((id) => all.songs.find((s) => s.id === id)).filter(Boolean)
+      : all.songs;
     const hits = matching(from, text);
-    chips.hidden = !!text || !all.lists.length;
-    chips.replaceChildren(...[{ id: '', name: 'All songs' }, ...all.lists].map((l) => {
+    const bar = filters ?? all.lists;
+    chips.hidden = filters ? !all.songs.length : (!!text || !all.lists.length);
+    chips.replaceChildren(...[{ id: '', name: 'All songs' }, ...bar].map((l) => {
       const b = button(l.name, () => { choose(l.id); chips.querySelector('[aria-pressed="true"]').focus(); });
-      b.setAttribute('aria-pressed', l.id === (picked?.id ?? ''));
+      b.setAttribute('aria-pressed', l.id === ((filter ?? picked)?.id ?? ''));
       return b;
     }));
-    const none = picked && !text ? (picked.songs.length ? 'None of this list’s songs are ready yet.' : 'This list is empty. Choose Lists on any song to add it.')
+    const none = filter ? `No ${filter.name} songs match.`
+      : picked && !text ? (picked.songs.length ? 'None of this list’s songs are ready yet.' : 'This list is empty. Choose Lists on any song to add it.')
       : all.songs.length ? 'No saved songs match. Search externally to make a new one.' : 'No saved songs yet. Search externally to make the first one.';
     list.replaceChildren(...(hits.length ? hits.map(row) : [el('li', none, 'note')]));
   }

@@ -399,6 +399,10 @@
   .card { display: grid; gap: 12px; align-content: start; padding: 16px 18px 18px; background: var(--ground); border: 3px solid #000; box-shadow: 4px 4px 0 var(--pale); min-width: 0; }
   .card .row { gap: 10px; }
   #folderText { overflow-wrap: anywhere; }
+  li .tag { display: inline-block; padding: 1px 8px; margin-right: 6px; border-radius: 999px; font-size: .78em; font-weight: 700; letter-spacing: .02em; vertical-align: middle; background: color-mix(in srgb, var(--pale) 14%, transparent); border: 1.5px solid color-mix(in srgb, var(--pale) 45%, transparent); color: var(--pale); }
+  .tag-cdg { background: rgb(245 184 46 / .18); border-color: #f5b82e; color: #f5b82e; }
+  .tag-video, .tag-generated, .tag-local { background: rgb(74 222 128 / .16); border-color: #4ade80; color: #86efac; }
+  .tag-duet { background: rgb(192 132 252 / .18); border-color: #c084fc; color: #e9d5ff; }
   .busy { color: var(--gel); }
 </style>
 <script>if (navigator.userAgent.includes('Electron')) document.documentElement.classList.add('app');</script>
@@ -817,7 +821,16 @@ function fill(id, items, row, empty) {
   else if (label) [...$(id).querySelectorAll('button')].find((b) => b.getAttribute('aria-label') === label && !b.disabled)?.focus();
 }
 
-function line({ name, colour, title, detail, bad, acts, note }) {
+function tagBadges(tag) {
+  if (!tag) return [];
+  const parts = String(tag).match(/\[[^\]]+\]/g) || [String(tag)];
+  return parts.map((p) => {
+    const raw = p.replace(/^\[|\]$/g, '');
+    const slug = raw.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+    return el('span', raw.replace(/-/g, ' '), `tag tag-${slug}`);
+  });
+}
+function line({ name, colour, title, detail, tag, bad, acts, note }) {
   const li = el('li'), text = el('div'), box = el('div', null, 'acts');
   if (name) {
     const who = el('b'), dot = el('i', null, 'dot');
@@ -826,7 +839,10 @@ function line({ name, colour, title, detail, bad, acts, note }) {
     who.append(dot, name);
     text.append(who, el('span', title));
   } else text.append(el('b', title));
-  text.append(el('small', detail, bad ? 'bad' : ''));
+  const sm = el('small', null, bad ? 'bad' : '');
+  sm.append(...tagBadges(tag));
+  if (detail) sm.append(detail);
+  text.append(sm);
   if (note) text.append(el('small', note, 'old')); // a quieter line of its own, under who sings it
   box.append(...acts);
   li.append(text, box);
@@ -886,7 +902,7 @@ function queueRow(q, n, list) {
   const top = button('Top', () => send({ type: 'move', qid: q.qid, to: 0 }), `Move to the top: ${about}`);
   top.disabled = n === 0;
   const li = line({
-    name: q.singer, colour: q.colour, title: full(q), detail: withNotes(q, status(q)), bad: q.job?.stage === 'failed',
+    name: q.singer, colour: q.colour, title: full(q), tag: q.tag, detail: withNotes(q, status(q)), bad: q.job?.stage === 'failed',
     // then a button from each add-on that has one for the host, and the host's own
     acts: [...fixes(q), ...(state.hostButtons ?? []).map((b) => button(b.label, () => send({ type: 'hostPress', addon: b.id, qid: q.qid }), `${b.label}: ${about}`)),
       top, button('Remove', () => send({ type: 'remove', qid: q.qid }), `Remove: ${about}`)],
@@ -936,7 +952,7 @@ const HOW = { sung: 'Sung', skipped: 'Skipped', removed: 'Removed' };
 function historyRow(h) {
   const time = new Date(h.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
   return line({
-    name: h.singer, colour: h.colour, title: full(h), detail: `${HOW[h.how]} at ${time}`,
+    name: h.singer, colour: h.colour, title: full(h), tag: h.tag, detail: `${HOW[h.how]} at ${time}`,
     acts: [button('Put back', () => send({ type: 'again', hid: h.hid }), `Put back in the queue: ${h.singer}, ${h.title}`)],
   });
 }
@@ -945,7 +961,7 @@ function pendingRow(q) {
   const yes = button('Accept', () => send({ type: 'approve', qid: q.qid }), `Accept: ${q.singer}, ${q.title}`);
   yes.className = 'primary';
   return line({
-    name: q.singer, colour: q.colour, title: full(q), detail: withNotes(q, 'Wants to sing this'),
+    name: q.singer, colour: q.colour, title: full(q), tag: q.tag, detail: withNotes(q, 'Wants to sing this'),
     acts: [yes, button('Decline', () => send({ type: 'decline', qid: q.qid }), `Decline: ${q.singer}, ${q.title}`)],
   });
 }
@@ -960,7 +976,7 @@ function add(song) {
   let remade = false;
   $('askForm').onsubmit = (e) => {
     e.preventDefault();
-    if (!send({ type: 'add', id: song.id, title: song.title, artist: song.artist, name: $('askName').value.trim() })) return;
+    if (!send({ type: 'add', id: song.id, title: song.title, artist: song.artist, ext: song.ext, name: $('askName').value.trim() })) return;
     if (remade) send({ type: 'remake', id: song.id });
     $('ask').close();
     $('find').close();

@@ -134,6 +134,9 @@ def run_job(job, progress):
         else:
             done = make.make(folder, progress, original, info, **names)
             done["stats"] = {**(done.get("stats") or {}), "maker": make.MAKER}  # which generation of making made it
+        src_ext = (local.suffix if local else make.Path(original).suffix).lstrip(".").upper()
+        if src_ext and src_ext != "BIN":
+            done["stats"] = {**(done.get("stats") or {}), "ext": src_ext}
         # Add-ons' last steps, on the finished files, before they are saved.
         addons.finish(folder, {"id": song, "file": str(local) if local else None, **{k: done.get(k) for k in ("title", "artist", "duration", "lyrics")}})
         for name in PARTS:

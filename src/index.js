@@ -70,6 +70,18 @@ const TRIES_MS = 10 * 60_000; // ...in this long
 const BURST = 30; // messages a guest's page may send...
 const BURST_MS = 10_000; // ...in this long
 
+function songTag(row, id = '', ext = '') {
+  let stats = row?.stats;
+  if (typeof stats === 'string') { try { stats = JSON.parse(stats); } catch { stats = {}; } }
+  const cleanExt = String(stats?.ext || ext || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);
+  const extTag = cleanExt ? ` [${cleanExt}]` : '';
+  const duetTag = (stats?.checks?.duet || stats?.duet) ? ' [Duet]' : '';
+  if (!row) return `${id.startsWith('f') ? '[Local]' : '[External]'}${extTag}`;
+  if (row.lyrics === 'cdg') return `[CDG]${extTag}${duetTag}`;
+  if (row.lyrics === 'video') return `[Video]${extTag}${duetTag}`;
+  return `[Generated]${extTag}${duetTag}`;
+}
+
 // Admin on another device (the host's phone): off until the host turns it on in Settings and sets a password of
 // their own. It only gets the live controls below; the host key itself still only works on this computer.
 const REMOTE_TYPES = new Set(['search', 'next', 'play', 'restart', 'set', 'move', 'remove', 'add', 'again', 'approve', 'decline', 'files', 'hostPress']);
@@ -113,15 +125,16 @@ export default {
       // they wrote their models down, which only the newest of them did. Karaoke files and videos aren't made at all.
       const full = host && url.searchParams.get('full') === '1';
       const { results } = await env.DB.prepare(
-        `SELECT id, title, artist, duration, lyrics${host ? ', made_at, stats' : ''} FROM songs ORDER BY artist, title LIMIT 2000`,
+        `SELECT id, title, artist, duration, lyrics, stats${host ? ', made_at' : ''} FROM songs ORDER BY artist, title LIMIT 2000`,
       ).all();
-      if (!host) return Response.json(results);
+      if (!host) return Response.json(results.map(({ stats, ...r }) => ({ ...r, tag: songTag({ lyrics: r.lyrics, stats }, r.id) })));
       const now = await party.makerNow();
       return Response.json(results.map(({ made_at, stats: text, ...r }) => {
         let stats = {};
         try { stats = JSON.parse(text); } catch { /* none */ }
+        const tag = songTag({ lyrics: r.lyrics, stats }, r.id);
         const old = !!now && !['cdg', 'video'].includes(r.lyrics) && !(stats.maker >= now) && !(stats.maker === undefined && stats.models);
-        return full ? { ...r, made_at, stats, old } : { ...r, ...(old && { old }) };
+        return full ? { ...r, made_at, stats, old, tag } : { ...r, tag, ...(old && { old }) };
       }));
     }
 
@@ -175,6 +188,18 @@ export class Party extends DurableObject {
     this.s.session ??= { code: newCode(), started: Date.now() };
     // Song lists that admin and guests can filter by. The first ones are the country charts.
     this.s.lists ??= Object.entries(CHARTS).map(([name, songs], n) => ({ id: `chart${n}`, name, songs, hidden: false }));
+    ctx.blockConcurrencyWhile(async () => {
+      const { results } = await env.DB.prepare('SELECT id, lyrics, stats FROM songs').all();
+      const tags = new Map(results.map((r) => [r.id, songTag(r, r.id)]));
+      let changed = false;
+      for (const item of [this.s.current, ...this.s.queue, ...this.s.pending, ...this.s.history]) {
+        if (item && !item.tag) {
+          item.tag = tags.get(item.song) ?? songTag(null, item.song);
+          changed = true;
+        }
+      }
+      if (changed) ctx.storage.kv.put('state', this.s);
+    });
   }
 
   // For the song list, which guests may only load with the code. Wrong codes count towards the device's limit.
@@ -254,6 +279,7 @@ export class Party extends DurableObject {
       artist: q.artist,
       singer: singer.name,
       colour: q.colour ?? singer.colour,
+      ...(q.tag && { tag: q.tag }),
       mine: belongs(q, gid),
       ...(this.s.labels?.[q.qid] && { labels: Object.values(this.s.labels[q.qid]) }), // a few words from add-ons: "3 votes"
       ...(q.notes && (!gid || belongs(q, gid)) && { notes: q.notes }), // what was filled in with the request: for the host, and whoever asked
@@ -318,7 +344,7 @@ export class Party extends DurableObject {
         msg.look = this.s.look ?? null; // which add-on's look the TV wears, and why it was taken off if it was
         msg.limited = !!this.who(ws).remote; // admin on another device: the live controls only
         msg.remote = { on: !!this.s.remote?.on, set: !!this.s.remote?.hash };
-        msg.history = this.s.history.map((h) => ({ hid: h.hid, title: h.title, artist: h.artist, how: h.how, at: h.at, singer: singers[h.gid]?.name ?? '', colour: h.colour ?? singers[h.gid]?.colour }));
+        msg.history = this.s.history.map((h) => ({ hid: h.hid, title: h.title, artist: h.artist, how: h.how, at: h.at, ...(h.tag && { tag: h.tag }), singer: singers[h.gid]?.name ?? '', colour: h.colour ?? singers[h.gid]?.colour }));
       }
       this.send(ws, msg);
     }
@@ -509,9 +535,9 @@ export class Party extends DurableObject {
   // The song's saved names if we have it, or the ones sent with the request.
   async song(id, sent) {
     if (typeof id !== 'string' || !ID.test(id)) return null;
-    const row = await this.env.DB.prepare('SELECT title, artist FROM songs WHERE id = ?').bind(id).first();
+    const row = await this.env.DB.prepare('SELECT title, artist, lyrics, stats FROM songs WHERE id = ?').bind(id).first();
     const title = row?.title ?? clean(sent.title, 150);
-    return title ? { song: id, title, artist: row?.artist ?? clean(sent.artist, 100), saved: !!row } : null;
+    return title ? { song: id, title, artist: row?.artist ?? clean(sent.artist, 100), tag: songTag(row, id, sent.ext), saved: !!row } : null;
   }
 
   nextColour() {
@@ -531,10 +557,10 @@ export class Party extends DurableObject {
   }
 
   // by is the guest who added the song. colour is only for this song.
-  enqueue(gid, { song, title, artist, saved }, { by, colour, notes } = {}) {
+  enqueue(gid, { song, title, artist, tag, saved }, { by, colour, notes } = {}) {
     const singer = this.s.singers[gid];
     singer.last = roundFor(this.s.current?.round ?? this.lowestRound(), singer.last);
-    this.s.queue.push({ qid: ++this.s.seq, gid, by, colour, notes, song, title, artist, round: singer.last });
+    this.s.queue.push({ qid: ++this.s.seq, gid, by, colour, notes, ...(tag && { tag }), song, title, artist, round: singer.last });
     if (!saved) this.s.jobs[song] ??= { stage: 'waiting' };
     this.resume();
     this.commit();
@@ -595,7 +621,7 @@ export class Party extends DurableObject {
       }
       this.send(ws, { type: 'added', title: found.title, name: s.singers[gid].name, ask });
       if (!ask) return this.enqueue(gid, found, { by: me.gid, colour, notes });
-      s.pending.push({ qid: ++s.seq, gid, by: me.gid, colour, notes, song: found.song, title: found.title, artist: found.artist });
+      s.pending.push({ qid: ++s.seq, gid, by: me.gid, colour, notes, ...(found.tag && { tag: found.tag }), song: found.song, title: found.title, artist: found.artist });
       this.commit();
     } else if (m.type === 'remove') {
       const mine = (q) => q.qid === m.qid && belongs(q, me.gid);
@@ -670,8 +696,8 @@ export class Party extends DurableObject {
 
   // So admin can put a song back after a mistake.
   remember(q, how) {
-    const { gid, colour, song, title, artist } = q;
-    this.s.history.unshift({ hid: ++this.s.seq, gid, colour, song, title, artist, how, at: Date.now() });
+    const { gid, colour, song, title, artist, tag } = q;
+    this.s.history.unshift({ hid: ++this.s.seq, gid, colour, ...(tag && { tag }), song, title, artist, how, at: Date.now() });
     this.s.history.length = Math.min(this.s.history.length, MAX_HISTORY);
   }
 
@@ -924,7 +950,7 @@ export class Party extends DurableObject {
     if (m.type === 'files') {
       const ws = [...this.byRole('guest'), ...this.byRole('admin')].find((w) => this.who(w).fid === m.rid);
       const items = Array.isArray(m.items) ? m.items.filter((i) => ID.test(i?.id)).slice(0, 20)
-        .map((i) => ({ id: i.id, title: clean(i.title, 150), artist: clean(i.artist, 100), duration: Number(i.duration) || 0, kind: i.kind === 'audio' ? undefined : clean(i.kind, 30) || undefined })) : null;
+        .map((i) => ({ id: i.id, title: clean(i.title, 150), artist: clean(i.artist, 100), duration: Number(i.duration) || 0, kind: i.kind === 'audio' ? undefined : clean(i.kind, 30) || undefined, ...(i.ext && { ext: clean(i.ext, 10) }) })) : null;
       return this.send(ws, { type: 'files', q: clean(m.q, 120), items });
     }
     if (m.type === 'results') {
@@ -1028,7 +1054,8 @@ export class Party extends DurableObject {
         .run();
       delete this.s.jobs[m.id];
       this.s.wishes = this.s.wishes.filter((w) => w.song !== m.id);
-      for (const q of [...this.s.queue, this.s.current]) if (q?.song === m.id) Object.assign(q, { title, artist });
+      const tag = songTag({ lyrics: clean(m.lyrics, 20) || 'none', stats: m.stats ?? {} }, m.id);
+      for (const q of [...this.s.queue, this.s.current]) if (q?.song === m.id) Object.assign(q, { title, artist, tag });
       for (const w of [...this.byRole('guest'), ...this.byRole('admin')]) this.send(w, { type: 'catalogue' });
       this.resume();
     } else return;

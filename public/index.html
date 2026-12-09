@@ -90,6 +90,7 @@
   li span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; } /* some songs credit a whole cast */
   li small { font-size: .9rem; }
   #songs li:not(.note), #results li, #files li { padding: 14px 4px 14px 0; border-top: 2px solid color-mix(in srgb, var(--pale) 28%, transparent); }
+  li .tag { display: inline-block; padding: 1px 7px; margin-right: 6px; border-radius: 999px; font-size: .78em; font-weight: 700; letter-spacing: .02em; vertical-align: middle; background: rgb(0 0 0 / .18); border: 1.5px solid currentColor; }
   .note { display: block; }
 
   /* Full colour blocks, like Warm up on the TV. Your own songs have a border and a shadow. */
@@ -307,7 +308,7 @@ function ask(song) {
     e.preventDefault();
     const { who, colour } = $('askForm').elements;
     const notes = Object.fromEntries([...$('askMore').querySelectorAll('[data-note]')].map((b) => [b.dataset.note, b.value]));
-    if (!party.send({ type: 'add', id: song.id, title: song.title, artist: song.artist, name: who.value.trim(), colour: Number(colour.value), notes })) return offline();
+    if (!party.send({ type: 'add', id: song.id, title: song.title, artist: song.artist, ext: song.ext, name: who.value.trim(), colour: Number(colour.value), notes })) return offline();
     $('ask').close();
   };
   $('ask').showModal();
@@ -315,9 +316,18 @@ function ask(song) {
 $('askCancel').onclick = () => $('ask').close();
 $('askName').onfocus = () => $('askName').select(); // typing replaces the name
 
+function appendTags(sm, tag) {
+  if (!tag) return;
+  for (const p of String(tag).match(/\[[^\]]+\]/g) || [String(tag)]) {
+    sm.append(el('span', p.replace(/^\[|\]$/g, '').replace(/-/g, ' '), 'tag'));
+  }
+}
+
 function row(song, detail, label) {
-  const li = el('li'), text = el('div');
-  text.append(el('b', song.title), el('span', song.artist), el('small', detail));
+  const li = el('li'), text = el('div'), sm = el('small');
+  appendTags(sm, song.tag);
+  sm.append(detail);
+  text.append(el('b', song.title), el('span', song.artist), sm);
   li.append(text, button(label, () => ask(song), `${label}: ${song.title}`));
   return li;
 }
@@ -325,6 +335,11 @@ function row(song, detail, label) {
 const saved = songList({
   input: $('q'), chips: $('chips'), list: $('songs'), failed: (text) => say(text, true),
   auth: () => ({ 'X-Session-Code': store.get('code') || '' }),
+  filters: [
+    { id: 'cdg', name: 'CDG', test: (s) => /\[CDG\]/i.test(s.tag || '') },
+    { id: 'video', name: 'Video', test: (s) => /\[Video\]/i.test(s.tag || '') },
+    { id: 'duet', name: 'Duet', test: (s) => /\[Duet\]/i.test(s.tag || '') },
+  ],
   row: (s) => row(s, `${mins(s.duration)}${s.lyrics === 'none' ? ', no lyrics' : ''}`, 'Add'),
 });
 
@@ -436,7 +451,10 @@ function show() {
   const entry = (q, detail) => {
     const li = el('li', null, `${q.mine ? 'mine' : ''} ${q === current ? 'now' : ''}`), text = el('div');
     li.style.setProperty('--c', GELS[q.colour].c);
-    text.append(el('b', q.singer), el('span', q.title), el('small', [detail, ...(q.labels ?? [])].filter(Boolean).join(' · ')));
+    const sm = el('small');
+    appendTags(sm, q.tag);
+    sm.append([detail, ...(q.labels ?? [])].filter(Boolean).join(' · '));
+    text.append(el('b', q.singer), el('span', q.title), sm);
     li.append(text);
     // A button from each of the host's add-ons that wants one on the songs still waiting: a vote, say.
     if (queue.includes(q)) for (const b of state.queueButtons ?? []) li.append(button(b.label, () => { if (!party.send({ type: 'queueButton', addon: b.id, qid: q.qid })) offline(); }, `${b.label}: ${q.singer}, ${q.title}`));
