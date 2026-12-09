@@ -11,7 +11,7 @@ export function soundPlayer(key, changed) {
   let myTake = null; // the take this page has loaded
   let ended = false; // this take has finished, but the server may not know yet
   let fading = false; // true while ending early with a fade-out
-  let problem = '', reported = false, parts = [], duet = false, bvox = false, splitDuet = false, gap = null;
+  let problem = '', reported = false, parts = [], duet = false, bvox = false, splitDuet = false, gap = null, posTimer = null;
   const on = () => phase === 'playing' || phase === 'paused';
 
   // The time being heard. Chrome's audio clock moves in small jumps, so follow the smooth system clock
@@ -108,7 +108,7 @@ export function soundPlayer(key, changed) {
     };
   }
 
-  async function playCurrent() {
+  async function playCurrent(initialOffset = 0) {
     const cur = state.current, mine = ++loading;
     myTake = state.take;
     ended = false;
@@ -128,7 +128,7 @@ export function soundPlayer(key, changed) {
         sound('bvox.m4a', true),
         sound('lead1.m4a', true),
         sound('lead2.m4a', true),
-        new Promise((r) => setTimeout(r, 2500)), // time for the singer to get ready
+        initialOffset > 0 || !state.playing ? Promise.resolve() : new Promise((r) => setTimeout(r, 2500)), // time for the singer to get ready
       ]);
       if (mine !== loading) return; // another song was started while this one loaded
       duet = words.lines.some((l) => l.who !== undefined);
@@ -137,9 +137,15 @@ export function soundPlayer(key, changed) {
       length = backing.duration;
       bvox = !!backingVocals;
       loadedBuffers = { backing, lead, backingVocals, lead1, lead2 };
-      startSources(0);
-      setPhase('playing');
-      follow(); // it may have been paused while loading
+      startSources(initialOffset);
+      if (!state.playing) {
+        await ac.suspend();
+        if (mine !== loading) return;
+        setPhase('paused');
+      } else {
+        setPhase('playing');
+      }
+      follow(); // it may have been paused or resumed while loading
     } catch (e) {
       if (mine === loading) setPhase('error', `Couldn’t play this song: ${e.message}`);
     }
@@ -163,7 +169,7 @@ export function soundPlayer(key, changed) {
     if (!state.current || state.take !== myTake) {
       silence();
       loading++; // drops a song that's still loading
-      if (state.current && state.playing) return playCurrent();
+      if (state.current && (state.playing || (state.resumePos ?? 0) > 0)) return playCurrent(state.resumePos || 0);
       myTake = null;
       loadedBuffers = null;
       ended = false;
@@ -228,8 +234,13 @@ export function soundPlayer(key, changed) {
     changed();
     ac.resume();
   }
+  const onUnload = () => { if (on()) report(); };
+
   function take() {
     phase = 'idle';
+    clearInterval(posTimer);
+    posTimer = setInterval(() => { if (phase === 'playing') report(); }, 5000);
+    addEventListener('pagehide', onUnload);
     party = connect(() => ({ role: 'tv', key }), receive, linked);
     changed();
   }
@@ -237,6 +248,9 @@ export function soundPlayer(key, changed) {
   // The host moved the sound to another kind of page.
   function stop() {
     if (phase === 'off') return;
+    clearInterval(posTimer);
+    posTimer = null;
+    removeEventListener('pagehide', onUnload);
     silence();
     loading++;
     myTake = null;
