@@ -604,6 +604,14 @@
       <span>Make new songs using</span>
       <div class="row" id="maker" role="group" aria-label="Where new songs are made"></div>
     </div>
+    <div class="row" style="margin-top:8px">
+      <span>Vocal separation</span>
+      <div class="row" id="overlap" role="group" aria-label="Vocal separation quality">
+        <button type="button" data-overlap="2">Fast (2x)</button>
+        <button type="button" data-overlap="4">High quality (4x)</button>
+      </div>
+    </div>
+    <label class="check" style="margin-top:8px"><input type="checkbox" class="switch" id="twoPass"> Extra vocal removal pass (2-pass)</label>
     <p id="makerText" class="note"></p>
   </div>
 
@@ -1373,6 +1381,8 @@ function showSettings() {
   if (reach !== folderReach) { folderReach = reach; if ($('find').open) askFiles(); }
   $('version').textContent = `OpenSing ${state.version ?? ''}`;
 }
+for (const b of $('overlap').children) b.onclick = () => send({ type: 'set', overlap: Number(b.dataset.overlap) });
+$('twoPass').onchange = () => send({ type: 'set', twoPass: $('twoPass').checked });
 $('folderChoose').onclick = async () => {
   const folder = await window.opensing.chooseFolder();
   if (folder) send({ type: 'set', folder });
@@ -1592,6 +1602,8 @@ function showMaker() {
     b.disabled = !!mine && !mine.ready;
     if (mine) b.title = mine.ready ? '' : `${mine.why}. Until then, songs are made on this computer.`;
   }
+  for (const b of $('overlap').children) b.setAttribute('aria-pressed', Number(b.dataset.overlap) === (state.set.overlap ?? 4));
+  $('twoPass').checked = !!state.set.twoPass;
   $('makerText').textContent = !m ? 'The helper is off.'
     : `This computer: ${m.gpu || 'graphics card unknown'}. A change applies from the next song.`;
 }

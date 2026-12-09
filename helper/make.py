@@ -106,23 +106,24 @@ def ffmpeg(*args):
         raise SongError("Couldn't read that audio file")
 
 
-_separator = {"name": None, "sep": None}
+_separator = {"name": None, "overlap": None, "sep": None}
 
 
-def separate(wav, model, folder):
+def separate(wav, model, folder, overlap=None):
     """Writes vocals.wav in folder. The model stays loaded for the next song."""
     from audio_separator.separator import Separator
-    if _separator["name"] != model:
-        _separator.update(name=None, sep=None)
+    ov = overlap if overlap in (2, 4) else OVERLAP
+    if _separator["name"] != model or _separator["overlap"] != ov:
+        _separator.update(name=None, overlap=None, sep=None)
         free_gpu()
         # normalization 1.0: don't change the stem's volume, because we subtract it from the song.
         sep = Separator(log_level=logging.WARNING, model_file_dir=str(MODELS), output_dir=str(folder),
                         output_format="WAV", output_single_stem="Vocals", normalization_threshold=1.0,
                         use_autocast=True,
                         mdxc_params={"segment_size": 256, "override_model_segment_size": False, "batch_size": 1,
-                                     "overlap": OVERLAP, "pitch_shift": 0})
+                                     "overlap": ov, "pitch_shift": 0})
         sep.load_model(model_filename=model)
-        _separator.update(name=model, sep=sep)
+        _separator.update(name=model, overlap=ov, sep=sep)
     sep = _separator["sep"]
     sep.output_dir = str(folder)
     if sep.model_instance:
@@ -148,7 +149,7 @@ def free_gpu():
         torch.mps.empty_cache()
 
 
-def split(wav, folder, progress):
+def split(wav, folder, progress, overlap=None, two_pass=False):
     """Writes backing.wav (only music), lead.wav (the lead singer) and bvox.wav (backing vocals: the other voices),
     which together add up to the original, and voices.wav (every voice) for timing a duet and telling its singers apart.
 
@@ -157,9 +158,9 @@ def split(wav, folder, progress):
     import soundfile as sf
     mix, rate = sf.read(wav, dtype="float32", always_2d=True)
 
-    def stem(model, message):
+    def stem(model, message, source=wav):
         progress(message)
-        separate(wav, model, folder)
+        separate(source, model, folder, overlap=overlap)
         out, out_rate = sf.read(folder / "vocals.wav", dtype="float32", always_2d=True)
         if out_rate != rate:
             raise SongError("The vocal track came back at the wrong sample rate")
@@ -172,7 +173,18 @@ def split(wav, folder, progress):
     (folder / "vocals.wav").unlink()
     n = min(len(mix), len(voices), len(lead))
     mix, voices, lead = mix[:n], voices[:n], lead[:n]
-    tracks = {"backing": mix - voices, "lead": lead, "bvox": voices - lead, "voices": voices}
+    backing = mix - voices
+    if two_pass:
+        pass1 = folder / "backing_pass1.wav"
+        sf.write(pass1, backing, rate, subtype="FLOAT")
+        residual = stem(VOCALS, "Removing residual vocals", source=pass1)
+        (folder / "vocals.wav").unlink(missing_ok=True)
+        pass1.unlink(missing_ok=True)
+        m = min(len(backing), len(residual))
+        backing = backing[:m] - residual[:m]
+        lead, voices = lead[:m], voices[:m]
+        n = m
+    tracks = {"backing": backing, "lead": lead, "bvox": voices - lead, "voices": voices}
     # One shared gain keeps the tracks in balance and stops clipping.
     gain = 0.98 / max(0.98, *(float(np.abs(t).max()) for t in tracks.values()))
     for name, t in tracks.items():
@@ -937,7 +949,7 @@ def mark_duet(all_wav, lines):
 
 # ---------- everything together ----------
 
-def make(folder, progress, original, info=None, title="", artist=""):
+def make(folder, progress, original, info=None, title="", artist="", overlap=None, two_pass=False):
     """Makes one song in folder from the audio file original. info is the banana's details for it (banana.download), or
     None for an uploaded file, named title and artist. Returns its details, or raises SongError. Never picks a banana itself;
     the only internet it needs is LRCLIB."""
@@ -963,7 +975,7 @@ def make(folder, progress, original, info=None, title="", artist=""):
     lap("audio")
 
     duet = is_duet(info)
-    duration = split(wav, folder, progress)
+    duration = split(wav, folder, progress, overlap=overlap, two_pass=two_pass)
     lap("separate")
 
     progress("Finding the lyrics")

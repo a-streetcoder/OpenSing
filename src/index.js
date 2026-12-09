@@ -25,8 +25,8 @@ const MAX_HISTORY = 50; // songs sung, skipped or removed, newest first
 // gap is the break between songs in seconds, when they start automatically. screenDelay shows the words on TV pages
 // that much later or earlier, in ms, for a TV that shows the picture late, like a Chromecast.
 const RANGES = { lead: [0, 100], lead1: [0, 100], lead2: [0, 100], bvox: [0, 100], volume: [0, 100], sync: [-500, 500], gap: [0, 600], screenDelay: [0, 3000] };
-const CHOICES = { requests: ['open', 'ask', 'closed'], auto: [true, false], hold: [true, false], out: ['computer', 'tv'], maker: ['computer'], banana: [true, false] };
-const DEFAULTS = { lead: 15, lead1: 15, lead2: 15, bvox: 100, volume: 100, sync: 0, gap: 60, screenDelay: 0, requests: 'open', auto: true, hold: false, out: 'computer', maker: 'computer', folder: '', banana: false };
+const CHOICES = { requests: ['open', 'ask', 'closed'], auto: [true, false], hold: [true, false], out: ['computer', 'tv'], maker: ['computer'], overlap: [2, 4], twoPass: [true, false], banana: [true, false] };
+const DEFAULTS = { lead: 15, lead1: 15, lead2: 15, bvox: 100, volume: 100, sync: 0, gap: 60, screenDelay: 0, requests: 'open', auto: true, hold: false, out: 'computer', maker: 'computer', overlap: 4, twoPass: false, folder: '', banana: false };
 // OpenSing turns the host's own audio files into karaoke songs. Searching elsewhere (the banana) is a secret: hidden
 // everywhere until the host unlocks it in Settings, and only there if the helper has the add-on.
 const PHASES = ['locked', 'idle', 'loading', 'playing', 'paused', 'error'];
@@ -356,6 +356,8 @@ export class Party extends DurableObject {
       this.send(helper, {
         type: 'job',
         id: next.song,
+        overlap: set.overlap ?? 4,
+        twoPass: !!set.twoPass,
         title: next.title,
         artist: next.artist,
         upload: !!jobs[next.song].upload,
