@@ -416,6 +416,8 @@ export class Party extends DurableObject {
       const colour = chosen(m.colour, this.s.gels?.length) ?? known?.colour ?? this.nextColour();
       this.s.singers[gid] = { last: 0, ...known, colour, name };
       ws.serializeAttachment({ ...this.who(ws), role: 'guest', gid });
+      await this.touchUser(name, colour);
+      await this.sendHistory(ws, name);
       return this.commit();
     }
     // tv is the page that plays the sound, which is admin. A screen is a TV page, which only shows the words.
@@ -530,6 +532,43 @@ export class Party extends DurableObject {
     return gid;
   }
 
+  // Persistent user profile & song history (keyed by lowercase username so it travels across devices).
+  async touchUser(name, colour = 0) {
+    const cleanName = clean(name, 24);
+    if (!cleanName) return;
+    await this.env.DB.prepare(
+      `INSERT INTO users (name_key, name, colour, last_seen) VALUES (?, ?, ?, CURRENT_TIMESTAMP)
+       ON CONFLICT(name_key) DO UPDATE SET name = excluded.name, colour = excluded.colour, last_seen = CURRENT_TIMESTAMP`,
+    ).bind(cleanName.toLowerCase(), cleanName, Number.isInteger(colour) ? colour : 0).run();
+  }
+
+  async sendHistory(ws, name) {
+    const key = clean(name, 24).toLowerCase();
+    if (!key) return;
+    const { results } = await this.env.DB.prepare(
+      'SELECT song_id AS song, title, artist, key_shift AS key, sung_at FROM user_history WHERE name_key = ? ORDER BY id DESC LIMIT 50',
+    ).bind(key).all();
+    const lastKeys = {};
+    for (const row of results) {
+      if (!(row.song in lastKeys)) lastKeys[row.song] = Number(row.key) || 0;
+    }
+    this.send(ws, { type: 'myHistory', items: results, lastKeys });
+  }
+
+  async recordUserHistory(q) {
+    const name = this.s.singers[q.gid]?.name;
+    const key = clean(name, 24).toLowerCase();
+    if (!key) return;
+    await this.touchUser(name, q.colour ?? this.s.singers[q.gid]?.colour ?? 0);
+    await this.env.DB.prepare(
+      'INSERT INTO user_history (name_key, song_id, title, artist, key_shift) VALUES (?, ?, ?, ?, ?)',
+    ).bind(key, q.song, q.title, q.artist, Number(q.key) || 0).run();
+    for (const ws of this.byRole('guest')) {
+      const g = this.s.singers[this.who(ws).gid];
+      if (g && g.name.toLowerCase() === key) await this.sendHistory(ws, g.name);
+    }
+  }
+
   // by is the guest who added the song. colour is only for this song.
   enqueue(gid, { song, title, artist, saved }, { by, colour, notes } = {}) {
     const singer = this.s.singers[gid];
@@ -597,6 +636,9 @@ export class Party extends DurableObject {
       if (!ask) return this.enqueue(gid, found, { by: me.gid, colour, notes });
       s.pending.push({ qid: ++s.seq, gid, by: me.gid, colour, notes, song: found.song, title: found.title, artist: found.artist });
       this.commit();
+    } else if (m.type === 'myHistory') {
+      const singer = s.singers[me.gid];
+      if (singer) await this.sendHistory(ws, singer.name);
     } else if (m.type === 'remove') {
       const mine = (q) => q.qid === m.qid && belongs(q, me.gid);
       if (!this.answer(mine)) this.drop(mine);
@@ -679,8 +721,10 @@ export class Party extends DurableObject {
   advance(start) {
     // A song that never started (the host chose Next singer during the break) was skipped.
     if (this.s.current) {
-      this.tell('song_ended', { ...this.entry(this.s.current), how: this.s.rest ? 'skipped' : 'sung' });
-      this.remember(this.s.current, this.s.rest ? 'skipped' : 'sung');
+      const how = this.s.rest ? 'skipped' : 'sung';
+      this.tell('song_ended', { ...this.entry(this.s.current), how });
+      this.remember(this.s.current, how);
+      if (how === 'sung') this.ctx.waitUntil(this.recordUserHistory(this.s.current));
     }
     const pick = nextReady(this.s.queue, this.s.jobs);
     this.s.current = pick ?? null;
@@ -813,6 +857,9 @@ export class Party extends DurableObject {
       s.queue = move(s.queue, m.qid, m.to);
       this.settle(q.gid);
       this.commit();
+    } else if (m.type === 'myHistory') {
+      const singer = s.singers[me.gid];
+      if (singer) await this.sendHistory(ws, singer.name);
     } else if (m.type === 'remove') {
       this.drop((q) => q.qid === m.qid);
     } else if (m.type === 'add') {

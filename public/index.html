@@ -89,7 +89,8 @@
   li b { font: 750 1.15rem/1.2 var(--display); }
   li span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; } /* some songs credit a whole cast */
   li small { font-size: .9rem; }
-  #songs li:not(.note), #results li, #files li { padding: 14px 4px 14px 0; border-top: 2px solid color-mix(in srgb, var(--pale) 28%, transparent); }
+  #songs li:not(.note), #results li, #files li, #historyList li:not(.note) { padding: 14px 4px 14px 0; border-top: 2px solid color-mix(in srgb, var(--pale) 28%, transparent); }
+  .key-hint { font-size: .9rem; opacity: .85; }
   .note { display: block; }
 
   /* Full colour blocks, like Warm up on the TV. Your own songs have a border and a shadow. */
@@ -173,11 +174,13 @@
     </section>
 
     <section id="viewQueue" hidden><ul id="queue"></ul></section>
+    <section id="viewHistory" hidden><h2>Your song history</h2><p class="key-hint">Songs you’ve sung and the key you last used.</p><ul id="historyList"></ul></section>
     <section id="viewMore" hidden></section>
 
     <nav aria-label="View">
       <button type="button" id="tabAdd" aria-pressed="true">Add a song</button>
       <button type="button" id="tabQueue" aria-pressed="false">Queue</button>
+      <button type="button" id="tabHistory" aria-pressed="false">History</button>
       <button type="button" id="tabMore" aria-pressed="false" hidden>More</button>
     </nav>
   </div>
@@ -213,6 +216,8 @@ if (fromQr) { store.set('code', codeOf(fromQr)); history.replaceState(null, '', 
 
 let letIn = false; // has the server let this connection in yet
 let party, name = store.get('name') || '', state = { queue: [], pending: [], current: null, helper: false }, searching, sayTimer, asked = '';
+let myHistory = [], lastKeys = {};
+const fmtKey = (k) => (k > 0 ? `+${k}` : String(k || 0));
 // Guests who joined before they could choose a colour keep the one the party gave them.
 let colour = /^[0-5]$/.test(store.get('colour')) ? Number(store.get('colour')) : null;
 
@@ -395,6 +400,11 @@ function receive(m) {
     saved.setLists(m.lists);
   }
   else if (m.type === 'catalogue') saved.load();
+  else if (m.type === 'myHistory') {
+    myHistory = Array.isArray(m.items) ? m.items : [];
+    lastKeys = m.lastKeys && typeof m.lastKeys === 'object' ? m.lastKeys : {};
+    showHistory();
+  }
   else if (m.type === 'added') {
     const who = m.name === name ? '' : ` for ${m.name}`;
     say(m.ask ? `Asked the host for ${m.title}${who}.` : `${m.title} is in the queue${who}.`);
@@ -494,18 +504,36 @@ function showExtras() {
   }));
 }
 
+function showHistory() {
+  $('tabHistory').textContent = myHistory.length ? `History (${myHistory.length})` : 'History';
+  $('historyList').replaceChildren(...(myHistory.length
+    ? myHistory.map((h) => {
+        const li = el('li'), text = el('div');
+        const keyInfo = h.key ? `Key ${fmtKey(h.key)}` : '';
+        const when = h.sung_at ? String(h.sung_at).slice(0, 16).replace('T', ' ') : '';
+        text.append(el('b', h.title), el('span', h.artist || 'Unknown artist'), el('small', [keyInfo, when].filter(Boolean).join(' · ')));
+        li.append(text, button('Sing again', () => ask({ id: h.song, title: h.title, artist: h.artist }), `Sing ${h.title} again`));
+        return li;
+      })
+    : [el('li', 'No songs sung yet under this name.', 'note')]));
+}
+
 function tab(which) {
   $('viewAdd').hidden = which !== 'add';
   $('viewQueue').hidden = which !== 'queue';
+  $('viewHistory').hidden = which !== 'history';
   $('viewMore').hidden = which !== 'more';
   $('tabAdd').setAttribute('aria-pressed', which === 'add');
   $('tabQueue').setAttribute('aria-pressed', which === 'queue');
+  $('tabHistory').setAttribute('aria-pressed', which === 'history');
   $('tabMore').setAttribute('aria-pressed', which === 'more');
+  if (which === 'history') party?.send({ type: 'myHistory' });
   scrollTo(0, 0);
 }
 
 $('tabAdd').onclick = () => tab('add');
 $('tabQueue').onclick = () => tab('queue');
+$('tabHistory').onclick = () => tab('history');
 $('tabMore').onclick = () => tab('more');
 $('search').onsubmit = (e) => {
   e.preventDefault();
