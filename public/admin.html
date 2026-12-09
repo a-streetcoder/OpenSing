@@ -1924,7 +1924,7 @@ $('sessionForm').onsubmit = (e) => {
   if (send({ type: 'newSession', code: $('newCode').value.toUpperCase().replace(/[^A-Z0-9]/g, '') })) $('session').close();
 };
 // What's new since the last Got it, after an update. Only the app knows; admin elsewhere shows nothing.
-window.opensing?.whatsNew?.().then((w) => {
+window.opensing?.whatsNew().then((w) => {
   if (!w) return;
   $('whatsNewTitle').textContent = `New in OpenSing ${w.version}`;
   // Each version's own heading only when there's more than one (an update that skipped some).

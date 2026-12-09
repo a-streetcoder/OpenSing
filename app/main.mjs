@@ -13,7 +13,7 @@ import { Readable, Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { basePython, data, installed, node, python } from '../runtime-paths.mjs';
 import { addons } from './addons.mjs';
-import { newer, unseen } from './changes.mjs';
+import { newer, readSeen, seenAtStart, unseen, writeSeen } from './changes.mjs';
 
 const root = path.join(import.meta.dirname, '..');
 // Chrome is optional: without it, pages open in the default browser and admin has no Cast to a TV.
@@ -145,15 +145,13 @@ function run() {
     try { renameSync(log, log.replace(/\.log$/, '.previous.log')); } catch { /* the first run */ }
     writeFileSync(log, `OpenSing app started ${new Date().toISOString()}\n`);
     const hide = (text) => text.replace(/key=[0-9a-f]+/g, 'key=HIDDEN');
-    // What's new: with no record, a fresh install (no helper's Python yet) has nothing to tell, so it starts the record.
-    // One with the Python is an update from 0.2.5 or older, which kept no record. Read before begin() makes the Python.
-    let seen = null;
+    // What's new (changes.mjs): read before begin() makes the helper's Python, which tells an update from a fresh install.
+    const record = readSeen(seenFile);
+    let seen = seenAtStart(record, existsSync(python), app.getVersion());
     const dismiss = () => {
-      try { writeFileSync(seenFile, app.getVersion()); seen = app.getVersion(); } catch (err) { note(`
-What's new: ${err.message}
-`); }
+      try { writeSeen(seenFile, app.getVersion()); seen = app.getVersion(); } catch (err) { note(`\nWhat's new: ${err.message}\n`); }
     };
-    try { seen = readFileSync(seenFile, 'utf8').trim(); } catch { if (!existsSync(python)) dismiss(); }
+    if (!record && seen) dismiss(); // a fresh install starts the record
     begin();
     // Settings. Only this window may ask.
     const mine = (e) => e.sender === win.webContents;
@@ -174,9 +172,7 @@ What's new: ${err.message}
       try {
         const notes = unseen(JSON.parse(readFileSync(path.join(root, 'public/changes.json'), 'utf8')), app.getVersion(), seen);
         return notes.length ? { version: app.getVersion(), notes } : null;
-      } catch (err) { note(`
-What's new: ${err.message}
-`); return null; }
+      } catch (err) { note(`\nWhat's new: ${err.message}\n`); return null; }
     });
     ipcMain.handle('whats-new-dismiss', (e) => { if (mine(e)) dismiss(); });
     ipcMain.handle('choose-folder', (e) => (mine(e) ? chooseFolder('Choose your music folder') : null));

@@ -1,4 +1,6 @@
 // What's new after an update: which versions' notes (public/changes.json) the host hasn't seen yet.
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
 
 // Whether version a (v1.2.3) is newer than b.
 export const newer = (a, b) => {
@@ -13,3 +15,11 @@ export const unseen = (changes, current, seen) => Object.keys(changes)
   .filter((v) => !newer(v, current) && (seen ? newer(v, seen) : v === current))
   .sort((a, b) => (newer(a, b) ? -1 : 1))
   .map((version) => ({ version, lines: changes[version] }));
+
+// The record of the last version the host said Got it to: a file with the version in it. null when there's none.
+export const readSeen = (file) => { try { return readFileSync(file, 'utf8').trim() || null; } catch { return null; } };
+export const writeSeen = (file, version) => { mkdirSync(path.dirname(file), { recursive: true }); writeFileSync(file, version); };
+
+// What to count as seen when the app starts. With no record, a fresh install (no helper's Python yet) has seen this
+// version, so it shows nothing and starts the record; one with the Python is an update from 0.2.5 or older (null).
+export const seenAtStart = (record, hasPython, current) => record ?? (hasPython ? null : current);
