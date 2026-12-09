@@ -281,6 +281,9 @@ function enter() {
     if (closed === 4002 || closed === 4003) {
       party = null;
       endSearch();
+      // A song waiting to be resent belongs to the old session: drop it with its window.
+      pendingAdd = null;
+      if ($('ask').open) $('ask').close();
       if (closed === 4003) { store.set('code', ''); say('The host has started a new session. Enter its code from the TV.', true); }
       return profile();
     }
