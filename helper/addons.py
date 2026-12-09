@@ -475,8 +475,8 @@ class Addon:
         singer_joined(singer): someone new is at the party: {"singer", "singer_id"}. A guest joining from their phone,
         or a name the host or a guest added a song for. Not sent when a phone comes back.
         queue_changed(queue): a song was added, removed or moved, or one left the queue to be sung. queue is the songs
-        waiting, in order: [{"qid", "song", "title", "artist", "singer"}], without anyone's id, cut to its first songs
-        when very long. Also sent when the helper starts, and it can come again with the same queue.
+        waiting, in order: [{"qid", "song", "title", "artist", "singer"}], without anyone's id. Also sent
+        when the helper starts, and it can come again with the same queue.
         song_requested(request): someone asked for a song. request is {"song", "title", "artist", "singer", "by",
         "notes": {field: text}}, with what they filled in for this add-on's request_fields.
         ready(): the helper has started, and opensing.server and opensing.auth are set.

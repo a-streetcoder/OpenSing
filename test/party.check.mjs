@@ -664,15 +664,6 @@ try {
   cat.ws.close();
   const catAgain = await client({ role: 'guest', gid: 'cat-cat-cat-cat-1', name: 'Cat', code: CODE });
   await until(() => catAgain.state, 'a guest who joined gets back in');
-  // A very long queue reaches add-ons cut short, small enough for the helper to take (64,000 bytes a message).
-  const Z = 'zzzzzzzzzzz', long = '🍌'.repeat(75);
-  for (let i = 0; i < 100; i++) admin.send({ type: 'add', id: Z, title: long, artist: long, name: 'Nonna' });
-  await until(() => admin.state.queue.length >= 100, 'a hundred songs added');
-  await sleep(300);
-  const big = newer.log.findLast((m) => m.type === 'event' && m.name === 'queue_changed');
-  assert.ok(Buffer.byteLength(JSON.stringify(big)) < 50_000 && big.data.length > 50 && big.data.length < admin.state.queue.length, `cut to ${big.data.length} songs`);
-  assert.deepEqual(big.data, asTold(admin.state.queue).slice(0, big.data.length), 'its first songs');
-  newer.send({ type: 'failed', id: Z, error: 'Not a real song' }); // so it isn't left being made after the new party
   admin.send({ type: 'newSession', code: 'ab' });
   admin.send({ type: 'newSession', code: 'x'.repeat(13) });
   await sleep(300);
@@ -822,6 +813,21 @@ try {
   await until(() => admin.state.current === null && !admin.state.queue.length, 'the queue is empty');
   admin.send({ type: 'add', id: B, name: 'Hal' });
   await until(() => tv.state.current?.title === 'Two!' && tv.state.playing, 'a ready song added now starts too');
+
+  // A long queue reaches add-ons whole: a helper that connects hears all of it, and a change at its end is a change.
+  const already = admin.state.queue.length, long = '🍌'.repeat(75);
+  for (let i = 0; i < 150; i++) admin.send({ type: 'add', id: 'zzzzzzzzzzz', title: long, artist: long, name: 'Nonna' });
+  await until(() => admin.state.queue.length === already + 150, '150 songs added');
+  const fresh = await client({ role: 'helper', key: KEY, busy: null });
+  const toFresh = () => fresh.log.filter((m) => m.type === 'event' && m.name === 'queue_changed').map((m) => m.data);
+  await until(() => toFresh().length, 'a new helper hears the queue');
+  assert.ok(Buffer.byteLength(JSON.stringify(toFresh()[0])) > 64_000, 'more than a helper used to take in one message');
+  assert.deepEqual(toFresh()[0], asTold(admin.state.queue), 'all of it');
+  const end = toFresh()[0].at(-1).qid;
+  admin.send({ type: 'remove', qid: end });
+  await until(() => toFresh().length === 2, 'a change at its end is told');
+  assert.deepEqual(toFresh()[1], toFresh()[0].filter((q) => q.qid !== end));
+  fresh.ws.close();
 
   // A newer TV page takes over from the old one.
   const tv2 = await client({ role: 'tv', key: KEY });

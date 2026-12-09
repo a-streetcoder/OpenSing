@@ -403,7 +403,10 @@ class Helper:
         wait = 1
         while True:
             try:
-                async with websockets.connect(url, max_size=64_000) as ws:
+                # 4 MiB, so add-ons get the whole queue however long: the helper only connects to our own party on this
+                # computer, the TV and guests already get the whole queue, and the party's saved state (one stored
+                # value, the queue included) can't grow past a few MB, so this fits any queue the party can hold.
+                async with websockets.connect(url, max_size=4 * 1024 * 1024) as ws:
                     await ws.send(json.dumps({"type": "hello", "role": "helper", "key": KEY, "busy": self.busy,
                                               "gpu": GPU, "maker": make.MAKER, "search": "on" if addons.sources() else "", "stores": addons.stores(),
                                               "makers": await asyncio.to_thread(addons.maker_list), "now": addons.now_buttons(),

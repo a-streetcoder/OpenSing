@@ -554,7 +554,7 @@ opensing.on("song_made", lambda song: ...)   # a song was just made, or supplied
 Handlers run in the helper's own threads, so start a thread of your own for anything slow.
 
 A name the host added who later joins from their own phone is a second `singer_joined`, as the party keeps them as
-two. A singer who joins while the helper is off isn't told again later. A very long queue is cut to its first songs.
+two. A singer who joins while the helper is off isn't told again later.
 
 ### A card
 

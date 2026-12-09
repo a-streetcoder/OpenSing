@@ -336,15 +336,7 @@ export class Party extends DurableObject {
     // Every change to the queue comes through here (added, removed, moved, started), so add-ons hear of it from one
     // place: the songs waiting, in order, as the guests see them, without anyone's id. Labels and making progress are
     // left out, so an add-on that labels songs when the queue changes doesn't hear its own labels as a change.
-    // The helper takes messages of up to 64,000 bytes, so a very long queue is cut short: its first songs, to 48,000.
-    const waiting = [];
-    let bytes = 2;
-    for (const q of ordered(queue)) {
-      const { qid, song, title, artist, singer } = this.view(q), one = { qid, song, title, artist, singer };
-      bytes += new TextEncoder().encode(JSON.stringify(one)).length + 1;
-      if (bytes > 48_000) break;
-      waiting.push(one);
-    }
+    const waiting = ordered(queue).map((q) => { const { qid, song, title, artist, singer } = this.view(q); return { qid, song, title, artist, singer }; });
     const told = JSON.stringify(waiting);
     if (told !== this.toldQueue) {
       this.toldQueue = told; // kept in memory only: after the party wakes from sleep add-ons may hear the same queue again

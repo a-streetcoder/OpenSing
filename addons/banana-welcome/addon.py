@@ -1,8 +1,8 @@
 """Banana welcome: an example of an add-on that listens to who joins and to the queue.
 
-When someone new joins the party (singer_joined), a banana floats up the TV with their name beside it: one each, so
-a crowd arriving at once stays within the TV's dozen a second. And the TV keeps count of the songs waiting to be
-sung (queue_changed): the bunch.
+When someone new joins the party (singer_joined), one banana floats up the TV with their name beside it. Bursts from
+every add-on share a limit of a dozen a second, so a crowd arriving at once may still lose some. And the TV keeps
+count of the songs waiting to be sung (queue_changed): the bunch.
 
 Try it:  python helper/addons.py try addons/banana-welcome event singer_joined singer=Ann
          python helper/addons.py try addons/banana-welcome event queue_changed songs=3
