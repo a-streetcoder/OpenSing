@@ -760,6 +760,27 @@ try {
     r.close();
   } else console.log('No network address, so the relay check was skipped.');
 
+  // With automatic start on, a song that becomes ready while nothing is up starts after its break: when it finishes
+  // being made, or when it's added to an empty queue. The party's first song still waits for the host.
+  const late3 = 'lllllllllll';
+  admin.send({ type: 'set', auto: true, requests: 'open' });
+  admin.send({ type: 'add', id: B, name: 'Hal' });
+  await until(() => admin.state.queue.some((q) => q.song === B), 'a ready song is waiting');
+  await sleep(2500);
+  assert.equal(admin.state.current, null, 'the first song waits for the host');
+  admin.send({ type: 'next', from: null });
+  await until(() => tv.state.playing, 'the host starts the first song');
+  admin.send({ type: 'add', id: late3, title: 'Three', name: 'Hal' });
+  await until(() => admin.state.queue.some((q) => q.song === late3 && q.job), 'the next song is being made');
+  tv.send({ type: 'ended', take: tv.state.take });
+  await until(() => admin.state.current === null, 'nothing is ready, so nothing is up');
+  newer.send({ type: 'done', id: late3, title: 'Three', artist: 'Z', duration: 10, lyrics: 'aligned', stats: {} });
+  await until(() => tv.state.current?.title === 'Three' && tv.state.playing, 'it starts once it’s made');
+  tv.send({ type: 'ended', take: tv.state.take });
+  await until(() => admin.state.current === null && !admin.state.queue.length, 'the queue is empty');
+  admin.send({ type: 'add', id: B, name: 'Hal' });
+  await until(() => tv.state.current?.title === 'Two!' && tv.state.playing, 'a ready song added now starts too');
+
   // A newer TV page takes over from the old one.
   const tv2 = await client({ role: 'tv', key: KEY });
   await until(() => tv.closed === 4000 && tv2.state, 'old TV replaced');

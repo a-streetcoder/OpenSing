@@ -536,7 +536,14 @@ export class Party extends DurableObject {
     singer.last = roundFor(this.s.current?.round ?? this.lowestRound(), singer.last);
     this.s.queue.push({ qid: ++this.s.seq, gid, by, colour, notes, song, title, artist, round: singer.last });
     if (!saved) this.s.jobs[song] ??= { stage: 'waiting' };
+    this.resume();
     this.commit();
+  }
+
+  // With automatic start on, a song that becomes ready while nothing is up gets its break and starts. The party's
+  // first song still waits for the host.
+  resume() {
+    if (!this.s.current && this.s.set.auto && this.s.started && nextReady(this.s.queue, this.s.jobs)) this.advance(false);
   }
 
   async guest(ws, me, m) {
@@ -1023,6 +1030,7 @@ export class Party extends DurableObject {
       this.s.wishes = this.s.wishes.filter((w) => w.song !== m.id);
       for (const q of [...this.s.queue, this.s.current]) if (q?.song === m.id) Object.assign(q, { title, artist });
       for (const w of [...this.byRole('guest'), ...this.byRole('admin')]) this.send(w, { type: 'catalogue' });
+      this.resume();
     } else return;
     this.commit();
   }
