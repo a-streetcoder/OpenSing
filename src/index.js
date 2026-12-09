@@ -72,7 +72,7 @@ const BURST_MS = 10_000; // ...in this long
 
 // Admin on another device (the host's phone): off until the host turns it on in Settings and sets a password of
 // their own. It only gets the live controls below; the host key itself still only works on this computer.
-const REMOTE_TYPES = new Set(['search', 'next', 'play', 'restart', 'moreTime', 'set', 'move', 'remove', 'add', 'again', 'approve', 'decline', 'files', 'hostPress']);
+const REMOTE_TYPES = new Set(['search', 'next', 'play', 'restart', 'moreTime', 'seek', 'set', 'move', 'remove', 'add', 'again', 'approve', 'decline', 'files', 'hostPress']);
 const REMOTE_SET = new Set(['type', 'volume', 'lead', 'lead1', 'lead2', 'bvox', 'sync', 'gap', 'screenDelay', 'requests', 'auto']);
 // ponytail: one salted SHA-256, because it's only reachable on the host's Wi-Fi and wrong tries are limited per device.
 // Use PBKDF2 if this password is ever accepted from the internet.
@@ -799,6 +799,9 @@ export class Party extends DurableObject {
       s.rest = null;
       s.take++;
       this.commit();
+    } else if (m.type === 'seek' && s.current && m.take === s.take && Number.isFinite(m.pos)) {
+      const pos = Math.max(0, m.pos);
+      for (const x of this.byRole('tv')) this.send(x, { type: 'seek', take: s.take, pos });
     } else if (m.type === 'set') {
       const { auto, gap } = s.set;
       for (const [k, [low, high]] of Object.entries(RANGES)) {

@@ -165,6 +165,7 @@
   #now b { display: block; font: 850 clamp(1.6rem, 2.6vw, 2.4rem)/1.05 var(--display); font-stretch: 90%; }
   #now span { display: block; margin-top: 4px; font-weight: 600; }
   .bar { height: 10px; background: var(--line); overflow: hidden; }
+  #bar { height: 14px; cursor: pointer; touch-action: none; }
   .bar i { display: block; height: 100%; background: var(--gel); transform-origin: left; transform: scaleX(0); }
   #time { display: flex; justify-content: space-between; gap: 12px; margin-top: 6px; font-weight: 600; font-variant-numeric: tabular-nums; }
   /* Play takes what's left after the other two, which keep their labels on one line. +30s takes Start again's place in a break. */
@@ -462,7 +463,7 @@
     <div id="controls">
       <div id="now"><b id="singer"></b><span id="song"></span></div>
       <div>
-        <div id="bar" class="bar"><i></i></div>
+        <div id="bar" class="bar" role="slider" tabindex="0" aria-label="Seek song" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i></i></div>
         <div id="time"><span id="phase" role="status"></span><span id="clock"></span></div>
       </div>
       <div class="play">
@@ -1730,6 +1731,40 @@ const setGap = (by) => send({ type: 'set', gap: Math.max(0, Math.min(600, state.
 $('moreTime').onclick = () => send({ type: 'moreTime', take: state.take });
 $('gapDown').onclick = () => setGap(-30);
 $('gapUp').onclick = () => setGap(30);
+
+// Seek the currently playing karaoke song by clicking or dragging on #bar.
+{
+  let seeking = false, lastSent = 0;
+  const sendSeek = (clientX, force = false) => {
+    const dur = state?.player?.dur;
+    if (!state?.current || !dur || !['playing', 'paused'].includes(state.player?.phase)) return;
+    const rect = $('bar').getBoundingClientRect();
+    const frac = Math.max(0, Math.min(1, (clientX - rect.left) / Math.max(1, rect.width)));
+    const now = performance.now();
+    if (!force && now - lastSent < 120) return;
+    lastSent = now;
+    send({ type: 'seek', take: state.take, pos: frac * dur });
+  };
+  $('bar').onpointerdown = (e) => {
+    if (e.button !== 0 || !state?.player?.dur) return;
+    seeking = true;
+    $('bar').setPointerCapture(e.pointerId);
+    sendSeek(e.clientX, true);
+  };
+  $('bar').onpointermove = (e) => { if (seeking) sendSeek(e.clientX); };
+  $('bar').onpointerup = $('bar').onpointercancel = (e) => {
+    if (!seeking) return;
+    seeking = false;
+    sendSeek(e.clientX, true);
+  };
+  $('bar').onkeydown = (e) => {
+    const step = { ArrowLeft: -5, ArrowRight: 5 }[e.key];
+    if (!step || !state?.player?.dur || !['playing', 'paused'].includes(state.player?.phase)) return;
+    e.preventDefault();
+    const curPos = state.player.phase === 'playing' ? state.player.pos + (performance.now() - heard) / 1000 : state.player.pos;
+    send({ type: 'seek', take: state.take, pos: Math.max(0, Math.min(state.player.dur - 0.5, curPos + step)) });
+  };
+}
 for (const id of Object.keys(UNITS)) {
   $(id).oninput = () => {
     moved[id] = performance.now();
