@@ -803,8 +803,11 @@ export class Party extends DurableObject {
       for (const [k, allowed] of Object.entries(CHOICES)) if (allowed.includes(m[k])) s.set[k] = m[k];
       // Songs can also be made wherever an add-on of the helper's makes them.
       if (this.helper() && this.who(this.helper()).machine?.makers?.some((x) => x.id === m.maker && x.ready)) s.set.maker = m.maker;
-      // The music folder on the helper's computer, chosen in the app. Only the helper reads it.
-      if (typeof m.folder === 'string') s.set.folder = m.folder.trim().slice(0, 400);
+      // The music folder(s) on the helper's computer, newline-separated. Only the helper reads them.
+      if (typeof m.folder === 'string') {
+        const cleanFolders = [...new Set(m.folder.split(/\r?\n/).map((f) => f.trim()).filter(Boolean))];
+        s.set.folder = cleanFolders.join('\n').slice(0, 4000);
+      }
       if (s.rest && (s.set.auto !== auto || s.set.gap !== gap)) this.rest(); // starts, stops or restarts the countdown
       this.commit();
     } else if (m.type === 'move') {

@@ -608,10 +608,16 @@
   </div>
 
   <div class="card">
-    <h2>Music folder</h2>
-    <p class="note">Where your songs come from. OpenSing makes songs from the audio files in this folder, on the helper’s computer.</p>
+    <h2>Music folders</h2>
+    <p class="note">Where your songs come from. OpenSing makes songs from the audio, CD+G, and video files in these folders, on the helper’s computer.</p>
     <p id="folderText"></p>
-    <div class="row app-only"><button type="button" id="folderChoose">Choose a folder</button><button type="button" id="folderClear">Don’t use a folder</button></div>
+    <ul id="folderList"></ul>
+    <div class="row app-only"><button type="button" id="folderChoose">Add a folder</button><button type="button" id="folderClear">Clear all</button></div>
+    <form id="folderForm" class="newList" hidden>
+      <input id="folderInput" maxlength="400" autocomplete="off" placeholder="Add folder path (e.g. H:\Karaoke)" aria-label="Music folder path">
+      <button type="submit">Add folder</button>
+      <button type="button" id="folderClearWeb" hidden>Clear all</button>
+    </form>
   </div>
 
   <!-- The host's phone: the live controls only, with a password the host chooses. Off until they turn it on. -->
@@ -1172,7 +1178,7 @@ function showFiles() {
   if (!state.set.folder && !state.machine?.stores) { // with an add-on's store there is something to search without one
     $('files').dataset.sig = '';
     const pick = async () => { const folder = await window.opensing.chooseFolder(); if (folder) send({ type: 'set', folder }); };
-    return $('files').replaceChildren(line({ title: 'Choose the folder with your music', detail: inApp ? 'Songs are made from its audio files.' : 'Choose it in the OpenSing app, in Settings.', acts: inApp ? [button('Choose a folder', pick)] : [] }));
+    return $('files').replaceChildren(line({ title: 'Choose the folder with your music', detail: inApp ? 'Songs are made from its audio files.' : 'Enter the folder path in Settings → Music folders.', acts: inApp ? [button('Choose a folder', pick)] : [] }));
   }
   // With no music folder, this part is what the add-ons keep.
   $('filesTitle').textContent = state.set.folder ? 'In your music folder' : 'Kept by your add-ons';
@@ -1351,9 +1357,18 @@ async function appTask(note, buttons, waiting, run, say) {
   }
 }
 function showSettings() {
-  $('folderText').textContent = state.set.folder ? `Using ${state.set.folder}` : inApp ? 'No folder chosen yet. Choose the folder with your music.' : 'No folder chosen yet. Choose it in the OpenSing app.';
-  $('folderClear').hidden = !state.set.folder;
-  $('folderChoose').textContent = state.set.folder ? 'Choose another folder' : 'Choose a folder';
+  const folderList = foldersOf(state.set.folder);
+  $('folderText').textContent = folderList.length ? '' : inApp ? 'No folders chosen yet. Add a folder with your music.' : 'No folders chosen yet. Add a folder path on this computer below.';
+  $('folderList').replaceChildren(...folderList.map((f) => {
+    const li = el('li', null);
+    li.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:8px;margin:4px 0';
+    li.append(el('span', f), button('Remove', () => send({ type: 'set', folder: folderList.filter((x) => x !== f).join('\n') }), `Remove folder ${f}`));
+    return li;
+  }));
+  $('folderClear').hidden = !folderList.length;
+  $('folderChoose').textContent = folderList.length ? 'Add another folder' : 'Add a folder';
+  $('folderForm').hidden = inApp;
+  $('folderClearWeb').hidden = !folderList.length;
   for (const el of document.querySelectorAll('.app-only')) el.hidden = !inApp;
   showAddons();
   $('bananaState').hidden = !state.set.banana;
@@ -1373,11 +1388,22 @@ function showSettings() {
   if (reach !== folderReach) { folderReach = reach; if ($('find').open) askFiles(); }
   $('version').textContent = `OpenSing ${state.version ?? ''}`;
 }
+const foldersOf = (v) => String(v || '').split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
 $('folderChoose').onclick = async () => {
   const folder = await window.opensing.chooseFolder();
-  if (folder) send({ type: 'set', folder });
+  if (!folder) return;
+  const next = [...new Set([...foldersOf(state?.set?.folder), folder])];
+  send({ type: 'set', folder: next.join('\n') });
 };
 $('folderClear').onclick = () => send({ type: 'set', folder: '' });
+$('folderForm').onsubmit = (e) => {
+  e.preventDefault();
+  const folder = $('folderInput').value.trim();
+  if (!folder) return;
+  const next = [...new Set([...foldersOf(state?.set?.folder), folder])];
+  if (send({ type: 'set', folder: next.join('\n') })) $('folderInput').value = '';
+};
+$('folderClearWeb').onclick = () => send({ type: 'set', folder: '' });
 
 // Add-ons (docs/addons.md). The app knows what's installed and what the marketplaces offer (addons.list); the helper
 // says how each loaded one is and what its card has (state.machine.addons). Everything from an add-on is shown as
