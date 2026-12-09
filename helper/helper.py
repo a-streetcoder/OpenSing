@@ -302,7 +302,9 @@ class Helper:
         except Exception as e:  # a folder that's gone or can't be read
             logging.warning("Couldn't search the music folder: %s", e)
             items = None
-        await self.send({"type": "files", "rid": m["rid"], "q": m["q"], "items": items})
+        # Songs from the folders that are there, and which can't be found (an unplugged drive, say).
+        gone = await asyncio.to_thread(library.missing, str(m["folder"])) if items is not None else []
+        await self.send({"type": "files", "rid": m["rid"], "q": m["q"], "items": items, "missing": gone})
 
     async def job(self, m):
         loop = asyncio.get_running_loop()

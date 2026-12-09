@@ -808,11 +808,9 @@ export class Party extends DurableObject {
       for (const [k, allowed] of Object.entries(CHOICES)) if (allowed.includes(m[k])) s.set[k] = m[k];
       // Songs can also be made wherever an add-on of the helper's makes them.
       if (this.helper() && this.who(this.helper()).machine?.makers?.some((x) => x.id === m.maker && x.ready)) s.set.maker = m.maker;
-      // The music folder(s) on the helper's computer, newline-separated. Only the helper reads them.
-      if (typeof m.folder === 'string') {
-        const cleanFolders = [...new Set(m.folder.split(/\r?\n/).map((f) => f.trim()).filter(Boolean))];
-        s.set.folder = cleanFolders.join('\n').slice(0, 4000);
-      }
+      // The music folders on the helper's computer, one per line, chosen in the app. Only the helper reads them.
+      // A path too long to be one is left out whole, never cut short, and so is any folder past the 20th.
+      if (typeof m.folder === 'string') s.set.folder = [...new Set(m.folder.split(/\r?\n/).map((f) => f.trim()).filter((f) => f && f.length <= 400))].slice(0, 20).join('\n');
       if (s.rest && (s.set.auto !== auto || s.set.gap !== gap)) this.rest(); // starts, stops or restarts the countdown
       this.commit();
     } else if (m.type === 'move') {
@@ -933,7 +931,9 @@ export class Party extends DurableObject {
       const ws = [...this.byRole('guest'), ...this.byRole('admin')].find((w) => this.who(w).fid === m.rid);
       const items = Array.isArray(m.items) ? m.items.filter((i) => ID.test(i?.id)).slice(0, 20)
         .map((i) => ({ id: i.id, title: clean(i.title, 150), artist: clean(i.artist, 100), duration: Number(i.duration) || 0, kind: i.kind === 'audio' ? undefined : clean(i.kind, 30) || undefined })) : null;
-      return this.send(ws, { type: 'files', q: clean(m.q, 120), items });
+      // Admin is told which music folders can't be found. Guests never see the host's paths.
+      const missing = this.who(ws)?.role === 'admin' && Array.isArray(m.missing) ? m.missing.slice(0, 20).map((f) => clean(f, 400)) : undefined;
+      return this.send(ws, { type: 'files', q: clean(m.q, 120), items, missing });
     }
     if (m.type === 'results') {
       const ws = [...this.byRole('guest'), ...this.byRole('admin')].find((w) => this.who(w).rid === m.rid);

@@ -11,6 +11,7 @@ Check:  python library.py --check
 import base64
 import hashlib
 import json
+import os
 import re
 import subprocess
 import sys
@@ -109,14 +110,17 @@ def named(stem, artist):
 
 
 def split_folders(folder):
-    """Split a newline-separated folder string (or sequence) into non-empty folder paths."""
-    if isinstance(folder, (list, tuple)):
-        return [str(f).strip() for f in folder if str(f).strip()]
+    """The music folders, one per line."""
     return [line.strip() for line in str(folder or "").splitlines() if line.strip()]
 
 
+def missing(folder):
+    """The music folders that can't be found: unplugged, moved, or from another computer."""
+    return [d for d in split_folders(folder) if not Path(d).is_dir()]
+
+
 def songs(folder):
-    """Every song across the configured folder(s), with its tags. Lists at most every FRESH seconds."""
+    """Every song in the music folders, with its tags. Lists them at most every FRESH seconds."""
     dirs = split_folders(folder)
     key = "\n".join(dirs)
     with _lock:
@@ -126,17 +130,18 @@ def songs(folder):
             cache = json.loads(CACHE.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             cache = {}
-        if not dirs or not all(Path(d).is_dir() for d in dirs):  # unplugged, moved, or from another computer
+        gone = missing(folder)
+        if len(gone) == len(dirs):  # none can be found: not the same as no songs. One that's gone leaves the rest.
             raise FileNotFoundError(f"No such folder: {key}")
-        seen_paths = set()
-        files = []
+        seen, files = set(), []
         for d in dirs:
+            if d in gone:
+                continue
             for p in Path(d).rglob("*"):
-                if p.suffix.lower() in AUDIO | VIDEO | {".zip"} | set(FORMATS) and p.is_file():
-                    rp = str(p.resolve()).lower()
-                    if rp not in seen_paths:
-                        seen_paths.add(rp)
-                        files.append(p)
+                # The same file once, when one folder is inside another. Names differ only in case on Windows.
+                if p.suffix.lower() in AUDIO | VIDEO | {".zip"} | set(FORMATS) and p.is_file() and (real := os.path.normcase(p.resolve())) not in seen:
+                    seen.add(real)
+                    files.append(p)
         stamp = {str(p): f"{p.stat().st_mtime_ns}:{p.stat().st_size}" for p in files}
         new = [p for p in files if cache.get(str(p), {}).get("stamp") != stamp[str(p)]]
         with ThreadPoolExecutor(8) as pool:
@@ -150,7 +155,9 @@ def songs(folder):
                               "words": norm(" ".join((tags["title"], tags["artist"], tags["album"])))})
         if new:
             CACHE.parent.mkdir(parents=True, exist_ok=True)
-            CACHE.write_text(json.dumps({k: v for k, v in cache.items() if k in stamp}, ensure_ascii=False), encoding="utf-8")
+            # A folder that's gone keeps its tags for when it's back.
+            keep = {k: v for k, v in cache.items() if k in stamp or any(Path(k).is_relative_to(g) for g in gone)}
+            CACHE.write_text(json.dumps(keep, ensure_ascii=False), encoding="utf-8")
         _index.update(folder=key, listed=time.time(), songs=found)
         return found
 
@@ -214,6 +221,11 @@ def check():
             raise AssertionError("a missing folder must not look like an empty one")
         except FileNotFoundError:
             pass
+        # Several folders, one per line. One that's gone (an unplugged drive) leaves the others' songs, and is named.
+        both = f"{tmp / 'gone'}\n{music}"
+        assert search(both, "zombie")[0]["title"] == "Zombie" and missing(both) == [str(tmp / "gone")]
+        # A folder inside another one doesn't list its songs twice.
+        assert len(search(f"{music}\n{music / 'Some Folder'}", "metallica")) == 1
         print("All library checks passed")
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
