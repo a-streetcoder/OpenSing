@@ -1333,12 +1333,17 @@ function showTime() {
     const left = state.rest.left === null ? null : Math.max(0, Math.ceil(state.rest.left - (performance.now() - heard) / 1000));
     $('clock').textContent = left === null ? '' : `Starts in ${mins(left)}`;
     $('bar').firstElementChild.style.transform = 'scaleX(0)';
+    $('bar').setAttribute('aria-valuenow', 0);
+    $('bar').setAttribute('aria-valuetext', $('clock').textContent);
     return;
   }
   const dur = p?.dur || 0;
   const pos = Math.min(dur, (p?.pos || 0) + (p?.phase === 'playing' ? (performance.now() - heard) / 1000 : 0));
   $('clock').textContent = dur ? `${mins(pos)} of ${mins(dur)}` : '';
   $('bar').firstElementChild.style.transform = `scaleX(${dur ? pos / dur : 0})`;
+  // A screen reader hears where the song is, as the bar shows it.
+  $('bar').setAttribute('aria-valuenow', dur ? Math.round(pos / dur * 100) : 0);
+  $('bar').setAttribute('aria-valuetext', $('clock').textContent);
 }
 
 // Where songs are made: this computer, or somewhere an add-on makes them.
