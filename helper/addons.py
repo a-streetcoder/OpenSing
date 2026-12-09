@@ -45,7 +45,8 @@ An add-on that fails is switched off for this run, with the reason on its card, 
 
     python addons.py --check                     tests this file with the example add-on
     python addons.py new <folder> <parts...>     starts an add-on: a working one with the parts you name
-    python addons.py try <folder> [...]          tries an add-on from its folder, without the app (docs/addons.md)
+    python addons.py try <folder> [...]          tries an add-on from its folder, without the app (docs/addons.md);
+                                                 several steps in one go with then between them
     python addons.py run <name> <action>         what the app runs for a card's button (the card's values on stdin)
 """
 import copy
@@ -1043,16 +1044,34 @@ def hear_effect(effect, rate, block, np):
     return {"lines": lines, "faults": faults}
 
 
-def try_out(folder, what=None, arg=None):
+def try_steps(folder, words):
+    """Tries several things in one go, split by the word then:  event singer_joined singer=Ann then queue as=Bob
+    They run in order on the add-on loaded once, so what it keeps carries over, as at a party. One step is try_out."""
+    steps = [[]]
+    for w in words:
+        steps.append([]) if w == "then" else steps[-1].append(w)
+    if len(steps) == 1:
+        return try_out(folder, words[0] if words else None, words[1:])
+    out, right = [], True
+    for n, step in enumerate(steps, 1):
+        lines, ok = try_out(folder, step[0] if step else None, step[1:], again=n > 1)
+        out += [f"Step {n}: {' '.join(step)}"] + lines
+        right = right and ok
+    return out, right
+
+
+def try_out(folder, what=None, arg=None, again=False):
     """Loads the add-on in a folder and tries one thing, checking the answer's shape. For building an add-on without
-    the app: nothing here needs OpenSing to be running. Returns the lines to print; the last says whether it's right."""
+    the app: nothing here needs OpenSing to be running. Returns the lines to print; the last says whether it's right.
+    again=True goes on with the add-on as an earlier try left it, instead of loading it afresh."""
     folder = Path(folder).resolve()
     sys.dont_write_bytecode = True  # no __pycache__ left in the add-on's folder
     if not (folder / "addon.json").is_file() or not (folder / "addon.py").is_file():
         return [f"{folder} isn't an add-on: it needs addon.json and addon.py"], False
-    loaded.clear()
+    if not again:
+        loaded.clear()
     logging.disable(logging.WARNING)
-    addon = load_folder(folder)
+    addon = load_folder(folder) or next(iter(loaded.values()), None)  # load_folder skips one that is loaded already
     if not addon:
         return ["addon.json can't be used: it needs a \"name\" of lower-case letters, digits and hyphens"], False
     if addon.error:
@@ -1357,6 +1376,9 @@ def check():
         assert ok and lines[0] == "burst('🍌', by='Ann', where='across')" and lines[1].startswith("singer_joined was sent"), lines
         assert try_out(banana, "event", ["queue_changed", "songs=1"])[0][0] == "show('tv'): 🍌 1 song in the bunch"
         assert try_out(banana, "event", ["queue_changed", "songs=0"])[0][0].strip() == "show('tv'):", "an empty queue takes the count away"
+        lines, ok = try_steps(banana, ["event", "singer_joined", "singer=Bob", "then", "event", "queue_changed", "songs=2"])  # a party moment
+        assert ok and lines[0] == "Step 1: event singer_joined singer=Bob" and lines[1] == "burst('🍌', by='Bob', where='across')", lines
+        assert "Step 2: event queue_changed songs=2" in lines and "show('tv'): 🍌 2 songs in the bunch" in lines, lines
         # The third: a file type, a place to find lyrics and a last step, around .lrc files.
         import shutil
         lrc = example.parent.parent.parent / "addons" / "lrc-songs"
@@ -1462,6 +1484,9 @@ def check():
         assert queue_buttons() == [{"id": "votes", "label": "Vote"}]
         assert queue_run("votes", entry, {"name": "Ann"}) == (True, "Voted for Nonna") and queue_run("votes", entry, {"name": "Bob"})[0]
         assert queue_run("votes", entry, {"name": "Ann"}) == (False, "You voted for this one already.")
+        lines = try_steps(tmp / "addons" / "votes", ["queue", "as=Ann", "then", "queue", "as=Ann"])[0]  # what it keeps carries over between steps
+        assert "It answered: Voted for Ann" in lines and lines[-2:] == ["It refused, in its own words: You voted for this one already.", "That has the right shape."], lines
+        outbox = sent.append
         assert sent == [{"type": "label", "addon": "votes", "qid": 7, "text": "1 vote"}, {"type": "label", "addon": "votes", "qid": 7, "text": "2 votes"}]
         # For the host: a button on each song, a card on the Live tab, and words for everybody.
         sent.clear()
@@ -1513,7 +1538,7 @@ if __name__ == "__main__":
         print("\n".join(lines))
         raise SystemExit(0 if right else 1)
     if sys.argv[1:2] == ["try"]:
-        lines, right = try_out(sys.argv[2], sys.argv[3] if len(sys.argv) > 3 else None, sys.argv[4:])
+        lines, right = try_steps(sys.argv[2], sys.argv[3:])
         print("\n".join(lines))
         raise SystemExit(0 if right else 1)
     try:
