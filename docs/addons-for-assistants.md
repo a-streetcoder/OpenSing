@@ -401,6 +401,8 @@ def create(rate):                    # once per microphone, each time the microp
 | `"party_started"` | none | The host began a new party: the queue, the singers and everything add-ons were showing are gone. Clear your scores and votes here. |
 | `"song_started"` | `entry`: `{"qid", "song", "title", "artist", "singer", "singer_id"}` | A song has begun to play. Also sent when the helper starts in the middle of one, so the same `qid` can come twice: it is the same performance. |
 | `"song_ended"` | `entry`, plus `"how"`: `"sung"` or `"skipped"` | It is over. |
+| `"singer_joined"` | `singer`: `{"singer", "singer_id"}` | Someone new is at the party: a guest joining from their phone, or a name the host or a guest added a song for. Once per singer: not when a phone comes back. A new party starts the count again. |
+| `"queue_changed"` | `queue`: `[{"qid", "song", "title", "artist", "singer"}]` | A song was added, removed or moved, or left the queue to be sung. `queue` is the songs waiting, in order, without anyone's id. Also sent when the helper starts, and it can come again with the same queue. A name the host added who later joins from their phone is a second `singer_joined`; one that comes while the helper is off isn't sent later. These two events and `party_started` arrive one at a time, in order, so the last queue is the queue now. |
 | `"song_requested"` | `request`: `{"song", "title", "artist", "singer", "by", "notes"}` | A guest asked for a song. `singer` and `by` (who asked) are names. It has no `qid` yet. `notes` has what was filled in for this add-on's `request_fields`. |
 | `"song_made"` | `song`: `{"id", "title", "artist", "duration", "lyrics"}` | A song was just made (here, or by an add-on's maker), or supplied by a store's `fetch` (your own included). Its files can be read from `opensing.server` now. It appears in `/api/songs` a moment later, so use the dict you are given. |
 
@@ -579,7 +581,7 @@ from a folder**. After that, saving a file reloads the add-on in the running app
 
 `examples/addons/hello` is the one to read first (a card, a setting, a store, an event). OpenSing's own add-ons,
 in the `addons` folder, are working examples of the rest:
-`fireworks` (events, bursts, and a scene of its own on the TV), `tremolo` (an effect, a preset, a slider field) and `lrc-songs` (a file type, lyrics, a last step and two switches in
+`fireworks` (events, bursts, and a scene of its own on the TV), `banana-welcome` (`singer_joined`, `queue_changed` and words on the TV), `tremolo` (an effect, a preset, a slider field) and `lrc-songs` (a file type, lyrics, a last step and two switches in
 one add-on). A last step (`finish`) and `song_made` can't be run by `try`: they need a song being made in the app.
 Under `try`, a switch is given as `name=yes` or `name=no` and a slider as `name=7`.
 

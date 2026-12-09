@@ -10,6 +10,7 @@ import subprocess
 import sys
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 
 import requests
 import websockets
@@ -33,6 +34,7 @@ def graphics_card():
 SERVER = os.environ.get("OPENSING_URL", "http://127.0.0.1:8787").rstrip("/")
 PARTS = ("backing.m4a", "lead.m4a", "lyrics.json")
 OPTIONAL = ("bvox.m4a",)  # backing vocals: songs made before they had their own track, and some duets, don't have one
+IN_ORDER = ThreadPoolExecutor(1)  # add-ons' handlers for events whose order matters, one at a time
 
 
 def host_key():
@@ -401,7 +403,10 @@ class Helper:
         wait = 1
         while True:
             try:
-                async with websockets.connect(url, max_size=64_000) as ws:
+                # No size limit, so add-ons get the whole queue however long: the helper only connects to our own
+                # party on this computer, and any limit smaller than what the party can store would make a long queue
+                # disconnect the helper on every reconnect.
+                async with websockets.connect(url, max_size=None) as ws:
                     await ws.send(json.dumps({"type": "hello", "role": "helper", "key": KEY, "busy": self.busy,
                                               "gpu": GPU, "maker": make.MAKER, "search": "on" if addons.sources() else "", "stores": addons.stores(),
                                               "makers": await asyncio.to_thread(addons.maker_list), "now": addons.now_buttons(),
@@ -428,6 +433,10 @@ class Helper:
                             self.spawn(self.files(m))
                         elif m["type"] == "event" and m.get("name") in ("song_started", "song_ended"):  # from the party
                             self.spawn(asyncio.to_thread(addons.emit, m["name"], m.get("data") or {}))
+                        elif m["type"] == "event" and m.get("name") in ("singer_joined", "queue_changed", "party_started"):
+                            # One after another, in the order they came: the newest queue is the one heard last, and a
+                            # new party can't overtake someone joining it.
+                            asyncio.get_running_loop().run_in_executor(IN_ORDER, addons.emit, m["name"], *([] if m["name"] == "party_started" else [m.get("data")]))
                         elif m["type"] == "event" and m.get("name") == "song_removed":
                             _saved["ids"].discard((m.get("data") or {}).get("id"))
                             self.spawn(asyncio.to_thread(addons.emit, "song_removed", m.get("data") or {}))
@@ -436,8 +445,6 @@ class Helper:
                             addons.lists_now = data.get("lists") or []
                             if not data.get("hello"):  # at hello it is only so opensing.lists() is right
                                 self.spawn(asyncio.to_thread(addons.emit, "lists_changed", addons.lists_now))
-                        elif m["type"] == "event" and m.get("name") == "party_started":
-                            self.spawn(asyncio.to_thread(addons.emit, "party_started"))
                         elif m["type"] == "requested":  # a guest asked for a song: add-ons that listen are told
                             self.spawn(asyncio.to_thread(addons.requested, m.get("request") or {}))
                         elif m["type"] == "guest":  # a guest pressed a button on an add-on's card

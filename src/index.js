@@ -333,6 +333,15 @@ export class Party extends DurableObject {
       this.s.started = this.s.current.qid;
       this.tell('song_started', this.entry(this.s.current));
     }
+    // Every change to the queue comes through here (added, removed, moved, started), so add-ons hear of it from one
+    // place: the songs waiting, in order, as the guests see them, without anyone's id. Labels and making progress are
+    // left out, so an add-on that labels songs when the queue changes doesn't hear its own labels as a change.
+    const waiting = ordered(queue).map((q) => { const { qid, song, title, artist, singer } = this.view(q); return { qid, song, title, artist, singer }; });
+    const told = JSON.stringify(waiting);
+    if (told !== this.toldQueue) {
+      this.toldQueue = told; // kept in memory only: after the party wakes from sleep add-ons may hear the same queue again
+      this.tell('queue_changed', waiting);
+    }
     const wanted = new Set([...queue, ...wishes].map((q) => q.song));
     for (const id of Object.keys(jobs)) {
       if (!wanted.has(id) && jobs[id].stage !== 'working') delete jobs[id];
@@ -416,6 +425,7 @@ export class Party extends DurableObject {
       if (this.s.set.requests === 'closed' && !known) return refuse('The host has closed requests, so no one new can join right now.');
       const colour = chosen(m.colour, this.s.gels?.length) ?? known?.colour ?? this.nextColour();
       this.s.singers[gid] = { last: 0, ...known, colour, name };
+      if (!known) this.tell('singer_joined', { singer: name, singer_id: guestId(gid) }); // a phone coming back isn't new
       ws.serializeAttachment({ ...this.who(ws), role: 'guest', gid });
       return this.commit();
     }
@@ -466,6 +476,7 @@ export class Party extends DurableObject {
       this.ctx.storage.kv.put('machine', this.machine);
       // A helper that starts in the middle of a song is told who is singing, so its add-ons know too.
       if (this.s.current && this.s.playing) this.send(ws, { type: 'event', name: 'song_started', data: this.entry(this.s.current) });
+      this.toldQueue = null; // and what is in the queue, by commit() below
       this.send(ws, { type: 'event', name: 'lists_changed', data: { lists: this.ownLists(), hello: true } });
       // Words an add-on is showing stay only while that add-on is there.
       if (this.s.join && !Object.hasOwn(this.machine.addons, this.s.join.addon)) this.s.join = null; // its way in went with it
@@ -527,6 +538,7 @@ export class Party extends DurableObject {
     if (!gid) {
       gid = `host-${crypto.randomUUID()}`;
       singers[gid] = { last: 0, colour: colour ?? this.nextColour(), name };
+      this.tell('singer_joined', { singer: name, singer_id: guestId(gid) });
     }
     return gid;
   }
@@ -641,7 +653,6 @@ export class Party extends DurableObject {
     return { qid: q.qid, song: q.song, title: q.title, artist: q.artist, singer: this.s.singers[q.gid]?.name ?? '', singer_id: guestId(q.gid) };
   }
 
-  // Tells the helper's add-ons that something happened at the party (helper/addons.py: opensing.on).
   // Takes a saved song out of the library for good: its row and its files. Not while it is in the queue or playing.
   // told: the host did it, so add-ons hear of it (a store passes it on); a store doing it itself is not told back.
   async forget(id, told) {
@@ -664,6 +675,7 @@ export class Party extends DurableObject {
     return this.s.lists.filter((l) => !l.id.startsWith('chart')).map((l) => ({ name: l.name, songs: l.songs, hidden: l.hidden }));
   }
 
+  // Tells the helper's add-ons that something happened at the party (helper/addons.py: opensing.on).
   tell(name, data) {
     const helper = this.helper();
     if (helper) this.send(helper, { type: 'event', name, data });
