@@ -285,6 +285,11 @@
   #addonToast { left: auto; right: 20px; }
   #addonToast { position: fixed; z-index: 5; left: 20px; bottom: 20px; width: min(420px, calc(100vw - 32px)); display: grid; gap: 10px; padding: 14px 16px; background: var(--ground); border: 3px solid #000; box-shadow: 5px 5px 0 var(--pale); }
   #addonToast h2 { font-size: 1.1rem; }
+  /* ---- What's new, at the top after an update ---- */
+  #whatsNew { margin: 22px 24px 0; }
+  #whatsNew ul { list-style: disc; padding-left: 1.2em; }
+  #whatsNew li { display: list-item; padding: 2px 0; border: 0; }
+  @media (max-width: 599px) { #whatsNew { margin-inline: 14px; } }
 
   dialog { width: min(460px, calc(100vw - 32px)); max-height: calc(100vh - 32px); padding: 22px; background: var(--deep); color: var(--pale); border: 3px solid #000; box-shadow: 6px 6px 0 var(--pale); overflow: auto; overflow-wrap: anywhere; }
   dialog::backdrop { background: rgb(0 0 0 / .72); }
@@ -446,6 +451,13 @@
   </div>
 </div>
 </div>
+
+<!-- In the app, after an update: what changed since the host last chose Got it (app/changes.mjs). -->
+<section id="whatsNew" class="card" hidden aria-labelledby="whatsNewTitle">
+  <h2 id="whatsNewTitle"></h2>
+  <div id="whatsNewList"></div>
+  <div class="row"><button type="button" class="primary" id="whatsNewOk">Got it</button></div>
+</section>
 
 <!-- Controls: the windows the host can open. -->
 <div id="controlsMenu" popover>
@@ -1911,6 +1923,19 @@ $('sessionForm').onsubmit = (e) => {
   e.preventDefault();
   if (send({ type: 'newSession', code: $('newCode').value.toUpperCase().replace(/[^A-Z0-9]/g, '') })) $('session').close();
 };
+// What's new since the last Got it, after an update. Only the app knows; admin elsewhere shows nothing.
+window.opensing?.whatsNew?.().then((w) => {
+  if (!w) return;
+  $('whatsNewTitle').textContent = `New in OpenSing ${w.version}`;
+  // Each version's own heading only when there's more than one (an update that skipped some).
+  $('whatsNewList').replaceChildren(...w.notes.flatMap((n) => {
+    const list = el('ul');
+    list.append(...n.lines.map((line) => el('li', line)));
+    return w.notes.length > 1 ? [el('h3', n.version), list] : [list];
+  }));
+  $('whatsNew').hidden = false;
+});
+$('whatsNewOk').onclick = () => { $('whatsNew').hidden = true; window.opensing.dismissWhatsNew(); };
 window.opensing?.onClose(() => { if (!$('quit').open) $('quit').showModal(); });
 // The safe answer is the highlighted one, as in the close question. With no second answer, it's a message with one button.
 window.opensing?.onConfirm?.(({ title, text, yes, no, lead }) => new Promise((done) => {

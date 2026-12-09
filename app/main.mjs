@@ -6,13 +6,14 @@
 //   npm run app -- --local   this PC only
 import { app, BrowserWindow, dialog, ipcMain, Notification, powerSaveBlocker, shell } from 'electron';
 import { spawn, execFileSync } from 'node:child_process';
-import { accessSync, appendFileSync, constants, createWriteStream, existsSync, mkdirSync, readdirSync, renameSync, rm, writeFileSync } from 'node:fs';
+import { accessSync, appendFileSync, constants, createWriteStream, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rm, writeFileSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { Readable, Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { basePython, data, installed, node, python } from '../runtime-paths.mjs';
 import { addons } from './addons.mjs';
+import { newer, unseen } from './changes.mjs';
 
 const root = path.join(import.meta.dirname, '..');
 // Chrome is optional: without it, pages open in the default browser and admin has no Cast to a TV.
@@ -33,12 +34,8 @@ const latest = async (repo) => {
   if (!r.ok) throw new Error('Couldn’t reach GitHub. Check the internet connection and try again.');
   return r.json();
 };
-// Whether version a (v1.2.3) is newer than b.
-const newer = (a, b) => {
-  const [x, y] = [a, b].map((v) => v.replace(/^v/, '').split('.').map(Number));
-  for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0);
-  return false;
-};
+// The last version whose notes the host said Got it to (What's new, changes.mjs).
+const seenFile = path.join(data, 'helper/seen-version.txt');
 
 // Runs the helper's Python for Settings and answers with whether it worked and its last line. onLine gets each line
 // as it comes, for progress.
@@ -148,6 +145,15 @@ function run() {
     try { renameSync(log, log.replace(/\.log$/, '.previous.log')); } catch { /* the first run */ }
     writeFileSync(log, `OpenSing app started ${new Date().toISOString()}\n`);
     const hide = (text) => text.replace(/key=[0-9a-f]+/g, 'key=HIDDEN');
+    // What's new: with no record, a fresh install (no helper's Python yet) has nothing to tell, so it starts the record.
+    // One with the Python is an update from 0.2.5 or older, which kept no record. Read before begin() makes the Python.
+    let seen = null;
+    const dismiss = () => {
+      try { writeFileSync(seenFile, app.getVersion()); seen = app.getVersion(); } catch (err) { note(`
+What's new: ${err.message}
+`); }
+    };
+    try { seen = readFileSync(seenFile, 'utf8').trim(); } catch { if (!existsSync(python)) dismiss(); }
     begin();
     // Settings. Only this window may ask.
     const mine = (e) => e.sender === win.webContents;
@@ -163,6 +169,16 @@ function run() {
       const r = await dialog.showOpenDialog(win, { title, properties: ['openDirectory'] });
       return r.canceled ? null : r.filePaths[0];
     };
+    ipcMain.handle('whats-new', (e) => {
+      if (!mine(e)) return null;
+      try {
+        const notes = unseen(JSON.parse(readFileSync(path.join(root, 'public/changes.json'), 'utf8')), app.getVersion(), seen);
+        return notes.length ? { version: app.getVersion(), notes } : null;
+      } catch (err) { note(`
+What's new: ${err.message}
+`); return null; }
+    });
+    ipcMain.handle('whats-new-dismiss', (e) => { if (mine(e)) dismiss(); });
     ipcMain.handle('choose-folder', (e) => (mine(e) ? chooseFolder('Choose your music folder') : null));
     // Add-ons: Settings lists, installs and removes them (addons.mjs).
     const migrateAddons = addons({ data, root, ipcMain, mine, confirm, runPython, chooseFolder, note, official: 'a-streetcoder/OpenSing',
