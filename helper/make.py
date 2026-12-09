@@ -906,7 +906,8 @@ def mark_duet(all_wav, lines):
     net = onnxruntime.InferenceSession(str(path), providers=["CPUExecutionProvider"])
     audio, rate = sf.read(all_wav, dtype="float32", always_2d=True)
     voices = torch.from_numpy(audio.mean(axis=1))
-    together = sung_together(split_singers(torchaudio.functional.resample(voices, rate, UNMIXX_RATE)), UNMIXX_RATE, lines)
+    unmix = split_singers(torchaudio.functional.resample(voices, rate, UNMIXX_RATE))
+    together = sung_together(unmix, UNMIXX_RATE, lines)
     mono = torchaudio.functional.resample(voices, rate, 16000)
     used, prints = [], []
     for line, both in zip(lines, together):
@@ -932,6 +933,21 @@ def mark_duet(all_wav, lines):
     for line in lines:  # a line too short to tell goes to whoever sang alone last
         if line.setdefault("who", last) != 2:
             last = line["who"]
+    # Align UNMIXX's two separated channels to singer 0 and singer 1, and save them for overlapping (who == 2) lines.
+    if any(line.get("who") == 2 for line in lines):
+        def energy(ch, who_val):
+            total = 0.0
+            for l in lines:
+                if l.get("who") != who_val:
+                    continue
+                for w in l["words"]:
+                    s = unmix[ch, int(w["t"] * UNMIXX_RATE):int(w["e"] * UNMIXX_RATE)]
+                    total += float((s * s).sum())
+            return total
+        if energy(0, 0) + energy(1, 1) < energy(1, 0) + energy(0, 1):
+            unmix = unmix[[1, 0]]
+        sf.write(all_wav.parent / "lead1.wav", unmix[0], UNMIXX_RATE, subtype="FLOAT")
+        sf.write(all_wav.parent / "lead2.wav", unmix[1], UNMIXX_RATE, subtype="FLOAT")
     return True
 
 
@@ -996,6 +1012,12 @@ def make(folder, progress, original, info=None, title="", artist=""):
             # before backing vocals had their own track, and there's no backing vocals track.
             (folder / "voices.wav").replace(folder / "lead.wav")
             parts.remove("bvox")
+        # Only use UNMIXX lead1/lead2 when duet_lead == "all voices" (bvox is not playing separately).
+        if checks.get("duet_lead") == "all voices" and (folder / "lead1.wav").is_file() and (folder / "lead2.wav").is_file():
+            parts += ["lead1", "lead2"]
+        else:
+            for p in ("lead1.wav", "lead2.wav"):
+                (folder / p).unlink(missing_ok=True)
 
     progress("Saving the song")
     for part in parts:

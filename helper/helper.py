@@ -32,7 +32,7 @@ def graphics_card():
 
 SERVER = os.environ.get("OPENSING_URL", "http://127.0.0.1:8787").rstrip("/")
 PARTS = ("backing.m4a", "lead.m4a", "lyrics.json")
-OPTIONAL = ("bvox.m4a",)  # backing vocals: songs made before they had their own track, and some duets, don't have one
+OPTIONAL = ("bvox.m4a", "lead1.m4a", "lead2.m4a")  # backing vocals and split duet tracks
 
 
 def host_key():

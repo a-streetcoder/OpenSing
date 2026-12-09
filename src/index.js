@@ -7,6 +7,8 @@ const ID = /^[\w-]{11}$/;
 const FILES = {
   'backing.m4a': 'audio/mp4',
   'lead.m4a': 'audio/mp4',
+  'lead1.m4a': 'audio/mp4',
+  'lead2.m4a': 'audio/mp4',
   'bvox.m4a': 'audio/mp4', // backing vocals; older songs and some duets don't have it
   'lyrics.json': 'application/json',
   'video.mp4': 'video/mp4', // a karaoke video's picture, without its sound
