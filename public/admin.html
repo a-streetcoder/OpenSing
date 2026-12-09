@@ -671,6 +671,8 @@
       <ul id="askSingers" role="listbox" aria-label="Singers so far" hidden></ul>
     </div>
     <p id="askOld" class="note" hidden><i>Made the old way.</i> It can be made again while it waits its turn: it plays as it is if its turn comes first.</p>
+    <label class="check"><input type="checkbox" id="askDuet"> Singing as a duet</label>
+    <div id="askPartnerBox" hidden><input id="askPartner" maxlength="24" autocomplete="off" placeholder="Other singer’s name" aria-label="Other singer’s name"></div>
     <div class="row"><button type="button" id="askCancel" class="cancel">Cancel</button><button type="button" id="askAgain" hidden>Add and make again</button><button class="primary">Add</button></div>
   </form>
 </dialog>
@@ -950,17 +952,26 @@ function pendingRow(q) {
   });
 }
 
+$('askDuet').onchange = () => {
+  const on = $('askDuet').checked;
+  $('askPartnerBox').hidden = !on;
+  $('askPartner').required = on;
+  if (!on) $('askPartner').value = '';
+};
+
 // Every song asks who's singing it.
 function add(song) {
   $('askSong').textContent = full(song);
   $('askForm').reset();
+  $('askDuet').checked = false;
+  $('askDuet').onchange();
   // A song made the old way can be made again as it is added: the second button, there only for those.
   $('askOld').hidden = $('askAgain').hidden = !song.old;
   $('askAgain').onclick = () => { if ($('askForm').reportValidity()) { remade = true; $('askForm').requestSubmit(); } };
   let remade = false;
   $('askForm').onsubmit = (e) => {
     e.preventDefault();
-    if (!send({ type: 'add', id: song.id, title: song.title, artist: song.artist, name: $('askName').value.trim() })) return;
+    if (!send({ type: 'add', id: song.id, title: song.title, artist: song.artist, name: $('askName').value.trim(), duet: $('askDuet').checked, partner: $('askPartner').value.trim() })) return;
     if (remade) send({ type: 'remake', id: song.id });
     $('ask').close();
     $('find').close();

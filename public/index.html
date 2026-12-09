@@ -191,6 +191,15 @@
       <input id="askName" name="who" maxlength="24" autocomplete="off" required pattern=".*\S.*" title="Enter a name">
     </div>
     <fieldset class="colours"><legend>Colour on the TV</legend></fieldset>
+    <div>
+      <label class="check" style="display:flex;align-items:center;gap:10px;font-weight:600;cursor:pointer">
+        <input type="checkbox" id="askDuet" style="width:24px;height:24px"> Singing as a duet
+      </label>
+      <div id="askPartnerBox" hidden style="display:grid;gap:6px">
+        <label for="askPartner">Other singer’s name</label>
+        <input id="askPartner" name="partner" maxlength="24" autocomplete="off" placeholder="Partner’s name">
+      </div>
+    </div>
     <div id="askMore"></div><!-- more to fill in, from the host's add-ons -->
     <div class="acts">
       <button type="button" class="plain big cancel" id="askCancel">Cancel</button>
@@ -293,6 +302,8 @@ function ask(song) {
   $('askTitle').textContent = song.title;
   $('askArtist').textContent = song.artist;
   fill($('askForm'), $('ask'), colour ?? 0);
+  $('askDuet').checked = false;
+  $('askDuet').onchange();
   // What the host's add-ons ask for with a request (a note, a dedication), drawn here like the rest of the form.
   $('askMore').replaceChildren(...(state.requestFields ?? []).map((f) => {
     const box = f.kind === 'choice' ? document.createElement('select') : Object.assign(document.createElement('input'), { maxLength: 200, placeholder: f.placeholder, autocomplete: 'off' });
@@ -307,11 +318,17 @@ function ask(song) {
     e.preventDefault();
     const { who, colour } = $('askForm').elements;
     const notes = Object.fromEntries([...$('askMore').querySelectorAll('[data-note]')].map((b) => [b.dataset.note, b.value]));
-    if (!party.send({ type: 'add', id: song.id, title: song.title, artist: song.artist, name: who.value.trim(), colour: Number(colour.value), notes })) return offline();
+    if (!party.send({ type: 'add', id: song.id, title: song.title, artist: song.artist, name: who.value.trim(), colour: Number(colour.value), duet: $('askDuet').checked, partner: $('askPartner').value.trim(), notes })) return offline();
     $('ask').close();
   };
   $('ask').showModal();
 }
+$('askDuet').onchange = () => {
+  const on = $('askDuet').checked;
+  $('askPartnerBox').hidden = !on;
+  $('askPartner').required = on;
+  if (!on) $('askPartner').value = '';
+};
 $('askCancel').onclick = () => $('ask').close();
 $('askName').onfocus = () => $('askName').select(); // typing replaces the name
 

@@ -91,9 +91,11 @@ def singers_of(info):
     return singers
 
 
-def is_duet(info):
+def is_duet(info, title="", artist=""):
     """More than one credited singer. Known before the voices are separated, unlike who sings each line."""
-    return len(singers_of(info)) > 1
+    if info:
+        return len(singers_of(info)) > 1
+    return bool(re.search(r"\b(feat\.?|ft\.?|duet|with)\b|[&,×/]", f"{title} {artist}", re.IGNORECASE))
 
 
 # ---------- audio ----------
@@ -721,7 +723,7 @@ def time_song(lead_wav, mix_wav, hit, exact, duration):
 
 # ---------- duets ----------
 
-def two_voices(prints):
+def two_voices(prints, max_sim=0.4):
     """prints: one voiceprint per line -> [0 or 1], or None unless there are clearly two voices.
 
     Voice 0 is whoever sings first."""
@@ -752,7 +754,7 @@ def two_voices(prints):
     who = alike.argmax(1)
     # ponytail: limits chosen from a few songs. Loud, high singing can look like the other voice: Shallow scores 0.44 and
     # gets its chorus wrong, so it isn't split. Sony's singer-identity model got it right, so try that if this isn't enough.
-    if np.bincount(who, minlength=2).min() < 0.2 * len(e) or float(centre[0] @ centre[1]) > 0.4:
+    if np.bincount(who, minlength=2).min() < 0.2 * len(e) or float(centre[0] @ centre[1]) > max_sim:
         return None
     return [int(w != who[0]) for w in who]
 
@@ -893,7 +895,7 @@ def sung_together(voices, rate, lines):
     return out
 
 
-def mark_duet(all_wav, lines):
+def mark_duet(all_wav, lines, force=False):
     """Adds "who" to each line if there are clearly two lead singers: 0 or 1 for one singer, 2 for both together.
 
     Returns whether it did."""
@@ -906,7 +908,8 @@ def mark_duet(all_wav, lines):
     net = onnxruntime.InferenceSession(str(path), providers=["CPUExecutionProvider"])
     audio, rate = sf.read(all_wav, dtype="float32", always_2d=True)
     voices = torch.from_numpy(audio.mean(axis=1))
-    together = sung_together(split_singers(torchaudio.functional.resample(voices, rate, UNMIXX_RATE)), UNMIXX_RATE, lines)
+    unmix = split_singers(torchaudio.functional.resample(voices, rate, UNMIXX_RATE))
+    together = sung_together(unmix, UNMIXX_RATE, lines)
     mono = torchaudio.functional.resample(voices, rate, 16000)
     used, prints = [], []
     for line, both in zip(lines, together):
@@ -920,7 +923,7 @@ def mark_duet(all_wav, lines):
         v = net.run(None, {net.get_inputs()[0].name: (f - f.mean(0, keepdim=True))[None].numpy()})[0][0]
         used.append(line)
         prints.append(v / np.linalg.norm(v))
-    who = two_voices(prints)
+    who = two_voices(prints, max_sim=0.55 if force else 0.4)
     if not who:
         return False
     for line, both in zip(lines, together):
@@ -932,12 +935,27 @@ def mark_duet(all_wav, lines):
     for line in lines:  # a line too short to tell goes to whoever sang alone last
         if line.setdefault("who", last) != 2:
             last = line["who"]
+    # Align UNMIXX's two separated channels to singer 0 and singer 1, and save them for overlapping (who == 2) lines.
+    if any(line.get("who") == 2 for line in lines):
+        def energy(ch, who_val):
+            total = 0.0
+            for l in lines:
+                if l.get("who") != who_val:
+                    continue
+                for w in l["words"]:
+                    s = unmix[ch, int(w["t"] * UNMIXX_RATE):int(w["e"] * UNMIXX_RATE)]
+                    total += float((s * s).sum())
+            return total
+        if energy(0, 0) + energy(1, 1) < energy(1, 0) + energy(0, 1):
+            unmix = unmix[[1, 0]]
+        sf.write(all_wav.parent / "lead1.wav", unmix[0], UNMIXX_RATE, subtype="FLOAT")
+        sf.write(all_wav.parent / "lead2.wav", unmix[1], UNMIXX_RATE, subtype="FLOAT")
     return True
 
 
 # ---------- everything together ----------
 
-def make(folder, progress, original, info=None, title="", artist=""):
+def make(folder, progress, original, info=None, title="", artist="", duet=False):
     """Makes one song in folder from the audio file original. info is the banana's details for it (banana.download), or
     None for an uploaded file, named title and artist. Returns its details, or raises SongError. Never picks a banana itself;
     the only internet it needs is LRCLIB."""
@@ -962,7 +980,8 @@ def make(folder, progress, original, info=None, title="", artist=""):
         raise SongError("Songs can be up to 10 minutes long")
     lap("audio")
 
-    duet = is_duet(info)
+    force_duet = bool(duet)
+    duet = force_duet or is_duet(info, title, artist)
     duration = split(wav, folder, progress)
     lap("separate")
 
@@ -979,7 +998,7 @@ def make(folder, progress, original, info=None, title="", artist=""):
         if duet:
             progress("Finding who sings each line")
             try:
-                checks["duet"] = mark_duet(folder / "voices.wav", lines)
+                checks["duet"] = mark_duet(folder / "voices.wav", lines, force=force_duet)
             except Exception as e:  # the song still works without its parts marked
                 logging.warning("Couldn't mark the duet: %s", e)
             lap("duet")
@@ -996,6 +1015,8 @@ def make(folder, progress, original, info=None, title="", artist=""):
             # before backing vocals had their own track, and there's no backing vocals track.
             (folder / "voices.wav").replace(folder / "lead.wav")
             parts.remove("bvox")
+        if (folder / "lead1.wav").is_file() and (folder / "lead2.wav").is_file():
+            parts += ["lead1", "lead2"]
 
     progress("Saving the song")
     for part in parts:

@@ -5,12 +5,12 @@
 import { connect, voices } from '/party.js';
 
 export function soundPlayer(key, changed) {
-  let party, state = null, ac, master, leadGain, bvoxGain, fader, sources = [], startAt = 0, length = 0, loading = 0;
+  let party, state = null, ac, master, leadGain, lead1Gain, lead2Gain, bvoxGain, fader, sources = [], startAt = 0, length = 0, loading = 0;
   // off (not started), waiting (for a click), idle, loading, playing, paused, error, or moved (another page took over)
   let phase = 'off';
   let myTake = null; // the take this page has loaded
   let ended = false; // this take has finished, but the server may not know yet
-  let problem = '', reported = false, parts = [], duet = false, bvox = false, gap = null;
+  let problem = '', reported = false, parts = [], duet = false, bvox = false, splitDuet = false, gap = null;
   const on = () => phase === 'playing' || phase === 'paused';
 
   // The time being heard. Chrome's audio clock moves in small jumps, so follow the smooth system clock
@@ -41,14 +41,30 @@ export function soundPlayer(key, changed) {
     if (!ac || !state) return;
     master.gain.setTargetAtTime(state.set.volume / 100, ac.currentTime, 0.03);
     bvoxGain.gain.setTargetAtTime(state.set.bvox / 100, ac.currentTime, 0.03);
-    const now = ac.currentTime, gain = leadGain.gain;
+    const now = ac.currentTime, gain = leadGain.gain, g1 = lead1Gain.gain, g2 = lead2Gain.gain;
     gain.cancelScheduledValues(now);
-    if (!parts.length) return gain.setTargetAtTime(state.set.lead / 100, now, 0.03);
-    // In a duet, the volume follows whoever is singing. When both are, use the higher one.
-    const level = (who) => Math.max(...who.map((n) => state.set[`lead${n + 1}`])) / 100;
+    g1.cancelScheduledValues(now);
+    g2.cancelScheduledValues(now);
+    if (!parts.length) {
+      g1.setTargetAtTime(0, now, 0.03);
+      g2.setTargetAtTime(0, now, 0.03);
+      return gain.setTargetAtTime(state.set.lead / 100, now, 0.03);
+    }
+    // Hybrid duet: solo lines use full-quality lead.m4a; overlapping (who=[0,1]) lines switch to separated lead1/lead2.
+    const apply = (who, at) => {
+      if (splitDuet && who.length > 1) {
+        gain.setTargetAtTime(0, at, 0.03);
+        g1.setTargetAtTime(state.set.lead1 / 100, at, 0.03);
+        g2.setTargetAtTime(state.set.lead2 / 100, at, 0.03);
+      } else {
+        gain.setTargetAtTime(Math.max(...who.map((n) => state.set[`lead${n + 1}`])) / 100, at, 0.03);
+        g1.setTargetAtTime(0, at, 0.03);
+        g2.setTargetAtTime(0, at, 0.03);
+      }
+    };
     const past = parts.filter(([t]) => startAt + t <= now).length;
-    gain.setTargetAtTime(level(parts[Math.max(0, past - 1)][1]), now, 0.03);
-    for (const [t, who] of parts.slice(past)) gain.setTargetAtTime(level(who), startAt + t, 0.03);
+    apply(parts[Math.max(0, past - 1)][1], now);
+    for (const [t, who] of parts.slice(past)) apply(who, startAt + t);
   }
 
   function silence() {
@@ -68,22 +84,25 @@ export function soundPlayer(key, changed) {
     const cur = state.current, mine = ++loading;
     myTake = state.take;
     ended = false;
-    parts = []; duet = false; bvox = false; length = 0;
+    parts = []; duet = false; bvox = false; splitDuet = false; length = 0;
     mix();
     setPhase('loading');
     try {
       await ac.resume();
       const sound = (name, optional) => getFile(cur.song, name, optional).then((r) => r && r.arrayBuffer()).then((b) => b && ac.decodeAudioData(b));
       // Backing vocals have their own track in songs made since 2026-12-01. In older ones they're in backing.m4a.
-      const [backing, lead, words, backingVocals] = await Promise.all([
+      const [backing, lead, words, backingVocals, lead1, lead2] = await Promise.all([
         sound('backing.m4a'),
         sound('lead.m4a'),
         getFile(cur.song, 'lyrics.json').then((r) => r.json()),
         sound('bvox.m4a', true),
+        sound('lead1.m4a', true),
+        sound('lead2.m4a', true),
         new Promise((r) => setTimeout(r, 2500)), // time for the singer to get ready
       ]);
       if (mine !== loading) return; // another song was started while this one loaded
       duet = words.lines.some((l) => l.who !== undefined);
+      splitDuet = duet && !!(lead1 && lead2);
       parts = duet ? voices(words.lines) : [];
       length = backing.duration;
       startAt = ac.currentTime + 0.1;
@@ -92,7 +111,7 @@ export function soundPlayer(key, changed) {
       fader.gain.cancelScheduledValues(0);
       fader.gain.setValueAtTime(1, ac.currentTime);
       bvox = !!backingVocals;
-      for (const [buffer, out] of [[backing, master], [lead, leadGain], [backingVocals, bvoxGain]]) {
+      for (const [buffer, out] of [[backing, master], [lead, leadGain], [backingVocals, bvoxGain], [lead1, lead1Gain], [lead2, lead2Gain]]) {
         if (!buffer) continue;
         const s = ac.createBufferSource();
         s.buffer = buffer;
@@ -171,11 +190,15 @@ export function soundPlayer(key, changed) {
       ac = new AudioContext();
       master = ac.createGain();
       leadGain = ac.createGain();
+      lead1Gain = ac.createGain();
+      lead2Gain = ac.createGain();
       bvoxGain = ac.createGain();
       fader = ac.createGain();
       master.connect(fader);
       fader.connect(ac.destination);
       leadGain.connect(master);
+      lead1Gain.connect(master);
+      lead2Gain.connect(master);
       bvoxGain.connect(master);
       ac.onstatechange = () => { if (phase === 'waiting' && ac.state === 'running') take(); };
     }

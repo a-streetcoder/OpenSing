@@ -7,6 +7,8 @@ const ID = /^[\w-]{11}$/;
 const FILES = {
   'backing.m4a': 'audio/mp4',
   'lead.m4a': 'audio/mp4',
+  'lead1.m4a': 'audio/mp4',
+  'lead2.m4a': 'audio/mp4',
   'bvox.m4a': 'audio/mp4', // backing vocals; older songs and some duets don't have it
   'lyrics.json': 'application/json',
   'video.mp4': 'video/mp4', // a karaoke video's picture, without its sound
@@ -252,7 +254,7 @@ export class Party extends DurableObject {
       song: q.song,
       title: q.title,
       artist: q.artist,
-      singer: singer.name,
+      singer: q.duet && q.partner ? `${singer.name} & ${q.partner}` : singer.name,
       colour: q.colour ?? singer.colour,
       mine: belongs(q, gid),
       ...(this.s.labels?.[q.qid] && { labels: Object.values(this.s.labels[q.qid]) }), // a few words from add-ons: "3 votes"
@@ -356,6 +358,7 @@ export class Party extends DurableObject {
       this.send(helper, {
         type: 'job',
         id: next.song,
+        duet: !!next.duet,
         title: next.title,
         artist: next.artist,
         upload: !!jobs[next.song].upload,
@@ -531,10 +534,12 @@ export class Party extends DurableObject {
   }
 
   // by is the guest who added the song. colour is only for this song.
-  enqueue(gid, { song, title, artist, saved }, { by, colour, notes } = {}) {
+  enqueue(gid, { song, title, artist, saved }, { by, colour, notes, duet, partner } = {}) {
     const singer = this.s.singers[gid];
     singer.last = roundFor(this.s.current?.round ?? this.lowestRound(), singer.last);
-    this.s.queue.push({ qid: ++this.s.seq, gid, by, colour, notes, song, title, artist, round: singer.last });
+    const isDuet = duet === true;
+    const partnerName = isDuet ? clean(partner, 24) : '';
+    this.s.queue.push({ qid: ++this.s.seq, gid, by, colour, notes, ...(isDuet && { duet: true, ...(partnerName && { partner: partnerName }) }), song, title, artist, round: singer.last });
     if (!saved) this.s.jobs[song] ??= { stage: 'waiting' };
     this.resume();
     this.commit();
@@ -593,9 +598,11 @@ export class Party extends DurableObject {
         this.send(helper, { type: 'requested', request: { song: found.song, title: found.title, artist: found.artist, singer: s.singers[gid].name, by: own,
           notes: Object.fromEntries(filled.map(([f, text]) => [f.name, text])) } });
       }
+      const duet = m.duet === true;
+      const partner = duet ? clean(m.partner, 24) : '';
       this.send(ws, { type: 'added', title: found.title, name: s.singers[gid].name, ask });
-      if (!ask) return this.enqueue(gid, found, { by: me.gid, colour, notes });
-      s.pending.push({ qid: ++s.seq, gid, by: me.gid, colour, notes, song: found.song, title: found.title, artist: found.artist });
+      if (!ask) return this.enqueue(gid, found, { by: me.gid, colour, notes, duet, partner });
+      s.pending.push({ qid: ++s.seq, gid, by: me.gid, colour, notes, ...(duet && { duet: true, ...(partner && { partner }) }), song: found.song, title: found.title, artist: found.artist });
       this.commit();
     } else if (m.type === 'remove') {
       const mine = (q) => q.qid === m.qid && belongs(q, me.gid);
@@ -684,6 +691,11 @@ export class Party extends DurableObject {
     }
     const pick = nextReady(this.s.queue, this.s.jobs);
     this.s.current = pick ?? null;
+    if (pick) {
+      // If a duet song wasn't queued as a duet, mute First voice (for the solo singer) and keep Second voice up.
+      if (pick.duet) { this.s.set.lead1 = DEFAULTS.lead1; this.s.set.lead2 = DEFAULTS.lead2; }
+      else { this.s.set.lead1 = 0; this.s.set.lead2 = 100; }
+    }
     this.s.queue = this.s.queue.filter((q) => q !== pick);
     this.s.playing = !!pick && start;
     this.s.take++;
@@ -821,7 +833,7 @@ export class Party extends DurableObject {
       if (!found) return;
       const gid = this.singer(name);
       this.send(ws, { type: 'added', title: found.title, name: s.singers[gid].name });
-      this.enqueue(gid, found);
+      this.enqueue(gid, found, { duet: m.duet, partner: m.partner });
     } else if (m.type === 'remote') {
       // Admin on another device: its password, and on or off. A new password or turning it off sends those devices away.
       const password = typeof m.password === 'string' ? m.password : '';
