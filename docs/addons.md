@@ -25,12 +25,13 @@ host's add-ons put in front of them: a card under More, a different look on the 
 
 ## Try the example
 
-There are three, each a complete add-on:
+Each of these is a complete add-on:
 
 | Example | What it shows |
 |---|---|
 | `examples/addons/hello` | A card with a setting, a store with one short song, an event |
 | `addons/fireworks` | Applause when a song starts and fireworks when it ends: events, bursts, an animation of its own on the TV |
+| `addons/banana-welcome` | Bananas for every new singer and a count of the songs waiting: `singer_joined`, `queue_changed`, words on the TV |
 | `addons/tremolo` | A voice effect, a preset that uses it, a slider on its card |
 | `addons/lrc-songs` | Several parts in one: a file type, a place to find lyrics, a last step, two switches |
 
@@ -542,12 +543,20 @@ opensing.on("ready", lambda: ...)            # the helper has started; opensing.
 opensing.on("party_started", lambda: ...)        # the host began a new party: clear scores and votes
 opensing.on("song_started", lambda entry: ...)   # a song has begun: {"qid", "song", "title", "artist", "singer", "singer_id"}
 opensing.on("song_ended", lambda entry: ...)     # it is over; entry also has "how": "sung" or "skipped"
+opensing.on("singer_joined", lambda singer: ...) # someone new: {"singer", "singer_id"}; not a phone coming back
+opensing.on("queue_changed", lambda queue: ...)  # added, removed, moved, or gone up to sing: the songs waiting, in order
+# queue is [{"qid", "song", "title", "artist", "singer"}], without anyone's id
 opensing.on("song_requested", lambda request: ...)   # a guest asked for one (see the request, below)
 opensing.on("song_made", lambda song: ...)   # a song was just made, or supplied by a store
 # song is {"id", "title", "artist", "duration", "lyrics"}; its files can be read from opensing.server now
 ```
 
 Handlers run in the helper's own threads, so start a thread of your own for anything slow.
+
+`singer_joined` comes once for each new singer: a guest joining from their phone, or a name the host (or a guest)
+adds a song for. A phone that comes back isn't new. `queue_changed` comes whenever the queue changes, and when the
+helper starts; it can come again with the same queue. These two arrive one at a time, in the order they happened, so
+the last queue you hear is the queue now.
 
 ### A card
 

@@ -456,6 +456,8 @@ try {
   await until(() => bob.log.some((m) => m.type === 'error' && /taking requests/.test(m.text)), 'closed requests refused');
 
   // The host can add a song for someone without a phone, and move songs.
+  const heard = (name) => newer.log.filter((m) => m.type === 'event' && m.name === name).map((m) => m.data);
+  const joinedBefore = heard('singer_joined').length;
   admin.send({ type: 'add', id: B, name: 'Nonna' });
   admin.send({ type: 'add', id: B, name: 'BOB' });
   await until(() => admin.state.queue.length === 4, 'host added two');
@@ -463,6 +465,12 @@ try {
   const last = admin.state.queue[3];
   admin.send({ type: 'move', qid: last.qid, to: 0 });
   await until(() => tv.state.queue[0].qid === last.qid, 'moved to the top');
+  // Add-ons hear of a name the host added (Bob was here already), and of every change to the queue: the songs
+  // waiting, in order, as guests see them, without anyone's id.
+  await until(() => heard('queue_changed').at(-1)?.[0]?.qid === last.qid, 'add-ons hear of the move');
+  assert.deepEqual(heard('queue_changed').at(-1), tv.state.queue.map(({ qid, song, title, artist, singer }) => ({ qid, song, title, artist, singer })));
+  assert.deepEqual(heard('singer_joined').slice(joinedBefore).map((s) => s.singer), ['Nonna'], 'a new name joins, a known one doesn’t');
+  assert.match(heard('singer_joined').at(-1).singer_id, /^g[0-9a-z]+$/);
 
   // Songs made just to be saved come after songs people are waiting for, and can be put on hold.
   const [C, D, E] = ['ccccccccccc', 'ddddddddddd', 'eeeeeeeeeee'];
@@ -637,6 +645,7 @@ try {
   admin.send({ type: 'set', requests: 'closed' });
   await until(() => admin.state.set.requests === 'closed' && tv.state.set.requests === 'closed', 'closed');
   assert.equal(cat.state.session, undefined, 'guests don’t get the session');
+  const joinedSoFar = heard('singer_joined').length;
   const late = await client({ role: 'guest', gid: 'fay-fay-fay-fay-1', name: 'Fay', code: CODE });
   await until(() => late.closed === 4002, 'a new guest can’t join while requests are closed');
   assert.match(late.log.find((m) => m.type === 'refused').text, /closed requests/);
@@ -663,6 +672,9 @@ try {
   const gus = await client({ role: 'guest', gid: 'gus-gus-gus-gus-1', name: 'Gus', code: 'singnight2' });
   await until(() => gus.state && admin.state.singers.includes('Gus'), 'the new code works');
   assert.equal(gus.state.sessionStarted, admin.state.session.started);
+  await until(() => heard('singer_joined').at(-1)?.singer === 'Gus', 'add-ons hear Gus join');
+  assert.deepEqual(heard('singer_joined').slice(joinedSoFar).map((s) => s.singer), ['Gus'], 'Cat coming back, or Fay kept out, isn’t a new singer');
+  assert.deepEqual(heard('queue_changed').at(-1), [], 'the new party’s queue is empty');
   gus.ws.close();
 
   // The host key only works from this computer, even if another device has it.

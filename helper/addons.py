@@ -30,7 +30,7 @@ add-on as it starts and calls its setup(opensing) once. There the add-on says wh
     opensing.join_address(url), opensing.door    another way in for guests than this Wi-Fi, which the add-on brings
     opensing.effect(name, label, create, tip)    an effect on the microphones, with a slider of its own
     opensing.preset(name, amounts)               a ready-made mix of effects
-    opensing.on(event, function)                 ready, song_made, song_requested, song_started, song_ended
+    opensing.on(event, function)                 ready, song_made, song_requested, song_started, song_ended, singer_joined, queue_changed
     opensing.now_buttons(labels, run, title)     a few choices on the song being sung, on the guests' phones: a rating
     opensing.helper                              the folder of OpenSing's own helper, for a maker that runs its code elsewhere
     opensing.card(note, fields, actions, status) its card in the Add-ons tab, drawn by the app
@@ -471,6 +471,11 @@ class Addon:
         song_started(entry): a song has begun to play. entry is {"qid", "song", "title", "artist", "singer",
         "singer_id"}; singer_id is the singer's guest id, the same as guest["id"] when that guest presses something.
         song_ended(entry): it is over; entry also has "how": "sung" or "skipped".
+        singer_joined(singer): someone new is at the party: {"singer", "singer_id"}. A guest joining from their phone,
+        or a name the host or a guest added a song for. Not sent when a phone comes back.
+        queue_changed(queue): a song was added, removed or moved, or one left the queue to be sung. queue is the songs
+        waiting, in order: [{"qid", "song", "title", "artist", "singer"}], without anyone's id. Also sent when the
+        helper starts, and it can come again with the same queue.
         song_requested(request): someone asked for a song. request is {"song", "title", "artist", "singer", "by",
         "notes": {field: text}}, with what they filled in for this add-on's request_fields.
         ready(): the helper has started, and opensing.server and opensing.auth are set.
@@ -1087,7 +1092,7 @@ def try_out(folder, what=None, arg=None):
         out.append("Try: " + ", ".join((["search <text>", "get <id>"] if addon._source else []) + (["find <text>", "fetch <id>"] if addon._store else [])
                                         + (["guest", "guest <action> field=value [as=Name]"] if addon._guest else []) + (["host", "host <action> field=value"] if addon._host_card else []) \
             + (["now <choice> [singer=Name] [qid=2] [as=Name]"] if addon._now else []) + (["queue [singer=Name] [qid=2] [as=Name]"] if addon._queue else []) \
-            + (["host-button [singer=Name] [qid=2]"] if addon._host_button else []) + [f"event {e} [singer=Name] [qid=2]" for e in addon._handlers] + (["look"] if addon._looks else []) + (["make <audio file>"] if addon._makers else []) + (["read <file>"] if addon._formats else []) + (["lyrics <audio file>"] if addon._lyrics else []) + (["effect"] if addon._effects else []) + (["card"] + [f"{a} [field=value ...]" for a in actions] if addon._card else [])))
+            + (["host-button [singer=Name] [qid=2]"] if addon._host_button else []) + [f"event {e} [singer=Name] " + ("[songs=3]" if e == "queue_changed" else "[qid=2]") for e in addon._handlers] + (["look"] if addon._looks else []) + (["make <audio file>"] if addon._makers else []) + (["read <file>"] if addon._formats else []) + (["lyrics <audio file>"] if addon._lyrics else []) + (["effect"] if addon._effects else []) + (["card"] + [f"{a} [field=value ...]" for a in actions] if addon._card else [])))
     elif what in ("search", "find"):
         have = addon._source if what == "search" else addon._store
         if not have:
@@ -1160,6 +1165,11 @@ def try_out(folder, what=None, arg=None):
             data = {"song": "AAAAAAAAAAA", "title": "A Song", "artist": "An Artist", "singer": more.pop("singer", "Ann"), "by": more.pop("by", "Ann"), "notes": more}
         elif words[0] == "song_made":
             data = {"id": "AAAAAAAAAAA", "title": "A Song", "artist": "An Artist", "duration": 200, "lyrics": "aligned", **more}
+        elif words[0] == "singer_joined":
+            data = {"singer": more.get("singer", "Ann"), "singer_id": "g-" + str(more.get("singer", "Ann")).lower()}
+        elif words[0] == "queue_changed":  # songs=3: that many waiting, all for singer=
+            songs = int(more["songs"]) if str(more.get("songs", "")).isdigit() else 2
+            data = [{**entry, "qid": n, "singer": more.get("singer", entry["singer"])} for n in range(1, songs + 1)]
         else:
             data = {**entry, "singer_id": "g-" + str(more.get("singer", entry["singer"])).lower(), **({"how": "sung"} if words[0] == "song_ended" else {}), **more}
         for function in addon._handlers[words[0]]:
@@ -1340,6 +1350,12 @@ def check():
         assert try_out(tremolo, "save", ["speed=8"])[0][0].startswith("Saved.")
         assert loaded["tremolo"].settings.get("speed") == 8.0 and report()["tremolo"]["fields"][0]["kind"] == "slider"
         assert effects()[0]["id"] == "fx-tremolo" and presets() == {"Wobbly": {"rev": 20, "fx-tremolo": 60}}
+        # Two more events: bananas for each new singer, and a count of the songs waiting.
+        banana = example.parent.parent.parent / "addons" / "banana-welcome"
+        lines, ok = try_out(banana, "event", ["singer_joined", "singer=Ann"])
+        assert ok and lines[0] == "burst('Welcome', by='Ann')" and lines.count("burst('🍌', where='across')") == 5, lines
+        assert try_out(banana, "event", ["queue_changed", "songs=1"])[0][0] == "show('tv'): 🍌 1 song in the bunch"
+        assert try_out(banana, "event", ["queue_changed", "songs=0"])[0][0].strip() == "show('tv'):", "an empty queue takes the count away"
         # The third: a file type, a place to find lyrics and a last step, around .lrc files.
         import shutil
         lrc = example.parent.parent.parent / "addons" / "lrc-songs"

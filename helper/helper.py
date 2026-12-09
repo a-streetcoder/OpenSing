@@ -10,6 +10,7 @@ import subprocess
 import sys
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 
 import requests
 import websockets
@@ -33,6 +34,7 @@ def graphics_card():
 SERVER = os.environ.get("OPENSING_URL", "http://127.0.0.1:8787").rstrip("/")
 PARTS = ("backing.m4a", "lead.m4a", "lyrics.json")
 OPTIONAL = ("bvox.m4a",)  # backing vocals: songs made before they had their own track, and some duets, don't have one
+IN_ORDER = ThreadPoolExecutor(1)  # add-ons' handlers for events whose order matters, one at a time
 
 
 def host_key():
@@ -428,6 +430,9 @@ class Helper:
                             self.spawn(self.files(m))
                         elif m["type"] == "event" and m.get("name") in ("song_started", "song_ended"):  # from the party
                             self.spawn(asyncio.to_thread(addons.emit, m["name"], m.get("data") or {}))
+                        elif m["type"] == "event" and m.get("name") in ("singer_joined", "queue_changed"):
+                            # One after another, in the order they came, so the newest queue is the one heard last.
+                            asyncio.get_running_loop().run_in_executor(IN_ORDER, addons.emit, m["name"], m.get("data"))
                         elif m["type"] == "event" and m.get("name") == "song_removed":
                             _saved["ids"].discard((m.get("data") or {}).get("id"))
                             self.spawn(asyncio.to_thread(addons.emit, "song_removed", m.get("data") or {}))
