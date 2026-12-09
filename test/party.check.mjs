@@ -648,6 +648,7 @@ try {
   await sleep(300);
   assert.equal(admin.state.session.code, CODE, 'a code must be 4 to 12 letters or numbers');
   const lastStarted = admin.state.session.started;
+  assert.equal(catAgain.state.sessionStarted, lastStarted, 'guests know when their session started, to drop a request from the last one');
   admin.send({ type: 'newSession', code: 'sing night 2' });
   await until(() => newer.log.some((m) => m.type === 'event' && m.name === 'party_started'), 'add-ons are told a new party began');
   await until(() => admin.state.session.code === 'SINGNIGHT2', 'new session');
@@ -661,6 +662,7 @@ try {
   CODE = 'SINGNIGHT2';
   const gus = await client({ role: 'guest', gid: 'gus-gus-gus-gus-1', name: 'Gus', code: 'singnight2' });
   await until(() => gus.state && admin.state.singers.includes('Gus'), 'the new code works');
+  assert.equal(gus.state.sessionStarted, admin.state.session.started);
   gus.ws.close();
 
   // The host key only works from this computer, even if another device has it.

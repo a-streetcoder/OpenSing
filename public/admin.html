@@ -610,10 +610,11 @@
   </div>
 
   <div class="card">
-    <h2>Music folder</h2>
-    <p class="note">Where your songs come from. OpenSing makes songs from the audio files in this folder, on the helper’s computer.</p>
+    <h2>Music folders</h2>
+    <p class="note">Where your songs come from. OpenSing makes songs from the audio, CD+G, and video files in these folders, on the helper’s computer.</p>
     <p id="folderText"></p>
-    <div class="row app-only"><button type="button" id="folderChoose">Choose a folder</button><button type="button" id="folderClear">Don’t use a folder</button></div>
+    <ul id="folderList"></ul>
+    <div class="row app-only"><button type="button" id="folderChoose">Add a folder</button><button type="button" id="folderClear">Clear all</button></div>
   </div>
 
   <!-- The host's phone: the live controls only, with a password the host chooses. Off until they turn it on. -->
@@ -655,7 +656,7 @@
   </form>
   <div id="matches">
     <div class="group"><h2>In the database</h2><ul id="hits"></ul></div>
-    <div class="group"><h2 id="filesTitle">In your music folder</h2><ul id="files"></ul></div>
+    <div class="group"><h2 id="filesTitle">In your music folder</h2><ul id="files"></ul><p id="filesGone" class="note" hidden></p></div>
     <div class="group" id="found" hidden><h2 id="foundTitle"></h2><ul id="results"></ul></div>
   </div>
   <button type="button" id="go"></button>
@@ -1170,9 +1171,10 @@ function resultRow(s) {
 }
 
 // Saved songs and the music folder show as you type. The external search only runs when asked.
-let fileHits = [], fileQ = '', filesTimer, folderReach;
+let fileHits = [], fileQ = '', fileGone = [], filesTimer, folderReach;
 function showFiles() {
   const q = $('q').value.trim();
+  $('filesGone').hidden = true;
   if (!state.set.folder && !state.machine?.stores) { // with an add-on's store there is something to search without one
     $('files').dataset.sig = '';
     const pick = async () => { const folder = await window.opensing.chooseFolder(); if (folder) send({ type: 'set', folder }); };
@@ -1184,6 +1186,9 @@ function showFiles() {
   if (q.length < 2) return fill('files', [], resultRow, state.set.folder ? 'Type to search your music folder.' : 'Type to search.');
   if (fileQ !== q) return; // still waiting for the helper
   fill('files', fileHits ?? [], resultRow, fileHits ? (state.set.folder ? 'No songs in your music folder match.' : 'No songs match.') : 'Your music folder can’t be found on this computer. Choose it again in Settings.');
+  // Some folders there and some not (an unplugged drive, say): the songs found, and which folders can't be.
+  $('filesGone').textContent = `Can’t be found on this computer, so its songs are left out: ${fileGone.join(', ')}`;
+  $('filesGone').hidden = !fileHits || !fileGone.length;
 }
 function askFiles() {
   clearTimeout(filesTimer);
@@ -1355,9 +1360,11 @@ async function appTask(note, buttons, waiting, run, say) {
   }
 }
 function showSettings() {
-  $('folderText').textContent = state.set.folder ? `Using ${state.set.folder}` : inApp ? 'No folder chosen yet. Choose the folder with your music.' : 'No folder chosen yet. Choose it in the OpenSing app.';
-  $('folderClear').hidden = !state.set.folder;
-  $('folderChoose').textContent = state.set.folder ? 'Choose another folder' : 'Choose a folder';
+  const folderList = foldersOf(state.set.folder);
+  $('folderText').textContent = folderList.length ? '' : inApp ? 'No folder chosen yet. Add the folder with your music.' : 'No folder chosen yet. Choose it in the OpenSing app.';
+  fill('folderList', folderList, (f) => line({ title: f, acts: inApp ? [button('Remove', () => send({ type: 'set', folder: folderList.filter((x) => x !== f).join('\n') }), `Remove ${f}`)] : [] }), '');
+  $('folderClear').hidden = folderList.length < 2; // one folder has its own Remove
+  $('folderChoose').textContent = folderList.length ? 'Add another folder' : 'Add a folder';
   for (const el of document.querySelectorAll('.app-only')) el.hidden = !inApp;
   showAddons();
   $('bananaState').hidden = !state.set.banana;
@@ -1377,9 +1384,11 @@ function showSettings() {
   if (reach !== folderReach) { folderReach = reach; if ($('find').open) askFiles(); }
   $('version').textContent = `OpenSing ${state.version ?? ''}`;
 }
+const foldersOf = (v) => String(v || '').split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
 $('folderChoose').onclick = async () => {
   const folder = await window.opensing.chooseFolder();
-  if (folder) send({ type: 'set', folder });
+  if (!folder) return;
+  send({ type: 'set', folder: [...foldersOf(state?.set?.folder), folder].join('\n') }); // the party leaves out one already there
 };
 $('folderClear').onclick = () => send({ type: 'set', folder: '' });
 
@@ -1800,6 +1809,7 @@ function receive(m) {
   } else if (m.type === 'files') {
     fileQ = m.q;
     fileHits = m.items;
+    fileGone = m.missing ?? [];
     if ($('find').open) showHits();
   } else if (m.type === 'results') {
     if (!searching || $('q').value.trim() !== asked) return; // the search has changed since

@@ -296,6 +296,7 @@ export class Party extends DurableObject {
       if (role === 'guest') {
         msg.pending = pending.filter((q) => belongs(q, gid)).map((q) => this.view(q, gid));
         msg.colour = singers[gid].colour;
+        msg.sessionStarted = this.s.session.started; // a phone that missed the new session (offline) can tell its old request apart
         msg.extras = ((helper && this.who(this.helper()).machine?.guest) || []).map((c) => ({ ...c, shown: this.s.shown?.more?.[c.id] ?? '' })); // more to do, from the helper's add-ons, with the words each is showing
         msg.nowButtons = ((helper && this.who(this.helper()).machine?.now) || []).filter((b) => !this.s.nowOff?.[b.id]);
         msg.queueButtons = (helper && this.who(this.helper()).machine?.queue) || []; // a button on each song in the queue
@@ -810,8 +811,9 @@ export class Party extends DurableObject {
       for (const [k, allowed] of Object.entries(CHOICES)) if (allowed.includes(m[k])) s.set[k] = m[k];
       // Songs can also be made wherever an add-on of the helper's makes them.
       if (this.helper() && this.who(this.helper()).machine?.makers?.some((x) => x.id === m.maker && x.ready)) s.set.maker = m.maker;
-      // The music folder on the helper's computer, chosen in the app. Only the helper reads it.
-      if (typeof m.folder === 'string') s.set.folder = m.folder.trim().slice(0, 400);
+      // The music folders on the helper's computer, one per line, chosen in the app. Only the helper reads them.
+      // A path too long to be one is left out whole, never cut short, and so is any folder past the 20th.
+      if (typeof m.folder === 'string') s.set.folder = [...new Set(m.folder.split(/\r?\n/).map((f) => f.trim()).filter((f) => f && f.length <= 400))].slice(0, 20).join('\n');
       if (s.rest && (s.set.auto !== auto || s.set.gap !== gap)) this.rest(); // starts, stops or restarts the countdown
       this.commit();
     } else if (m.type === 'move') {
@@ -930,9 +932,12 @@ export class Party extends DurableObject {
   async fromHelper(m) {
     if (m.type === 'files') {
       const ws = [...this.byRole('guest'), ...this.byRole('admin')].find((w) => this.who(w).fid === m.rid);
+      if (!ws) return; // they have typed again since, or gone
       const items = Array.isArray(m.items) ? m.items.filter((i) => ID.test(i?.id)).slice(0, 20)
         .map((i) => ({ id: i.id, title: clean(i.title, 150), artist: clean(i.artist, 100), duration: Number(i.duration) || 0, kind: i.kind === 'audio' ? undefined : clean(i.kind, 30) || undefined })) : null;
-      return this.send(ws, { type: 'files', q: clean(m.q, 120), items });
+      // Admin is told which music folders can't be found. Guests never see the host's paths.
+      const missing = this.who(ws)?.role === 'admin' && Array.isArray(m.missing) ? m.missing.slice(0, 20).map((f) => clean(f, 400)) : undefined;
+      return this.send(ws, { type: 'files', q: clean(m.q, 120), items, missing });
     }
     if (m.type === 'results') {
       const ws = [...this.byRole('guest'), ...this.byRole('admin')].find((w) => this.who(w).rid === m.rid);

@@ -11,6 +11,7 @@ Check:  python library.py --check
 import base64
 import hashlib
 import json
+import os
 import re
 import subprocess
 import sys
@@ -29,7 +30,7 @@ CACHE = WORK / "library.json"
 FRESH = 30  # seconds before the folder is listed again
 FORMATS = {}  # the helper sets this: kinds of file that add-ons can read, by extension (addons.py formats)
 _lock = threading.Lock()
-_index = {"folder": None, "listed": 0, "songs": []}
+_index = {"folder": None, "listed": 0, "songs": [], "missing": []}
 
 
 def zipped(path):
@@ -108,19 +109,53 @@ def named(stem, artist):
     return {"title": title_part, "artist": artist or artist_part} if sep else {"title": name, "artist": artist}
 
 
+def split_folders(folder):
+    """The music folders, one per line, as the party keeps them (src/index.js): only a newline ends a line, a
+    path too long to be one is left out, and so is any folder past the 20th."""
+    dirs = [line.strip() for line in str(folder or "").split("\n")]
+    return list(dict.fromkeys(d for d in dirs if d and len(d) <= 400))[:20]
+
+
+def missing(folder):
+    """The music folders that can't be found: unplugged, moved, from another computer, or gone while being listed."""
+    dirs = split_folders(folder)
+    if _index["folder"] == "\n".join(dirs):
+        return _index["missing"]
+    return [d for d in dirs if not Path(d).is_dir()]
+
+
 def songs(folder):
-    """Every song in the folder, with its tags. Lists the folder at most every FRESH seconds."""
+    """Every song in the music folders, with its tags. Lists them at most every FRESH seconds."""
+    dirs = split_folders(folder)
+    key = "\n".join(dirs)
     with _lock:
-        if _index["folder"] == folder and time.time() - _index["listed"] < FRESH:
+        if _index["folder"] == key and time.time() - _index["listed"] < FRESH:
             return _index["songs"]
         try:
             cache = json.loads(CACHE.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             cache = {}
-        if not Path(folder).is_dir():  # unplugged, moved, or from another computer: not the same as no songs
-            raise FileNotFoundError(f"No such folder: {folder}")
-        files = [p for p in Path(folder).rglob("*") if p.suffix.lower() in AUDIO | VIDEO | {".zip"} | set(FORMATS) and p.is_file()]
-        stamp = {str(p): f"{p.stat().st_mtime_ns}:{p.stat().st_size}" for p in files}
+        gone, seen, files, stamp = [], set(), [], {}
+        for d in dirs:
+            mine = {}  # this folder's files, kept only if all of it can be listed
+            try:
+                if not Path(d).is_dir():
+                    raise FileNotFoundError(d)
+                for p in Path(d).rglob("*"):
+                    # The same file once, when one folder is inside another. Names differ only in case on Windows.
+                    if p.suffix.lower() in AUDIO | VIDEO | {".zip"} | set(FORMATS) and p.is_file():
+                        real = os.path.normcase(p.resolve())
+                        if real not in seen and real not in mine:
+                            st = p.stat()
+                            mine[real] = (p, f"{st.st_mtime_ns}:{st.st_size}")
+            except OSError:  # unplugged (even halfway through), moved, or from another computer: the others still count
+                gone.append(d)
+                continue
+            seen.update(mine)
+            files += [p for p, _ in mine.values()]
+            stamp.update({str(p): st for p, st in mine.values()})
+        if len(gone) == len(dirs):  # none can be found: not the same as no songs
+            raise FileNotFoundError(f"No such folder: {key}")
         new = [p for p in files if cache.get(str(p), {}).get("stamp") != stamp[str(p)]]
         with ThreadPoolExecutor(8) as pool:
             for p, tags in zip(new, pool.map(read_tags, new)):
@@ -133,8 +168,10 @@ def songs(folder):
                               "words": norm(" ".join((tags["title"], tags["artist"], tags["album"])))})
         if new:
             CACHE.parent.mkdir(parents=True, exist_ok=True)
-            CACHE.write_text(json.dumps({k: v for k, v in cache.items() if k in stamp}, ensure_ascii=False), encoding="utf-8")
-        _index.update(folder=folder, listed=time.time(), songs=found)
+            # A folder that's gone keeps its tags for when it's back.
+            keep = {k: v for k, v in cache.items() if k in stamp or any(Path(k).is_relative_to(g) for g in gone)}
+            CACHE.write_text(json.dumps(keep, ensure_ascii=False), encoding="utf-8")
+        _index.update(folder=key, listed=time.time(), songs=found, missing=gone)
         return found
 
 
@@ -197,6 +234,13 @@ def check():
             raise AssertionError("a missing folder must not look like an empty one")
         except FileNotFoundError:
             pass
+        # Several folders, one per line. One that's gone (an unplugged drive) leaves the others' songs, and is named.
+        both = f"{tmp / 'gone'}\n{music}"
+        assert search(both, "zombie")[0]["title"] == "Zombie" and missing(both) == [str(tmp / "gone")]
+        # A folder inside another one doesn't list its songs twice.
+        assert len(search(f"{music}\n{music / 'Some Folder'}", "metallica")) == 1
+        # Folders are split as the party splits them: only at a newline, at most 20, none cut short.
+        assert split_folders("a\u2028b\r\nc\n" + "x" * 401 + "".join(f"\n{i}" for i in range(30))) == ["a\u2028b", "c"] + [str(i) for i in range(18)]
         print("All library checks passed")
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
