@@ -942,7 +942,8 @@ try {
     const nothing = () => {}, ok = async () => ({ ok: true }), calls = [];
     const did = (what) => async (...args) => { calls.push([what, ...args]); return { ok: true, text: 'Saved.' }; };
     window.opensing = { calls, chrome: false, restart: nothing, answer: nothing, playing: nothing, close: nothing, onClose: nothing, onConfirm: nothing,
-      chooseFolder: async () => null,
+      chooseFolder: async () => null, dismissWhatsNew: did('dismissWhatsNew'),
+      whatsNew: async () => ({ version: '0.3.1', notes: [{ version: '0.3.1', lines: ['One thing.'] }, { version: '0.3.0', lines: ['Two.', 'Three.'] }] }),
       addons: { run: did('run'), install: did('install'), remove: did('remove'), turn: did('turn'), folder: did('folder'), addMarket: did('addMarket'), removeMarket: did('removeMarket'),
         list: async () => ({
           here: [{ name: 'hello', title: 'Hello', description: 'An example.', version: '1.0.0', source: 'someone/addons', off: false },
@@ -953,6 +954,13 @@ try {
   await inApp.cdp('Page.navigate', { url: `${BASE}/admin#key=${KEY}&join=127.0.0.1:8798` });
   // The page's own script has run (it writes the join address) and the party has said hello, so a click is heard.
   await inApp.until(`document.getElementById('joinAt').textContent && document.getElementById('code').textContent`);
+  // What's new after an update, until Got it.
+  assert.deepEqual(await inApp.js(`[document.getElementById('whatsNew').hidden, document.getElementById('whatsNewTitle').textContent,
+    [...document.querySelectorAll('#whatsNewList h3, #whatsNewList li')].map((x) => x.textContent)]`),
+  [false, 'New in OpenSing 0.3.1', ['0.3.1', 'One thing.', '0.3.0', 'Two.', 'Three.']], 'what’s new shows every version since the last Got it');
+  await inApp.shot('admin-whats-new');
+  await inApp.click(`document.getElementById('whatsNewOk')`);
+  await inApp.until(`document.getElementById('whatsNew').hidden && window.opensing.calls.some((c) => c[0] === 'dismissWhatsNew')`);
   await inApp.click(`document.getElementById('tab-addons')`);
   await inApp.until(`document.querySelectorAll('#addonList details.addon').length === 2`);
   const words = (find) => inApp.js(`${find}.innerText`).then((t) => t.split(/\s+/).join(' '));
