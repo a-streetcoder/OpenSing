@@ -296,6 +296,7 @@ export class Party extends DurableObject {
       if (role === 'guest') {
         msg.pending = pending.filter((q) => belongs(q, gid)).map((q) => this.view(q, gid));
         msg.colour = singers[gid].colour;
+        msg.sessionStarted = this.s.session.started; // a phone that missed the new session (offline) can tell its old request apart
         msg.extras = ((helper && this.who(this.helper()).machine?.guest) || []).map((c) => ({ ...c, shown: this.s.shown?.more?.[c.id] ?? '' })); // more to do, from the helper's add-ons, with the words each is showing
         msg.nowButtons = ((helper && this.who(this.helper()).machine?.now) || []).filter((b) => !this.s.nowOff?.[b.id]);
         msg.queueButtons = (helper && this.who(this.helper()).machine?.queue) || []; // a button on each song in the queue

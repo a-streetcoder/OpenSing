@@ -179,14 +179,12 @@ export function connect(hello, onMessage, onLink) {
       wait = Math.min(wait * 2, 8000);
     };
   };
-  // A phone that slept or lost its signal may hold a dead socket and wait seconds for the next try: start again now.
-  // A socket that is open or still connecting (a slow phone) is left alone.
+  // A phone that slept or lost its signal may be waiting seconds for the next try: try again now.
+  // Only once the old socket has closed: one that is open or still connecting (a slow phone) is left alone, and so is
+  // one that is closing, because its close may be "another page took over", which ends this connection for good.
   const reconnect = () => {
-    if (closed || ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING) return;
+    if (closed || ws.readyState !== WebSocket.CLOSED) return;
     wait = 500;
-    // The old socket must stay quiet, or its late close would say "Reconnecting…" and open a second one over this.
-    ws.onopen = ws.onmessage = ws.onclose = ws.onerror = null;
-    ws.close();
     open();
   };
   const onWake = () => { if (document.visibilityState === 'visible') reconnect(); };
