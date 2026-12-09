@@ -909,18 +909,24 @@ def mark_duet(all_wav, lines):
     unmix = split_singers(torchaudio.functional.resample(voices, rate, UNMIXX_RATE))
     together = sung_together(unmix, UNMIXX_RATE, lines)
     mono = torchaudio.functional.resample(voices, rate, 16000)
+    def voiceprint(sound):
+        if len(sound) < 8000 or not float(sound.abs().max()):
+            return None
+        f = torchaudio.compliance.kaldi.fbank(sound[None] * 32768, num_mel_bins=80, sample_frequency=16000, window_type="hamming")
+        v = net.run(None, {net.get_inputs()[0].name: (f - f.mean(0, keepdim=True))[None].numpy()})[0][0]
+        return v / np.linalg.norm(v)
+
     used, prints = [], []
     for line, both in zip(lines, together):
         if both:
             continue  # two voices at once would blur the difference between the singers
         pieces = [mono[int(w["t"] * 16000):int(w["e"] * 16000)] for w in line["words"] if not w.get("bg")]
         sound = torch.cat(pieces) if pieces else mono[:0]
-        if len(sound) < 8000 or not float(sound.abs().max()):
+        vp = voiceprint(sound)
+        if vp is None:
             continue  # too short to tell
-        f = torchaudio.compliance.kaldi.fbank(sound[None] * 32768, num_mel_bins=80, sample_frequency=16000, window_type="hamming")
-        v = net.run(None, {net.get_inputs()[0].name: (f - f.mean(0, keepdim=True))[None].numpy()})[0][0]
         used.append(line)
-        prints.append(v / np.linalg.norm(v))
+        prints.append(vp)
     who = two_voices(prints)
     if not who:
         return False
@@ -946,8 +952,44 @@ def mark_duet(all_wav, lines):
             return total
         if energy(0, 0) + energy(1, 1) < energy(1, 0) + energy(0, 1):
             unmix = unmix[[1, 0]]
-        sf.write(all_wav.parent / "lead1.wav", unmix[0], UNMIXX_RATE, subtype="FLOAT")
-        sf.write(all_wav.parent / "lead2.wav", unmix[1], UNMIXX_RATE, subtype="FLOAT")
+        # UNMIXX can swap channels across silent/instrumental breaks, so align each overlapping (who == 2) block by voiceprint.
+        c0 = np.mean([p for p, w in zip(prints, who) if w == 0], axis=0)
+        c1 = np.mean([p for p, w in zip(prints, who) if w == 1], axis=0)
+        c0 /= np.linalg.norm(c0)
+        c1 /= np.linalg.norm(c1)
+        idx = 0
+        while idx < len(lines):
+            if lines[idx].get("who") != 2:
+                idx += 1
+                continue
+            end_idx = idx
+            while end_idx + 1 < len(lines) and lines[end_idx + 1].get("who") == 2:
+                end_idx += 1
+            s0 = max(0, int(lines[idx]["words"][0]["t"] * UNMIXX_RATE))
+            s1 = min(unmix.shape[1], int(lines[end_idx]["words"][-1]["e"] * UNMIXX_RATE))
+            if s1 > s0:
+                seg = torchaudio.functional.resample(torch.from_numpy(unmix[:, s0:s1].copy()), UNMIXX_RATE, 16000)
+                v0, v1 = voiceprint(seg[0]), voiceprint(seg[1])
+                if v0 is not None and v1 is not None and float(v0 @ c0 + v1 @ c1) < float(v1 @ c0 + v0 @ c1):
+                    unmix[:, s0:s1] = unmix[[1, 0], s0:s1]
+            idx = end_idx + 1
+        # Use UNMIXX as a 44.1 kHz stereo STFT soft mask on voices.wav so shared lines keep full stereo & >12 kHz highs.
+        n_samples = audio.shape[0]
+        u = torchaudio.functional.resample(torch.from_numpy(unmix), UNMIXX_RATE, rate)
+        if u.shape[1] < n_samples:
+            u = torch.nn.functional.pad(u, (0, n_samples - u.shape[1]))
+        else:
+            u = u[:, :n_samples]
+        win = torch.hann_window(2048)
+        U = torch.stft(u, 2048, 512, window=win, return_complex=True)
+        V = torch.stft(torch.from_numpy(audio.T.copy()), 2048, 512, window=win, return_complex=True)
+        p0, p1 = U[0].abs() ** 2, U[1].abs() ** 2
+        m0 = (p0 + 1e-7) / (p0 + p1 + 2e-7)
+        m1 = 1.0 - m0
+        lead1 = torch.istft(V * m0[None], 2048, 512, window=win, length=n_samples).T.numpy()
+        lead2 = torch.istft(V * m1[None], 2048, 512, window=win, length=n_samples).T.numpy()
+        sf.write(all_wav.parent / "lead1.wav", lead1, rate, subtype="FLOAT")
+        sf.write(all_wav.parent / "lead2.wav", lead2, rate, subtype="FLOAT")
     return True
 
 
