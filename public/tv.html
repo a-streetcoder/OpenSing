@@ -211,7 +211,10 @@ function follow() {
     stopMedia();
     return;
   }
-  heard = { pos: p.pos, at: performance.now(), running: p.phase === 'playing' };
+  const sameTake = myTake === state.take;
+  if (!sameTake || !heard || heard.running !== (p.phase === 'playing') || Math.abs(p.pos - playerTime()) >= 0.8) {
+    heard = { pos: p.pos, at: performance.now(), running: p.phase === 'playing' };
+  }
   length = p.dur;
   if (myTake !== state.take) {
     myTake = state.take;
