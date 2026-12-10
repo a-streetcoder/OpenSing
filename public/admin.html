@@ -640,8 +640,8 @@
   <div class="card" id="remoteCard">
     <h2>Admin on another device</h2>
     <p class="note">Run the party from your phone: the queue, the next song, the volume and requests. Settings and the sound stay on this computer. Anyone on your Wi-Fi with the password can do the same.</p>
-    <form id="remoteForm" class="newList">
-      <input id="remotePass" type="password" minlength="6" maxlength="100" required autocomplete="new-password" placeholder="New password" aria-label="Password for admin on another device" data-tip="Password required to open admin from a phone or tablet on your Wi-Fi">
+    <form id="remoteForm" class="newList" data-tip="Password required to open admin from a phone or tablet on your Wi-Fi">
+      <input id="remotePass" type="password" minlength="6" maxlength="100" required autocomplete="new-password" placeholder="New password" aria-label="Password for admin on another device">
       <button id="remoteSave">Save</button>
     </form>
     <label class="check" data-tip="Allow opening the live admin controls from another device on your Wi-Fi"><input type="checkbox" class="switch" id="remoteOn"> Open admin from your phone</label>
