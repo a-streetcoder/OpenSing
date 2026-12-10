@@ -2028,8 +2028,8 @@ const EFFECTS = {
   bass: ['Bass', 'The low, warm part of the voice. Turn it down for a boomy voice, up for a thin one.'],
   treble: ['Treble', 'The bright, crisp part of the voice. Turn it down if the voice is harsh or hisses.'],
 };
-const KNOBS = MICS.flatMap((k) => Object.keys(STRIP).map((id) => id + k)), tone = (id) => /^(bass|treble)/.test(id), flat = (id) => (tone(id) ? 50 : 0);
-const mics = { on: false, device: '', ...Object.fromEntries(MICS.flatMap((k) => [...Object.entries(STRIP).map(([id, v]) => [id + k, v]), [`mute${k}`, 0]])), ...JSON.parse(store.get('mics') || '{}') };
+const KNOBS = [...MICS.flatMap((k) => Object.keys(STRIP).map((id) => id + k)), 'whole'], tone = (id) => /^(bass|treble)/.test(id), flat = (id) => (tone(id) ? 50 : 0);
+const mics = { on: false, device: '', whole_fx: '', whole: 50, ...Object.fromEntries(MICS.flatMap((k) => [...Object.entries(STRIP).map(([id, v]) => [id + k, v]), [`mute${k}`, 0]])), ...JSON.parse(store.get('mics') || '{}') };
 // Ready-made mixes of the effects, in their order above. Moving a slider afterwards makes it "My own mix".
 // An effect a preset doesn't name is flat. Add-ons bring more effects and presets (addEffects).
 const PRESETS = { Dry: {}, Karaoke: { rev: 25, echo: 30 }, 'Big hall': { rev: 60, echo: 10 }, 'Long echo': { rev: 5, echo: 55 }, 'Warm voice': { rev: 20, echo: 10, bass: 65, treble: 45 }, 'Retro radio': { rev: 15, echo: 20, retro: 80 } };
@@ -2041,7 +2041,10 @@ $('micsMix').innerHTML = MICS.map((k) => `<div class="mixrow" id="micRow${k}">
   <div class="mix">${knob('mic', k, `Mic ${k}`, 'How loud this microphone is with the song.')}<button type="button" class="mini" id="mute${k}" title="Silence this microphone and keep its settings.">Mute</button></div>
   <div class="mix"><details><summary title="Open to mix this microphone’s effects.">Effects <span id="fx${k}"></span></summary><select id="preset${k}" aria-label="Preset for microphone ${k}" title="A ready-made mix of the effects below. Move any slider to make your own."><option value="">My own mix</option>${Object.keys(PRESETS).map((name) => `<option>${name}</option>`).join('')}</select>${Object.entries(EFFECTS).map(([id, [name, tip]]) => knob(id, k, name, tip)).join('')}<span id="fxMore${k}" class="mix" style="display: contents"></span></details></div>
   <div class="mix"><span class="name" title="How loud this input is right now. Speak into a microphone to see which input it is on.">Input ${k} hears</span><div class="meter" role="img" aria-label="How loud input ${k} is"><i id="meter${k}"></i></div></div>
-</div>`).join('');
+</div>`).join('') + `<div class="mixrow" id="wholeRow" hidden>
+  <div class="mix"><label for="wholeFx">Whole mix <small id="wholeDoing" class="doing"></small></label><select id="wholeFx" title="An effect on all the voices together, after each microphone’s own effects."><option value="">Off</option></select></div>
+  <div class="mix">${knob('whole', '', 'Amount', 'How much of the whole-mix effect.')}</div>
+</div>`;
 // What to expect from the way the party is set up now, and what would make it better.
 function voiceAdvice() {
   if (!state) return;
@@ -2055,7 +2058,15 @@ function voiceAdvice() {
 }
 // Effects and presets that add-ons bring: the voice mix names them, and each effect gets a slider on every
 // microphone, after the built-in ones. One the voice mix switched off says why.
-function addEffects(list = [], presets = {}) {
+function addEffects(list = [], presets = {}, mixes = []) {
+  // Effects on the whole mix: a list to pick one from, shown when an add-on brings any.
+  $('wholeRow').hidden = !mixes.length;
+  if ($('wholeFx').dataset.list !== JSON.stringify(mixes)) {
+    $('wholeFx').dataset.list = JSON.stringify(mixes);
+    $('wholeFx').replaceChildren(new Option('Off', ''), ...mixes.map((e) => Object.assign(new Option(e.error ? `${e.label} (switched off)` : e.label, e.id),
+      { disabled: !!e.error, title: e.error ? `Switched off: ${e.error}. It comes back when OpenSing starts again.` : e.tip })));
+    $('wholeFx').value = mics.whole_fx;
+  }
   for (const e of list) {
     if (!EFFECTS[e.id]) {
       EFFECTS[e.id] = [e.label, e.tip];
@@ -2096,6 +2107,8 @@ const meters = (r) => {
     if (!mics[id] || did === undefined) $(`${id}Doing`).textContent = '';
     else if (heard) $(`${id}Doing`).textContent = did > 0.02 ? ' working' : ' no change heard';
   }
+  if (!mics.whole_fx || !mics.whole || r.doing?.whole === undefined) $('wholeDoing').textContent = '';
+  else if (r.peaks?.some((p) => p > 0.01)) $('wholeDoing').textContent = r.doing.whole > 0.02 ? ' working' : ' no change heard';
 };
 let micsAgain;
 async function voice(send = mics) {
@@ -2109,14 +2122,15 @@ async function voice(send = mics) {
     $('micsNote').textContent = mics.on ? 'Waiting for the helper…' : '';
     return;
   }
-  addEffects(r.effects, r.presets);
+  addEffects(r.effects, r.presets, r.mixes);
   if (send !== mics && !r.on && mics.on) return voice(); // it has restarted: turn the microphones back on
-  if (r.on) Object.assign(mics, { on: true, device: r.device }, Object.fromEntries([...KNOBS, ...MICS.map((k) => `mute${k}`)].map((id) => [id, r[id] ?? mics[id]])));
+  if (r.on) Object.assign(mics, { on: true, device: r.device, whole_fx: r.whole_fx ?? mics.whole_fx }, Object.fromEntries([...KNOBS, ...MICS.map((k) => `mute${k}`)].map((id) => [id, r[id] ?? mics[id]])));
   else if (r.error) mics.on = false;
   $('micsOn').checked = mics.on;
   $('micsDevice').hidden = $('micsMix').hidden = !mics.on;
   $('micsDevice').replaceChildren(...(r.devices || []).map((d) => new Option(d)));
   $('micsDevice').value = r.device || '';
+  $('wholeFx').value = mics.whole_fx;
   for (const k of MICS) {
     $(`micRow${k}`).hidden = k > r.mics;
     $(`micRow${k}`).classList.toggle('muted', !!mics[`mute${k}`]);
@@ -2142,6 +2156,7 @@ async function voice(send = mics) {
 if (!remote) {
   $('micsOn').onchange = () => { mics.on = $('micsOn').checked; voice(); };
   $('micsDevice').onchange = () => { mics.device = $('micsDevice').value; voice(); };
+  $('wholeFx').onchange = () => { mics.whole_fx = $('wholeFx').value; voice(); };
   for (const id of KNOBS) $(id).oninput = () => { mics[id] = +$(id).value; voice(); };
   for (const k of MICS) $(`preset${k}`).onchange = () => {
     const chosen = PRESETS[$(`preset${k}`).value];
@@ -2153,7 +2168,7 @@ if (!remote) {
   // The input levels, while the tab is being looked at. The voice mix starts again whenever the helper does (an
   // add-on was added, say): then it may have new effects to show, and the microphones are turned back on.
   setInterval(() => {
-    if (mics.on && !$('voicePanel').hidden && !document.hidden) ask({}).then((r) => { addEffects(r.effects, r.presets); return r.on ? meters(r) : voice(); }, () => {});
+    if (mics.on && !$('voicePanel').hidden && !document.hidden) ask({}).then((r) => { addEffects(r.effects, r.presets, r.mixes); return r.on ? meters(r) : voice(); }, () => {});
   }, 300);
   // Opening the tab asks afresh, so effects from an add-on installed since the page loaded are there.
   $('tab-voice').addEventListener('click', () => voice(mics.on ? mics : {}));

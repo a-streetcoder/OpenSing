@@ -386,6 +386,15 @@ def create(rate):                    # once per microphone, each time the microp
 - The Sound tab shows "working" next to an effect that is turned up and changing the voice, and "no change heard"
   when its output equals its input.
 
+### `opensing.mix_effect(name, label, create, tip="")`: an effect on the whole mix
+
+Same signature, `create` and `process` rules as `opensing.effect`, but it runs once on all the voices mixed together,
+after each microphone's own effects (and the shared reverb and echo), before the output. `create` is called once, not
+per microphone. The host picks at most one in the Sound tab's Whole mix list, with one slider (`amount`). Watched the
+same way: it raises, returns the wrong length or a non-finite value, or is slow ten blocks running, and it is bypassed
+(the voices pass through unchanged) until its files change or OpenSing restarts. The song never goes through it.
+`try <folder> effect [name]` tries it like a voice effect. Example: `addons/banana-limiter`.
+
 ### `opensing.preset(name, amounts)`: a ready-made mix of effects
 
 `opensing.preset("Wobbly", {"rev": 20, "tremolo": 60})`. Amounts are 0 to 100. Built-in effects: `rev`, `echo`,
@@ -549,7 +558,7 @@ python helper/addons.py try <your folder> read <a file>        a file type: what
 python helper/addons.py try <your folder> lyrics <audio file>  a place to find lyrics
 python helper/addons.py try <your folder> make <audio file>    a maker: what it writes and returns
 python helper/addons.py try <your folder> look                 a TV look: that its css is there
-python helper/addons.py try <your folder> effect [name]        a voice effect: shape, time per block, how much it changes
+python helper/addons.py try <your folder> effect [name]        a voice or whole-mix effect: shape, time per block, how much it changes
                                                                the sound, and a .wav to listen to (needs numpy)
 python helper/addons.py try <your folder> card                 the card and its status, as the app gets them
 python helper/addons.py try <your folder> guest <action> field=value as=Bob      a guest card's button, as the guest Bob
@@ -591,7 +600,7 @@ the newest as fit in its share of about 12,000 characters, split among the add-o
 
 `examples/addons/hello` is the one to read first (a card, a setting, a store, an event). OpenSing's own add-ons,
 in the `addons` folder, are working examples of the rest:
-`fireworks` (events, bursts, and a scene of its own on the TV), `banana-welcome` (`singer_joined`, `queue_changed` and words on the TV), `tremolo` (an effect, a preset, a slider field) and `lrc-songs` (a file type, lyrics, a last step and two switches in
+`fireworks` (events, bursts, and a scene of its own on the TV), `banana-welcome` (`singer_joined`, `queue_changed` and words on the TV), `tremolo` (an effect, a preset, a slider field), `banana-limiter` (an effect on the whole mix) and `lrc-songs` (a file type, lyrics, a last step and two switches in
 one add-on). A last step (`finish`) and `song_made` can't be run by `try`: they need a song being made in the app.
 Under `try`, a switch is given as `name=yes` or `name=no` and a slider as `name=7`.
 

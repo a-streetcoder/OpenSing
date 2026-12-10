@@ -33,6 +33,7 @@ Each of these is a complete add-on:
 | `addons/fireworks` | Applause when a song starts and fireworks when it ends: events, bursts, an animation of its own on the TV |
 | `addons/banana-welcome` | A banana for every new singer and a count of the songs waiting: `singer_joined`, `queue_changed`, words on the TV |
 | `addons/tremolo` | A voice effect, a preset that uses it, a slider on its card |
+| `addons/banana-limiter` | An effect on the whole mix: a limiter for everyone |
 | `addons/lrc-songs` | Several parts in one: a file type, a place to find lyrics, a last step, two switches |
 
 Start with `hello`.
@@ -160,6 +161,7 @@ all around one idea. Its card says what it adds.
 | [Another way in](#another-way-in-for-guests) | Where guests join, and what the TV writes for it |
 | [More to fill in with a request](#more-to-fill-in-with-a-request), [more colours](#more-colours), [a button](#a-button-on-each-song-in-the-queue) and [a label](#a-label-on-a-song-in-the-queue) in the queue, [a card](#something-more-for-guests-to-do) | The guests' page, in its own places |
 | [A voice effect](#a-voice-effect) and [a preset](#a-preset) | The microphones |
+| [An effect on the whole mix](#an-effect-on-the-whole-mix) | All the voices together |
 | [Events](#events) | Things that happen at the party |
 | [A card](#a-card) | Its own settings |
 
@@ -540,6 +542,22 @@ helper. So:
   "no change heard" if what it returns is the same as what it was given.
 - It shares nothing with the add-on's code in the helper except `settings` and `secrets`.
 
+### An effect on the whole mix
+
+```python
+opensing.mix_effect("limiter", label="Limiter", create=create, tip="Keeps the whole room under a ceiling.")
+```
+
+Written like [a voice effect](#a-voice-effect), with the same `create` and `process`, but it runs once, on all the
+voices together: after each microphone's own effects and the shared reverb and echo, just before the voices reach
+the speakers. A limiter, a reverb for everyone. `create` is called once, not for each microphone.
+
+In the Sound tab, under the microphones, a Whole mix list appears when an add-on brings one: the host picks one (or
+Off) and sets its amount with a slider. It is watched the same way as a voice effect: one that raises, returns the wrong
+number of samples, or is too slow is switched off, its name in the list says so, and the voices carry on without it.
+`try <folder> effect` tries it like a voice effect. The song itself doesn't go through it: the song plays on the
+page, not through the voice mix.
+
 ### A preset
 
 ```python
@@ -653,6 +671,7 @@ add-on uses whichever it needs. OpenSing draws what goes there, in its own look 
 | | The Add-ons tab | [The add-on's own card](#a-card) | Built |
 | | Settings, Making songs | [A maker](#somewhere-else-to-make-songs) as one more choice | Built |
 | | The Sound tab, each microphone | [An effect](#a-voice-effect)'s slider, [a preset](#a-preset) | Built |
+| | The Sound tab, the whole mix | [An effect on the whole mix](#an-effect-on-the-whole-mix), picked from a list | Built |
 | | Each song in the queue | [A button for the host](#a-button-for-the-host-on-each-song) | Built |
 | | The Live tab, and admin on a phone | [A card for the host](#a-card-for-the-host-on-the-live-tab) to use during the party | Built |
 | | Each song in Songs | A button | Later |
@@ -742,7 +761,7 @@ they check the shape of every answer. `python helper/addons.py --check` tests th
 
 OpenSing's own marketplace is the [`addons`](../addons) folder of its repo, and is in the Add-ons tab from the start:
 Modal as a place to make songs, a link for guests anywhere, live reactions, a banana party. Also fireworks on the TV, a tremolo for the
-microphones and `.lrc` song files. They are built on the parts described here and nothing else, so each is also an
+microphones, a limiter for everyone and `.lrc` song files. They are built on the parts described here and nothing else, so each is also an
 example to read; `examples/addons/hello` is the one that is only an example. `node addons/market.mjs` writes its list.
 
 A marketplace is a file called `addons.json` that lists add-ons and the fingerprint (SHA-256) of each of their files.

@@ -29,6 +29,7 @@ add-on as it starts and calls its setup(opensing) once. There the add-on says wh
     opensing.burst(text, by)                     something that floats up the TV and fades: a reaction
     opensing.join_address(url), opensing.door    another way in for guests than this Wi-Fi, which the add-on brings
     opensing.effect(name, label, create, tip)    an effect on the microphones, with a slider of its own
+    opensing.mix_effect(name, label, create, tip)  an effect on all the voices together: a limiter, a reverb for everyone
     opensing.preset(name, amounts)               a ready-made mix of effects
     opensing.on(event, function)                 ready, song_made, song_requested, song_started, song_ended, singer_joined, queue_changed
     opensing.now_buttons(labels, run, title)     a few choices on the song being sung, on the guests' phones: a rating
@@ -57,6 +58,7 @@ import json
 import logging
 import sys
 import tempfile
+import threading
 import time
 from collections import deque
 from pathlib import Path
@@ -69,6 +71,7 @@ STATE = make.DATA / "addons.json"
 NAME = __import__("re").compile(r"[a-z0-9][a-z0-9-]{0,39}")
 Problem = make.SongError  # its text is shown to the host or the guest as it is
 loaded = {}
+loading = threading.RLock()  # held while the add-ons load, so an event sent then waits and reaches them all
 outbox = None  # the helper sets this: a function that sends the party a message, for opensing.label
 kept = {}  # for each add-on being built, by name: its recent log lines and how long each part last took. Kept when it
            # is loaded again, so its card still shows what happened before the change
@@ -466,7 +469,15 @@ class Addon:
         second while people sing, so it must be quick: one that fails or is too slow is switched off."""
         if not NAME.fullmatch(str(name)):
             raise Problem("An effect's name must be lower-case letters, digits and hyphens")
-        self._effects.append({"name": name, "label": str(label)[:30], "tip": str(tip)[:200], "create": create})
+        self._effects.append({"name": name, "label": str(label)[:30], "tip": str(tip)[:200], "create": create, "mix": False})
+
+    def mix_effect(self, name, label, create, tip=""):
+        """An effect on all the voices together, after each microphone's own effects: a limiter, a reverb for everyone.
+        The host picks one in the Sound tab, under Whole mix, with a slider. create(rate) is called once, and process
+        is as for effect(), with the voices mixed into one block. Watched the same way: one that fails or is too slow
+        is switched off, and the voices go on without it."""
+        self.effect(name, label, create, tip)
+        self._effects[-1]["mix"] = True
 
     def preset(self, name, amounts):
         """A ready-made mix for the Sound tab's preset list. amounts: {effect: 0 to 100}, with the built-in effects
@@ -598,8 +609,9 @@ def load_folder(folder, off=(), only=None):
 def load(only=None):
     """Loads the add-ons that aren't loaded yet. Returns them all, by name."""
     found, off = folders()
-    for folder in found:
-        load_folder(folder, off, only)
+    with loading:
+        for folder in found:
+            load_folder(folder, off, only)
     return loaded
 
 
@@ -623,14 +635,15 @@ def reload():
     """Loads every add-on afresh, from its files as they are now. What the old ones registered is dropped. A thread
     an old one started carries on, so it should watch opensing.closed and stop when that is True."""
     found, _ = folders()
-    for a in loaded.values():
-        a.closed = True
-    for name, module in list(sys.modules.items()):  # the add-ons' own code, so it is read again
-        file = getattr(module, "__file__", None)
-        if name.startswith("opensing_addon_") or (file and any(Path(file).parent == folder for folder in found)):
-            del sys.modules[name]
-    loaded.clear()
-    return load()
+    with loading:
+        for a in loaded.values():
+            a.closed = True
+        for name, module in list(sys.modules.items()):  # the add-ons' own code, so it is read again
+            file = getattr(module, "__file__", None)
+            if name.startswith("opensing_addon_") or (file and any(Path(file).parent == folder for folder in found)):
+                del sys.modules[name]
+        loaded.clear()
+        return load()
 
 
 def sources():
@@ -907,12 +920,14 @@ def sound_cards():
     return [c for a in loaded.values() for c in a._cards]
 
 
-def effects():
-    """Every effect add-ons offer, as {"id", "label", "tip", "create"}. The first add-on to use a name has it."""
+def effects(mix=False):
+    """Every effect add-ons offer, as {"id", "label", "tip", "create"}: on each microphone, or with mix=True on the whole
+    mix. The first add-on to use a name has it."""
     found = {}
     for a in loaded.values():
         for e in a._effects:
-            found.setdefault(e["name"], {"id": f"fx-{e['name']}", "label": e["label"], "tip": e["tip"], "create": e["create"]})
+            if e["mix"] == mix:
+                found.setdefault(e["name"], {"id": f"{'mix' if mix else 'fx'}-{e['name']}", "label": e["label"], "tip": e["tip"], "create": e["create"]})
     return list(found.values())
 
 
@@ -929,7 +944,9 @@ lists_now = []  # the host's own lists, as the party last said them (opensing.li
 
 
 def emit(event, *args):
-    for a in loaded.values():
+    with loading:  # not while the add-ons are loading again; the handlers run after, so a slow one holds nothing up
+        everyone = list(loaded.values())
+    for a in everyone:
         for function in a._handlers.get(event, []):
             try:
                 function(*copy.deepcopy(args))  # a copy each, so one add-on changing what it was given can't change it for the next
@@ -957,7 +974,7 @@ def adds(a):
         + ([f"a {a._queue['label']} button on each song in the queue, on the guests' phones"] if a._queue else []) \
         + ([f"a {a._host_button['label']} button for you on each song in the queue"] if a._host_button else []) \
         + ([f"{a._now['title'] or 'buttons'} on the song being sung, on the guests' phones ({', '.join(a._now['labels'])})"] if a._now else []) \
-        + ([f"{a._host_card['title']}, a card for you on the Live tab"] if a._host_card else []) + [f"the effect {e['label']} (in the Sound tab, under each microphone's Effects)" for e in a._effects] \
+        + ([f"{a._host_card['title']}, a card for you on the Live tab"] if a._host_card else []) + [f"the effect {e['label']} (in the Sound tab, " + ("under Whole mix)" if e["mix"] else "under each microphone's Effects)") for e in a._effects] \
         + [f"the preset {name} (in the Sound tab's preset list)" for name in a._presets]
 
 
@@ -1530,6 +1547,25 @@ def check():
         assert find("x") == [1] and signature() == before and not old.closed
         (tmp / "addons" / "live" / "addon.py").write_text("def setup(o):\n    o.store(lambda q: [1, 2], lambda s, f, p: None)\n")
         assert signature() != before and reload()["live"] is not old and old.closed and find("x") == [1, 2]
+        # An event sent while the add-ons load again waits, and reaches every one of them (issue 34).
+        for name, wait in (("ear-a", 0.4), ("ear-z", 0)):
+            (tmp / "addons" / name).mkdir()
+            (tmp / "addons" / name / "addon.json").write_text(f'{{"name": "{name}", "api": 1}}')
+            (tmp / "addons" / name / "addon.py").write_text(f"import time\ndef setup(o):\n    time.sleep({wait})\n    o.on('singer_joined', lambda s: o.settings.set('got', s['singer']))\n")
+        again = threading.Thread(target=reload)
+        again.start()
+        time.sleep(0.1)  # ear-a is loading, ear-z not yet
+        emit("singer_joined", {"singer": "Ann", "singer_id": "g-ann"})
+        again.join()
+        assert [loaded[n].settings.get("got") for n in ("ear-a", "ear-z")] == ["Ann", "Ann"]
+        for name in ("ear-a", "ear-z"):
+            __import__("shutil").rmtree(tmp / "addons" / name)
+            del loaded[name]
+        # An effect on the whole mix: listed apart from the microphones' effects.
+        limiter = example.parent.parent.parent / "addons" / "banana-limiter"
+        lines, ok = try_out(limiter)
+        assert ok and "the effect Banana limiter (in the Sound tab, under Whole mix)" in lines[0], lines
+        assert [e["id"] for e in effects(mix=True)] == ["mix-banana-limiter"] and "fx-banana-limiter" not in [e["id"] for e in effects()]
         assert signature(settings=True) != signature() or not list((tmp / "addon-settings").glob("*.json"))
         STATE.write_text(json.dumps({"off": ["off", "sloppy"], "local": [str(example), str(banana)]}))
         loaded.clear()

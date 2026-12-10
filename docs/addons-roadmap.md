@@ -72,6 +72,8 @@ step is one fixed method today.
 | Part | Fixed today | What an add-on adds | Stage |
 |---|---|---|---|
 | Voice effects | Reverb, Echo, Retro, Bass, Treble | An **effect**: one more slider on every microphone | Built |
+| Effects on the whole mix | The shared reverb and echo | A **whole-mix effect** on all the voices together: a limiter, a reverb for everyone | Built |
+| The song through an effect | Nothing | An effect on the song itself, which plays on the page, not through the voice mix | 3, with outputs |
 | Effect presets | Six built-in | A **preset**, from code; as a pack with no code | Built; packs in 2 |
 | Sound cards | The first four inputs, the first two outputs | A card's **layout**: which inputs are microphones, where the voices go. Then a **driver**, for cards the sound library can't open | Layout built; driver in 2 |
 | Where the song plays | This computer, a TV | An **output**: other speakers, other rooms | 3 |
@@ -142,8 +144,9 @@ Each stage ends with real add-ons using it, a documented API, and an example tha
 
 The reason add-ons exist: support what we don't own and haven't seen.
 
-- **Effects on the whole mix**, not only on one microphone: a limiter, a different reverb for everyone, the song
-  itself through an effect.
+- **Effects on the whole mix**, not only on one microphone: a limiter, a different reverb for everyone. Built, in
+  0.2.6. The song itself through an effect is in stage 3, with outputs: the song plays on the page, not through the
+  voice mix.
 - **File types that need making.** Today a file type hands over a finished song. Next, it can hand over music and
   words and let OpenSing take the singer out and time them.
 - **Sound cards.** First as packs: the driver, buffer and channels that work for a card, so a host with that card
@@ -152,7 +155,7 @@ The reason add-ons exist: support what we don't own and haven't seen.
 
 ### Stage 3: making songs, and where sound goes
 
-Makers, separators, timers, outputs, listeners. The making of a song becomes a list of steps with a name each, and
+Makers, separators, timers, outputs (and the song itself through an effect, which goes with them), listeners. The making of a song becomes a list of steps with a name each, and
 an add-on can replace a step or add one, as it can already for the lyrics and the last step. The built-in steps are
 the defaults.
 

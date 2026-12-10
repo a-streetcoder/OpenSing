@@ -16,7 +16,9 @@ Each answer also carries how loud every input has been since the last one, so th
 microphone is on.
 
 Add-ons may bring more effects (addons.py: opensing.effect). Each gets a slider on every microphone, and is switched
-off for the rest of the run if it fails or is too slow for live sound.
+off for the rest of the run if it fails or is too slow for live sound. An add-on may also bring an effect on the whole
+mix (opensing.mix_effect): the host picks one, with a slider, and it runs on all the voices together, after each
+microphone's own effects, watched the same way.
 
 Check the echo:  python voice.py --check
 """
@@ -45,11 +47,12 @@ MICS = 4
 PRESETS = {}  # add-ons' ready-made mixes, for the Sound tab's list
 # Each from 0 to 1. Bass and treble are flat at a half; mute is on above 0.
 START = {"mic": 0.8, "rev": 0.2, "echo": 0.15, "retro": 0.0, "bass": 0.5, "treble": 0.5, "mute": 0.0}
-levels = {f"{name}{k}": v for k in range(1, MICS + 1) for name, v in START.items()}
+levels = {f"{name}{k}": v for k in range(1, MICS + 1) for name, v in START.items()} | {"whole": 0.5}  # whole: the mix effect's slider
 stream = opened = None
 count, peaks = 0, [0.0] * MICS
 extras, broken = [], {}  # add-ons' effects, and why any of them was switched off
 added = []  # those effects for each microphone that is on: added[microphone] = [Extra, ...]
+mixes, picked, whole = [], "", None  # add-ons' effects on the whole mix, the one the host picked, and it running
 layouts, layout = [], None  # what add-ons know about sound cards, and the plan for the card that is open
 
 
@@ -74,18 +77,19 @@ def plan(name, ins, outs, api):
 
 def load_extras():
     """Add-ons' effects and presets. An add-on that can't be loaded here is left out; the voices carry on."""
-    global extras, added, layouts
+    global extras, added, layouts, mixes
     try:
         import addons
         addons.reload()
         layouts = addons.sound_cards()  # used the next time the microphones are turned on
-        extras = addons.effects()
+        extras, mixes = addons.effects(), addons.effects(mix=True)
         for e in extras:
             for k in range(1, MICS + 1):
                 levels.setdefault(f"{e['id']}{k}", 0.0)
         broken.clear()
         if stream:  # the microphones are on: each gets the effects as they are now, and the singing carries on
             added = [[Extra(e, stream.samplerate) for e in extras] for _ in range(count)]
+        pick(picked)
         return addons.presets()
     except Exception as e:
         logging.warning("The voice mix couldn't load the add-ons: %s", e)
@@ -139,6 +143,20 @@ class Extra:
         if self.slow >= 10:
             broken[self.id] = "it is too slow for live sound"
         return y
+
+
+def pick(id):
+    """Starts the whole-mix effect the host picked ("" for none), while the microphones are on."""
+    global picked, whole
+    picked = id
+    e = next((e for e in mixes if e["id"] == id), None)
+    whole = Extra(e, stream.samplerate) if e and stream else None
+
+
+def mixed(voice):
+    """All the voices together, through the whole-mix effect if one is picked and turned up. Watched like the others:
+    one that fails or is too slow gives the voices back as they were."""
+    return whole(voice, levels["whole"]) if whole and levels["whole"] else voice
 
 
 def cards():
@@ -275,7 +293,7 @@ def open_card(name, card):
                     x = extra(x, amount)
             clean[:, k] = x
         # One hall and one echo for everyone. Each microphone sends them its share.
-        voice = clean @ vol + hall(clean @ (vol * get("rev"))) + repeat(clean @ (vol * get("echo")))
+        voice = mixed(clean @ vol + hall(clean @ (vol * get("rev"))) + repeat(clean @ (vol * get("echo"))))
         out[:] = 0
         out[:, outs] = np.clip(voice, -1, 1)[:, None]  # the same in each of the outputs the voices go to
 
@@ -297,6 +315,7 @@ def open_card(name, card):
     tones = [(Tone(stream.samplerate, False), Tone(stream.samplerate, True)) for _ in range(mics)]
     radios = [Radio(stream.samplerate) for _ in range(mics)]
     added = [[Extra(e, stream.samplerate) for e in extras] for _ in range(mics)]
+    pick(picked)
     stream.start()
     opened = name
 
@@ -311,6 +330,8 @@ def apply(want):
             levels[k] = max(0.0, min(1.0, float(want[k]) / 100))
     error = None
     try:
+        if "whole_fx" in want and want["whole_fx"] != picked:
+            pick(str(want["whole_fx"] or ""))
         if stream and not stream.active:  # the card was unplugged, or the sound failed
             close()
             error = "The sound card stopped. Turn the microphones on again."
@@ -337,10 +358,13 @@ def apply(want):
         for extra in mine:
             if levels[f"{extra.id}{k + 1}"]:
                 doing[f"{extra.id}{k + 1}"], extra.did = round(extra.did, 2), 0.0
+    if whole and levels["whole"]:
+        doing["whole"], whole.did = round(whole.did, 2), 0.0
     return {"devices": list(found), "on": bool(stream), "device": opened, "error": error, "mics": count, "peaks": heard,
             "ms": round(sum(stream.latency) * 1000) if stream else None,
             "effects": [{"id": e["id"], "label": e["label"], "tip": e["tip"], "error": broken.get(e["id"], "")} for e in extras],
-            "presets": PRESETS, "doing": doing,
+            "presets": PRESETS, "doing": doing, "whole_fx": picked,
+            "mixes": [{"id": e["id"], "label": e["label"], "tip": e["tip"], "error": broken.get(e["id"], "")} for e in mixes],
             # Which inputs are the microphones and where the voices go, counted from 1, and the add-on that said so.
             "layout": {"inputs": [n + 1 for n in layout["inputs"]], "outputs": [n + 1 for n in layout["outputs"]], "from": layout["from"],
                        "problem": layout["problem"]} if stream and layout else None,
@@ -423,6 +447,19 @@ def demo():
             assert bad(block, 0.5) is block or name == "slow"
         assert f"fx-{name}" in broken, name
     assert "too slow" in broken["fx-slow"] and "didn't start" in broken["fx-unborn"]
+    # The whole-mix effect: the voices go through it while it behaves, and come out as they were when it fails or is slow.
+    global whole
+    whole = Extra({"id": "mix-half", "create": lambda rate: lambda x, amount: x * 0.5}, rate)
+    assert abs(mixed(block)).max() < abs(block).max()
+    levels["whole"] = 0.0
+    assert mixed(block) is block, "turned down, it is skipped"
+    levels["whole"] = 0.5
+    for name, create in (("fails", lambda rate: lambda x, amount: 1 / 0), ("slow", lambda rate: lambda x, amount: (time.sleep(0.004), x * 0)[1])):
+        whole = Extra({"id": f"mix-{name}", "create": create}, rate)
+        for _ in range(12):
+            heard = mixed(block)
+        assert f"mix-{name}" in broken and heard is block, f"a {name} whole-mix effect gives the voices back"
+    whole = None
     print("ok")
 
 
