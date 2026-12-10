@@ -36,6 +36,7 @@ Each of these is a complete add-on:
 | `addons/banana-limiter` | An effect on the whole mix: a limiter for everyone |
 | `addons/lrc-songs` | Several parts in one: a file type, a place to find lyrics, a last step, two switches |
 | `addons/banana-pack` | [A pack](#a-pack-an-add-on-with-no-code): presets and a song list, with no code |
+| `addons/banana-desk` | A pack with a sound card's layout: a Focusrite Scarlett 2i2 |
 
 Start with `hello`.
 
@@ -147,7 +148,8 @@ import them as usual.
 ## A pack: an add-on with no code
 
 A pack is a folder with only `addon.json`. It carries data instead of code, so it can't run anything, and the host
-installs it with no warning. Its presets and song lists appear exactly like the built-in ones.
+installs it with no warning. Its presets and song lists appear exactly like the built-in ones, and its sound-card
+layouts are used like a code add-on's.
 
 ```json
 {
@@ -171,8 +173,9 @@ installs it with no warning. Its presets and song lists appear exactly like the 
 | `pack` | `true`. Without it, OpenSing looks for `addon.py`. |
 | `presets` | Optional. Up to 20 ready-made mixes for the Sound tab, by name, as for [a preset](#a-preset). |
 | `lists` | Optional. Up to 20 song lists, shown under Songs after the host's own. A song is named by its `title` and, if you want, its `artist`, so the list works with anyone's library: it holds the songs this computer has with that title and artist (letters and digits compared, case and punctuation ignored), and fills as more are added. The host can hide one from guests, nothing more; switching the pack off takes it away. Mind the size: all packs' lists travel to the party in one message of about 28,000 characters, which is roughly 500 songs with short names (fewer with long ones). Lists that don't fit are left out whole, from the last pack first, and that pack's card says so. |
+| `sound_cards` | Optional. Up to 20 [sound card layouts](#a-sound-cards-layout), each with the same fields: `match` (required), `inputs`, `outputs`, `latency`, `blocksize`, `rate`, and nothing else. For example `{"match": "Scarlett 2i2", "inputs": [1, 2], "outputs": [1, 2], "latency": "low", "rate": 48000}`. A layout doesn't choose the card's driver type: the voice mix does. |
 
-`addons/banana-pack` is one. `python helper/addons.py try <folder>` checks a pack too. An OpenSing older than 0.2.6
+`addons/banana-pack` and `addons/banana-desk` are packs. `python helper/addons.py try <folder>` checks a pack too. An OpenSing older than 0.2.6
 doesn't know packs: it doesn't list them in a marketplace, and won't load one from a folder.
 
 ## What an add-on can offer

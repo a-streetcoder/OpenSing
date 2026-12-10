@@ -6,7 +6,7 @@ An add-on is a folder with two files:
     addon.json   {"name": "hello", "title": "Hello", "description": "...", "version": "1.0.0", "api": 1}
     addon.py     def setup(opensing): ...
 
-A pack is an add-on with only addon.json: "pack": true, and data instead of code (presets, song lists), so nothing of
+A pack is an add-on with only addon.json: "pack": true, and data instead of code (presets, song lists, sound cards), so nothing of
 it runs. "opensing": "0.2.6" in addon.json says the oldest OpenSing it works with; an older one says so on its card.
 
 The app installs add-ons into the data folder (helper/addons/<name>) and keeps helper/addons.json, which says which
@@ -642,6 +642,10 @@ def pack(addon, about):
         if not str(x.get("name") or "").strip() or not songs:
             raise Problem('A song list needs a "name", and "songs" of {"title", "artist"}')
         addon._lists.append({"pack": addon.name, "name": str(x["name"])[:40], "songs": songs})
+    for card in list(about.get("sound_cards") or [])[:20]:  # the same as opensing.sound_card; the driver stays the voice mix's choice
+        if not isinstance(card, dict) or not str(card.get("match") or "").strip() or set(card) - {"match", "inputs", "outputs", "latency", "blocksize", "rate"}:
+            raise Problem('A sound card needs a "match", and nothing but "inputs", "outputs", "latency", "blocksize" and "rate" besides')
+        addon.sound_card(**card)
     return addon
 
 
@@ -1637,6 +1641,15 @@ def check():
         assert try_out(fruit)[1], "a pack's addon.py is never run"
         (fruit / "addon.json").write_text('{"name": "fruit", "api": 1, "pack": true, "lists": [{"name": "Empty"}]}')
         assert 'needs a "name"' in try_out(fruit)[0][0]
+        # A pack's sound cards: the same layout as opensing.sound_card's, twenty at most, and one that isn't right isn't loaded.
+        (fruit / "addon.json").write_text(json.dumps({"name": "fruit", "api": 1, "pack": True, "sound_cards": [
+            {"match": "BIG Desk", "inputs": [9, 10, 11, 12, 13], "outputs": [3, 4], "blocksize": 64}] * 25}))
+        lines, ok = try_out(fruit)
+        assert ok and "the layout of sound cards named big desk" in lines[0] and len(sound_cards()) == 20, lines
+        assert sound_cards()[0] == {"match": "big desk", "inputs": [9, 10, 11, 12], "outputs": [3, 4], "latency": None, "blocksize": 64, "rate": None, "from": "fruit"}
+        for bad in ([{"inputs": [1]}], [{"match": "x", "driver": "ASIO"}], ["x"], [{"match": "x", "inputs": ["one"]}]):
+            (fruit / "addon.json").write_text(json.dumps({"name": "fruit", "api": 1, "pack": True, "sound_cards": bad}))
+            assert try_out(fruit)[0][0].startswith("It didn't load") and not sound_cards(), bad
         # One made for a newer OpenSing says so, pack or code, instead of failing on what this one lacks.
         (fruit / "addon.json").write_text('{"name": "fruit", "api": 1, "opensing": "99.0.0"}')
         assert try_out(fruit)[0] == ["It didn't load: It needs OpenSing 99.0.0 or newer. Update OpenSing to use it."]

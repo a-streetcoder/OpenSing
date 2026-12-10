@@ -1,0 +1,11 @@
+{
+  "name": "banana-desk",
+  "title": "Banana desk",
+  "description": "No code: the layout of a Focusrite Scarlett 2i2, for the voice mix. Its two front inputs are the microphones, the voices go out of outputs 1 and 2, and it opens with a low delay at 48 kHz.",
+  "version": "1.0.0",
+  "api": 1,
+  "pack": true,
+  "sound_cards": [
+    {"match": "Scarlett 2i2", "inputs": [1, 2], "outputs": [1, 2], "latency": "low", "rate": 48000}
+  ]
+}

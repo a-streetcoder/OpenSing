@@ -121,16 +121,20 @@ instead of failing (0.2.5 and earlier ignore the field).
 
 ### A pack: `addon.json` alone, no code
 
-When all the add-on brings is presets or song lists, make it a pack: no `addon.py`, nothing runs, no install warning.
+When all the add-on brings is presets, song lists or sound-card layouts, make it a pack: no `addon.py`, nothing runs, no install warning.
 
 ```json
 {
   "name": "banana-pack", "title": "Banana pack", "description": "One line.", "version": "1.0.0", "api": 1,
   "pack": true,
   "presets": {"Ripe": {"rev": 35, "echo": 15, "bass": 60}},
-  "lists": [{"name": "Bananas", "songs": [{"title": "Banana Pancakes", "artist": "Jack Johnson"}, {"title": "Yes! We Have No Bananas"}]}]
+  "lists": [{"name": "Bananas", "songs": [{"title": "Banana Pancakes", "artist": "Jack Johnson"}, {"title": "Yes! We Have No Bananas"}]}],
+  "sound_cards": [{"match": "Scarlett 2i2", "inputs": [1, 2], "outputs": [1, 2], "latency": "low", "rate": 48000}]
 }
 ```
+
+`sound_cards`: up to 20, each with the fields of `opensing.sound_card` (below) and no others; `match` is required.
+They don't choose the driver type: the voice mix does. Example: `addons/banana-desk`.
 
 `presets` are as for `opensing.preset`, up to 20. `lists`: up to 20, each a `name` and `songs` of `{"title", "artist"}`
 (`artist` optional). The party matches them to the host's library by title and artist, case and punctuation ignored,

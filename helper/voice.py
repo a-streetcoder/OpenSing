@@ -455,6 +455,17 @@ def demo():
     small = plan("Big Desk Mini", 4, 4, "ASIO")
     assert small["inputs"] == [0, 1, 2, 3] and "isn't used" in small["problem"], "a layout for a bigger card is left alone"
     assert plan("Other", 18, 20, "ASIO")["from"] == ""
+    # A pack's layout (the marketplace's banana-desk, data only) is matched by the card's name and used the same way.
+    import addons
+    from pathlib import Path
+    addons.loaded.clear()
+    desk = addons.load_folder(Path(__file__).resolve().parent.parent / "addons" / "banana-desk")
+    layouts[:] = addons.sound_cards()
+    addons.loaded.clear()
+    scarlett = plan("Scarlett 2i2 USB", 2, 4, "Core Audio")
+    assert not desk.error and scarlett == {"inputs": [0, 1], "outputs": [0, 1], "tries": [("low", 128), (0.0, 128), (0.0, 128), ("low", 0)],
+                                           "rates": [48000.0], "from": "Banana desk", "problem": ""}, (desk.error, scarlett)
+    assert plan("Other", 2, 2, "ASIO")["from"] == ""
     layouts[:] = []
     # An add-on's effect is used while it behaves, and switched off when it fails, answers wrongly, or is too slow.
     block = low[:128]

@@ -2,6 +2,17 @@
   "name": "OpenSing",
   "addons": [
     {
+      "name": "banana-desk",
+      "title": "Banana desk",
+      "description": "No code: the layout of a Focusrite Scarlett 2i2, for the voice mix. Its two front inputs are the microphones, the voices go out of outputs 1 and 2, and it opens with a low delay at 48 kHz.",
+      "version": "1.0.0",
+      "pack": true,
+      "path": "addons/banana-desk",
+      "files": {
+        "addon.json": "62511411d5d1dc65afafed1623a697507a8bf5b641d7c905fda9b84e54fcd8c6"
+      }
+    },
+    {
       "name": "banana-limiter",
       "title": "Banana limiter",
       "description": "A limiter for everyone: when the whole bunch sings at once, the loudest moments are held under a ceiling, so the speakers don't crackle.",
