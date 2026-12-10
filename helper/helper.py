@@ -401,14 +401,13 @@ class Helper:
         self.spawn(self.keeper())
         url = SERVER.replace("http", "ws", 1) + "/api/party"
         wait = 1
-        fresh = True
         while True:
             try:
                 # No size limit, so add-ons get the whole queue however long: the helper only connects to our own
                 # party on this computer, and any limit smaller than what the party can store would make a long queue
                 # disconnect the helper on every reconnect.
                 async with websockets.connect(url, max_size=None) as ws:
-                    await ws.send(json.dumps({"type": "hello", "role": "helper", "key": KEY, "busy": self.busy, "fresh": fresh,
+                    await ws.send(json.dumps({"type": "hello", "role": "helper", "key": KEY, "busy": self.busy,
                                               "gpu": GPU, "maker": make.MAKER, "search": "on" if addons.sources() else "", "stores": addons.stores(),
                                               "makers": await asyncio.to_thread(addons.maker_list), "now": addons.now_buttons(),
                                               "guest": addons.guest_cards(), "queue": addons.queue_buttons(),
@@ -416,7 +415,6 @@ class Helper:
                                               "request": addons.request_fields(), "colours": addons.colours(),
                                               "addons": await asyncio.to_thread(addons.report)}))
                     self.ws = ws
-                    fresh = False
                     wait = 1
                     await ws.send(json.dumps({"type": "looks", "looks": addons.worn()}))  # what the TV's looks are made of
                     print("Connected to the party", flush=True)

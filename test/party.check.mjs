@@ -870,6 +870,7 @@ try {
     if (i > 200) assert.fail('restarted server did not answer');
     await sleep(100);
   }
+  await fetch(`${BASE}/api/pause-on-launch`, { method: 'POST', headers: auth });
   const admin2 = await client({ role: 'admin', key: KEY });
   await until(() => admin2.state, 'admin reconnected after restart');
   assert.equal(admin2.state.current?.qid, savedQid, 'same song after restart');

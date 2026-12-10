@@ -379,7 +379,7 @@ Add-ons, moving the old one: ${err.message}
     const local = await firewall();
     call('step', local ? 'Starting the party on this computer only…' : 'Starting the party…');
     // The installed Node runs start.mjs. Electron's own Node breaks Wrangler, which starts Node again with its arguments.
-    const p = server = spawn('node', [path.join(root, 'start.mjs'), '--no-open', ...(local || process.argv.includes('--local') ? ['--local'] : [])],
+    const p = server = spawn('node', [path.join(root, 'start.mjs'), '--no-open', ...(opened ? [] : ['--fresh']), ...(local || process.argv.includes('--local') ? ['--local'] : [])],
       { cwd: root, windowsHide: true });
     p.on('error', () => fail('Node.js isn’t installed. Install it from nodejs.org.'));
     let output = '';

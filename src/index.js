@@ -101,6 +101,13 @@ export default {
       return env.PARTY.getByName('main').fetch(request);
     }
 
+    if (url.pathname === '/api/pause-on-launch' && request.method === 'POST') {
+      const key = request.headers.get('Authorization')?.replace(/^Bearer /, '');
+      if (!fromHere(request) || !(await isHost(env, key))) return new Response('Unauthorized', { status: 401 });
+      await env.PARTY.getByName('main').pauseOnLaunch();
+      return Response.json({ ok: true });
+    }
+
     if (url.pathname === '/api/songs' && request.method === 'GET') {
       // For the host, and for guests with this session's code.
       const key = request.headers.get('Authorization')?.replace(/^Bearer /, '');
@@ -479,8 +486,6 @@ export class Party extends DurableObject {
           .map((f) => ({ ...f, name: f.name.replace('--', '.') })),
         makers: Array.isArray(m.makers) ? m.makers.slice(0, 10).filter((x) => /^[a-z0-9][a-z0-9-]{0,39}$/.test(x?.id)).map((x) => ({ id: x.id, label: clean(x.label, 30) || x.id, ready: x.ready !== false, why: clean(x.why, 120) })) : [] };
       this.ctx.storage.kv.put('machine', this.machine);
-      // A fresh launch of the helper starts paused so mid-song restarts wait for the host instead of auto-playing.
-      if (m.fresh && this.s.current && this.s.playing) this.s.playing = false;
       // A helper that starts in the middle of a song is told who is singing, so its add-ons know too.
       if (this.s.current && this.s.playing) this.send(ws, { type: 'event', name: 'song_started', data: this.entry(this.s.current) });
       this.toldQueue = null; // and what is in the queue, by commit() below
@@ -725,6 +730,13 @@ export class Party extends DurableObject {
     if (!until) return;
     if (Date.now() < until) this.ctx.storage.setAlarm(until);
     else this.play({ qid: this.s.current.qid, on: true });
+  }
+
+  pauseOnLaunch() {
+    if (this.s.current && this.s.playing) {
+      this.s.playing = false;
+      this.commit();
+    }
   }
 
   savePos(pos) {
