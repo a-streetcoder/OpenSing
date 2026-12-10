@@ -1052,7 +1052,7 @@ $('askCancel').onclick = () => $('ask').close();
 
 /* ---- Songs: the catalogue, and the lists as ways of looking at it ---- */
 const lists = () => state?.lists ?? [];
-const own = () => lists().filter((l) => !l.id.startsWith('pack')); // a pack's lists are its own, not edited here
+const own = () => lists().filter((l) => !l.id.startsWith('pack-')); // a pack's lists are its own: here only hidden from guests
 const edit = (op, id, more) => send({ type: 'list', op, id, ...more });
 const about = (s) => `${s.artist}, ${mins(s.duration)}${s.lyrics === 'check' ? ', check the timing' : s.lyrics === 'none' ? ', no lyrics' : s.lyrics === 'cdg' ? ', karaoke file (CD+G)' : s.lyrics === 'video' ? ', karaoke video' : ''}`;
 // A button that is a picture, with its name as a tooltip and for screen readers.
@@ -1112,11 +1112,13 @@ async function loadSongs() {
 
 // The chosen list's name and settings, above its songs.
 function showListBar() {
-  const l = own().find((x) => x.id === saved.chosen), n = own().indexOf(l);
-  if (saved.chosen && !lists().some((x) => x.id === saved.chosen) && saved.chosen !== 'old') saved.choose(''); // it was deleted
+  const l = lists().find((x) => x.id === saved.chosen), n = own().indexOf(l), pack = !!l && n < 0;
+  if (saved.chosen && !l && saved.chosen !== 'old') saved.choose(''); // it was deleted
   $('listBar').hidden = !l || !!$('filter').value.trim();
   if (!l) return;
   if (document.activeElement !== $('listName')) $('listName').value = l.name;
+  $('listName').disabled = pack;
+  for (const b of ['listLeft', 'listRight', 'listDelete']) $(b).hidden = pack;
   $('listHidden').checked = l.hidden;
   $('listLeft').disabled = n === 0;
   $('listRight').disabled = n === own().length - 1;
@@ -1750,7 +1752,7 @@ function show() {
   if ($('ask').open) showSingers();
   saved.setLists(withOld());
   if (made) {
-    const l = lists().findLast((x) => x.name === made);
+    const l = own().findLast((x) => x.name === made);
     if (l) { made = null; saved.choose(l.id); }
   }
   showListBar();
@@ -2034,6 +2036,7 @@ const mics = { on: false, device: '', whole_fx: '', whole: 50, ...Object.fromEnt
 // Ready-made mixes of the effects, in their order above. Moving a slider afterwards makes it "My own mix".
 // An effect a preset doesn't name is flat. Add-ons bring more effects and presets (addEffects).
 const PRESETS = { Dry: {}, Karaoke: { rev: 25, echo: 30 }, 'Big hall': { rev: 60, echo: 10 }, 'Long echo': { rev: 5, echo: 55 }, 'Warm voice': { rev: 20, echo: 10, bass: 65, treble: 45 }, 'Retro radio': { rev: 15, echo: 20, retro: 80 } };
+const BUILT_IN = new Set(Object.keys(PRESETS));
 const preset = (k) => Object.keys(PRESETS).find((name) => Object.keys(EFFECTS).every((id) => mics[id + k] === (PRESETS[name][id] ?? flat(id)))) || '';
 // A row for each microphone: its volume, its effects (a list that opens, to mix any of them), and a bar showing how
 // loud its input is, which also tells the host which input a microphone is on.
@@ -2059,7 +2062,7 @@ function voiceAdvice() {
 }
 // Effects and presets that add-ons bring: the voice mix names them, and each effect gets a slider on every
 // microphone, after the built-in ones. One the voice mix switched off says why.
-function addEffects(list = [], presets = {}, catalogue) {
+function addEffects(list = [], presets, catalogue) {
   // Effects on the whole mix: a list to pick one from, shown when an add-on brings any. Without a list (the voice
   // mix couldn't say), the pick is left as it is.
   const mixes = catalogue || [];
@@ -2095,10 +2098,15 @@ function addEffects(list = [], presets = {}, catalogue) {
       $(e.id + k).title = e.error ? `Switched off: ${e.error}. It comes back when OpenSing starts again.` : e.tip;
     }
   }
-  for (const [name, amounts] of Object.entries(presets)) {
-    if (PRESETS[name]) continue;
-    PRESETS[name] = amounts;
-    for (const k of MICS) $(`preset${k}`).add(new Option(name));
+  // Add-ons' presets as the voice mix has them now: changed ones take their new amounts, and those gone go.
+  if (!presets) return;
+  for (const name of Object.keys(PRESETS)) if (!BUILT_IN.has(name)) delete PRESETS[name];
+  for (const [name, amounts] of Object.entries(presets)) if (!BUILT_IN.has(name)) PRESETS[name] = amounts;
+  for (const k of MICS) {
+    const pick = $(`preset${k}`);
+    if (JSON.stringify([...pick.options].slice(1).map((o) => o.value)) === JSON.stringify(Object.keys(PRESETS))) continue;
+    pick.replaceChildren(new Option('My own mix', ''), ...Object.keys(PRESETS).map((name) => new Option(name)));
+    pick.value = preset(k);
   }
 }
 const ask = (send) => fetch(VOICE, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(send) }).then((r) => r.json());

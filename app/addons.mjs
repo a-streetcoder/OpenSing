@@ -23,6 +23,15 @@ const text = (v, n) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().sl
 const WARNING = 'An add-on is code that someone else wrote. It runs on this computer with the same access as OpenSing, to your '
   + 'files and the internet, and nobody at OpenSing has checked it. Only go on if you trust who made it.';
 
+// "opensing" in addon.json: the oldest OpenSing an add-on works with, as X.Y.Z. Why this one can't take it, or ''.
+// The helper checks it the same way when it loads one (helper/addons.py, needs_newer).
+export function needsNewer(about, version) {
+  if (!Object.hasOwn(about, 'opensing')) return '';
+  const v = about.opensing;
+  if (typeof v !== 'string' || !/^\d+\.\d+\.\d+$/.test(v)) return 'Its "opensing" must be a version like 0.2.6.';
+  return newer(v, version) ? `It needs OpenSing ${v} or newer. Update OpenSing to use it.` : '';
+}
+
 export function addons({ data, root, ipcMain, mine, confirm, runPython, chooseFolder, note, progress, official }) {
   const dir = path.join(data, 'helper/addons'), file = path.join(data, 'helper/addons.json');
   const version = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8')).version;
@@ -35,7 +44,7 @@ export function addons({ data, root, ipcMain, mine, confirm, runPython, chooseFo
   const about = (folder) => {
     try {
       const a = JSON.parse(readFileSync(path.join(folder, 'addon.json'), 'utf8'));
-      return NAME.test(a.name) ? { name: a.name, title: text(a.title, 60) || a.name, description: text(a.description, 300), version: text(a.version, 20), needs: a.needs, pack: a.pack === true, opensing: text(a.opensing, 20) } : null;
+      return NAME.test(a.name) ? { name: a.name, title: text(a.title, 60) || a.name, description: text(a.description, 300), version: text(a.version, 20), needs: a.needs, pack: a.pack === true, ...(Object.hasOwn(a, 'opensing') && { opensing: a.opensing }) } : null;
     } catch { return null; }
   };
 
@@ -67,16 +76,16 @@ export function addons({ data, root, ipcMain, mine, confirm, runPython, chooseFo
   // One install of an add-on at a time: two at once share the folder being filled, and the second deleted what the
   // first had just put in place (a second press of Install while pip was still running).
   const installing = new Set();
-  // packOnly: the host wasn't warned, because it was a pack.
-  async function install(source, name, packOnly) {
+  // ask: warn about code before installing it, unless the list (the same one it is checked against) says it's a pack.
+  async function install(source, name, ask) {
     if (installing.has(name)) throw new Error('It’s still being installed. Give it a moment.');
     installing.add(name);
-    try { await installOne(source, name, packOnly); } finally { installing.delete(name); }
+    try { return await installOne(source, name, ask); } finally { installing.delete(name); }
   }
-  async function installOne(source, name, packOnly) {
+  async function installOne(source, name, ask) {
     const entry = (await market(source, true)).addons.find((a) => a.name === name);
     if (!entry || /(^|\/)\.\.(\/|$)/.test(entry.path)) throw new Error('That marketplace no longer has that add-on.');
-    if (packOnly && !entry.pack) throw new Error('That add-on has just changed. Press Install again.');
+    if (ask && !entry.pack && !(await confirm('Install this add-on?', WARNING, 'Install it', 'Cancel'))) return cancelled;
     const base = lists.get(source).base + (entry.path ? `${entry.path}/` : '');
     const fresh = path.join(dir, `.${name}.new`);
     rmSync(fresh, { recursive: true, force: true });
@@ -91,7 +100,7 @@ export function addons({ data, root, ipcMain, mine, confirm, runPython, chooseFo
       }
       const made = about(fresh);
       if (made?.name !== name || made.pack !== entry.pack) throw new Error('That add-on’s files don’t say what it is, so it wasn’t installed.');
-      if (made.opensing && newer(made.opensing, version)) throw new Error(`That add-on needs OpenSing ${made.opensing} or newer. Update OpenSing first.`);
+      if (needsNewer(made, version)) throw new Error(needsNewer(made, version));
       const needs = made.pack ? [] : [made.needs ?? []].flat(); // a pack runs nothing, pip included
       if (!needs.every((n) => typeof n === 'string' && NEED.test(n))) throw new Error('That add-on asks for something OpenSing won’t install for it.');
       if (needs.length) {
@@ -117,7 +126,7 @@ export function addons({ data, root, ipcMain, mine, confirm, runPython, chooseFo
     const markets = await Promise.all(s.sources.map(async (source) => {
       try {
         const m = await market(source);
-        return { source, name: m.name, addons: m.addons.map(({ name, title, description, version }) => ({ name, title, description, version })) };
+        return { source, name: m.name, addons: m.addons.map(({ name, title, description, version, pack }) => ({ name, title, description, version, pack })) };
       } catch (err) { return { source, name: source, error: err.message, addons: [] }; }
     }));
     return { here, markets };
@@ -142,16 +151,14 @@ export function addons({ data, root, ipcMain, mine, confirm, runPython, chooseFo
     const s = read();
     if (!s.sources.includes(source) || !NAME.test(name)) throw new Error('That marketplace isn’t one of yours.');
     // OpenSing's own are ours, so the warning about someone else's code would be wrong for them. Nor is it needed
-    // for a pack, which runs nothing, or to update code the host already said yes to.
-    const sure = source === official || (s.installed[name] && !s.installed[name].pack);
-    const pack = !sure && (await market(source)).addons.find((a) => a.name === name)?.pack;
-    if (!sure && !pack && !(await confirm('Install this add-on?', WARNING, 'Install it', 'Cancel'))) return cancelled;
-    await install(source, name, pack);
+    // for a pack, which runs nothing, or to update code the host already said yes to, from this same marketplace.
+    const had = Object.hasOwn(s.installed, name) ? s.installed[name] : null;
+    return install(source, name, source !== official && !(had?.source === source && !had.pack));
   }));
   ipcMain.handle('addons-remove', done((name) => {
     const s = read(), local = s.local.find((folder) => about(folder)?.name === name);
     if (local) s.local = s.local.filter((folder) => folder !== local); // a folder being built is only forgotten, never deleted
-    else if (NAME.test(name) && s.installed[name]) { rmSync(path.join(dir, name), { recursive: true, force: true }); delete s.installed[name]; }
+    else if (NAME.test(name) && Object.hasOwn(s.installed, name)) { rmSync(path.join(dir, name), { recursive: true, force: true }); delete s.installed[name]; }
     s.off = s.off.filter((n) => n !== name);
     write(s);
   }));
@@ -164,7 +171,8 @@ export function addons({ data, root, ipcMain, mine, confirm, runPython, chooseFo
   ipcMain.handle('addons-folder', done(async () => {
     const folder = await chooseFolder('Choose an add-on’s folder');
     if (!folder) return cancelled;
-    if (!about(folder) || !(about(folder).pack || existsSync(path.join(folder, 'addon.py')))) throw new Error('That folder isn’t an add-on: it needs an addon.json with a name, and an addon.py (or "pack": true).');
+    const a = about(folder);
+    if (!a || !(a.pack || existsSync(path.join(folder, 'addon.py')))) throw new Error('That folder isn’t an add-on: it needs an addon.json with a name, and an addon.py (or "pack": true).');
     const s = read();
     if (!s.local.includes(folder)) write({ ...s, local: [...s.local, folder] });
   }));

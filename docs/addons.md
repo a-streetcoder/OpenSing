@@ -10,7 +10,7 @@ Building one with an AI assistant? Give it [this page](addons-for-assistants.md)
 
 ## Before you start: what an add-on is allowed to do
 
-Everything. An add-on is Python code that runs inside OpenSing's helper, on the host's computer, with the same access
+Everything, unless it is [a pack](#a-pack-an-add-on-with-no-code), which is data and runs nothing. An add-on is Python code that runs inside OpenSing's helper, on the host's computer, with the same access
 as OpenSing itself: files, the internet, the keychain. There is no sandbox. That is why OpenSing installs none by itself, asks before installing one, and checks every downloaded file against a fingerprint. Tell your users what
 yours does, and keep it readable.
 
@@ -132,9 +132,9 @@ my-addon/
 | `version` | Any text. A marketplace offers an update when its version differs from the installed one. |
 | `api` | `1`. OpenSing refuses an add-on written for another number, and says so on its card. |
 | `needs` | Optional. Python packages to install with pip: a name, with extras and a version if you want. |
-| `opensing` | Optional. The oldest OpenSing it works with, such as `"0.2.6"`, for an add-on that uses parts added then. An older OpenSing won't install it, and says it needs a newer OpenSing, instead of failing on what it lacks. |
+| `opensing` | Optional. The oldest OpenSing it works with, as three numbers such as `"0.2.6"`, for an add-on that uses parts added then. From 0.2.6 on, an older OpenSing won't install or load it, and says it needs a newer OpenSing, instead of failing on what it lacks; 0.2.5 and earlier don't read this field. |
 
-`addon.py` has one function, which OpenSing calls once when the helper starts:
+`addon.py` (every add-on but a pack has one) has one function, which OpenSing calls once when the helper starts:
 
 ```python
 def setup(opensing):
@@ -169,8 +169,8 @@ installs it with no warning. Its presets and song lists appear exactly like the 
 | Field | What it is |
 |---|---|
 | `pack` | `true`. Without it, OpenSing looks for `addon.py`. |
-| `presets` | Optional. Ready-made mixes for the Sound tab, by name, as for [a preset](#a-preset). |
-| `lists` | Optional. Song lists, up to 20 of 500 songs, shown under Songs after the host's own. A song is named by its `title` and, if you want, its `artist`, so the list works with anyone's library: it holds the songs this computer has with that title and artist (letters and digits compared, case and punctuation ignored), and fills as more are added. The host can't edit it; switching the pack off takes it away. |
+| `presets` | Optional. Up to 20 ready-made mixes for the Sound tab, by name, as for [a preset](#a-preset). |
+| `lists` | Optional. Up to 20 song lists, shown under Songs after the host's own. A song is named by its `title` and, if you want, its `artist`, so the list works with anyone's library: it holds the songs this computer has with that title and artist (letters and digits compared, case and punctuation ignored), and fills as more are added. The host can hide one from guests, nothing more; switching the pack off takes it away. Mind the size: all packs' lists travel to the party in one message of about 28,000 characters, which is roughly 500 songs with short names (fewer with long ones). Lists that don't fit are left out whole, from the last pack first, and that pack's card says so. |
 
 `addons/banana-pack` is one. `python helper/addons.py try <folder>` checks a pack too. An OpenSing older than 0.2.6
 doesn't know packs: it doesn't list them in a marketplace, and won't load one from a folder.

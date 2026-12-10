@@ -1,0 +1,5 @@
+{
+  "about": "The \"opensing\" field of addon.json, checked the same way by the app (test/addons.check.mjs) and the helper (helper/addons.py --check), against this OpenSing version",
+  "version": "0.2.5",
+  "cases": [["0.2.5", ""], ["0.1.9", ""], ["0.2.6", "newer"], ["0.10.0", "newer"], ["99.0", "bad"], ["v99.0.0", "bad"], ["1.0.0-beta", "bad"], [99, "bad"], [null, "bad"]]
+}

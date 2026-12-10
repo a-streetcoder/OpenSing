@@ -411,11 +411,12 @@ class Helper:
                                               "makers": await asyncio.to_thread(addons.maker_list), "now": addons.now_buttons(),
                                               "guest": addons.guest_cards(), "queue": addons.queue_buttons(),
                                               "hostButtons": addons.host_buttons(), "host": addons.host_cards(),
-                                              "request": addons.request_fields(), "colours": addons.colours(), "lists": addons.pack_lists(),
+                                              "request": addons.request_fields(), "colours": addons.colours(),
                                               "addons": await asyncio.to_thread(addons.report)}))
                     self.ws = ws
                     wait = 1
                     await ws.send(json.dumps({"type": "looks", "looks": addons.worn()}))  # what the TV's looks are made of
+                    await ws.send(json.dumps(addons.pack_lists()))  # packs' song lists, apart: the hello has no room for them
                     print("Connected to the party", flush=True)
                     if not self.rechecking:
                         self.rechecking = True
