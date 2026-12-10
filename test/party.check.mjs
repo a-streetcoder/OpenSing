@@ -831,6 +831,35 @@ try {
   assert.deepEqual(toFresh()[1], toFresh()[0].filter((q) => q.qid !== end));
   fresh.ws.close();
 
+  // A pack's song lists come after the helper's hello, in a message of their own. They name songs by title and
+  // artist, so they match whatever this library holds, after the host's own lists, for admin and guests alike. They
+  // follow the library, keep their ids as other packs come and go, and the host may only hide one from guests.
+  const packed = await client({ role: 'helper', key: KEY, busy: null });
+  const fruit = { pack: 'fruit', name: 'Bananas', songs: [{ title: 'two', artist: 'y' }, { title: 'Three' }, { title: 'Ripe', artist: 'Q' }, { title: 'Two!', artist: 'Nobody' }] };
+  const spare = { pack: 'other', name: 'Spare', songs: [{ title: 'Three', artist: 'Z' }] };
+  const odd = [1, 2].map((n) => ({ pack: 'constructor', name: `Odd ${n}`, songs: [{ title: 'Three' }] })); // a name every object has
+  packed.send({ type: 'packLists', lists: [fruit, spare, ...odd, { pack: 'Bad Name', name: 'x', songs: [{ title: 'Three' }] }] });
+  const packList = (c, id) => c.state.lists?.find((l) => l.id === id);
+  const pat = await client({ role: 'guest', gid: 'pat-pat-pat-pat-1', name: 'Pat', code: admin.state.session.code });
+  await until(() => packList(admin, 'pack-fruit-0')?.songs.length === 3 && pat.state && packList(pat, 'pack-fruit-0'), 'the pack’s list is shown');
+  assert.deepEqual([packList(admin, 'pack-fruit-0').songs, packList(admin, 'pack-other-0').songs, admin.state.lists.slice(-4).map((l) => l.id)],
+    [[B, C, late3], [late3], ['pack-fruit-0', 'pack-other-0', 'pack-constructor-0', 'pack-constructor-1']], 'matched by title and artist, last, and only from a pack with a real name');
+  packed.send({ type: 'done', id: 'rrrrrrrrrrr', title: 'Ripe', artist: 'Q', duration: 10, lyrics: 'aligned', stats: {} });
+  await until(() => packList(admin, 'pack-fruit-0').songs.includes('rrrrrrrrrrr'), 'a new song that matches joins it');
+  admin.send({ type: 'list', op: 'rename', id: 'pack-fruit-0', name: 'Mine now' });
+  admin.send({ type: 'list', op: 'delete', id: 'pack-fruit-0' });
+  admin.send({ type: 'list', op: 'hide', id: 'pack-fruit-0', hidden: true });
+  await until(() => packList(admin, 'pack-fruit-0').hidden && !packList(pat, 'pack-fruit-0'), 'hidden from guests');
+  assert.equal(packList(admin, 'pack-fruit-0').name, 'Bananas', 'but not renamed or deleted');
+  admin.send({ type: 'list', op: 'hide', id: 'pack-fruit-0', hidden: false });
+  await until(() => packList(pat, 'pack-fruit-0'), 'shown again');
+  packed.send({ type: 'packLists', lists: [spare] });
+  await until(() => !packList(admin, 'pack-fruit-0') && packList(admin, 'pack-other-0'), 'a pack switched off takes its lists, and the others keep their ids');
+  packed.send({ type: 'packLists', lists: [] });
+  await until(() => !admin.state.lists.some((l) => l.id.startsWith('pack-')), 'gone with its pack');
+  packed.ws.close();
+  pat.ws.close();
+
   // A newer TV page takes over from the old one.
   const tv2 = await client({ role: 'tv', key: KEY });
   await until(() => tv.closed === 4000 && tv2.state, 'old TV replaced');

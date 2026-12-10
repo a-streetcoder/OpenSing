@@ -13,6 +13,17 @@
       }
     },
     {
+      "name": "banana-pack",
+      "title": "Banana pack",
+      "description": "No code, only bananas: three banana presets for the microphones, and a banana song list that fills itself from the songs you already have.",
+      "version": "1.0.0",
+      "pack": true,
+      "path": "addons/banana-pack",
+      "files": {
+        "addon.json": "7b2b1ed01aecf3c34a6a7d0bda9e217ae055623e359c4e63d07c454886fe8764"
+      }
+    },
+    {
       "name": "banana-party",
       "title": "Banana party",
       "description": "A banana look for the TV, banana notes on requests, and guests rate singers from 1 to 5 bananas.",

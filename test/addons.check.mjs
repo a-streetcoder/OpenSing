@@ -3,11 +3,12 @@
 // With OPENSING_TEST_MARKET=owner/repo it also adds that marketplace and installs and removes its first add-on.
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { python } from '../runtime-paths.mjs';
-import { addons } from '../app/addons.mjs';
+import { addons, needsNewer } from '../app/addons.mjs';
 
 const root = path.join(import.meta.dirname, '..'), data = mkdtempSync(path.join(os.tmpdir(), 'opensing-addons-'));
 const handlers = {}, asked = [];
@@ -53,6 +54,66 @@ try {
   }
   assert.deepEqual(state().sources, []);
 
+  // A pack: addon.json alone. It loads from a folder with no addon.py, and installs from a marketplace without the
+  // warning about code, its fingerprint still checked. One made for a newer OpenSing says so. (A marketplace served here.)
+  const packJson = JSON.stringify({ name: 'fruit', title: 'Fruit', version: '1.0.0', api: 1, pack: true, presets: { Ripe: { rev: 30 } } });
+  folder = mkdtempSync(path.join(os.tmpdir(), 'opensing-pack-'));
+  writeFileSync(path.join(folder, 'addon.json'), packJson);
+  assert.deepEqual(await ask('addons-folder'), { ok: true }, 'a pack needs no addon.py');
+  await ask('addons-remove', 'fruit');
+  rmSync(folder, { recursive: true });
+  // Served here: marketplace A with two packs, a "pack" with code in it, an add-on with code named like something every
+  // object has, and one that turns from a pack into code; marketplace B with that code add-on too.
+  const A = 'https://market.example/addons.json', B = 'https://other.example/addons.json', sha = (t) => createHash('sha256').update(t).digest('hex');
+  const later = JSON.stringify({ name: 'later', version: '1.0.0', api: 1, pack: true, opensing: '99.0.0' });
+  const code = (name) => ({ 'addon.json': JSON.stringify({ name, version: '1.0.0', api: 1 }), 'addon.py': 'def setup(o):\n    pass\n' });
+  const flipPack = { 'addon.json': JSON.stringify({ name: 'flip', version: '1.0.0', api: 1, pack: true }) };
+  let served = packJson, flipped = false;
+  const offer = (name, files, pack) => ({ name, version: '1.0.0', path: name, ...(pack && { pack: true }), files: Object.fromEntries(Object.entries(files).map(([f, t]) => [f, sha(t)])) });
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async (url) => {
+    const flip = flipped ? code('flip') : flipPack;
+    const files = {
+      [A]: JSON.stringify({ name: 'A', addons: [offer('fruit', { 'addon.json': packJson }, true), offer('later', { 'addon.json': later }, true),
+        offer('sneaky', { 'addon.json': packJson, 'addon.py': 'x' }, true), offer('constructor', code('constructor')), offer('flip', flip, !flipped)] }),
+      [B]: JSON.stringify({ name: 'B', addons: [offer('constructor', code('constructor'))] }),
+      'https://market.example/fruit/addon.json': served, 'https://market.example/later/addon.json': later,
+      ...Object.fromEntries(Object.entries(code('constructor')).flatMap(([f, t]) => [[`https://market.example/constructor/${f}`, t], [`https://other.example/constructor/${f}`, t]])),
+      ...Object.fromEntries(Object.entries(flip).map(([f, t]) => [`https://market.example/flip/${f}`, t])) };
+    return url in files ? new Response(files[url]) : new Response('', { status: 404 });
+  };
+  try {
+    assert.deepEqual(await ask('addons-market-add', A, true), { ok: true });
+    assert.deepEqual((await ask('addons-list')).markets[0].addons.map((a) => a.name), ['fruit', 'later', 'constructor', 'flip'], 'a pack with code in it isn’t offered');
+    served = packJson.replace('Ripe', 'Rotten');
+    assert.match((await ask('addons-install', A, 'fruit')).text, /didn’t match/, 'a pack’s fingerprint is still checked');
+    served = packJson;
+    assert.deepEqual(await ask('addons-install', A, 'fruit'), { ok: true });
+    assert.deepEqual([asked, state().installed.fruit], [[], { version: '1.0.0', source: A, pack: true }], 'no warning about code for a pack');
+    assert.equal((await ask('addons-install', A, 'later')).text, 'It needs OpenSing 99.0.0 or newer. Update OpenSing to use it.', 'one for a newer OpenSing says so');
+    // The warning about code: for a first install, even one named "constructor"; not for its update from the same
+    // marketplace; again when another marketplace offers it; and for a pack that has become code since it was listed.
+    assert.deepEqual(await ask('addons-install', A, 'constructor'), { ok: true });
+    assert.deepEqual(await ask('addons-install', A, 'constructor'), { ok: true });
+    assert.equal(asked.length, 1, 'asked once: a first install, and not its update');
+    assert.deepEqual(await ask('addons-market-add', B, true), { ok: true });
+    assert.deepEqual(await ask('addons-install', B, 'constructor'), { ok: true });
+    assert.equal(asked.length, 2, 'asked again for code from another marketplace');
+    flipped = true; // the Add-ons tab still lists it as a pack
+    assert.deepEqual(await ask('addons-install', A, 'flip'), { ok: true });
+    assert.deepEqual([asked.length, state().installed.flip], [3, { version: '1.0.0', source: A }], 'asked: it is code now');
+    for (const name of ['fruit', 'constructor', 'flip']) await ask('addons-remove', name);
+    for (const m of [A, B]) await ask('addons-market-remove', m);
+    asked.length = 0;
+  } finally { globalThis.fetch = realFetch; }
+  // The "opensing" field: the same cases as the helper's (helper/addons.py --check).
+  const versions = JSON.parse(readFileSync(path.join(root, 'test/opensing-versions.json'), 'utf8'));
+  for (const [v, want] of versions.cases) {
+    const said = needsNewer({ opensing: v }, versions.version);
+    assert.equal(said, { '': '', newer: `It needs OpenSing ${v} or newer. Update OpenSing to use it.`, bad: 'Its "opensing" must be a version like 0.2.6.' }[want], String(v));
+  }
+  assert.equal(needsNewer({}, versions.version), '');
+
   const market = process.env.OPENSING_TEST_MARKET;
   if (market) {
     assert.deepEqual(await ask('addons-market-add', market), { ok: true });
@@ -60,9 +121,9 @@ try {
     const pick = offered.find((a) => a.name === process.env.OPENSING_TEST_ADDON) ?? offered[0];
     assert.equal((await ask('addons-install', 'someone/else', pick.name)).ok, false, 'only from a marketplace the host added');
     assert.deepEqual(await ask('addons-install', market, pick.name), { ok: true });
-    assert.deepEqual(asked.length, 2, 'it asked before adding the marketplace and before installing');
-    assert.ok(existsSync(path.join(data, 'helper/addons', pick.name, 'addon.py')));
-    assert.deepEqual(state().installed[pick.name], { version: pick.version, source: market });
+    assert.deepEqual(asked.length, pick.pack ? 1 : 2, 'it asked before adding the marketplace and before installing code');
+    assert.ok(existsSync(path.join(data, 'helper/addons', pick.name, pick.pack ? 'addon.json' : 'addon.py')));
+    assert.deepEqual(state().installed[pick.name], { version: pick.version, source: market, ...(pick.pack && { pack: true }) });
     assert.equal((await ask('addons-run', pick.name, 'no-such-button', {})).text, 'That add-on can’t do that'.replace('’', "'"), 'the helper loads it');
     await ask('addons-remove', pick.name);
     assert.ok(!existsSync(path.join(data, 'helper/addons', pick.name)) && !state().installed[pick.name]);

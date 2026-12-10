@@ -10,7 +10,7 @@ Building one with an AI assistant? Give it [this page](addons-for-assistants.md)
 
 ## Before you start: what an add-on is allowed to do
 
-Everything. An add-on is Python code that runs inside OpenSing's helper, on the host's computer, with the same access
+Everything, unless it is [a pack](#a-pack-an-add-on-with-no-code), which is data and runs nothing. An add-on is Python code that runs inside OpenSing's helper, on the host's computer, with the same access
 as OpenSing itself: files, the internet, the keychain. There is no sandbox. That is why OpenSing installs none by itself, asks before installing one, and checks every downloaded file against a fingerprint. Tell your users what
 yours does, and keep it readable.
 
@@ -35,6 +35,7 @@ Each of these is a complete add-on:
 | `addons/tremolo` | A voice effect, a preset that uses it, a slider on its card |
 | `addons/banana-limiter` | An effect on the whole mix: a limiter for everyone |
 | `addons/lrc-songs` | Several parts in one: a file type, a place to find lyrics, a last step, two switches |
+| `addons/banana-pack` | [A pack](#a-pack-an-add-on-with-no-code): presets and a song list, with no code |
 
 Start with `hello`.
 
@@ -131,8 +132,9 @@ my-addon/
 | `version` | Any text. A marketplace offers an update when its version differs from the installed one. |
 | `api` | `1`. OpenSing refuses an add-on written for another number, and says so on its card. |
 | `needs` | Optional. Python packages to install with pip: a name, with extras and a version if you want. |
+| `opensing` | Optional. The oldest OpenSing it works with, as three numbers such as `"0.2.6"`, for an add-on that uses parts added then. From 0.2.6 on, an older OpenSing won't install or load it, and says it needs a newer OpenSing, instead of failing on what it lacks; 0.2.5 and earlier don't read this field. |
 
-`addon.py` has one function, which OpenSing calls once when the helper starts:
+`addon.py` (every add-on but a pack has one) has one function, which OpenSing calls once when the helper starts:
 
 ```python
 def setup(opensing):
@@ -141,6 +143,37 @@ def setup(opensing):
 
 Inside it you tell OpenSing what the add-on offers. You can keep more code in other files next to `addon.py` and
 import them as usual.
+
+## A pack: an add-on with no code
+
+A pack is a folder with only `addon.json`. It carries data instead of code, so it can't run anything, and the host
+installs it with no warning. Its presets and song lists appear exactly like the built-in ones.
+
+```json
+{
+  "name": "banana-pack",
+  "title": "Banana pack",
+  "description": "Three banana presets, and a banana song list.",
+  "version": "1.0.0",
+  "api": 1,
+  "pack": true,
+  "presets": {
+    "Ripe": {"rev": 35, "echo": 15, "bass": 60}
+  },
+  "lists": [
+    {"name": "Bananas", "songs": [{"title": "Banana Pancakes", "artist": "Jack Johnson"}, {"title": "Yes! We Have No Bananas"}]}
+  ]
+}
+```
+
+| Field | What it is |
+|---|---|
+| `pack` | `true`. Without it, OpenSing looks for `addon.py`. |
+| `presets` | Optional. Up to 20 ready-made mixes for the Sound tab, by name, as for [a preset](#a-preset). |
+| `lists` | Optional. Up to 20 song lists, shown under Songs after the host's own. A song is named by its `title` and, if you want, its `artist`, so the list works with anyone's library: it holds the songs this computer has with that title and artist (letters and digits compared, case and punctuation ignored), and fills as more are added. The host can hide one from guests, nothing more; switching the pack off takes it away. Mind the size: all packs' lists travel to the party in one message of about 28,000 characters, which is roughly 500 songs with short names (fewer with long ones). Lists that don't fit are left out whole, from the last pack first, and that pack's card says so. |
+
+`addons/banana-pack` is one. `python helper/addons.py try <folder>` checks a pack too. An OpenSing older than 0.2.6
+doesn't know packs: it doesn't list them in a marketplace, and won't load one from a folder.
 
 ## What an add-on can offer
 
@@ -762,7 +795,7 @@ they check the shape of every answer. `python helper/addons.py --check` tests th
 
 OpenSing's own marketplace is the [`addons`](../addons) folder of its repo, and is in the Add-ons tab from the start:
 Modal as a place to make songs, a link for guests anywhere, live reactions, a banana party. Also fireworks on the TV, a tremolo for the
-microphones, a limiter for everyone and `.lrc` song files. They are built on the parts described here and nothing else, so each is also an
+microphones, a limiter for everyone, `.lrc` song files and a banana pack. They are built on the parts described here and nothing else, so each is also an
 example to read; `examples/addons/hello` is the one that is only an example. `node addons/market.mjs` writes its list.
 
 A marketplace is a file called `addons.json` that lists add-ons and the fingerprint (SHA-256) of each of their files.
@@ -789,7 +822,9 @@ works too.
 ```
 
 - `path` is the add-on's folder, relative to `addons.json`. Files are plain names in that folder, up to 30 of them.
-- `files` must list `addon.json` and `addon.py`, and any other file the add-on needs.
+- `files` must list `addon.json` and `addon.py`, and any other file the add-on needs. A pack lists `addon.json`
+  alone and has `"pack": true` beside `files` (`node addons/market.mjs` does that for OpenSing's own), which an older
+  OpenSing skips.
 - The fingerprint is of the file exactly as it is downloaded. Git on Windows may change line endings, which changes
   the fingerprint: add a `.gitattributes` file with the line `* -text` to the repo, and compute fingerprints with
   `sha256sum` (or `Get-FileHash` in PowerShell) on the files you commit.

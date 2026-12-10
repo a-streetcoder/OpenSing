@@ -294,7 +294,7 @@ export class Party extends DurableObject {
         current: current && this.view(current, gid),
         queue: list.map((q) => this.view(q, gid)),
       };
-      if (role === 'admin' || role === 'guest') msg.lists = this.s.lists.filter((l) => role === 'admin' || (!l.hidden && l.songs.length));
+      if (role === 'admin' || role === 'guest') msg.lists = [...this.s.lists, ...this.packs().lists.map((l) => ({ ...l, hidden: !!this.s.packHidden?.[l.id] }))].filter((l) => role === 'admin' || (!l.hidden && l.songs.length));
       if (role === 'screen') msg.player = this.player();
       if (role === 'guest') {
         msg.pending = pending.filter((q) => belongs(q, gid)).map((q) => this.view(q, gid));
@@ -668,10 +668,33 @@ export class Party extends DurableObject {
     await this.env.AUDIO.delete(Object.keys(FILES).map((name) => `songs/${id}/${name}`));
     delete s.jobs[id];
     s.wishes = s.wishes.filter((w) => w.song !== id);
+    await this.matchPacks();
     for (const w of [...this.byRole('guest'), ...this.byRole('admin')]) this.send(w, { type: 'catalogue' });
     if (told) this.tell('song_removed', { id, title: row.title, artist: row.artist });
     this.commit();
     return true;
+  }
+
+  // Packs' song lists name songs by title and artist, so they work with anyone's library. They are matched to the
+  // songs here when the helper sends them (after its hello) and whenever a song is saved or deleted, and shown after
+  // the host's lists. A list's id is "pack-", its pack's name and its place in the pack, so it stays the same when
+  // other packs come and go. The host can hide one from guests (s.packHidden), and nothing else.
+  packs() {
+    return (this.packed ??= this.ctx.storage.kv.get('packs') ?? { named: [], lists: [] });
+  }
+
+  async matchPacks() {
+    const p = this.packs(), key = (x) => String(x ?? '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
+    if (!p.named.length) return;
+    let songs;
+    try { // the same songs the pages load (/api/songs)
+      songs = (await this.env.DB.prepare('SELECT id, title, artist FROM songs ORDER BY artist, title LIMIT 2000').all()).results;
+    } catch { return; } // the lists stay as they were
+    const by = new Map(); // a song by its title, and by its title and artist
+    for (const s of songs) for (const k of [key(s.title), `${key(s.title)}|${key(s.artist)}`]) by.set(k, [...(by.get(k) ?? []), s.id]);
+    p.lists = p.named.map((l) => ({ id: l.id, name: l.name,
+      songs: [...new Set(l.songs.flatMap((x) => by.get(x.artist ? `${key(x.title)}|${key(x.artist)}` : key(x.title)) ?? []))].slice(0, MAX_LIST_SONGS) }));
+    this.ctx.storage.kv.put('packs', p);
   }
 
   // The lists the host made (not the built-in charts), as add-ons are told them and may set them.
@@ -921,6 +944,10 @@ export class Party extends DurableObject {
   // Lists only change from admin. Songs are saved by ID, so a list can include songs that aren't made yet.
   editList(m) {
     const { s } = this, name = clean(m.name, 40), song = typeof m.song === 'string' && ID.test(m.song) ? m.song : null;
+    if (m.op === 'hide' && this.packs().lists.some((l) => l.id === m.id)) { // a pack's list: the host may only hide it from guests
+      s.packHidden = { ...s.packHidden, [m.id]: m.hidden === true };
+      return this.commit();
+    }
     const list = s.lists.find((l) => l.id === m.id);
     if (m.op === 'create') {
       if (!name || s.lists.length >= MAX_LISTS) return;
@@ -970,6 +997,16 @@ export class Party extends DurableObject {
       const ok = /^https?:\/\/[^\s/?#]+[^\s]*$/i.test(url);
       // shown: the words to display for it, if the add-on wants other than the address itself.
       this.s.join = ok ? { addon, url: url.replace(/\/+$/, ''), shown: clean(m.shown, 60) } : this.s.join?.addon === addon ? null : this.s.join;
+      return this.commit();
+    }
+    if (m.type === 'packLists' && Array.isArray(m.lists)) { // packs' song lists, sent after hello (matchPacks)
+      const n = new Map(); // each pack's lists so far (any name, even "constructor")
+      this.packs().named = m.lists.filter((l) => /^[a-z0-9][a-z0-9-]{0,39}$/.test(l?.pack) && clean(l.name, 40)).map((l) => ({
+        id: `pack-${l.pack}-${n.set(l.pack, (n.get(l.pack) ?? -1) + 1).get(l.pack)}`, name: clean(l.name, 40), songs: (Array.isArray(l.songs) ? l.songs : []).slice(0, MAX_LIST_SONGS)
+          .map((x) => ({ title: clean(x?.title, 150), artist: clean(x?.artist, 100) })).filter((x) => x.title) }));
+      this.packs().lists = this.packs().lists.filter((l) => this.packs().named.some((x) => x.id === l.id)); // a pack's going takes its lists at once
+      this.ctx.storage.kv.put('packs', this.packs());
+      await this.matchPacks();
       return this.commit();
     }
     if (m.type === 'removeSong') return typeof m.id === 'string' && ID.test(m.id) ? this.forget(m.id, false) : null; // opensing.remove()
@@ -1054,6 +1091,7 @@ export class Party extends DurableObject {
       )
         .bind(...[m.id, title, artist, Number(m.duration) || 0, clean(m.lyrics, 20) || 'none', JSON.stringify(m.stats ?? {})], ...(made ? [made] : []))
         .run();
+      await this.matchPacks();
       // The host asked for a duet, this computer tried (credited_duet), but couldn't tell the singers apart.
       if (job?.duet === true && m.stats?.credited_duet && m.stats.duet !== true) {
         for (const w of this.byRole('admin')) this.send(w, { type: 'note', text: `${title}: couldn't tell the two singers apart, so it stays a single-singer song.` });

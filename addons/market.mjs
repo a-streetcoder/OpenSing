@@ -20,7 +20,9 @@ const list = readdirSync(here).filter((name) => statSync(path.join(here, name)).
   const files = Object.fromEntries(readdirSync(path.join(here, name)).filter((f) => statSync(path.join(here, name, f)).isFile() && f !== 'README.md')
     .map((f) => [f, createHash('sha256').update(readFileSync(path.join(here, name, f), 'utf8').replaceAll('\r\n', '\n')).digest('hex')]));
   const about = JSON.parse(readFileSync(path.join(here, name, 'addon.json'), 'utf8'));
-  return { name: about.name, title: about.title, description: about.description, version: about.version, path: `addons/${name}`, files };
+  if (about.pack === true && readdirSync(path.join(here, name)).join() !== 'addon.json') throw new Error(`${name} is a pack, so addon.json must be its only file`);
+  // A pack says so in the list: an app older than packs skips it, as it has no addon.py.
+  return { name: about.name, title: about.title, description: about.description, version: about.version, ...(about.pack === true && { pack: true }), path: `addons/${name}`, files };
 });
 const text = `${JSON.stringify({ name: 'OpenSing', addons: list }, null, 2)}\n`;
 if (process.argv.includes('--check')) {
