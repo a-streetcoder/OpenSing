@@ -294,7 +294,7 @@ export class Party extends DurableObject {
         current: current && this.view(current, gid),
         queue: list.map((q) => this.view(q, gid)),
       };
-      if (role === 'admin' || role === 'guest') msg.lists = this.s.lists.filter((l) => role === 'admin' || (!l.hidden && l.songs.length));
+      if (role === 'admin' || role === 'guest') msg.lists = [...this.s.lists, ...this.packs().lists].filter((l) => role === 'admin' || (!l.hidden && l.songs.length));
       if (role === 'screen') msg.player = this.player();
       if (role === 'guest') {
         msg.pending = pending.filter((q) => belongs(q, gid)).map((q) => this.view(q, gid));
@@ -478,6 +478,10 @@ export class Party extends DurableObject {
           .map((f) => ({ ...f, name: f.name.replace('--', '.') })),
         makers: Array.isArray(m.makers) ? m.makers.slice(0, 10).filter((x) => /^[a-z0-9][a-z0-9-]{0,39}$/.test(x?.id)).map((x) => ({ id: x.id, label: clean(x.label, 30) || x.id, ready: x.ready !== false, why: clean(x.why, 120) })) : [] };
       this.ctx.storage.kv.put('machine', this.machine);
+      // Song lists from packs, by title and artist (matchPacks).
+      this.packs().named = (Array.isArray(m.lists) ? m.lists : []).slice(0, 20).map((l) => ({ name: clean(l?.name, 40), songs: (Array.isArray(l?.songs) ? l.songs : []).slice(0, MAX_LIST_SONGS)
+        .map((x) => ({ title: clean(x?.title, 150), artist: clean(x?.artist, 100) })).filter((x) => x.title) })).filter((l) => l.name);
+      await this.matchPacks();
       // A helper that starts in the middle of a song is told who is singing, so its add-ons know too.
       if (this.s.current && this.s.playing) this.send(ws, { type: 'event', name: 'song_started', data: this.entry(this.s.current) });
       this.toldQueue = null; // and what is in the queue, by commit() below
@@ -668,10 +672,28 @@ export class Party extends DurableObject {
     await this.env.AUDIO.delete(Object.keys(FILES).map((name) => `songs/${id}/${name}`));
     delete s.jobs[id];
     s.wishes = s.wishes.filter((w) => w.song !== id);
+    await this.matchPacks();
     for (const w of [...this.byRole('guest'), ...this.byRole('admin')]) this.send(w, { type: 'catalogue' });
     if (told) this.tell('song_removed', { id, title: row.title, artist: row.artist });
     this.commit();
     return true;
+  }
+
+  // Packs' song lists name songs by title and artist, so they work with anyone's library. They are matched to the
+  // songs here when the helper says hello and whenever a song is saved or deleted, and shown after the host's lists,
+  // with ids starting "pack", which admin doesn't edit.
+  packs() {
+    return (this.packed ??= this.ctx.storage.kv.get('packs') ?? { named: [], lists: [] });
+  }
+
+  async matchPacks() {
+    const p = this.packs(), key = (x) => String(x ?? '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
+    const songs = p.named.length ? (await this.env.DB.prepare('SELECT id, title, artist FROM songs').all()).results : [];
+    const by = new Map(); // a song by its title, and by its title and artist
+    for (const s of songs) for (const k of [key(s.title), `${key(s.title)}|${key(s.artist)}`]) by.set(k, [...(by.get(k) ?? []), s.id]);
+    p.lists = p.named.map((l, n) => ({ id: `pack${n}`, name: l.name, hidden: false,
+      songs: [...new Set(l.songs.flatMap((x) => by.get(x.artist ? `${key(x.title)}|${key(x.artist)}` : key(x.title)) ?? []))] }));
+    this.ctx.storage.kv.put('packs', p);
   }
 
   // The lists the host made (not the built-in charts), as add-ons are told them and may set them.
@@ -1054,6 +1076,7 @@ export class Party extends DurableObject {
       )
         .bind(...[m.id, title, artist, Number(m.duration) || 0, clean(m.lyrics, 20) || 'none', JSON.stringify(m.stats ?? {})], ...(made ? [made] : []))
         .run();
+      await this.matchPacks();
       // The host asked for a duet, this computer tried (credited_duet), but couldn't tell the singers apart.
       if (job?.duet === true && m.stats?.credited_duet && m.stats.duet !== true) {
         for (const w of this.byRole('admin')) this.send(w, { type: 'note', text: `${title}: couldn't tell the two singers apart, so it stays a single-singer song.` });

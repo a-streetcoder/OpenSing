@@ -115,7 +115,26 @@ page, not a way for the people using that page to add to it.
 `name`: lower-case letters, digits, hyphens; starts with a letter or digit; at most 40. `api` must be `1`. `needs` is
 optional: pip packages (a name, optional `[extras]`, optional `==`, `>=`, `<=` or `~=` version; nothing else). The
 helper already has `requests`, so don't list it; but import it inside the functions that use it, not at the top of
-`addon.py`, because `try` may run on a Python without it.
+`addon.py`, because `try` may run on a Python without it. `opensing` is optional: the oldest OpenSing version the
+add-on works with (`"0.2.6"`); an older one refuses it with a message saying so, instead of failing.
+
+### A pack: `addon.json` alone, no code
+
+When all the add-on brings is presets or song lists, make it a pack: no `addon.py`, nothing runs, no install warning.
+
+```json
+{
+  "name": "banana-pack", "title": "Banana pack", "description": "One line.", "version": "1.0.0", "api": 1,
+  "pack": true,
+  "presets": {"Ripe": {"rev": 35, "echo": 15, "bass": 60}},
+  "lists": [{"name": "Bananas", "songs": [{"title": "Banana Pancakes", "artist": "Jack Johnson"}, {"title": "Yes! We Have No Bananas"}]}]
+}
+```
+
+`presets` are as for `opensing.preset`. `lists`: up to 20, each a `name` and `songs` of `{"title", "artist"}`
+(`artist` optional). The party matches them to the host's library by title and artist, case and punctuation ignored,
+so a list holds what this computer has and grows as songs are added. A list with no songs that match is not shown to
+guests. `python helper/addons.py try <folder>` checks a pack. Example: `addons/banana-pack`.
 
 ## The API
 
@@ -633,5 +652,5 @@ A marketplace is an `addons.json` at the top of a GitHub repo, which hosts add a
 ```
 
 `files` lists every file in the add-on's folder (at most 30, each under 5 MB) with the SHA-256 of its exact bytes as
-downloaded. Add a `.gitattributes` containing `* -text` to the repo so git doesn't change line endings, and recompute
+downloaded. A pack lists `addon.json` alone and says `"pack": true` next to `files`. Add a `.gitattributes` containing `* -text` to the repo so git doesn't change line endings, and recompute
 the fingerprints whenever a file changes. Raise `version` in both files to offer an update.

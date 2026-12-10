@@ -411,7 +411,7 @@ class Helper:
                                               "makers": await asyncio.to_thread(addons.maker_list), "now": addons.now_buttons(),
                                               "guest": addons.guest_cards(), "queue": addons.queue_buttons(),
                                               "hostButtons": addons.host_buttons(), "host": addons.host_cards(),
-                                              "request": addons.request_fields(), "colours": addons.colours(),
+                                              "request": addons.request_fields(), "colours": addons.colours(), "lists": addons.pack_lists(),
                                               "addons": await asyncio.to_thread(addons.report)}))
                     self.ws = ws
                     wait = 1

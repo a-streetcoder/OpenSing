@@ -3,7 +3,8 @@
 // With OPENSING_TEST_MARKET=owner/repo it also adds that marketplace and installs and removes its first add-on.
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { python } from '../runtime-paths.mjs';
@@ -52,6 +53,39 @@ try {
     assert.equal((await ask('addons-market-add', bad)).ok, false, `${bad} is refused`);
   }
   assert.deepEqual(state().sources, []);
+
+  // A pack: addon.json alone. It loads from a folder with no addon.py, and installs from a marketplace without the
+  // warning about code, its fingerprint still checked. One made for a newer OpenSing says so. (A marketplace served here.)
+  const packJson = JSON.stringify({ name: 'fruit', title: 'Fruit', version: '1.0.0', api: 1, pack: true, presets: { Ripe: { rev: 30 } } });
+  folder = mkdtempSync(path.join(os.tmpdir(), 'opensing-pack-'));
+  writeFileSync(path.join(folder, 'addon.json'), packJson);
+  assert.deepEqual(await ask('addons-folder'), { ok: true }, 'a pack needs no addon.py');
+  await ask('addons-remove', 'fruit');
+  rmSync(folder, { recursive: true });
+  const MARKET = 'https://market.example/addons.json', sha = (t) => createHash('sha256').update(t).digest('hex');
+  const later = JSON.stringify({ name: 'later', version: '1.0.0', api: 1, pack: true, opensing: '99.0' });
+  let served = packJson;
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async (url) => {
+    const files = { [MARKET]: JSON.stringify({ name: 'Test', addons: [
+      { name: 'fruit', version: '1.0.0', pack: true, path: 'fruit', files: { 'addon.json': sha(packJson) } },
+      { name: 'later', version: '1.0.0', pack: true, path: 'later', files: { 'addon.json': sha(later) } },
+      { name: 'sneaky', version: '1.0.0', pack: true, path: 'sneaky', files: { 'addon.json': sha(packJson), 'addon.py': sha('x') } }] }),
+    'https://market.example/fruit/addon.json': served, 'https://market.example/later/addon.json': later };
+    return url in files ? new Response(files[url]) : new Response('', { status: 404 });
+  };
+  try {
+    assert.deepEqual(await ask('addons-market-add', MARKET, true), { ok: true });
+    assert.deepEqual((await ask('addons-list')).markets[0].addons.map((a) => a.name), ['fruit', 'later'], 'a pack with code in it isn’t offered');
+    served = packJson.replace('Ripe', 'Rotten');
+    assert.match((await ask('addons-install', MARKET, 'fruit')).text, /didn’t match/, 'a pack’s fingerprint is still checked');
+    served = packJson;
+    assert.deepEqual(await ask('addons-install', MARKET, 'fruit'), { ok: true });
+    assert.deepEqual([asked, state().installed.fruit], [[], { version: '1.0.0', source: MARKET, pack: true }], 'no warning about code for a pack');
+    assert.match((await ask('addons-install', MARKET, 'later')).text, /needs OpenSing 99\.0 or newer/, 'one for a newer OpenSing says so');
+    await ask('addons-remove', 'fruit');
+    await ask('addons-market-remove', MARKET);
+  } finally { globalThis.fetch = realFetch; }
 
   const market = process.env.OPENSING_TEST_MARKET;
   if (market) {

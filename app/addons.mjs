@@ -1,7 +1,8 @@
 // Add-ons, the app's side: where they come from, and installing, updating, switching off and removing them.
 // docs/addons.md is the guide; helper/addons.py loads and runs them.
 //
-// An add-on is a folder with addon.json and addon.py. Installed ones live in the data folder (helper/addons/<name>),
+// An add-on is a folder with addon.json and addon.py. A pack is one with only addon.json, saying "pack": true: data,
+// no code, so it installs without the warning about someone else's code. Installed ones live in the data folder (helper/addons/<name>),
 // never the install folder, so updating OpenSing leaves them alone. helper/addons.json records the marketplaces the
 // host added, what is installed and from where, which are switched off, and folders loaded straight from disk.
 //
@@ -12,6 +13,7 @@
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
+import { newer } from './changes.mjs';
 
 const NAME = /^[a-z0-9][a-z0-9-]{0,39}$/, FILE = /^\w[\w.-]{0,59}$/, SHA = /^[0-9a-f]{64}$/;
 const REPO = /^[\w.-]{1,60}\/[\w.-]{1,100}$/;
@@ -23,6 +25,7 @@ const WARNING = 'An add-on is code that someone else wrote. It runs on this comp
 
 export function addons({ data, root, ipcMain, mine, confirm, runPython, chooseFolder, note, progress, official }) {
   const dir = path.join(data, 'helper/addons'), file = path.join(data, 'helper/addons.json');
+  const version = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8')).version;
   const read = () => {
     let s = {};
     try { s = JSON.parse(readFileSync(file, 'utf8')); } catch { /* none yet */ }
@@ -32,7 +35,7 @@ export function addons({ data, root, ipcMain, mine, confirm, runPython, chooseFo
   const about = (folder) => {
     try {
       const a = JSON.parse(readFileSync(path.join(folder, 'addon.json'), 'utf8'));
-      return NAME.test(a.name) ? { name: a.name, title: text(a.title, 60) || a.name, description: text(a.description, 300), version: text(a.version, 20), needs: a.needs } : null;
+      return NAME.test(a.name) ? { name: a.name, title: text(a.title, 60) || a.name, description: text(a.description, 300), version: text(a.version, 20), needs: a.needs, pack: a.pack === true, opensing: text(a.opensing, 20) } : null;
     } catch { return null; }
   };
 
@@ -52,9 +55,10 @@ export function addons({ data, root, ipcMain, mine, confirm, runPython, chooseFo
     if (!Array.isArray(list?.addons)) throw new Error('That address has no list of add-ons.');
     const found = { at: Date.now(), base: new URL('.', url).href, name: text(list.name, 60) || source,
       addons: list.addons.slice(0, 100).filter((a) => NAME.test(a?.name) && a.files && typeof a.files === 'object'
-        && Object.entries(a.files).every(([f, sha]) => FILE.test(f) && SHA.test(sha)) && SHA.test(a.files['addon.json'] ?? '') && SHA.test(a.files['addon.py'] ?? ''))
+        && Object.entries(a.files).every(([f, sha]) => FILE.test(f) && SHA.test(sha)) && SHA.test(a.files['addon.json'] ?? '')
+        && (a.pack === true ? Object.keys(a.files).length === 1 : SHA.test(a.files['addon.py'] ?? ''))) // a pack is its addon.json alone
         .map((a) => ({ name: a.name, title: text(a.title, 60) || a.name, description: text(a.description, 300), version: text(a.version, 20),
-          path: text(a.path, 100).replace(/^\/+|\/+$/g, ''), files: a.files })) };
+          path: text(a.path, 100).replace(/^\/+|\/+$/g, ''), files: a.files, pack: a.pack === true })) };
     lists.set(source, found);
     return found;
   }
@@ -63,14 +67,16 @@ export function addons({ data, root, ipcMain, mine, confirm, runPython, chooseFo
   // One install of an add-on at a time: two at once share the folder being filled, and the second deleted what the
   // first had just put in place (a second press of Install while pip was still running).
   const installing = new Set();
-  async function install(source, name) {
+  // packOnly: the host wasn't warned, because it was a pack.
+  async function install(source, name, packOnly) {
     if (installing.has(name)) throw new Error('It’s still being installed. Give it a moment.');
     installing.add(name);
-    try { await installOne(source, name); } finally { installing.delete(name); }
+    try { await installOne(source, name, packOnly); } finally { installing.delete(name); }
   }
-  async function installOne(source, name) {
+  async function installOne(source, name, packOnly) {
     const entry = (await market(source, true)).addons.find((a) => a.name === name);
     if (!entry || /(^|\/)\.\.(\/|$)/.test(entry.path)) throw new Error('That marketplace no longer has that add-on.');
+    if (packOnly && !entry.pack) throw new Error('That add-on has just changed. Press Install again.');
     const base = lists.get(source).base + (entry.path ? `${entry.path}/` : '');
     const fresh = path.join(dir, `.${name}.new`);
     rmSync(fresh, { recursive: true, force: true });
@@ -84,8 +90,9 @@ export function addons({ data, root, ipcMain, mine, confirm, runPython, chooseFo
         writeFileSync(path.join(fresh, f), bytes);
       }
       const made = about(fresh);
-      if (made?.name !== name) throw new Error('That add-on’s files don’t say what it is, so it wasn’t installed.');
-      const needs = [made.needs ?? []].flat();
+      if (made?.name !== name || made.pack !== entry.pack) throw new Error('That add-on’s files don’t say what it is, so it wasn’t installed.');
+      if (made.opensing && newer(made.opensing, version)) throw new Error(`That add-on needs OpenSing ${made.opensing} or newer. Update OpenSing first.`);
+      const needs = made.pack ? [] : [made.needs ?? []].flat(); // a pack runs nothing, pip included
       if (!needs.every((n) => typeof n === 'string' && NEED.test(n))) throw new Error('That add-on asks for something OpenSing won’t install for it.');
       if (needs.length) {
         const r = await runPython(['-m', 'pip', 'install', '--upgrade', ...needs]);
@@ -94,7 +101,7 @@ export function addons({ data, root, ipcMain, mine, confirm, runPython, chooseFo
       rmSync(path.join(dir, name), { recursive: true, force: true });
       renameSync(fresh, path.join(dir, name));
       const s = read();
-      s.installed[name] = { version: made.version, source };
+      s.installed[name] = { version: made.version, source, ...(made.pack && { pack: true }) };
       s.off = s.off.filter((n) => n !== name);
       write(s);
     } finally { rmSync(fresh, { recursive: true, force: true }); }
@@ -134,9 +141,12 @@ export function addons({ data, root, ipcMain, mine, confirm, runPython, chooseFo
   ipcMain.handle('addons-install', done(async (source, name) => {
     const s = read();
     if (!s.sources.includes(source) || !NAME.test(name)) throw new Error('That marketplace isn’t one of yours.');
-    // OpenSing's own are ours, so the warning about someone else's code would be wrong for them.
-    if (!s.installed[name] && source !== official && !(await confirm('Install this add-on?', WARNING, 'Install it', 'Cancel'))) return cancelled;
-    await install(source, name);
+    // OpenSing's own are ours, so the warning about someone else's code would be wrong for them. Nor is it needed
+    // for a pack, which runs nothing, or to update code the host already said yes to.
+    const sure = source === official || (s.installed[name] && !s.installed[name].pack);
+    const pack = !sure && (await market(source)).addons.find((a) => a.name === name)?.pack;
+    if (!sure && !pack && !(await confirm('Install this add-on?', WARNING, 'Install it', 'Cancel'))) return cancelled;
+    await install(source, name, pack);
   }));
   ipcMain.handle('addons-remove', done((name) => {
     const s = read(), local = s.local.find((folder) => about(folder)?.name === name);
@@ -154,7 +164,7 @@ export function addons({ data, root, ipcMain, mine, confirm, runPython, chooseFo
   ipcMain.handle('addons-folder', done(async () => {
     const folder = await chooseFolder('Choose an add-on’s folder');
     if (!folder) return cancelled;
-    if (!about(folder) || !existsSync(path.join(folder, 'addon.py'))) throw new Error('That folder isn’t an add-on: it needs an addon.json with a name, and an addon.py.');
+    if (!about(folder) || !(about(folder).pack || existsSync(path.join(folder, 'addon.py')))) throw new Error('That folder isn’t an add-on: it needs an addon.json with a name, and an addon.py (or "pack": true).');
     const s = read();
     if (!s.local.includes(folder)) write({ ...s, local: [...s.local, folder] });
   }));

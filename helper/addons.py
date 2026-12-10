@@ -6,6 +6,9 @@ An add-on is a folder with two files:
     addon.json   {"name": "hello", "title": "Hello", "description": "...", "version": "1.0.0", "api": 1}
     addon.py     def setup(opensing): ...
 
+A pack is an add-on with only addon.json: "pack": true, and data instead of code (presets, song lists), so nothing of
+it runs. "opensing": "0.2.6" in addon.json says the oldest OpenSing it works with; an older one says so on its card.
+
 The app installs add-ons into the data folder (helper/addons/<name>) and keeps helper/addons.json, which says which
 are switched off and which folders are loaded straight from disk while someone builds one. The helper loads each
 add-on as it starts and calls its setup(opensing) once. There the add-on says what it offers:
@@ -67,6 +70,7 @@ from pathlib import Path
 import make
 
 API = 1  # goes up when an add-on written for this file would no longer work
+VERSION = json.loads((Path(__file__).resolve().parent.parent / "package.json").read_text(encoding="utf-8"))["version"]
 ROOT = make.DATA / "addons"
 STATE = make.DATA / "addons.json"
 NAME = __import__("re").compile(r"[a-z0-9][a-z0-9-]{0,39}")
@@ -189,7 +193,7 @@ class Addon:
         self._source, self._store, self._handlers, self._card = None, None, {}, None
         self._formats, self._lyrics, self._finish, self._effects, self._presets = [], [], [], [], {}
         self._makers, self._cards, self._looks, self._guest, self._request, self._colours, self._queue = [], [], [], None, [], [], None
-        self._styles, self._timers = [], {}
+        self._styles, self._timers, self._lists = [], {}, []
         self._host_button, self._host_card, self._now = None, None, None
 
     def source(self, search, get, details=None):
@@ -590,8 +594,12 @@ def load_folder(folder, off=(), only=None):
         return None
     addon = loaded[name] = Addon(folder, about, built=folder.parent != ROOT)  # not installed: loaded from where it is built
     try:
+        if too_new(about):
+            raise Problem(f"It needs OpenSing {about['opensing']} or newer. Update OpenSing to use it")
         if about.get("api") != API:
             raise Problem(f"It was made for another version of OpenSing (add-on API {about.get('api')}, this is {API})")
+        if about.get("pack") is True:
+            return pack(addon, about)
         spec = importlib.util.spec_from_file_location(f"opensing_addon_{name.replace('-', '_')}", folder / "addon.py")
         module = importlib.util.module_from_spec(spec)
         sys.path.append(str(folder))  # so the add-on can keep code in files of its own next to addon.py
@@ -603,10 +611,42 @@ def load_folder(folder, off=(), only=None):
         addon._source = addon._store = addon._card = None
         addon._handlers, addon._formats, addon._lyrics, addon._finish, addon._effects, addon._presets = {}, [], [], [], [], {}
         addon._makers, addon._cards, addon._looks, addon._guest, addon._request, addon._colours, addon._queue = [], [], [], None, [], [], None
-        addon._styles = []
+        addon._styles, addon._lists = [], []
         addon._host_button, addon._host_card, addon._now = None, None, None
         logging.warning("The %s add-on didn't load: %s", name, e)
     return addon
+
+
+def too_new(about):
+    """Whether addon.json asks for a newer OpenSing than this one ("opensing": "0.2.6")."""
+    number = lambda v: tuple(int(x) for x in __import__("re").findall(r"\d+", str(v))[:3])
+    return "opensing" in about and number(about["opensing"]) > number(VERSION)
+
+
+def pack(addon, about):
+    """A pack's data, taken as an add-on's code would give it. One that isn't right isn't loaded, with the reason."""
+    for name, amounts in dict(about.get("presets") or {}).items():
+        addon.preset(name, amounts)
+    for x in list(about.get("lists") or [])[:20]:
+        songs = [{"title": str(s["title"])[:150], "artist": str(s.get("artist") or "")[:100]} for s in list(x.get("songs") or [])[:500]
+                 if isinstance(s, dict) and str(s.get("title") or "").strip()]
+        if not str(x.get("name") or "").strip() or not songs:
+            raise Problem('A song list needs a "name", and "songs" of {"title", "artist"}')
+        addon._lists.append({"name": str(x["name"])[:40], "songs": songs})
+    return addon
+
+
+def is_pack(folder):
+    try:
+        return json.loads((folder / "addon.json").read_text(encoding="utf-8")).get("pack") is True
+    except (OSError, ValueError, AttributeError):
+        return False
+
+
+def pack_lists():
+    """The song lists packs bring. They name songs by title and artist, so the party matches them to whatever this
+    computer has (src/index.js)."""
+    return [x for a in loaded.values() for x in a._lists]
 
 
 @contextlib.contextmanager
@@ -1034,7 +1074,8 @@ def adds(a):
         + ([f"a {a._host_button['label']} button for you on each song in the queue"] if a._host_button else []) \
         + ([f"{a._now['title'] or 'buttons'} on the song being sung, on the guests' phones ({', '.join(a._now['labels'])})"] if a._now else []) \
         + ([f"{a._host_card['title']}, a card for you on the Live tab"] if a._host_card else []) + [f"the effect {e['label']} (in the Sound tab, " + ("under Whole mix)" if e["mix"] else "under each microphone's Effects)") for e in a._effects] \
-        + [f"the preset {name} (in the Sound tab's preset list)" for name in a._presets]
+        + [f"the preset {name} (in the Sound tab's preset list)" for name in a._presets] \
+        + [f"the song list {x['name']} (under Songs)" for x in a._lists]
 
 
 def newest(items, limit):
@@ -1232,7 +1273,7 @@ def try_out(folder, what=None, arg=None, again=False, out=None):
     into, so what was printed before a failure can still be shown."""
     folder = Path(folder).resolve()
     sys.dont_write_bytecode = True  # no __pycache__ left in the add-on's folder
-    if not (folder / "addon.json").is_file() or not (folder / "addon.py").is_file():
+    if not (folder / "addon.json").is_file() or not ((folder / "addon.py").is_file() or is_pack(folder)):
         return [f"{folder} isn't an add-on: it needs addon.json and addon.py"], False
     if not again:
         loaded.clear()
@@ -1538,6 +1579,22 @@ def check():
         assert try_out(tremolo, "save", ["speed=8"])[0][0].startswith("Saved.")
         assert loaded["tremolo"].settings.get("speed") == 8.0 and report()["tremolo"]["fields"][0]["kind"] == "slider"
         assert effects()[0]["id"] == "fx-tremolo" and presets() == {"Wobbly": {"rev": 20, "fx-tremolo": 60}}
+        # A pack: data in addon.json, presets and song lists, and nothing of it runs, not even an addon.py beside it.
+        fruit = tmp / "addons" / "fruit"
+        fruit.mkdir()
+        (fruit / "addon.json").write_text(json.dumps({"name": "fruit", "api": 1, "pack": True, "presets": {"Ripe": {"rev": 30}},
+                                                      "lists": [{"name": "Bananas", "songs": [{"title": "Day-O", "artist": "Harry Belafonte"}, {"title": " "}]}]}))
+        lines, ok = try_out(fruit)
+        assert ok and "the preset Ripe" in lines[0] and "the song list Bananas (under Songs)" in lines[0], lines
+        assert presets() == {"Ripe": {"rev": 30}} and pack_lists() == [{"name": "Bananas", "songs": [{"title": "Day-O", "artist": "Harry Belafonte"}]}]
+        (fruit / "addon.py").write_text("def setup(o):\n    raise RuntimeError('a pack ran code')\n")
+        assert try_out(fruit)[1], "a pack's addon.py is never run"
+        (fruit / "addon.json").write_text('{"name": "fruit", "api": 1, "pack": true, "lists": [{"name": "Empty"}]}')
+        assert 'needs a "name"' in try_out(fruit)[0][0]
+        # One made for a newer OpenSing says so, pack or code, instead of failing on what this one lacks.
+        (fruit / "addon.json").write_text('{"name": "fruit", "api": 1, "opensing": "99.0"}')
+        assert try_out(fruit)[0] == ["It didn't load: It needs OpenSing 99.0 or newer. Update OpenSing to use it"]
+        assert not too_new({"opensing": VERSION}) and not too_new({"opensing": "0.1"}) and too_new({"opensing": "v99.0.0"})
         # Two more events: bananas for each new singer, and a count of the songs waiting.
         banana = example.parent.parent.parent / "addons" / "banana-welcome"
         lines, ok = try_out(banana, "event", ["singer_joined", "singer=Ann"])

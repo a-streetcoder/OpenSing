@@ -831,6 +831,25 @@ try {
   assert.deepEqual(toFresh()[1], toFresh()[0].filter((q) => q.qid !== end));
   fresh.ws.close();
 
+  // A pack's song lists name songs by title and artist, so they match whatever this library holds, after the host's
+  // own lists, for admin and guests alike. They follow the library, and admin can't edit them.
+  const packed = await client({ role: 'helper', key: KEY, busy: null, lists: [{ name: 'Bananas', songs: [{ title: 'two', artist: 'y' }, { title: 'Three' }, { title: 'Ripe', artist: 'Q' }, { title: 'Two!', artist: 'Nobody' }] }] });
+  const bananas = (c) => c.state.lists?.find((l) => l.id.startsWith('pack'));
+  const pat = await client({ role: 'guest', gid: 'pat-pat-pat-pat-1', name: 'Pat', code: admin.state.session.code });
+  await until(() => bananas(admin)?.songs.length === 3 && pat.state && bananas(pat), 'the pack’s list is shown');
+  assert.deepEqual([bananas(admin).name, bananas(admin).songs, admin.state.lists.at(-1).id], ['Bananas', [B, C, late3], bananas(admin).id], 'matched by title and artist, last');
+  packed.send({ type: 'done', id: 'rrrrrrrrrrr', title: 'Ripe', artist: 'Q', duration: 10, lyrics: 'aligned', stats: {} });
+  await until(() => bananas(admin).songs.includes('rrrrrrrrrrr'), 'a new song that matches joins it');
+  admin.send({ type: 'list', op: 'rename', id: bananas(admin).id, name: 'Mine now' });
+  admin.send({ type: 'list', op: 'delete', id: bananas(admin).id });
+  await sleep(300);
+  assert.equal(bananas(admin).name, 'Bananas', 'admin can’t edit a pack’s list');
+  packed.ws.close();
+  const unpacked = await client({ role: 'helper', key: KEY, busy: null });
+  await until(() => !bananas(admin), 'gone with its pack');
+  unpacked.ws.close();
+  pat.ws.close();
+
   // A newer TV page takes over from the old one.
   const tv2 = await client({ role: 'tv', key: KEY });
   await until(() => tv.closed === 4000 && tv2.state, 'old TV replaced');
