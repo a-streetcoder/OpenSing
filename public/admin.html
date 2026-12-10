@@ -1691,7 +1691,7 @@ function show() {
   $('upNext').textContent = ready ? `Next: ${ready.singer}, ${ready.title}` : 'Nobody is ready to sing next.';
   showTime();
   // Known once the song has loaded on the TV.
-  const curSong = cur && songs.find((s) => s.id === cur.song);
+  const curSong = cur && saved.songs.find((s) => s.id === cur.song);
   const hasLead = !['cdg', 'video'].includes(curSong?.lyrics);
   $('duet').hidden = !hasLead || !p?.duet;
   $('solo').hidden = !hasLead || !!p?.duet;
