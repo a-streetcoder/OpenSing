@@ -545,8 +545,8 @@ class Addon:
                 raise
             if inspect.isawaitable(out) or inspect.isasyncgen(out):
                 return out  # not awaited here, so it has no time to keep
-            if inspect.isgenerator(out):
-                return through(out, began)
+            if inspect.isgenerator(out):  # one already started elsewhere isn't ours to time
+                return through(out, began) if inspect.getgeneratorstate(out) == inspect.GEN_CREATED else out
             self._took[part] = round(time.perf_counter() - began, 3)
             return out
         return timed
@@ -975,7 +975,8 @@ def report():
     """For admin: each add-on's card and what it says now. Only text, numbers and yes or no leave here."""
     out = {}
     # The built add-ons' logs and timings share about 12,000 characters, so even many of them leave the hello room.
-    each = max(200, 12_000 // max(1, sum(a.built for a in loaded.values())))
+    # With so many that a share is too small to say anything, none of them shows a log.
+    each = 12_000 // max(1, sum(a.built for a in loaded.values()))
     for name, a in loaded.items():
         says = {"title": a.title, "version": a.version, "error": a.error, "adds": adds(a), "look": bool(a._looks or a._styles)}
         if a._card:
@@ -992,7 +993,7 @@ def report():
                 says["status"] = (answered(c["status"]) if c["status"] else None) or {}
             except Exception as e:
                 says["status"] = {"text": f"It couldn't say how it is: {e}"[:200]}
-        if a.built:  # for its card's Advanced section, while it is being built
+        if a.built and each >= 150:  # for its card's Advanced section, while it is being built
             took = newest([(str(k)[:40], v) for k, v in list(a._took.items())[-20:]], each // 4)
             says["took"], says["log"] = dict(took), newest(list(a._log), each - len(json.dumps(took)))
         out[name] = says
@@ -1575,11 +1576,13 @@ def check():
         except StopIteration as e:
             assert e.value == "done", "what the generator returns comes through"
         del b._took["get"]
-        lines = len(b._log)
+        lines = list(b._log)
         g = b._timed("get", gives)()
         next(g)
         g.close()
-        assert "get" in b._took and len(b._log) == lines, "closed early: timed, and not a failure"
+        assert "get" in b._took and list(b._log) == lines, "closed early: timed, and not a failure"
+        next(g := gives())
+        assert b._timed("get", lambda: g)() is g, "one already started is passed on untouched"
 
         async def later():
             pass
@@ -1590,29 +1593,34 @@ def check():
         b._timed("original", later)().close()
         assert inspect.isawaitable(b._timed("lyrics", older)()), "an old-style coroutine stays awaitable"
         assert "original" not in b._took and "lyrics" not in b._took, "a coroutine isn't run, so it has no time"
-        # 20 add-ons being built at once, with full logs: the hello carrying them stays inside the server's 32,000.
-        many = {f"many-{n}": copy.copy(b) for n in range(20 - sum(a.built for a in loaded.values()))}
-        for name, a in many.items():
-            a.name = name
-        loaded.update(many)
-        built = [a for a in loaded.values() if a.built]
-        was = [(a._log, a._took) for a in built]
-        for a in built:
-            a._log, a._took = deque(maxlen=20), {}
-            for n in range(30):
-                a.log(f"line {n} " + "y" * 300 + "\nand a second line")
-                a._took[f"part-{n}-" + "z" * 40] = 1.234
-        hello = json.dumps({"type": "hello", "role": "helper", "key": "k" * 64, "busy": False, "gpu": "g" * 100, "maker": 2,
-                            "search": "on" if sources() else "", "stores": stores(), "makers": maker_list(), "now": now_buttons(),
-                            "guest": guest_cards(), "queue": queue_buttons(), "hostButtons": host_buttons(), "host": host_cards(),
-                            "request": request_fields(), "colours": colours(), "addons": report()})
-        said = report()
-        assert len(built) == 20 and len(hello) < 32_000, len(hello)
-        assert all(said[a.name]["log"] and said[a.name]["log"][-1].endswith(" and a second line") for a in built), said[b.name]
-        for name in many:
-            del loaded[name]
-        for a, (a_log, a_took) in zip(built, was):
-            a._log, a._took = a_log, a_took
+        # 20 add-ons being built at once, with full logs, then 100 (too many for any to show a log): the hello carrying
+        # them stays inside the server's 32,000.
+        for count in (20, 100):
+            many = {f"many-{n}": copy.copy(b) for n in range(count - sum(a.built for a in loaded.values()))}
+            for name, a in many.items():
+                a.name = name
+            loaded.update(many)
+            built = [a for a in loaded.values() if a.built]
+            was = [(a._log, a._took) for a in built]
+            for a in built:
+                a._log, a._took = deque(maxlen=20), {}
+                for n in range(30):
+                    a.log(f"line {n} " + "y" * 300 + "\nand a second line")
+                    a._took[f"part-{n}-" + "z" * 40] = 1.234
+            hello = json.dumps({"type": "hello", "role": "helper", "key": "k" * 64, "busy": False, "gpu": "g" * 100, "maker": 2,
+                                "search": "on" if sources() else "", "stores": stores(), "makers": maker_list(), "now": now_buttons(),
+                                "guest": guest_cards(), "queue": queue_buttons(), "hostButtons": host_buttons(), "host": host_cards(),
+                                "request": request_fields(), "colours": colours(), "addons": report()})
+            said = report()
+            assert len(built) == count and len(hello) < 32_000, (count, len(hello))
+            if count == 20:
+                assert all(said[a.name]["log"] and said[a.name]["log"][-1].endswith(" and a second line") for a in built), said[b.name]
+            else:
+                assert not any("log" in said[a.name] or "took" in said[a.name] for a in built), said[b.name]
+            for name in many:
+                del loaded[name]
+            for a, (a_log, a_took) in zip(built, was):
+                a._log, a._took = a_log, a_took
         # A maker and a sound card's layout, from an add-on made here.
         (tmp / "addons" / "wide").mkdir()
         (tmp / "addons" / "wide" / "addon.json").write_text('{"name": "wide", "title": "Wide", "api": 1}')
