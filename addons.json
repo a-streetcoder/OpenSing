@@ -2,6 +2,17 @@
   "name": "OpenSing",
   "addons": [
     {
+      "name": "banana-limiter",
+      "title": "Banana limiter",
+      "description": "A limiter for everyone: when the whole bunch sings at once, the loudest moments are held under a ceiling, so the speakers don't crackle.",
+      "version": "1.0.0",
+      "path": "addons/banana-limiter",
+      "files": {
+        "addon.json": "cf8c4d0258e6ba0b003967b64c69abe62d23fe6f6f3b86f071708611af91dfeb",
+        "addon.py": "929dfd9842a56d4b1a45b2741060c002ea72f37a2f3f7bf2280b8ee89ae86b52"
+      }
+    },
+    {
       "name": "banana-party",
       "title": "Banana party",
       "description": "A banana look for the TV, banana notes on requests, and guests rate singers from 1 to 5 bananas.",

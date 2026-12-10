@@ -29,6 +29,7 @@ add-on as it starts and calls its setup(opensing) once. There the add-on says wh
     opensing.burst(text, by)                     something that floats up the TV and fades: a reaction
     opensing.join_address(url), opensing.door    another way in for guests than this Wi-Fi, which the add-on brings
     opensing.effect(name, label, create, tip)    an effect on the microphones, with a slider of its own
+    opensing.mix_effect(name, label, create, tip)  an effect on all the voices together: a limiter, a reverb for everyone
     opensing.preset(name, amounts)               a ready-made mix of effects
     opensing.on(event, function)                 ready, song_made, song_requested, song_started, song_ended, singer_joined, queue_changed
     opensing.now_buttons(labels, run, title)     a few choices on the song being sung, on the guests' phones: a rating
@@ -49,6 +50,7 @@ An add-on that fails is switched off for this run, with the reason on its card, 
                                                  several steps in one go with --then between them
     python addons.py run <name> <action>         what the app runs for a card's button (the card's values on stdin)
 """
+import contextlib
 import copy
 import functools
 import importlib.util
@@ -57,6 +59,7 @@ import json
 import logging
 import sys
 import tempfile
+import threading
 import time
 from collections import deque
 from pathlib import Path
@@ -69,6 +72,9 @@ STATE = make.DATA / "addons.json"
 NAME = __import__("re").compile(r"[a-z0-9][a-z0-9-]{0,39}")
 Problem = make.SongError  # its text is shown to the host or the guest as it is
 loaded = {}
+loading = threading.RLock()  # held while the add-ons load, so an event sent then waits and reaches them all
+busy, held = 0, []  # how deep the loading thread is in load(), and the events add-ons sent from it meanwhile
+where = (None, None)  # opensing.server and opensing.auth, once ready(): each add-on loaded after has them at once
 outbox = None  # the helper sets this: a function that sends the party a message, for opensing.label
 kept = {}  # for each add-on being built, by name: its recent log lines and how long each part last took. Kept when it
            # is loaded again, so its card still shows what happened before the change
@@ -176,9 +182,10 @@ class Addon:
         self._log, self._took = kept.setdefault(self.name, (deque(maxlen=20), {})) if built else (None, None)
         self.title, self.version = str(about.get("title") or self.name)[:60], str(about.get("version") or "")[:20]
         self.settings, self.secrets = Settings(self.name), Secrets(self.name)
-        self.server, self.auth = None, None
+        self.server, self.auth = where
         self.error = ""
         self.closed = False  # True once this add-on has been loaded again: a thread it started should then stop
+        self._ready, self._waiting = False, []  # told "ready" yet (False, "sending", True), and events kept until then
         self._source, self._store, self._handlers, self._card = None, None, {}, None
         self._formats, self._lyrics, self._finish, self._effects, self._presets = [], [], [], [], {}
         self._makers, self._cards, self._looks, self._guest, self._request, self._colours, self._queue = [], [], [], None, [], [], None
@@ -458,7 +465,7 @@ class Addon:
             raise Problem(f"{file} isn't a picture OpenSing can use (png, jpg, svg, webp or gif)")
         return f"data:{kind};base64,{base64.b64encode(path.read_bytes()).decode()}"
 
-    def effect(self, name, label, create, tip=""):
+    def effect(self, name, label, create, tip="", _mix=False):
         """An effect on the microphones. It gets a slider on every microphone, under Effects in the Sound tab.
         name: lower-case letters, digits and hyphens. create(rate) is called once for each microphone and returns
         process(samples, amount): samples is a numpy float32 array, one small block of that microphone's sound,
@@ -466,7 +473,14 @@ class Addon:
         second while people sing, so it must be quick: one that fails or is too slow is switched off."""
         if not NAME.fullmatch(str(name)):
             raise Problem("An effect's name must be lower-case letters, digits and hyphens")
-        self._effects.append({"name": name, "label": str(label)[:30], "tip": str(tip)[:200], "create": create})
+        self._effects.append({"name": name, "label": str(label)[:30], "tip": str(tip)[:200], "create": create, "mix": _mix})
+
+    def mix_effect(self, name, label, create, tip=""):
+        """An effect on all the voices together, after each microphone's own effects: a limiter, a reverb for everyone.
+        The host picks one in the Sound tab, under Whole mix, with a slider. create(rate) is called once, and process
+        is as for effect(), with the voices mixed into one block. Watched the same way: one that fails or is too slow
+        is switched off, and the voices go on without it."""
+        self.effect(name, label, create, tip, _mix=True)
 
     def preset(self, name, amounts):
         """A ready-made mix for the Sound tab's preset list. amounts: {effect: 0 to 100}, with the built-in effects
@@ -595,11 +609,31 @@ def load_folder(folder, off=(), only=None):
     return addon
 
 
+@contextlib.contextmanager
+def loading_all():
+    """Holds the add-ons still while they load. Events an add-on sends from its setup are sent once the outermost
+    load has finished, to every add-on, outside the lock. The add-ons to tell "ready" are chosen before the lock
+    is let go, so a reload straight after can't take them, and what they keep, away."""
+    global busy
+    with loading:
+        busy += 1
+        try:
+            yield
+        finally:
+            busy -= 1
+            todo, fresh = ([], []) if busy else (held[:], claim())
+            del held[:len(todo)]
+    for event, args in todo:
+        emit(event, *args)
+    make_ready(fresh)
+
+
 def load(only=None):
     """Loads the add-ons that aren't loaded yet. Returns them all, by name."""
     found, off = folders()
-    for folder in found:
-        load_folder(folder, off, only)
+    with loading_all():
+        for folder in found:
+            load_folder(folder, off, only)
     return loaded
 
 
@@ -623,14 +657,16 @@ def reload():
     """Loads every add-on afresh, from its files as they are now. What the old ones registered is dropped. A thread
     an old one started carries on, so it should watch opensing.closed and stop when that is True."""
     found, _ = folders()
-    for a in loaded.values():
-        a.closed = True
-    for name, module in list(sys.modules.items()):  # the add-ons' own code, so it is read again
-        file = getattr(module, "__file__", None)
-        if name.startswith("opensing_addon_") or (file and any(Path(file).parent == folder for folder in found)):
-            del sys.modules[name]
-    loaded.clear()
-    return load()
+    with loading_all():
+        for a in loaded.values():
+            a.closed = True
+        for name, module in list(sys.modules.items()):  # the add-ons' own code, so it is read again
+            file = getattr(module, "__file__", None)
+            if name.startswith("opensing_addon_") or (file and any(Path(file).parent == folder for folder in found)):
+                del sys.modules[name]
+        loaded.clear()
+        load()
+    return loaded
 
 
 def sources():
@@ -849,13 +885,11 @@ def colours():
 def requested(request):
     """A guest asked for a song. Each add-on is told, with only what was filled in for its own fields."""
     notes = request.get("notes") or {}
-    for name, a in loaded.items():
-        mine = {k.split(".", 1)[1]: v for k, v in notes.items() if k.startswith(f"{name}.")}
-        for function in a._handlers.get("song_requested", []):
-            try:
-                function({**request, "notes": mine})
-            except Exception as e:
-                logging.warning("%s: song_requested failed: %s", a.title, e)
+    with loading:  # not while the add-ons are loading again; the handlers run after
+        now = [(a, ({**request, "notes": {k.split(".", 1)[1]: v for k, v in notes.items() if k.startswith(f"{name}.")}},)) for name, a in loaded.items()]
+        now = [(a, args) for a, args in now if not hold_back(a, "song_requested", args)]
+    for a, args in now:
+        tell(a, "song_requested", args)
 
 
 def guest_cards():
@@ -907,12 +941,14 @@ def sound_cards():
     return [c for a in loaded.values() for c in a._cards]
 
 
-def effects():
-    """Every effect add-ons offer, as {"id", "label", "tip", "create"}. The first add-on to use a name has it."""
+def effects(mix=False):
+    """Every effect add-ons offer, as {"id", "label", "tip", "create"}: on each microphone, or with mix=True on the whole
+    mix. The first add-on to use a name has it."""
     found = {}
     for a in loaded.values():
         for e in a._effects:
-            found.setdefault(e["name"], {"id": f"fx-{e['name']}", "label": e["label"], "tip": e["tip"], "create": e["create"]})
+            if e["mix"] == mix:
+                found.setdefault(e["name"], {"id": f"{'mix' if mix else 'fx'}-{e['name']}", "label": e["label"], "tip": e["tip"], "create": e["create"]})
     return list(found.values())
 
 
@@ -928,19 +964,59 @@ def presets():
 lists_now = []  # the host's own lists, as the party last said them (opensing.lists())
 
 
+def tell(a, event, args):
+    for function in a._handlers.get(event, []):
+        try:
+            function(*copy.deepcopy(args))  # a copy each, so one add-on changing what it was given can't change it for the next
+        except Exception as e:
+            logging.warning("%s: %s failed: %s", a.title, event, e)
+
+
+def hold_back(a, event, args):
+    """Under the lock: an add-on not told "ready" yet keeps a copy of the event until it has been (make_ready)."""
+    if a._ready is not True:
+        a._waiting.append((event, copy.deepcopy(args)))
+    return a._ready is not True
+
+
 def emit(event, *args):
-    for a in loaded.values():
-        for function in a._handlers.get(event, []):
-            try:
-                function(*copy.deepcopy(args))  # a copy each, so one add-on changing what it was given can't change it for the next
-            except Exception as e:
-                logging.warning("%s: %s failed: %s", a.title, event, e)
+    with loading:  # not while the add-ons are loading again; the handlers run after, so a slow one holds nothing up
+        if busy:  # sent from an add-on's setup: kept until every add-on has loaded (loading_all)
+            held.append((event, copy.deepcopy(args)))
+            return
+        now = [a for a in loaded.values() if not hold_back(a, event, args)]
+    for a in now:
+        tell(a, event, args)
+
+
+def claim():
+    """Under the lock: once OpenSing is ready, the add-ons not yet told so, each now being told (by make_ready)."""
+    fresh = [a for a in loaded.values() if a._ready is False] if where[0] is not None else []
+    for a in fresh:
+        a._ready, a.server, a.auth = "sending", *where
+    return fresh
+
+
+def make_ready(fresh):
+    """Tells each add-on claimed that OpenSing is ready, once, before anything else, then hands it what it kept
+    meanwhile, in order. At start, after a reload, and for one added while a song is made."""
+    for a in fresh:
+        tell(a, "ready", ())
+        while True:
+            with loading:
+                if not a._waiting:
+                    a._ready = True
+                    break
+                event, args = a._waiting.pop(0)
+            tell(a, event, args)
 
 
 def ready(server, auth):
-    for a in loaded.values():
-        a.server, a.auth = server, auth
-    emit("ready")
+    global where
+    with loading:
+        where = (server, auth)
+        fresh = claim()
+    make_ready(fresh)
 
 
 def adds(a):
@@ -957,7 +1033,7 @@ def adds(a):
         + ([f"a {a._queue['label']} button on each song in the queue, on the guests' phones"] if a._queue else []) \
         + ([f"a {a._host_button['label']} button for you on each song in the queue"] if a._host_button else []) \
         + ([f"{a._now['title'] or 'buttons'} on the song being sung, on the guests' phones ({', '.join(a._now['labels'])})"] if a._now else []) \
-        + ([f"{a._host_card['title']}, a card for you on the Live tab"] if a._host_card else []) + [f"the effect {e['label']} (in the Sound tab, under each microphone's Effects)" for e in a._effects] \
+        + ([f"{a._host_card['title']}, a card for you on the Live tab"] if a._host_card else []) + [f"the effect {e['label']} (in the Sound tab, " + ("under Whole mix)" if e["mix"] else "under each microphone's Effects)") for e in a._effects] \
         + [f"the preset {name} (in the Sound tab's preset list)" for name in a._presets]
 
 
@@ -1166,6 +1242,7 @@ def try_out(folder, what=None, arg=None, again=False, out=None):
         return ["addon.json can't be used: it needs a \"name\" of lower-case letters, digits and hyphens"], False
     if addon.error:
         return [f"It didn't load: {addon.error}"], False
+    addon._ready = True  # tried alone: events reach it as they are sent, and "ready" only when asked for
     text = arg if isinstance(arg, str) else " ".join(arg or [])  # what was typed after search, find, get or fetch
     out, faults = [] if out is None else out, []
     if importlib.util.find_spec("keyring") is None:  # OpenSing has it; a plain Python may not
@@ -1529,7 +1606,80 @@ def check():
         before, old = signature(), load()["live"]
         assert find("x") == [1] and signature() == before and not old.closed
         (tmp / "addons" / "live" / "addon.py").write_text("def setup(o):\n    o.store(lambda q: [1, 2], lambda s, f, p: None)\n")
-        assert signature() != before and reload()["live"] is not old and old.closed and find("x") == [1, 2]
+        def bounded(*steps):  # each on a daemon thread, so one that deadlocks fails the check instead of hanging it
+            for step in steps:
+                worker = threading.Thread(target=step, daemon=True)
+                worker.start()
+                worker.join(5)
+                assert not worker.is_alive(), f"{step.__name__} deadlocked"
+        bounded(reload)
+        assert signature() != before and loaded["live"] is not old and old.closed and find("x") == [1, 2]
+        # An event sent while the add-ons load again waits, and reaches every one of them once (issue 34). One an
+        # add-on sends from its setup is held until all have loaded, as it was when sent. Each add-on is told it is
+        # ready once, before anything else, whenever it is loaded.
+        gate = sys.modules["opensing_check_gate"] = types.SimpleNamespace(started=threading.Event(), go=threading.Event(),
+                                                                          sending=threading.Event(), got=[], emit=emit)
+        hear = "    for e in ('ready', 'singer_joined'):\n        o.on(e, lambda s=None, e=e: g.got.append((o.name, (s or {}).get('singer', e), o.server)))\n"
+        bob = "    x = {'singer': 'Bob'}\n    g.emit('singer_joined', x)\n    x['singer'] = 'Changed'\n    g.started.set()\n    assert g.go.wait(5)\n"
+        for name, more in (("ear-a", bob), ("ear-z", "")):
+            (tmp / "addons" / name).mkdir()
+            (tmp / "addons" / name / "addon.json").write_text(f'{{"name": "{name}", "api": 1}}')
+            (tmp / "addons" / name / "addon.py").write_text("import opensing_check_gate as g\ndef setup(o):\n" + hear + more)
+        again = threading.Thread(target=reload, daemon=True)  # daemons: a regression that deadlocks fails, not hangs
+        again.start()
+        assert gate.started.wait(5), "ear-a is loading, ear-z not yet"
+        sender = threading.Thread(target=lambda: (gate.sending.set(), emit("singer_joined", {"singer": "Ann", "singer_id": "g-ann"})), daemon=True)
+        sender.start()
+        assert gate.sending.wait(5)
+        gate.go.set()
+        again.join(5)
+        sender.join(5)
+        assert not again.is_alive() and not sender.is_alive(), "reload and emit deadlocked"
+        mine = lambda name: [what for who, what, server in gate.got if who == name and server == "http://127.0.0.1:1"]
+        for name in ("ear-a", "ear-z"):
+            assert sorted(mine(name)) == ["Ann", "Bob", "ready"] and mine(name)[0] == "ready", (name, gate.got)
+        bounded(lambda: ready("http://127.0.0.1:1", {}))  # said again: nobody is told twice
+        (tmp / "addons" / "ear-n").mkdir()
+        (tmp / "addons" / "ear-n" / "addon.json").write_text('{"name": "ear-n", "api": 1}')
+        (tmp / "addons" / "ear-n" / "addon.py").write_text("import opensing_check_gate as g\ndef setup(o):\n" + hear)
+        bounded(load)  # one added while a song is being made: told it is ready too
+        assert [mine(n).count("ready") for n in ("ear-a", "ear-z", "ear-n")] == [1, 1, 1], gate.got
+        # Two reloads one after the other, with an event between them: it reaches each add-on exactly once.
+        gate.started.clear(), gate.go.clear(), gate.sending.clear()
+        gate.pause = True
+        (tmp / "addons" / "ear-a" / "addon.py").write_text("import opensing_check_gate as g\ndef setup(o):\n" + hear
+                                                           + "    if g.pause:\n        g.pause = False\n        g.started.set()\n        assert g.go.wait(5)\n")
+        first, second = threading.Thread(target=reload, daemon=True), threading.Thread(target=reload, daemon=True)
+        first.start()
+        assert gate.started.wait(5)
+        sender = threading.Thread(target=lambda: (gate.sending.set(), emit("singer_joined", {"singer": "Cy"})), daemon=True)
+        sender.start()
+        assert gate.sending.wait(5)
+        second.start()
+        gate.go.set()
+        for worker in (first, sender, second):
+            worker.join(5)
+            assert not worker.is_alive(), "reload and emit deadlocked"
+        assert [mine(n).count("Cy") for n in ("ear-a", "ear-z", "ear-n")] == [1, 1, 1], gate.got
+        for name in ("ear-a", "ear-z", "ear-n"):
+            __import__("shutil").rmtree(tmp / "addons" / name)
+            del loaded[name]
+        del sys.modules["opensing_check_gate"]
+        # An effect on the whole mix: listed apart from the microphones' effects.
+        limiter = example.parent.parent.parent / "addons" / "banana-limiter"
+        lines, ok = try_out(limiter)
+        assert ok and "the effect Banana limiter (in the Sound tab, under Whole mix)" in lines[0], lines
+        assert [e["id"] for e in effects(mix=True)] == ["mix-banana-limiter"] and "fx-banana-limiter" not in [e["id"] for e in effects()]
+        try:
+            import numpy as np
+        except ImportError:
+            np = None
+        if np:  # a loud start is turned down whole, peaks in proportion, not cut flat at the ceiling
+            squeeze = effects(mix=True)[0]["create"](48000)
+            squeeze(np.zeros(128, np.float32), 1.0)
+            loud = np.tile(np.array([0.9, -0.5, 0.3, -0.2], np.float32), 32)
+            out = squeeze(loud, 1.0)
+            assert np.allclose(out, loud * (0.1 / 0.9), atol=1e-6) and abs(out).max() <= 0.1 + 1e-6, out[:4]
         assert signature(settings=True) != signature() or not list((tmp / "addon-settings").glob("*.json"))
         STATE.write_text(json.dumps({"off": ["off", "sloppy"], "local": [str(example), str(banana)]}))
         loaded.clear()
