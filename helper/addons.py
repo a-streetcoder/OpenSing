@@ -612,7 +612,8 @@ def load_folder(folder, off=(), only=None):
 @contextlib.contextmanager
 def loading_all():
     """Holds the add-ons still while they load. Events an add-on sends from its setup are sent once the outermost
-    load has finished, to every add-on, outside the lock."""
+    load has finished, to every add-on, outside the lock. The add-ons to tell "ready" are chosen before the lock
+    is let go, so a reload straight after can't take them, and what they keep, away."""
     global busy
     with loading:
         busy += 1
@@ -620,12 +621,11 @@ def loading_all():
             yield
         finally:
             busy -= 1
-            todo = [] if busy else held[:]
+            todo, fresh = ([], []) if busy else (held[:], claim())
             del held[:len(todo)]
     for event, args in todo:
         emit(event, *args)
-    if not busy:
-        make_ready()
+    make_ready(fresh)
 
 
 def load(only=None):
@@ -989,13 +989,17 @@ def emit(event, *args):
         tell(a, event, args)
 
 
-def make_ready():
-    """Once OpenSing is ready, tells each add-on that hasn't heard, once, before anything else, then hands it what it
-    kept meanwhile, in order. At start, after a reload, and for one added while a song is made."""
-    with loading:
-        fresh = [a for a in loaded.values() if a._ready is False] if where[0] is not None else []
-        for a in fresh:
-            a._ready, a.server, a.auth = "sending", *where
+def claim():
+    """Under the lock: once OpenSing is ready, the add-ons not yet told so, each now being told (by make_ready)."""
+    fresh = [a for a in loaded.values() if a._ready is False] if where[0] is not None else []
+    for a in fresh:
+        a._ready, a.server, a.auth = "sending", *where
+    return fresh
+
+
+def make_ready(fresh):
+    """Tells each add-on claimed that OpenSing is ready, once, before anything else, then hands it what it kept
+    meanwhile, in order. At start, after a reload, and for one added while a song is made."""
     for a in fresh:
         tell(a, "ready", ())
         while True:
@@ -1011,7 +1015,8 @@ def ready(server, auth):
     global where
     with loading:
         where = (server, auth)
-    make_ready()
+        fresh = claim()
+    make_ready(fresh)
 
 
 def adds(a):
@@ -1601,7 +1606,14 @@ def check():
         before, old = signature(), load()["live"]
         assert find("x") == [1] and signature() == before and not old.closed
         (tmp / "addons" / "live" / "addon.py").write_text("def setup(o):\n    o.store(lambda q: [1, 2], lambda s, f, p: None)\n")
-        assert signature() != before and reload()["live"] is not old and old.closed and find("x") == [1, 2]
+        def bounded(*steps):  # each on a daemon thread, so one that deadlocks fails the check instead of hanging it
+            for step in steps:
+                worker = threading.Thread(target=step, daemon=True)
+                worker.start()
+                worker.join(5)
+                assert not worker.is_alive(), f"{step.__name__} deadlocked"
+        bounded(reload)
+        assert signature() != before and loaded["live"] is not old and old.closed and find("x") == [1, 2]
         # An event sent while the add-ons load again waits, and reaches every one of them once (issue 34). One an
         # add-on sends from its setup is held until all have loaded, as it was when sent. Each add-on is told it is
         # ready once, before anything else, whenever it is loaded.
@@ -1626,12 +1638,29 @@ def check():
         mine = lambda name: [what for who, what, server in gate.got if who == name and server == "http://127.0.0.1:1"]
         for name in ("ear-a", "ear-z"):
             assert sorted(mine(name)) == ["Ann", "Bob", "ready"] and mine(name)[0] == "ready", (name, gate.got)
-        ready("http://127.0.0.1:1", {})  # said again: nobody is told twice
+        bounded(lambda: ready("http://127.0.0.1:1", {}))  # said again: nobody is told twice
         (tmp / "addons" / "ear-n").mkdir()
         (tmp / "addons" / "ear-n" / "addon.json").write_text('{"name": "ear-n", "api": 1}')
         (tmp / "addons" / "ear-n" / "addon.py").write_text("import opensing_check_gate as g\ndef setup(o):\n" + hear)
-        load()  # one added while a song is being made: told it is ready too
+        bounded(load)  # one added while a song is being made: told it is ready too
         assert [mine(n).count("ready") for n in ("ear-a", "ear-z", "ear-n")] == [1, 1, 1], gate.got
+        # Two reloads one after the other, with an event between them: it reaches each add-on exactly once.
+        gate.started.clear(), gate.go.clear(), gate.sending.clear()
+        gate.pause = True
+        (tmp / "addons" / "ear-a" / "addon.py").write_text("import opensing_check_gate as g\ndef setup(o):\n" + hear
+                                                           + "    if g.pause:\n        g.pause = False\n        g.started.set()\n        assert g.go.wait(5)\n")
+        first, second = threading.Thread(target=reload, daemon=True), threading.Thread(target=reload, daemon=True)
+        first.start()
+        assert gate.started.wait(5)
+        sender = threading.Thread(target=lambda: (gate.sending.set(), emit("singer_joined", {"singer": "Cy"})), daemon=True)
+        sender.start()
+        assert gate.sending.wait(5)
+        second.start()
+        gate.go.set()
+        for worker in (first, sender, second):
+            worker.join(5)
+            assert not worker.is_alive(), "reload and emit deadlocked"
+        assert [mine(n).count("Cy") for n in ("ear-a", "ear-z", "ear-n")] == [1, 1, 1], gate.got
         for name in ("ear-a", "ear-z", "ear-n"):
             __import__("shutil").rmtree(tmp / "addons" / name)
             del loaded[name]

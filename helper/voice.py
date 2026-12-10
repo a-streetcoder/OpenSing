@@ -83,11 +83,13 @@ def load_extras():
         import addons
         addons.reload()
         layouts = addons.sound_cards()  # used the next time the microphones are turned on
-        extras, mixes = addons.effects(), addons.effects(mix=True)
+        # Each effect comes with its load's own record of failures: one of the last load that fails late marks
+        # that record, not the one loaded now.
+        broken = {}
+        extras, mixes = [{**e, "broken": broken} for e in addons.effects()], [{**e, "broken": broken} for e in addons.effects(mix=True)]
         for e in extras:
             for k in range(1, MICS + 1):
                 levels.setdefault(f"{e['id']}{k}", 0.0)
-        broken = {}  # a new one: an effect of the last load that fails late marks its own, not the one loaded now
         if stream:  # the microphones are on: each gets the effects as they are now, and the singing carries on
             added = [[Extra(e, stream.samplerate) for e in extras] for _ in range(count)]
         pick()
@@ -119,7 +121,7 @@ class Extra:
     time a block lasts ten times over, and the effect is off for every microphone until OpenSing starts again."""
 
     def __init__(self, effect, rate):
-        self.id, self.rate, self.slow, self.did, self.broken = effect["id"], rate, 0, 0.0, broken  # this load's
+        self.id, self.rate, self.slow, self.did, self.broken = effect["id"], rate, 0, 0.0, effect["broken"]  # its load's
         try:
             self.process = effect["create"](rate)
         except Exception as e:
@@ -172,7 +174,7 @@ def mixed(voice):
 
 def listed(effects):
     """Effects as the Sound tab gets them: with why any was switched off."""
-    return [{"id": e["id"], "label": e["label"], "tip": e["tip"], "error": broken.get(e["id"], "")} for e in effects]
+    return [{"id": e["id"], "label": e["label"], "tip": e["tip"], "error": e["broken"].get(e["id"], "")} for e in effects]
 
 
 def cards():
@@ -425,7 +427,7 @@ def demo():
     """The hall keeps its length, starts silent and rings on, fading. The echo repeats 0.22 s later, quieter each
     time. Bass and treble leave a flat setting alone, and turned up make their own range louder, not the other.
     The radio keeps the middle of a voice and drops the bass."""
-    global broken
+    global broken, Extra
     rate = 48000
     click = np.zeros(4800, np.float32)
     click[0] = 1
@@ -456,28 +458,28 @@ def demo():
     layouts[:] = []
     # An add-on's effect is used while it behaves, and switched off when it fails, answers wrongly, or is too slow.
     block = low[:128]
-    half = Extra({"id": "fx-half", "create": lambda rate: lambda x, amount: x * (1 - amount / 2)}, rate)
+    half = Extra({"broken": broken, "id": "fx-half", "create": lambda rate: lambda x, amount: x * (1 - amount / 2)}, rate)
     assert abs(half(block, 1.0)).max() < abs(block).max() and "fx-half" not in broken
     for name, create in (("fails", lambda rate: lambda x, amount: 1 / 0), ("short", lambda rate: lambda x, amount: x[:5]),
                          ("slow", lambda rate: lambda x, amount: (time.sleep(0.004), x)[1]), ("unborn", lambda rate: 1 / 0)):
-        bad = Extra({"id": f"fx-{name}", "create": create}, rate)
+        bad = Extra({"broken": broken, "id": f"fx-{name}", "create": create}, rate)
         for _ in range(12):
             assert bad(block, 0.5) is block or name == "slow"
         assert f"fx-{name}" in broken, name
     # One that changes the block it was given and then fails: the voice comes out as it was.
     before = block.copy()
-    spoils = Extra({"id": "fx-spoils", "create": lambda rate: lambda x, amount: (x.fill(0), 1 / 0)}, rate)
+    spoils = Extra({"broken": broken, "id": "fx-spoils", "create": lambda rate: lambda x, amount: (x.fill(0), 1 / 0)}, rate)
     assert np.array_equal(spoils(block, 0.5), before) and np.array_equal(block, before)
     assert "too slow" in broken["fx-slow"] and "didn't start" in broken["fx-unborn"]
     # The whole-mix effect: the voices go through it while it behaves, and come out as they were when it fails or is slow.
     global whole
-    whole = Extra({"id": "mix-half", "create": lambda rate: lambda x, amount: x * 0.5}, rate)
+    whole = Extra({"broken": broken, "id": "mix-half", "create": lambda rate: lambda x, amount: x * 0.5}, rate)
     assert abs(mixed(block)).max() < abs(block).max()
     levels["whole"] = 0.0
     assert mixed(block) is block, "turned down, it is skipped"
     levels["whole"] = 0.5
     for name, create in (("fails", lambda rate: lambda x, amount: 1 / 0), ("slow", lambda rate: lambda x, amount: (time.sleep(0.004), x * 0)[1])):
-        whole = Extra({"id": f"mix-{name}", "create": create}, rate)
+        whole = Extra({"broken": broken, "id": f"mix-{name}", "create": create}, rate)
         heard = [mixed(block) for _ in range(12)]
         assert f"mix-{name}" in broken and all(h is block for h in heard[9 if name == "slow" else 0:]), f"a {name} whole-mix effect gives the voices back"
     assert not heard[8].any(), "a slow one is heard until the block that switches it off, which is dry"
@@ -485,7 +487,7 @@ def demo():
     global stream, mixes
     started, go = threading.Event(), threading.Event()
     late = lambda rate: (started.set(), go.wait(5), lambda x, amount: x)[2]
-    stream, mixes = type("Card", (), {"samplerate": rate})(), [{"id": "mix-late", "create": late}]
+    stream, mixes = type("Card", (), {"samplerate": rate})(), [{"id": "mix-late", "create": late, "broken": broken}]
     first = threading.Thread(target=pick, args=("mix-late",), daemon=True)
     first.start()
     assert started.wait(5)
@@ -495,20 +497,31 @@ def demo():
     assert not first.is_alive() and whole is None and picked == ""
     pick("mix-late")
     assert whole and picked == "mix-late"
-    # Its add-on is mended and loaded again while the old one is still starting; the old one then fails. The mended
-    # one is used, and not switched off by the old one's failure.
-    started.clear()
-    old = lambda rate: (started.set(), go.wait(5), 1 / 0)
+    # Its add-on is mended and loaded again (load_extras, as when its files change) while a pick of the old one waits
+    # to make it; the old one is then made, and fails. The mended one is used, not switched off by that failure.
+    import types
+    real, waiting = Extra, threading.Event()
     go.clear()
-    mixes = [{"id": "mix-late", "create": old}]
-    first = threading.Thread(target=pick, daemon=True)
+    old, offer = (lambda rate: 1 / 0), []
+
+    def paused(effect, rate):  # the old one's pick stops just before it makes the effect
+        if effect["create"] is old:
+            waiting.set()
+            assert go.wait(5)
+        return real(effect, rate)
+    sys.modules["addons"] = types.SimpleNamespace(reload=lambda: None, sound_cards=lambda: [], presets=lambda: {},
+                                                  effects=lambda mix=False: list(offer) if mix else [])
+    Extra, offer = paused, [{"id": "mix-late", "label": "Late", "tip": "", "create": old}]
+    first = threading.Thread(target=load_extras, daemon=True)
     first.start()
-    assert started.wait(5)
-    broken, mixes = {}, [{"id": "mix-late", "create": lambda rate: lambda x, amount: x * 0.5}]  # as load_extras does
-    pick()
+    assert waiting.wait(5)
+    offer = [{"id": "mix-late", "label": "Late", "tip": "", "create": lambda rate: lambda x, amount: x * 0.5}]
+    load_extras()
     go.set()
     first.join(5)
-    assert not first.is_alive() and "mix-late" not in broken and abs(mixed(block)).max() < abs(block).max()
+    Extra = real
+    del sys.modules["addons"]
+    assert not first.is_alive() and picked == "mix-late" and "mix-late" not in broken and abs(mixed(block)).max() < abs(block).max()
     mixes = []
     pick()
     assert whole is None and picked == "", "an effect no add-on brings any more is Off"

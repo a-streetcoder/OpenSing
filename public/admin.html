@@ -2058,10 +2058,12 @@ function voiceAdvice() {
 }
 // Effects and presets that add-ons bring: the voice mix names them, and each effect gets a slider on every
 // microphone, after the built-in ones. One the voice mix switched off says why.
-function addEffects(list = [], presets = {}, mixes = []) {
-  // Effects on the whole mix: a list to pick one from, shown when an add-on brings any.
+function addEffects(list = [], presets = {}, catalogue) {
+  // Effects on the whole mix: a list to pick one from, shown when an add-on brings any. Without a list (the voice
+  // mix couldn't say), the pick is left as it is.
+  const mixes = catalogue || [];
   $('wholeRow').hidden = !mixes.length;
-  if (mics.whole_fx && !mixes.some((e) => e.id === mics.whole_fx)) { mics.whole_fx = ''; store.set('mics', JSON.stringify(mics)); } // its add-on is gone: Off, remembered
+  if (catalogue && mics.whole_fx && !mixes.some((e) => e.id === mics.whole_fx)) { mics.whole_fx = ''; store.set('mics', JSON.stringify(mics)); } // its add-on is gone: Off, remembered
   if ($('wholeFx').dataset.list !== JSON.stringify(mixes)) {
     $('wholeFx').dataset.list = JSON.stringify(mixes);
     $('wholeFx').replaceChildren(new Option('Off', ''), ...mixes.map((e) => Object.assign(new Option(e.error ? `${e.label} (switched off)` : e.label, e.id),

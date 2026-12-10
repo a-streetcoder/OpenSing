@@ -459,7 +459,7 @@ class Helper:
                                 raise SystemExit(0)
                             # ponytail: while a song is being made, it only loads new add-ons; a changed or removed one
                             # waits for OpenSing to start again.
-                            addons.load()
+                            await asyncio.to_thread(addons.load)  # off this loop: it runs ready handlers
                             library.FORMATS = addons.formats()
                             await ws.close()  # says hello again with the news
                         elif m["type"] == "denied":
