@@ -7,6 +7,8 @@ const ID = /^[\w-]{11}$/;
 const FILES = {
   'backing.m4a': 'audio/mp4',
   'lead.m4a': 'audio/mp4',
+  'lead1.m4a': 'audio/mp4',
+  'lead2.m4a': 'audio/mp4',
   'bvox.m4a': 'audio/mp4', // backing vocals; older songs and some duets don't have it
   'lyrics.json': 'application/json',
   'video.mp4': 'video/mp4', // a karaoke video's picture, without its sound
@@ -121,7 +123,8 @@ export default {
         let stats = {};
         try { stats = JSON.parse(text); } catch { /* none */ }
         const old = !!now && !['cdg', 'video'].includes(r.lyrics) && !(stats.maker >= now) && !(stats.maker === undefined && stats.models);
-        return full ? { ...r, made_at, stats, old } : { ...r, ...(old && { old }) };
+        const duet = stats.duet === true; // make.py's checks: the singers were told apart
+        return full ? { ...r, made_at, stats, old, ...(duet && { duet }) } : { ...r, ...(old && { old }), ...(duet && { duet }) };
       }));
     }
 
@@ -370,6 +373,7 @@ export class Party extends DurableObject {
         artist: next.artist,
         upload: !!jobs[next.song].upload,
         remake: !!jobs[next.song].remake,
+        ...(typeof jobs[next.song].duet === 'boolean' && { duet: jobs[next.song].duet }),
         folder: set.folder, // a song from the music folder is made from its file there
         where,
       });
@@ -905,7 +909,7 @@ export class Party extends DurableObject {
       const row = await this.env.DB.prepare('SELECT title, artist FROM songs WHERE id = ?').bind(m.id).first();
       if (!row) return;
       s.wishes = [...s.wishes.filter((w) => w.song !== m.id), { song: m.id, title: row.title, artist: row.artist }];
-      s.jobs[m.id] = { stage: 'waiting', remake: true };
+      s.jobs[m.id] = { stage: 'waiting', remake: true, ...(typeof m.duet === 'boolean' && { duet: m.duet }) };
       this.commit();
     } else if (m.type === 'retry' && Object.hasOwn(s.jobs, m.id) && s.jobs[m.id].stage === 'failed') {
       // maker: Try again, somewhere an add-on makes songs
@@ -1050,6 +1054,10 @@ export class Party extends DurableObject {
       )
         .bind(...[m.id, title, artist, Number(m.duration) || 0, clean(m.lyrics, 20) || 'none', JSON.stringify(m.stats ?? {})], ...(made ? [made] : []))
         .run();
+      // The host asked for a duet, this computer tried (credited_duet), but couldn't tell the singers apart.
+      if (job?.duet === true && m.stats?.credited_duet && m.stats.duet !== true) {
+        for (const w of this.byRole('admin')) this.send(w, { type: 'note', text: `${title}: couldn't tell the two singers apart, so it stays a single-singer song.` });
+      }
       delete this.s.jobs[m.id];
       this.s.wishes = this.s.wishes.filter((w) => w.song !== m.id);
       for (const q of [...this.s.queue, this.s.current]) if (q?.song === m.id) Object.assign(q, { title, artist });

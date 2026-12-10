@@ -249,7 +249,7 @@ the css from them in `setup`. Only the TV page can be restyled: never the admin 
   white), as long as nothing hides or shrinks `#qr`.
 - Parts to style: `body`, `#logo`, `#lyrics` (words are `.w`, backing-vocal words `.w.bg`, sung colour is `--fill`),
   `#stage`, `#now`, `#after`, `#label`, `#clock`, `#count`, `#guide`, `footer`, `#singer`, `#song`, `#bar`, `#join`,
-  `#joinAt`, `#joinCode`, `.box`, `#extra` (the box `show("tv")` fills: top left, at the right while a song
+  `#joinAt`, `#joinCode`, `.box`, `#extra` (the box `show("tv")` fills: between songs a row of its own at the bottom left, under the footer and above `#bar`, so it never covers the countdown; at the right while a song
   plays), `.burst`. With two add-ons that bring a look, the first is worn. Colours on `:root`: `--gel`, `--gel2`, `--both`, `--deep`, `--pale`.
   `body:has(.singing)` while a song plays; `.duet` during a duet.
 - **Never hide, cover, fade, filter, clip or shrink `#qr` or `#join`.** The TV checks: if the QR code stops being

@@ -33,7 +33,7 @@ def graphics_card():
 
 SERVER = os.environ.get("OPENSING_URL", "http://127.0.0.1:8787").rstrip("/")
 PARTS = ("backing.m4a", "lead.m4a", "lyrics.json")
-OPTIONAL = ("bvox.m4a",)  # backing vocals: songs made before they had their own track, and some duets, don't have one
+OPTIONAL = ("bvox.m4a", "lead1.m4a", "lead2.m4a")  # backing vocals and split duet tracks
 IN_ORDER = ThreadPoolExecutor(1)  # add-ons' handlers for events whose order matters, one at a time
 
 
@@ -134,7 +134,7 @@ def run_job(job, progress):
                 raise make.SongError(f"{maker['label']} didn't hand back a whole song")
             done["stats"] = {**(done.get("stats") or {}), "maker": make.MAKER}
         else:
-            done = make.make(folder, progress, original, info, **names)
+            done = make.make(folder, progress, original, info, **names, duet=job.get("duet"))
             done["stats"] = {**(done.get("stats") or {}), "maker": make.MAKER}  # which generation of making made it
         # Add-ons' last steps, on the finished files, before they are saved.
         addons.finish(folder, {"id": song, "file": str(local) if local else None, **{k: done.get(k) for k in ("title", "artist", "duration", "lyrics")}})
