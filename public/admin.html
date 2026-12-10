@@ -2035,9 +2035,14 @@ const KNOBS = [...MICS.flatMap((k) => Object.keys(STRIP).map((id) => id + k)), '
 const mics = { on: false, device: '', whole_fx: '', whole: 50, ...Object.fromEntries(MICS.flatMap((k) => [...Object.entries(STRIP).map(([id, v]) => [id + k, v]), [`mute${k}`, 0]])), ...JSON.parse(store.get('mics') || '{}') };
 // Ready-made mixes of the effects, in their order above. Moving a slider afterwards makes it "My own mix".
 // An effect a preset doesn't name is flat. Add-ons bring more effects and presets (addEffects).
-const PRESETS = { Dry: {}, Karaoke: { rev: 25, echo: 30 }, 'Big hall': { rev: 60, echo: 10 }, 'Long echo': { rev: 5, echo: 55 }, 'Warm voice': { rev: 20, echo: 10, bass: 65, treble: 45 }, 'Retro radio': { rev: 15, echo: 20, retro: 80 } };
+const PRESETS = Object.assign(Object.create(null), { Dry: {}, Karaoke: { rev: 25, echo: 30 }, 'Big hall': { rev: 60, echo: 10 }, 'Long echo': { rev: 5, echo: 55 }, 'Warm voice': { rev: 20, echo: 10, bass: 65, treble: 45 }, 'Retro radio': { rev: 15, echo: 20, retro: 80 } }); // no prototype: an add-on's preset may have any name
 const BUILT_IN = new Set(Object.keys(PRESETS));
 const preset = (k) => Object.keys(PRESETS).find((name) => Object.keys(EFFECTS).every((id) => mics[id + k] === (PRESETS[name][id] ?? flat(id)))) || '';
+// The preset a microphone's sliders make, and the closed list saying it, or which effects this microphone has.
+function showPreset(k) {
+  $(`preset${k}`).value = preset(k);
+  $(`fx${k}`).textContent = preset(k) || Object.entries(EFFECTS).filter(([id]) => mics[id + k] !== flat(id)).map(([, [name]]) => name).join(', ') || 'none';
+}
 // A row for each microphone: its volume, its effects (a list that opens, to mix any of them), and a bar showing how
 // loud its input is, which also tells the host which input a microphone is on.
 const knob = (id, k, name, tip) => `<label for="${id}${k}" title="${tip}">${name} <output id="${id}${k}Out"></output></label><input id="${id}${k}" type="range" min="0" max="100" title="${tip}">`;
@@ -2104,9 +2109,8 @@ function addEffects(list = [], presets, catalogue) {
   for (const [name, amounts] of Object.entries(presets)) if (!BUILT_IN.has(name)) PRESETS[name] = amounts;
   for (const k of MICS) {
     const pick = $(`preset${k}`);
-    if (JSON.stringify([...pick.options].slice(1).map((o) => o.value)) === JSON.stringify(Object.keys(PRESETS))) continue;
-    pick.replaceChildren(new Option('My own mix', ''), ...Object.keys(PRESETS).map((name) => new Option(name)));
-    pick.value = preset(k);
+    if (JSON.stringify([...pick.options].slice(1).map((o) => o.value)) !== JSON.stringify(Object.keys(PRESETS))) pick.replaceChildren(new Option('My own mix', ''), ...Object.keys(PRESETS).map((name) => new Option(name)));
+    showPreset(k); // the same names can have new amounts
   }
 }
 const ask = (send) => fetch(VOICE, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(send) }).then((r) => r.json());
@@ -2148,9 +2152,7 @@ async function voice(send = mics) {
     $(`micRow${k}`).classList.toggle('muted', !!mics[`mute${k}`]);
     $(`mute${k}`).setAttribute('aria-pressed', !!mics[`mute${k}`]);
     $(`mute${k}`).textContent = mics[`mute${k}`] ? 'Muted' : 'Mute';
-    $(`preset${k}`).value = preset(k);
-    // The closed list says the preset, or which effects this microphone has.
-    $(`fx${k}`).textContent = preset(k) || Object.entries(EFFECTS).filter(([id]) => mics[id + k] !== flat(id)).map(([, [name]]) => name).join(', ') || 'none';
+    showPreset(k);
   }
   for (const id of KNOBS) {
     const v = mics[id], db = Math.round((v - 50) / 50 * 12);

@@ -1000,9 +1000,9 @@ export class Party extends DurableObject {
       return this.commit();
     }
     if (m.type === 'packLists' && Array.isArray(m.lists)) { // packs' song lists, sent after hello (matchPacks)
-      const n = {};
-      this.packs().named = m.lists.filter((l) => /^[a-z0-9][a-z0-9-]{0,39}$/.test(l?.pack) && clean(l.name, 40)).slice(0, 200).map((l) => ({
-        id: `pack-${l.pack}-${n[l.pack] = (n[l.pack] ?? -1) + 1}`, name: clean(l.name, 40), songs: (Array.isArray(l.songs) ? l.songs : []).slice(0, MAX_LIST_SONGS)
+      const n = new Map(); // each pack's lists so far (any name, even "constructor")
+      this.packs().named = m.lists.filter((l) => /^[a-z0-9][a-z0-9-]{0,39}$/.test(l?.pack) && clean(l.name, 40)).map((l) => ({
+        id: `pack-${l.pack}-${n.set(l.pack, (n.get(l.pack) ?? -1) + 1).get(l.pack)}`, name: clean(l.name, 40), songs: (Array.isArray(l.songs) ? l.songs : []).slice(0, MAX_LIST_SONGS)
           .map((x) => ({ title: clean(x?.title, 150), artist: clean(x?.artist, 100) })).filter((x) => x.title) }));
       this.packs().lists = this.packs().lists.filter((l) => this.packs().named.some((x) => x.id === l.id)); // a pack's going takes its lists at once
       this.ctx.storage.kv.put('packs', this.packs());

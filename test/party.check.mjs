@@ -837,12 +837,13 @@ try {
   const packed = await client({ role: 'helper', key: KEY, busy: null });
   const fruit = { pack: 'fruit', name: 'Bananas', songs: [{ title: 'two', artist: 'y' }, { title: 'Three' }, { title: 'Ripe', artist: 'Q' }, { title: 'Two!', artist: 'Nobody' }] };
   const spare = { pack: 'other', name: 'Spare', songs: [{ title: 'Three', artist: 'Z' }] };
-  packed.send({ type: 'packLists', lists: [fruit, spare, { pack: 'Bad Name', name: 'x', songs: [{ title: 'Three' }] }] });
+  const odd = [1, 2].map((n) => ({ pack: 'constructor', name: `Odd ${n}`, songs: [{ title: 'Three' }] })); // a name every object has
+  packed.send({ type: 'packLists', lists: [fruit, spare, ...odd, { pack: 'Bad Name', name: 'x', songs: [{ title: 'Three' }] }] });
   const packList = (c, id) => c.state.lists?.find((l) => l.id === id);
   const pat = await client({ role: 'guest', gid: 'pat-pat-pat-pat-1', name: 'Pat', code: admin.state.session.code });
   await until(() => packList(admin, 'pack-fruit-0')?.songs.length === 3 && pat.state && packList(pat, 'pack-fruit-0'), 'the pack’s list is shown');
-  assert.deepEqual([packList(admin, 'pack-fruit-0').songs, packList(admin, 'pack-other-0').songs, admin.state.lists.slice(-2).map((l) => l.id)],
-    [[B, C, late3], [late3], ['pack-fruit-0', 'pack-other-0']], 'matched by title and artist, last, and only from a pack with a real name');
+  assert.deepEqual([packList(admin, 'pack-fruit-0').songs, packList(admin, 'pack-other-0').songs, admin.state.lists.slice(-4).map((l) => l.id)],
+    [[B, C, late3], [late3], ['pack-fruit-0', 'pack-other-0', 'pack-constructor-0', 'pack-constructor-1']], 'matched by title and artist, last, and only from a pack with a real name');
   packed.send({ type: 'done', id: 'rrrrrrrrrrr', title: 'Ripe', artist: 'Q', duration: 10, lyrics: 'aligned', stats: {} });
   await until(() => packList(admin, 'pack-fruit-0').songs.includes('rrrrrrrrrrr'), 'a new song that matches joins it');
   admin.send({ type: 'list', op: 'rename', id: 'pack-fruit-0', name: 'Mine now' });

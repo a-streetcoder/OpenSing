@@ -193,7 +193,7 @@ class Addon:
         self._source, self._store, self._handlers, self._card = None, None, {}, None
         self._formats, self._lyrics, self._finish, self._effects, self._presets = [], [], [], [], {}
         self._makers, self._cards, self._looks, self._guest, self._request, self._colours, self._queue = [], [], [], None, [], [], None
-        self._styles, self._timers, self._lists, self._left_out = [], {}, [], []
+        self._styles, self._timers, self._lists, self._left_out = [], {}, [], 0
         self._host_button, self._host_card, self._now = None, None, None
 
     def source(self, search, get, details=None):
@@ -626,7 +626,7 @@ def needs_newer(about):
     if "opensing" not in about:
         return ""
     v = about["opensing"]
-    if not isinstance(v, str) or not __import__("re").fullmatch(r"\d+\.\d+\.\d+", v):
+    if not isinstance(v, str) or not __import__("re").fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", v):
         return 'Its "opensing" must be a version like 0.2.6.'
     number = lambda x: tuple(int(n) for n in x.split("."))
     return f"It needs OpenSing {v} or newer. Update OpenSing to use it." if number(v) > number(VERSION) else ""
@@ -654,11 +654,11 @@ def pack_lists():
     the last pack first, and those packs' cards say so."""
     lists, room = [x for a in loaded.values() for x in a._lists], PACK_ROOM - len(json.dumps({"type": "packLists", "lists": []}))
     kept = 0
-    while kept < len(lists) and room >= len(json.dumps(lists[kept])) + 1:
-        room -= len(json.dumps(lists[kept])) + 1
+    while kept < len(lists) and room >= len(json.dumps(lists[kept])) + (2 if kept else 0):  # json.dumps puts ", " between
+        room -= len(json.dumps(lists[kept])) + (2 if kept else 0)
         kept += 1
     for a in loaded.values():
-        a._left_out = [x["name"] for x in lists[kept:] if x["pack"] == a.name]
+        a._left_out = sum(x["pack"] == a.name for x in lists[kept:])
     return {"type": "packLists", "lists": lists[:kept]}
 
 
@@ -1087,9 +1087,10 @@ def adds(a):
         + ([f"a {a._host_button['label']} button for you on each song in the queue"] if a._host_button else []) \
         + ([f"{a._now['title'] or 'buttons'} on the song being sung, on the guests' phones ({', '.join(a._now['labels'])})"] if a._now else []) \
         + ([f"{a._host_card['title']}, a card for you on the Live tab"] if a._host_card else []) + [f"the effect {e['label']} (in the Sound tab, " + ("under Whole mix)" if e["mix"] else "under each microphone's Effects)") for e in a._effects] \
-        + ([f"the preset{'s' if len(a._presets) > 1 else ''} {', '.join(a._presets)} (in the Sound tab's preset list)"] if a._presets else []) \
-        + ([f"the song list{'s' if len(a._lists) > 1 else ''} {', '.join(x['name'] for x in a._lists)} (under Songs)"] if a._lists else []) \
-        + ([f"not {', '.join(a._left_out)}: too long to send, so left out"] if a._left_out else [])
+        + ([f"the preset{'s' if len(a._presets) > 1 else ''} {', '.join(a._presets)} (in the Sound tab's preset list)" if len(a._presets) <= 3
+            else f"{len(a._presets)} presets (in the Sound tab's preset list)"] if a._presets else []) \
+        + ([f"{len(a._lists)} song list{'s' if len(a._lists) > 1 else ''} (under Songs)"] if a._lists else []) \
+        + ([f"{a._left_out} of them left out: too long to send"] if a._left_out else [])
 
 
 def newest(items, limit):
@@ -1100,6 +1101,23 @@ def newest(items, limit):
     while items and len(json.dumps(items)) > limit:
         items = [items[0][:-1]] if isinstance(items[0], str) and items[0] else []
     return items
+
+
+HELLO_ROOM = 31_000  # characters of the helper's hello for its add-ons, leaving room for its own few inside 32,000
+
+
+def hello_parts():
+    """What the helper's hello says about the add-ons (helper.py adds the rest). If it is too long to send, the
+    longest lists of what an add-on adds are left off its card first."""
+    said = {"search": "on" if sources() else "", "stores": stores(), "makers": maker_list(), "now": now_buttons(),
+            "guest": guest_cards(), "queue": queue_buttons(), "hostButtons": host_buttons(), "host": host_cards(),
+            "request": request_fields(), "colours": colours(), "addons": report()}
+    # ponytail: measures the whole hello once per card dropped; fine for the hundred add-ons the check tries
+    for card in sorted(said["addons"].values(), key=lambda c: -len(json.dumps(c.get("adds", [])))):
+        if len(json.dumps(said)) <= HELLO_ROOM:
+            break
+        card["adds"] = []
+    return said
 
 
 def report():
@@ -1600,7 +1618,7 @@ def check():
         (fruit / "addon.json").write_text(json.dumps({"name": "fruit", "api": 1, "pack": True, "presets": {"Ripe": {"rev": 30}},
                                                       "lists": [{"name": "Bananas", "songs": [{"title": "Day-O", "artist": "Harry Belafonte"}, {"title": " "}]}]}))
         lines, ok = try_out(fruit)
-        assert ok and "the preset Ripe" in lines[0] and "the song list Bananas (under Songs)" in lines[0], lines
+        assert ok and "the preset Ripe" in lines[0] and "1 song list (under Songs)" in lines[0], lines
         assert presets() == {"Ripe": {"rev": 30}} and pack_lists() == {"type": "packLists", "lists": [{"pack": "fruit", "name": "Bananas", "songs": [{"title": "Day-O", "artist": "Harry Belafonte"}]}]}
         (fruit / "addon.py").write_text("def setup(o):\n    raise RuntimeError('a pack ran code')\n")
         assert try_out(fruit)[1], "a pack's addon.py is never run"
@@ -1824,6 +1842,7 @@ def check():
         b._timed("original", later)().close()
         assert inspect.isawaitable(b._timed("lyrics", older)()), "an old-style coroutine stays awaitable"
         assert "original" not in b._took and "lyrics" not in b._took, "a coroutine isn't run, so it has no time"
+        sent_hello = lambda: json.dumps({"type": "hello", "role": "helper", "key": "k" * 64, "busy": "b" * 11, "gpu": "g" * 80, "maker": 2, **hello_parts()})  # as helper.py sends it
         # 20 add-ons being built at once, with full logs, then 100 (too many for any to show a log): the hello carrying
         # them stays inside the server's 32,000.
         for count in (20, 100):
@@ -1838,10 +1857,7 @@ def check():
                 for n in range(30):
                     a.log(f"line {n} " + "y" * 300 + "\nand a second line")
                     a._took[f"part-{n}-" + "z" * 40] = 1.234
-            hello = json.dumps({"type": "hello", "role": "helper", "key": "k" * 64, "busy": False, "gpu": "g" * 100, "maker": 2,
-                                "search": "on" if sources() else "", "stores": stores(), "makers": maker_list(), "now": now_buttons(),
-                                "guest": guest_cards(), "queue": queue_buttons(), "hostButtons": host_buttons(), "host": host_cards(),
-                                "request": request_fields(), "colours": colours(), "addons": report()})
+            hello = sent_hello()
             said = report()
             assert len(built) == count and len(hello) < 32_000, (count, len(hello))
             if count == 20:
@@ -1852,23 +1868,39 @@ def check():
                 del loaded[name]
             for a, (a_log, a_took) in zip(built, was):
                 a._log, a._took = a_log, a_took
-        # Packs at their biggest: a small one, then one with 20 presets and 20 lists of 500 long songs. The hello and
-        # the message with the lists, as sent, stay inside the server's 32,000: the big one's lists are left out,
-        # the small one's kept, and the big one's card says so.
-        small, big = Addon(tmp, {"name": "small"}), Addon(tmp, {"name": "big"})
+        # Packs at their biggest: a small one, then four with 20 presets and 20 lists each, with banana names and 500
+        # long songs a list. The hello and the message with the lists, as sent, stay inside the server's 32,000: the big
+        # ones' lists are left out, the small one's kept, and each card says how many.
+        small = Addon(tmp, {"name": "small"})
         small._lists = [{"pack": "small", "name": "Short", "songs": [{"title": "Day-O", "artist": "Harry Belafonte"}] * 10}]
-        big._presets = {f"{n:02} " + "p" * 27: {"rev": 1} for n in range(20)}
-        big._lists = [{"pack": "big", "name": f"{n:02}" + "l" * 38, "songs": [{"title": "🍌" * 150, "artist": "a" * 100}] * 500} for n in range(20)]
-        loaded.update(small=small, big=big)
+        bigs = [Addon(tmp, {"name": f"big-{b}"}) for b in range(4)]
+        for a in bigs:
+            a._presets = {f"{n:02}" + "🍌" * 28: {"rev": 1} for n in range(20)}
+            a._lists = [{"pack": a.name, "name": f"{n:02}" + "🍌" * 38, "songs": [{"title": "🍌" * 150, "artist": "a" * 100}] * 500} for n in range(20)]
+        before = dict(loaded)
+        loaded.update({a.name: a for a in [small, *bigs]})
+        sent, said = json.dumps(pack_lists()), sent_hello()
+        assert len(sent) <= PACK_ROOM and len(said) < 32_000, (len(sent), len(said))
+        assert [x["pack"] for x in json.loads(sent)["lists"]] == ["small"] and all(a._left_out == 20 for a in bigs) and not small._left_out
+        assert json.loads(said)["addons"]["small"]["adds"] == ["1 song list (under Songs)"]
+        assert "20 of them left out: too long to send" in report()["big-0"]["adds"] and "20 presets (in the Sound tab's preset list)" in report()["big-0"]["adds"]
+        # Lists that fill the room to the last character: as many fit as can, counted as json.dumps writes them.
+        tight = Addon(tmp, {"name": "tight"})
+        tight._lists = [{"pack": "tight", "name": f"{n:03}", "songs": [{"title": "Day-O", "artist": ""}]} for n in range(1000)]
+        loaded.clear()
+        loaded["tight"] = tight
         sent = json.dumps(pack_lists())
-        hello = json.dumps({"type": "hello", "role": "helper", "key": "k" * 64, "busy": False, "gpu": "g" * 100, "maker": 2,
-                            "search": "on" if sources() else "", "stores": stores(), "makers": maker_list(), "now": now_buttons(),
-                            "guest": guest_cards(), "queue": queue_buttons(), "hostButtons": host_buttons(), "host": host_cards(),
-                            "request": request_fields(), "colours": colours(), "addons": report()})
-        assert len(sent) <= PACK_ROOM and len(hello) < 32_000, (len(sent), len(hello))
-        assert [x["pack"] for x in json.loads(sent)["lists"]] == ["small"] and len(big._left_out) == 20 and not small._left_out
-        assert "too long to send" in json.dumps(report()["big"]) and "too long" not in json.dumps(report()["small"])
-        del loaded["small"], loaded["big"]
+        assert 0 <= PACK_ROOM - len(sent) < len(json.dumps(tight._lists[0])) + 2 and len(json.loads(sent)["lists"]) < 1000, len(sent)
+        # Sixty add-ons with three long banana presets each say more than a hello can carry: the longest lists of what
+        # they add are left off their cards until the hello, as sent, fits.
+        loaded.clear()
+        for n in range(60):
+            loaded[f"wordy-{n}"] = Addon(tmp, {"name": f"wordy-{n}"})
+            loaded[f"wordy-{n}"]._presets = {f"{k}" + "🍌" * 29: {"rev": 1} for k in range(3)}
+        said = json.loads(sent_hello())
+        assert len(sent_hello()) < 32_000 and any(c["adds"] for c in said["addons"].values()) and any(not c["adds"] for c in said["addons"].values())
+        loaded.clear()
+        loaded.update(before)
         # A maker and a sound card's layout, from an add-on made here.
         (tmp / "addons" / "wide").mkdir()
         (tmp / "addons" / "wide" / "addon.json").write_text('{"name": "wide", "title": "Wide", "api": 1}')
