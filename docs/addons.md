@@ -48,6 +48,14 @@ A folder loaded this way is read from where it is, and OpenSing watches it: save
 the add-on is loaded again within a second or two, with nothing restarted. Its card redraws, and an effect changes
 while the microphones stay on. If the change breaks it, its card says why, and mending the file brings it back.
 
+While you build it, its card also keeps, under **Advanced**, how long each of its parts last took (a search, its details, a find,
+a fetch, an original, a file read, the last step, each event) and its last 20 log lines, as many as fit in its share
+of about 12,000 characters, split among the add-ons being built: what it passed to `opensing.log`, a line each, and each part that failed, with the error's name
+but not its text. They are as they were when the helper last told admin about its add-ons: when one is loaded again, or
+calls `opensing.refresh()`. Add `addons/banana-welcome` this way, join the party from a phone, then save any of its
+files: its card shows how long `singer_joined` took. An add-on installed from a marketplace shows neither; its lines
+go to the helper's log only.
+
 Without the app, from a copy of this repo. Any Python 3.10 or later will do (add `pip install requests` if your add-on
 uses it); nothing else of OpenSing needs to be installed or running:
 
@@ -615,7 +623,7 @@ opensing.settings.get("key", default)      opensing.settings.set("key", value)  
 opensing.secrets.get("key")                opensing.secrets.set("key", "value")    # the computer's keychain
 opensing.secrets.delete("key")
 raise opensing.Problem("Words for the host.")     # shown as it is; anything else is logged and shown as a failure
-opensing.log("for the helper's log")
+opensing.log("for the helper's log")       # and, while you build it, its card (under Advanced)
 ```
 
 Put passwords, tokens and passes in `secrets`, never in `settings`.

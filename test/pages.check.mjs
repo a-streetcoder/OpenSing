@@ -122,7 +122,10 @@ try {
     addons: { hello: { title: 'Hello', version: '1.0.0', error: '', look: true, note: 'An example.', adds: ['the effect Tremolo', 'XYZ files (.xyz)'],
       fields: [{ name: 'greeting', label: 'Greeting' }, { name: 'mode', label: 'Mode', kind: 'choice', options: ['one', { value: 'two', label: 'Two' }] },
         { name: 'loud', label: 'Loud', kind: 'switch' }, { name: 'speed', label: 'Speed', kind: 'slider', min: 1, max: 12 }, { name: 'byhand', label: 'By hand', advanced: true }],
-      guide: 'https://example.com/guide', steps: ['First this.', 'Then that.'], actions: [{ name: 'save', label: 'Save', primary: true }, { name: 'manual', label: 'Do it by hand', advanced: true }], status: { text: 'It says: <b>Hello</b>', values: { mode: 'two', speed: 5 } } } } }));
+      guide: 'https://example.com/guide', steps: ['First this.', 'Then that.'], actions: [{ name: 'save', label: 'Save', primary: true }, { name: 'manual', label: 'Do it by hand', advanced: true }], status: { text: 'It says: <b>Hello</b>', values: { mode: 'two', speed: 5 } } },
+      // One being built, loaded from a folder: the helper sends its own log lines and how long each part last took.
+      'banana-welcome': { title: 'Banana welcome', version: '1.0.0', error: '', adds: [], log: ['20:01:02 Peeled <b>one</b>', '20:01:03 queue_changed failed: TypeError()'],
+        took: { singer_joined: 0.002, queue_changed: 0.013 } } } }));
   helper.onmessage = (e) => {
     const m = JSON.parse(e.data);
     if (m.type === 'files') helper.send(JSON.stringify({ type: 'files', rid: m.rid, q: m.q, items: m.q === 'zombie' ? [{ id: 'fAbCdEfGhIj', title: 'Zombie', artist: 'The Cranberries', duration: 306 }] : m.q === 'the' ? SITE_SONGS : [] }));
@@ -947,7 +950,8 @@ try {
       addons: { run: did('run'), install: did('install'), remove: did('remove'), turn: did('turn'), folder: did('folder'), addMarket: did('addMarket'), removeMarket: did('removeMarket'),
         list: async () => ({
           here: [{ name: 'hello', title: 'Hello', description: 'An example.', version: '1.0.0', source: 'someone/addons', off: false },
-            { name: 'sleepy', title: 'Sleepy', description: 'One that is switched off.', version: '0.1.0', folder: 'C:/sleepy', off: true }],
+            { name: 'sleepy', title: 'Sleepy', description: 'One that is switched off.', version: '0.1.0', folder: 'C:/sleepy', off: true },
+            { name: 'banana-welcome', title: 'Banana welcome', description: 'A banana for every new singer.', version: '1.0.0', folder: 'C:/banana-welcome', off: false }],
           markets: [{ source: 'someone/addons', name: 'Someone’s add-ons', addons: [{ name: 'hello', title: 'Hello', description: 'An example.', version: '1.1.0' },
             { name: 'other', title: 'Other', description: 'Another one.', version: '2.0.0' }] }] }) } };
   })()` });
@@ -962,7 +966,7 @@ try {
   await inApp.click(`document.getElementById('whatsNewOk')`);
   await inApp.until(`document.getElementById('whatsNew').hidden && window.opensing.calls.some((c) => c[0] === 'dismissWhatsNew')`);
   await inApp.click(`document.getElementById('tab-addons')`);
-  await inApp.until(`document.querySelectorAll('#addonList details.addon').length === 2`);
+  await inApp.until(`document.querySelectorAll('#addonList details.addon').length === 3`);
   const words = (find) => inApp.js(`${find}.innerText`).then((t) => t.split(/\s+/).join(' '));
   const has = (text, parts, what) => { for (const part of parts) assert.ok(text.includes(part), `${what}: “${part}” in “${text}”`); };
   // Single ones first, then each marketplace. A row is closed until it's clicked: its name and how it is.
@@ -993,6 +997,12 @@ try {
     [false, 'Advanced', ['byhand'], ['Do it by hand'], 'https://example.com/guide', ['Save'], true]);
   assert.deepEqual(await inApp.js(`(() => { const d = document.querySelector('#addonList details.addon[data-name=hello] > details.more'); return [d.open, d.querySelector('summary').textContent, [...d.querySelectorAll('ol li')].map((x) => x.textContent)]; })()`),
     [false, 'How to set it up', ['First this.', 'Then that.']], 'its steps are a closed, numbered list');
+  // One being built shows, under Advanced, how long each part last took and its own log lines, as text. One installed doesn't.
+  assert.deepEqual(await inApp.js(`(() => { const more = document.querySelector('#addonList details.addon[data-name="banana-welcome"] form details.more');
+    return [more.open, more.querySelector('summary').textContent, more.querySelector('p').textContent, more.querySelector('pre.log').textContent, !!more.querySelector('b'),
+      !!document.querySelector('#addonList details.addon[data-name=hello] pre.log')]; })()`),
+    [false, 'Advanced', 'Last took: singer_joined 0.002 s, queue_changed 0.013 s.', '20:01:02 Peeled <b>one</b>\n20:01:03 queue_changed failed: TypeError()', false, false],
+    'a folder add-on’s log and timings, under Advanced');
   assert.equal(await inApp.js(`(() => { const p = document.getElementById('addonsPanel'); return Math.max(0, ...[...p.querySelectorAll('.card')].map((c) => Math.round(c.getBoundingClientRect().right - p.getBoundingClientRect().right))); })()`), 0, 'the Add-ons tab fits');
 
   for (const [w, h] of [[1100, 700], [800, 900], [390, 844]]) {
