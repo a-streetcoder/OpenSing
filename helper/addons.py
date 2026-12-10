@@ -512,24 +512,44 @@ class Addon:
     def log(self, text):
         logging.warning("%s: %s", self.title, text)
         if self.built:
-            self._log.append(f"{time.strftime('%H:%M:%S')} {str(text)[:200]}")
+            for line in str(text).splitlines() or [""]:
+                self._note(line)
+
+    def _note(self, line):
+        self._log.append(f"{time.strftime('%H:%M:%S')} {line}"[:200])  # the deque keeps the newest 20
 
     def _timed(self, part, function):
         """For an add-on being built: the function, timed each time it is called, and its failures kept for its card.
-        Only how long it took and what it raised are kept, never what it was given."""
+        Only how long it took and the name of what it raised are kept, never what it was given or the error's text
+        (which can hold it). One that returns a generator is timed until the generator is done."""
         if not self.built or not callable(function):
             return function
+
+        def failed(e, began):
+            self._note(f"{part} failed: {type(e).__name__}")
+            self._took[part] = round(time.perf_counter() - began, 3)
+
+        def through(items, began):
+            try:
+                yield from items
+            except Exception as e:
+                failed(e, began)
+                raise
+            self._took[part] = round(time.perf_counter() - began, 3)
 
         @functools.wraps(function)
         def timed(*args, **kwargs):
             began = time.perf_counter()
             try:
-                return function(*args, **kwargs)
+                out = function(*args, **kwargs)
             except Exception as e:
-                self._log.append(f"{time.strftime('%H:%M:%S')} {part} failed: {e!r}"[:220])
+                failed(e, began)
                 raise
-            finally:
+            if inspect.isgenerator(out):
+                return through(out, began)
+            if not inspect.iscoroutine(out):  # a coroutine isn't awaited here, so it has no time to keep
                 self._took[part] = round(time.perf_counter() - began, 3)
+            return out
         return timed
 
 
@@ -942,6 +962,13 @@ def adds(a):
         + [f"the preset {name} (in the Sound tab's preset list)" for name in a._presets]
 
 
+def newest(items, limit=2000):
+    """items without the oldest, until they take at most limit characters as sent (the server drops a message over 32,000)."""
+    while items and len(json.dumps(items)) > limit:
+        items = items[1:]
+    return items
+
+
 def report():
     """For admin: each add-on's card and what it says now. Only text, numbers and yes or no leave here."""
     out = {}
@@ -962,7 +989,8 @@ def report():
             except Exception as e:
                 says["status"] = {"text": f"It couldn't say how it is: {e}"[:200]}
         if a.built:  # for its card's Advanced section, while it is being built
-            says["log"], says["took"] = list(a._log), {str(k)[:40]: v for k, v in list(a._took.items())[:20]}
+            says["log"] = newest(list(a._log))
+            says["took"] = dict(newest([(str(k)[:40], v) for k, v in list(a._took.items())[-20:]]))
         out[name] = says
     return out
 
@@ -1514,7 +1542,37 @@ def check():
         assert "find" in said["hello"]["took"] and "log" not in said["live"] and "took" not in said["live"], said["live"]
         for n in range(30):
             loaded["banana-welcome"].log("x" * 500)
-        assert len(report()["banana-welcome"]["log"]) == 20 and len(json.dumps(report())) < 20_000, "a few short lines, well inside the card's limit"
+        assert len(loaded["banana-welcome"]._log) == 20 and 0 < len(json.dumps(report()["banana-welcome"]["log"])) <= 2000, "the newest that fit"
+        b = loaded["banana-welcome"]
+        b.log("one\ntwo")
+        assert [x[9:] for x in report()["banana-welcome"]["log"][-2:]] == ["one", "two"], "a line each"
+
+        def leaky(query):  # a generator that fails half-way: timed to the end, and only the error's name is kept
+            yield 1
+            raise ValueError(f"no {query}")
+        try:
+            list(b._timed("details", leaky)("private words"))
+            raise AssertionError("it should have raised")
+        except ValueError as e:
+            assert str(e) == "no private words"
+        assert "details" in b._took and b._log[-1].endswith(" details failed: ValueError") and "private" not in json.dumps(report())
+
+        async def later():
+            pass
+        b._timed("original", later)().close()
+        assert "original" not in b._took, "a coroutine isn't run, so it has no time"
+        # The worst a log can be, in several add-ons at once: the hello carrying them stays well inside the server's 32,000.
+        several = list(loaded.values())[:6]
+        was = [(a.built, a._log, a._took) for a in several]
+        for a in several:
+            a.built, a._log, a._took = True, deque(maxlen=20), {}
+            for n in range(30):
+                a.log(("\U0001f389" * 300 + "\n") * 2)
+                a._took[f"{n}" + "\U0001f389" * 60] = 1.234
+        said = json.dumps(report())
+        assert all(len(json.dumps(report()[a.name]["log"])) <= 2000 for a in several) and len(several) == 6 and len(said) < 20_000, len(said)
+        for a, w in zip(several, was):
+            a.built, a._log, a._took = w
         # A maker and a sound card's layout, from an add-on made here.
         (tmp / "addons" / "wide").mkdir()
         (tmp / "addons" / "wide" / "addon.json").write_text('{"name": "wide", "title": "Wide", "api": 1}')
