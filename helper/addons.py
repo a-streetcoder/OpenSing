@@ -521,21 +521,18 @@ class Addon:
     def _timed(self, part, function):
         """For an add-on being built: the function, timed each time it is called, and its failures kept for its card.
         Only how long it took and the name of what it raised are kept, never what it was given or the error's text
-        (which can hold it). One that returns a generator is timed until the generator is done."""
+        (which can hold it). One that returns a generator is timed until the generator is done or closed."""
         if not self.built or not callable(function):
             return function
 
-        def failed(e, began):
-            self._note(f"{part} failed: {type(e).__name__}")
-            self._took[part] = round(time.perf_counter() - began, 3)
-
         def through(items, began):
             try:
-                yield from items
-            except Exception as e:
-                failed(e, began)
+                return (yield from items)
+            except Exception as e:  # not GeneratorExit: closing it early isn't a failure
+                self._note(f"{part} failed: {type(e).__name__}")
                 raise
-            self._took[part] = round(time.perf_counter() - began, 3)
+            finally:
+                self._took[part] = round(time.perf_counter() - began, 3)
 
         @functools.wraps(function)
         def timed(*args, **kwargs):
@@ -543,12 +540,14 @@ class Addon:
             try:
                 out = function(*args, **kwargs)
             except Exception as e:
-                failed(e, began)
+                self._note(f"{part} failed: {type(e).__name__}")
+                self._took[part] = round(time.perf_counter() - began, 3)
                 raise
+            if inspect.isawaitable(out) or inspect.isasyncgen(out):
+                return out  # not awaited here, so it has no time to keep
             if inspect.isgenerator(out):
                 return through(out, began)
-            if not inspect.iscoroutine(out):  # a coroutine isn't awaited here, so it has no time to keep
-                self._took[part] = round(time.perf_counter() - began, 3)
+            self._took[part] = round(time.perf_counter() - began, 3)
             return out
         return timed
 
@@ -962,16 +961,21 @@ def adds(a):
         + [f"the preset {name} (in the Sound tab's preset list)" for name in a._presets]
 
 
-def newest(items, limit=2000):
-    """items without the oldest, until they take at most limit characters as sent (the server drops a message over 32,000)."""
-    while items and len(json.dumps(items)) > limit:
+def newest(items, limit):
+    """items without the oldest, until they take at most limit characters as sent (the server drops a message over 32,000).
+    A newest line too long on its own is shortened to fit."""
+    while len(items) > 1 and len(json.dumps(items)) > limit:
         items = items[1:]
+    while items and len(json.dumps(items)) > limit:
+        items = [items[0][:-1]] if isinstance(items[0], str) and items[0] else []
     return items
 
 
 def report():
     """For admin: each add-on's card and what it says now. Only text, numbers and yes or no leave here."""
     out = {}
+    # The built add-ons' logs and timings share about 12,000 characters, so even many of them leave the hello room.
+    each = max(200, 12_000 // max(1, sum(a.built for a in loaded.values())))
     for name, a in loaded.items():
         says = {"title": a.title, "version": a.version, "error": a.error, "adds": adds(a), "look": bool(a._looks or a._styles)}
         if a._card:
@@ -989,8 +993,8 @@ def report():
             except Exception as e:
                 says["status"] = {"text": f"It couldn't say how it is: {e}"[:200]}
         if a.built:  # for its card's Advanced section, while it is being built
-            says["log"] = newest(list(a._log))
-            says["took"] = dict(newest([(str(k)[:40], v) for k, v in list(a._took.items())[-20:]]))
+            took = newest([(str(k)[:40], v) for k, v in list(a._took.items())[-20:]], each // 4)
+            says["took"], says["log"] = dict(took), newest(list(a._log), each - len(json.dumps(took)))
         out[name] = says
     return out
 
@@ -1397,6 +1401,7 @@ def try_out(folder, what=None, arg=None, again=False, out=None):
 
 def check():
     global ROOT, STATE
+    import types
     example = Path(__file__).resolve().parent.parent / "examples" / "addons" / "hello"
     with tempfile.TemporaryDirectory() as tmp:
         tmp = Path(tmp)
@@ -1542,8 +1547,9 @@ def check():
         assert "find" in said["hello"]["took"] and "log" not in said["live"] and "took" not in said["live"], said["live"]
         for n in range(30):
             loaded["banana-welcome"].log("x" * 500)
-        assert len(loaded["banana-welcome"]._log) == 20 and 0 < len(json.dumps(report()["banana-welcome"]["log"])) <= 2000, "the newest that fit"
+        assert len(loaded["banana-welcome"]._log) == 20 and 0 < len(json.dumps(report()["banana-welcome"]["log"])) <= 6000, "the newest that fit"
         b = loaded["banana-welcome"]
+        assert newest(["old", "the newest, too long"], 14) == ["the newest"], "shortened to fit, not dropped"
         b.log("one\ntwo")
         assert [x[9:] for x in report()["banana-welcome"]["log"][-2:]] == ["one", "two"], "a line each"
 
@@ -1557,22 +1563,56 @@ def check():
             assert str(e) == "no private words"
         assert "details" in b._took and b._log[-1].endswith(" details failed: ValueError") and "private" not in json.dumps(report())
 
+        def gives():
+            yield 1
+            yield 2
+            return "done"
+        g = b._timed("get", gives)()
+        assert next(g) == 1 and next(g) == 2
+        try:
+            next(g)
+            raise AssertionError("it should have finished")
+        except StopIteration as e:
+            assert e.value == "done", "what the generator returns comes through"
+        del b._took["get"]
+        lines = len(b._log)
+        g = b._timed("get", gives)()
+        next(g)
+        g.close()
+        assert "get" in b._took and len(b._log) == lines, "closed early: timed, and not a failure"
+
         async def later():
             pass
+
+        @types.coroutine
+        def older():
+            yield
         b._timed("original", later)().close()
-        assert "original" not in b._took, "a coroutine isn't run, so it has no time"
-        # The worst a log can be, in several add-ons at once: the hello carrying them stays well inside the server's 32,000.
-        several = list(loaded.values())[:6]
-        was = [(a.built, a._log, a._took) for a in several]
-        for a in several:
-            a.built, a._log, a._took = True, deque(maxlen=20), {}
+        assert inspect.isawaitable(b._timed("lyrics", older)()), "an old-style coroutine stays awaitable"
+        assert "original" not in b._took and "lyrics" not in b._took, "a coroutine isn't run, so it has no time"
+        # 20 add-ons being built at once, with full logs: the hello carrying them stays inside the server's 32,000.
+        many = {f"many-{n}": copy.copy(b) for n in range(20 - sum(a.built for a in loaded.values()))}
+        for name, a in many.items():
+            a.name = name
+        loaded.update(many)
+        built = [a for a in loaded.values() if a.built]
+        was = [(a._log, a._took) for a in built]
+        for a in built:
+            a._log, a._took = deque(maxlen=20), {}
             for n in range(30):
-                a.log(("\U0001f389" * 300 + "\n") * 2)
-                a._took[f"{n}" + "\U0001f389" * 60] = 1.234
-        said = json.dumps(report())
-        assert all(len(json.dumps(report()[a.name]["log"])) <= 2000 for a in several) and len(several) == 6 and len(said) < 20_000, len(said)
-        for a, w in zip(several, was):
-            a.built, a._log, a._took = w
+                a.log(f"line {n} " + "y" * 300 + "\nand a second line")
+                a._took[f"part-{n}-" + "z" * 40] = 1.234
+        hello = json.dumps({"type": "hello", "role": "helper", "key": "k" * 64, "busy": False, "gpu": "g" * 100, "maker": 2,
+                            "search": "on" if sources() else "", "stores": stores(), "makers": maker_list(), "now": now_buttons(),
+                            "guest": guest_cards(), "queue": queue_buttons(), "hostButtons": host_buttons(), "host": host_cards(),
+                            "request": request_fields(), "colours": colours(), "addons": report()})
+        said = report()
+        assert len(built) == 20 and len(hello) < 32_000, len(hello)
+        assert all(said[a.name]["log"] and said[a.name]["log"][-1].endswith(" and a second line") for a in built), said[b.name]
+        for name in many:
+            del loaded[name]
+        for a, (a_log, a_took) in zip(built, was):
+            a._log, a._took = a_log, a_took
         # A maker and a sound card's layout, from an add-on made here.
         (tmp / "addons" / "wide").mkdir()
         (tmp / "addons" / "wide" / "addon.json").write_text('{"name": "wide", "title": "Wide", "api": 1}')

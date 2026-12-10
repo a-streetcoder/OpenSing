@@ -585,8 +585,8 @@ otherwise `try` keeps them in a plain temporary file and says so. `try` writes n
 So code that needs the server can only be tried in the app: tell the person to open the Add-ons tab and choose **Add one
 from a folder**. After that, saving a file reloads the add-on in the running app within a second or two; no restart.
 Its card then shows under Advanced how long each part last took (search, get, details, find, fetch, original, read,
-lyrics, last step, make, each event; a generator until it is done) and its last 20 log lines (a line each, as many of
-the newest as fit in about 2,000 characters), failures included by the part and the error's name only, as of the last time admin was told (a reload or
+lyrics, last step, make, each event; a generator until it is done or closed) and its last 20 log lines (a line each, as many of
+the newest as fit in its share of about 12,000 characters, split among the add-ons being built), failures included by the part and the error's name only, as of the last time admin was told (a reload or
 `opensing.refresh()`). Installed add-ons don't show these.
 
 `examples/addons/hello` is the one to read first (a card, a setting, a store, an event). OpenSing's own add-ons,

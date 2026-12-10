@@ -49,8 +49,8 @@ the add-on is loaded again within a second or two, with nothing restarted. Its c
 while the microphones stay on. If the change breaks it, its card says why, and mending the file brings it back.
 
 While you build it, its card also keeps, under **Advanced**, how long each of its parts last took (a search, its details, a find,
-a fetch, an original, a file read, the last step, each event) and its last 20 log lines, as many as fit in about
-2,000 characters: what it passed to `opensing.log`, a line each, and each part that failed, with the error's name
+a fetch, an original, a file read, the last step, each event) and its last 20 log lines, as many as fit in its share
+of about 12,000 characters, split among the add-ons being built: what it passed to `opensing.log`, a line each, and each part that failed, with the error's name
 but not its text. They are as they were when the helper last told admin about its add-ons: when one is loaded again, or
 calls `opensing.refresh()`. Add `addons/banana-welcome` this way, join the party from a phone, then save any of its
 files: its card shows how long `singer_joined` took. An add-on installed from a marketplace shows neither; its lines
