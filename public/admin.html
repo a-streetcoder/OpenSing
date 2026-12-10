@@ -408,6 +408,7 @@
   .card { display: grid; gap: 12px; align-content: start; padding: 16px 18px 18px; background: var(--ground); border: 3px solid #000; box-shadow: 4px 4px 0 var(--pale); min-width: 0; }
   .card > * { min-width: 0; }
   .card .row { gap: 10px; }
+  .card [data-tip]::after { left: 0; max-width: min(320px, 80vw); width: max-content; white-space: normal; font-weight: 600; line-height: 1.3; }
   .card .check { white-space: normal; }
   .card :is(input, select) { min-width: 0; max-width: 100%; }
   .card .newList { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -625,7 +626,7 @@
 
   <div class="card">
     <h2>Making songs</h2>
-    <div class="row" id="makerRow">
+    <div class="row" id="makerRow" data-tip="Where new songs are separated and timed (this computer or an add-on)">
       <span>Make new songs using</span>
       <div class="row" id="maker" role="group" aria-label="Where new songs are made"></div>
     </div>
@@ -637,18 +638,18 @@
     <p class="note">Where your songs come from. OpenSing makes songs from the audio, CD+G, and video files in these folders, on the helper’s computer.</p>
     <p id="folderText"></p>
     <ul id="folderList"></ul>
-    <div class="row app-only"><button type="button" id="folderChoose">Add a folder</button><button type="button" id="folderClear">Clear all</button></div>
+    <div class="row app-only"><button type="button" id="folderChoose" data-tip="Pick a folder of audio, CD+G, or video files on this computer">Add a folder</button><button type="button" id="folderClear" data-tip="Remove all music folders from the list">Clear all</button></div>
   </div>
 
   <!-- The host's phone: the live controls only, with a password the host chooses. Off until they turn it on. -->
   <div class="card" id="remoteCard">
     <h2>Admin on another device</h2>
     <p class="note">Run the party from your phone: the queue, the next song, the volume and requests. Settings and the sound stay on this computer. Anyone on your Wi-Fi with the password can do the same.</p>
-    <form id="remoteForm" class="newList">
+    <form id="remoteForm" class="newList" data-tip="Password required to open admin from a phone or tablet on your Wi-Fi">
       <input id="remotePass" type="password" minlength="6" maxlength="100" required autocomplete="new-password" placeholder="New password" aria-label="Password for admin on another device">
       <button id="remoteSave">Save</button>
     </form>
-    <label class="check"><input type="checkbox" class="switch" id="remoteOn"> Open admin from your phone</label>
+    <label class="check" data-tip="Allow opening the live admin controls from another device on your Wi-Fi"><input type="checkbox" class="switch" id="remoteOn"> Open admin from your phone</label>
     <p id="remoteText"></p>
     <div id="remoteQr" role="img" aria-label="QR code for the admin address" hidden></div>
   </div>
