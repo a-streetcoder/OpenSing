@@ -285,6 +285,11 @@
   #addonToast { left: auto; right: 20px; }
   #addonToast { position: fixed; z-index: 5; left: 20px; bottom: 20px; width: min(420px, calc(100vw - 32px)); display: grid; gap: 10px; padding: 14px 16px; background: var(--ground); border: 3px solid #000; box-shadow: 5px 5px 0 var(--pale); }
   #addonToast h2 { font-size: 1.1rem; }
+  /* ---- What's new, at the top after an update ---- */
+  #whatsNew { margin: 22px 24px 0; }
+  #whatsNew ul { list-style: disc; padding-left: 1.2em; }
+  #whatsNew li { display: list-item; padding: 2px 0; border: 0; }
+  @media (max-width: 599px) { #whatsNew { margin-inline: 14px; } }
 
   dialog { width: min(460px, calc(100vw - 32px)); max-height: calc(100vh - 32px); padding: 22px; background: var(--deep); color: var(--pale); border: 3px solid #000; box-shadow: 6px 6px 0 var(--pale); overflow: auto; overflow-wrap: anywhere; }
   dialog::backdrop { background: rgb(0 0 0 / .72); }
@@ -392,13 +397,23 @@
   @media (max-width: 999px) { .cards { grid-template-columns: minmax(0, 1fr); } }
   /* Cards from add-ons on the Live tab. OpenSing lays them out, each in a box of its own, so none runs into the next. */
   #hostCards { display: grid; gap: 14px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); align-items: start; }
+  #hostDetails > summary { cursor: pointer; }
+  #hostTitle { display: inline; }
+  #hostDetails[open] > summary { margin-bottom: 12px; }
   .hostCard { display: grid; gap: 8px; min-width: 0; padding: 12px 14px 16px; border: 3px solid #000; background: rgb(0 0 0 / .18); }
   .hostCard h3 { font: 800 1.05rem/1.15 var(--display); font-stretch: 92%; color: var(--pale); }
   .hostCard p:empty { display: none; }
   .hostCard .said { max-height: 11em; overflow: auto; white-space: pre-line; overflow-wrap: anywhere; }
   .hostCard form { flex-wrap: wrap; gap: 10px; }
   .card { display: grid; gap: 12px; align-content: start; padding: 16px 18px 18px; background: var(--ground); border: 3px solid #000; box-shadow: 4px 4px 0 var(--pale); min-width: 0; }
+  .card > * { min-width: 0; }
   .card .row { gap: 10px; }
+  .card [data-tip]::after { left: 0; max-width: min(320px, 80vw); width: max-content; white-space: normal; font-weight: 600; line-height: 1.3; }
+  .card .check { white-space: normal; }
+  .card :is(input, select) { min-width: 0; max-width: 100%; }
+  .card .newList { display: flex; flex-wrap: wrap; gap: 8px; }
+  .card .newList input { flex: 1 1 140px; min-width: 0; }
+  #folderList li span { min-width: 0; overflow-wrap: anywhere; }
   #folderText { overflow-wrap: anywhere; }
   .busy { color: var(--gel); }
 </style>
@@ -446,6 +461,13 @@
   </div>
 </div>
 </div>
+
+<!-- In the app, after an update: what changed since the host last chose Got it (app/changes.mjs). -->
+<section id="whatsNew" class="card" hidden aria-labelledby="whatsNewTitle">
+  <h2 id="whatsNewTitle"></h2>
+  <div id="whatsNewList"></div>
+  <div class="row"><button type="button" class="primary" id="whatsNewOk">Got it</button></div>
+</section>
 
 <!-- Controls: the windows the host can open. -->
 <div id="controlsMenu" popover>
@@ -518,8 +540,10 @@
   <!-- Cards from the host's add-ons, to use during the party (helper/addons.py: opensing.host_card). Here, and so in
        admin on a phone too. -->
   <div class="group" id="hostGroup" hidden>
-    <h2>Add-ons</h2>
-    <div id="hostCards"></div>
+    <details id="hostDetails" open>
+      <summary><h2 id="hostTitle">Add-ons</h2></summary>
+      <div id="hostCards"></div>
+    </details>
   </div>
   <div class="group">
     <h2>Played and removed</h2>
@@ -602,7 +626,7 @@
 
   <div class="card">
     <h2>Making songs</h2>
-    <div class="row" id="makerRow">
+    <div class="row" id="makerRow" data-tip="Where new songs are separated and timed (this computer or an add-on)">
       <span>Make new songs using</span>
       <div class="row" id="maker" role="group" aria-label="Where new songs are made"></div>
     </div>
@@ -614,18 +638,18 @@
     <p class="note">Where your songs come from. OpenSing makes songs from the audio, CD+G, and video files in these folders, on the helper’s computer.</p>
     <p id="folderText"></p>
     <ul id="folderList"></ul>
-    <div class="row app-only"><button type="button" id="folderChoose">Add a folder</button><button type="button" id="folderClear">Clear all</button></div>
+    <div class="row app-only"><button type="button" id="folderChoose" data-tip="Pick a folder of audio, CD+G, or video files on this computer">Add a folder</button><button type="button" id="folderClear" data-tip="Remove all music folders from the list">Clear all</button></div>
   </div>
 
   <!-- The host's phone: the live controls only, with a password the host chooses. Off until they turn it on. -->
   <div class="card" id="remoteCard">
     <h2>Admin on another device</h2>
     <p class="note">Run the party from your phone: the queue, the next song, the volume and requests. Settings and the sound stay on this computer. Anyone on your Wi-Fi with the password can do the same.</p>
-    <form id="remoteForm" class="newList">
+    <form id="remoteForm" class="newList" data-tip="Password required to open admin from a phone or tablet on your Wi-Fi">
       <input id="remotePass" type="password" minlength="6" maxlength="100" required autocomplete="new-password" placeholder="New password" aria-label="Password for admin on another device">
       <button id="remoteSave">Save</button>
     </form>
-    <label class="check"><input type="checkbox" class="switch" id="remoteOn"> Open admin from your phone</label>
+    <label class="check" data-tip="Allow opening the live admin controls from another device on your Wi-Fi"><input type="checkbox" class="switch" id="remoteOn"> Open admin from your phone</label>
     <p id="remoteText"></p>
     <div id="remoteQr" role="img" aria-label="QR code for the admin address" hidden></div>
   </div>
@@ -859,6 +883,7 @@ function showHostCards() {
   if (drawn === hostDrawn) return;
   hostDrawn = drawn;
   $('hostGroup').hidden = !cards.length;
+  $('hostTitle').textContent = cards.length ? `Add-ons (${cards.length})` : 'Add-ons';
   $('hostCards').replaceChildren(...cards.map((c) => {
     const form = document.createElement('form');
     form.className = 'row';
@@ -1032,6 +1057,8 @@ const about = (s) => `${s.artist}, ${mins(s.duration)}${s.lyrics === 'check' ? '
 const ICONS = {
   lists: '<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>',
   again: '<path d="M21 12a9 9 0 1 1-3-6.7"/><path d="M21 3v6h-6"/>',
+  duet: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
+  solo: '<path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>',
   bin: '<path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14M10 11v5M14 11v5"/>',
 };
 function icon(name, tip, onclick, label) {
@@ -1057,7 +1084,14 @@ const songRow = (s, more = true) => {
     }, `Delete: ${full(s)}`);
     gone.classList.add('danger');
     icons.append(icon('lists', 'Lists', () => pick(s), `Lists: ${full(s)}`),
-      icon('again', 'Make again', () => { send({ type: 'remake', id: s.id }); say(`${s.title} will be made again. It plays as it is until then.`); }, `Make again: ${full(s)}`), gone);
+      icon('again', 'Make again', () => { send({ type: 'remake', id: s.id }); say(`${s.title} will be made again. It plays as it is until then.`); }, `Make again: ${full(s)}`),
+      // An add-on's maker ignores the choice, so it is only offered while songs are made on this computer.
+      ...(!['cdg', 'video'].includes(s.lyrics) && !state.machine?.makers?.some((x) => x.id === state.set.maker && x.ready)
+        ? [s.duet
+          ? icon('solo', 'Make as single singer', () => { send({ type: 'remake', id: s.id, duet: false }); say(`${s.title} will be made again as a single-singer song. It plays as it is until then.`); }, `Make ${full(s)} as a single singer`)
+          : icon('duet', 'Make as duet', () => { send({ type: 'remake', id: s.id, duet: true }); say(`${s.title} will be made again as a duet. It plays as it is until then.`); }, `Make ${full(s)} as a duet`)]
+        : []),
+      gone);
   }
   if (l && !$('filter').value.trim()) acts.push(button('Remove', () => edit('remove', l.id, { song: s.id }), `Remove from ${l.name}: ${full(s)}`));
   const li = line({ title: s.title, detail: about(s), bad: s.lyrics === 'check' || s.lyrics === 'none', acts: more ? [icons, ...acts.reverse()] : acts, note: s.old ? 'Made the old way' : '' });
@@ -1911,6 +1945,19 @@ $('sessionForm').onsubmit = (e) => {
   e.preventDefault();
   if (send({ type: 'newSession', code: $('newCode').value.toUpperCase().replace(/[^A-Z0-9]/g, '') })) $('session').close();
 };
+// What's new since the last Got it, after an update. Only the app knows; admin elsewhere shows nothing.
+window.opensing?.whatsNew().then((w) => {
+  if (!w) return;
+  $('whatsNewTitle').textContent = `New in OpenSing ${w.notes[0].version}`; // the newest notes, even if this version has none
+  // Each version's own heading only when there's more than one (an update that skipped some).
+  $('whatsNewList').replaceChildren(...w.notes.flatMap((n) => {
+    const list = el('ul');
+    list.append(...n.lines.map((line) => el('li', line)));
+    return w.notes.length > 1 ? [el('h3', n.version), list] : [list];
+  }));
+  $('whatsNew').hidden = false;
+});
+$('whatsNewOk').onclick = () => { $('whatsNew').hidden = true; window.opensing.dismissWhatsNew(); };
 window.opensing?.onClose(() => { if (!$('quit').open) $('quit').showModal(); });
 // The safe answer is the highlighted one, as in the close question. With no second answer, it's a message with one button.
 window.opensing?.onConfirm?.(({ title, text, yes, no, lead }) => new Promise((done) => {

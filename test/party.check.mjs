@@ -11,6 +11,9 @@ const STATE = 'helper/.tmp/check-state';
 const KEY = readFileSync('.dev.vars', 'utf8').match(/^HOST_KEY=(.+)$/m)[1].trim();
 const WRANGLER = 'node_modules/wrangler/bin/wrangler.js';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+// The public id add-ons are given for a guest (src/index.js), and a queue as add-ons are told it.
+const guestId = (gid) => { let h = 5381; for (const c of gid) h = ((h * 33) ^ c.charCodeAt(0)) >>> 0; return `g${h.toString(36)}`; };
+const asTold = (queue) => queue.map(({ qid, song, title, artist, singer }) => ({ qid, song, title, artist, singer }));
 
 rmSync(STATE, { recursive: true, force: true });
 execFileSync(process.execPath, [WRANGLER, 'd1', 'migrations', 'apply', 'opensing', '--local', '--persist-to', STATE], {
@@ -182,6 +185,8 @@ try {
     guest: [{ id: 'vote', title: 'Cheer', note: 'Cheer for a singer.', fields: [{ name: 'for', label: 'Who' }], actions: [{ name: 'cheer', label: 'Cheer', primary: true, run: 'no' }] }] });
   await until(() => helper.closed === 4000, 'old helper replaced');
   await until(() => newer.log.some((m) => m.type === 'job' && m.id === A), 'job handed over');
+  const heard = (name) => newer.log.filter((m) => m.type === 'event' && m.name === name).map((m) => m.data);
+  assert.deepEqual(heard('queue_changed'), [asTold(tv.state.queue)], 'a helper that connects hears the queue as it is');
 
   assert.equal(newer.log.findLast((m) => m.type === 'job').where, 'computer', 'songs are made on this computer unless the host chose otherwise');
   await until(() => admin.state.machine?.gpu === 'Test card', 'admin sees the helper’s machine');
@@ -458,6 +463,7 @@ try {
   await until(() => bob.log.some((m) => m.type === 'error' && /taking requests/.test(m.text)), 'closed requests refused');
 
   // The host can add a song for someone without a phone, and move songs.
+  const joinedBefore = heard('singer_joined').length;
   admin.send({ type: 'add', id: B, name: 'Nonna' });
   admin.send({ type: 'add', id: B, name: 'BOB' });
   await until(() => admin.state.queue.length === 4, 'host added two');
@@ -465,6 +471,12 @@ try {
   const last = admin.state.queue[3];
   admin.send({ type: 'move', qid: last.qid, to: 0 });
   await until(() => tv.state.queue[0].qid === last.qid, 'moved to the top');
+  // Add-ons hear of a name the host added (Bob was here already), and of every change to the queue: the songs
+  // waiting, in order, as guests see them, without anyone's id.
+  await until(() => heard('queue_changed').at(-1)?.[0]?.qid === last.qid, 'add-ons hear of the move');
+  assert.deepEqual(heard('queue_changed').at(-1), asTold(tv.state.queue));
+  assert.deepEqual(heard('singer_joined').slice(joinedBefore).map((s) => s.singer), ['Nonna'], 'a new name joins, a known one doesn’t');
+  assert.match(heard('singer_joined').at(-1).singer_id, /^g[0-9a-z]+$/);
 
   // Songs made just to be saved come after songs people are waiting for, and can be put on hold.
   const [C, D, E] = ['ccccccccccc', 'ddddddddddd', 'eeeeeeeeeee'];
@@ -476,6 +488,14 @@ try {
   newer.send({ type: 'failed', id: A, error: 'No audio' });
   await until(() => given().includes(D), 'the queue goes first');
   assert.ok(!given().includes(C));
+  // Making progress and an add-on's label aren't changes to the queue, so add-ons aren't told of them.
+  const queues = heard('queue_changed').length, four = admin.state.queue.find((q) => q.song === D);
+  newer.send({ type: 'progress', id: D, step: 'Separating' });
+  newer.send({ type: 'label', addon: 'votes', qid: four.qid, text: '2 votes' });
+  await until(() => { const q = admin.state.queue.find((x) => x.qid === four.qid); return q?.job?.step === 'Separating' && q.labels?.includes('2 votes'); }, 'progress and a label');
+  newer.send({ type: 'label', addon: 'votes', qid: four.qid, text: '' });
+  await until(() => !admin.state.queue.find((x) => x.qid === four.qid).labels, 'the label taken off');
+  assert.equal(heard('queue_changed').length, queues, 'no queue_changed for progress or labels');
   admin.send({ type: 'set', hold: true });
   await until(() => admin.state.set.hold, 'on hold');
   newer.send({ type: 'done', id: D, title: 'Four', artist: '', duration: 10, lyrics: 'aligned' });
@@ -639,6 +659,7 @@ try {
   admin.send({ type: 'set', requests: 'closed' });
   await until(() => admin.state.set.requests === 'closed' && tv.state.set.requests === 'closed', 'closed');
   assert.equal(cat.state.session, undefined, 'guests don’t get the session');
+  const joinedSoFar = heard('singer_joined').length;
   const late = await client({ role: 'guest', gid: 'fay-fay-fay-fay-1', name: 'Fay', code: CODE });
   await until(() => late.closed === 4002, 'a new guest can’t join while requests are closed');
   assert.match(late.log.find((m) => m.type === 'refused').text, /closed requests/);
@@ -665,6 +686,9 @@ try {
   const gus = await client({ role: 'guest', gid: 'gus-gus-gus-gus-1', name: 'Gus', code: 'singnight2' });
   await until(() => gus.state && admin.state.singers.includes('Gus'), 'the new code works');
   assert.equal(gus.state.sessionStarted, admin.state.session.started);
+  await until(() => heard('singer_joined').at(-1)?.singer === 'Gus', 'add-ons hear Gus join');
+  assert.deepEqual(heard('singer_joined').slice(joinedSoFar), [{ singer: 'Gus', singer_id: guestId('gus-gus-gus-gus-1') }], 'Cat coming back, or Fay kept out, isn’t a new singer');
+  assert.deepEqual(heard('queue_changed').at(-1), [], 'the new party’s queue is empty');
   gus.ws.close();
 
   // The host key only works from this computer, even if another device has it.
@@ -791,6 +815,21 @@ try {
   await until(() => admin.state.current === null && !admin.state.queue.length, 'the queue is empty');
   admin.send({ type: 'add', id: B, name: 'Hal' });
   await until(() => tv.state.current?.title === 'Two!' && tv.state.playing, 'a ready song added now starts too');
+
+  // A long queue reaches add-ons whole: a helper that connects hears all of it, and a change at its end is a change.
+  const already = admin.state.queue.length, long = '🍌'.repeat(75);
+  for (let i = 0; i < 150; i++) admin.send({ type: 'add', id: 'zzzzzzzzzzz', title: long, artist: long, name: 'Nonna' });
+  await until(() => admin.state.queue.length === already + 150, '150 songs added');
+  const fresh = await client({ role: 'helper', key: KEY, busy: null });
+  const toFresh = () => fresh.log.filter((m) => m.type === 'event' && m.name === 'queue_changed').map((m) => m.data);
+  await until(() => toFresh().length, 'a new helper hears the queue');
+  assert.ok(Buffer.byteLength(JSON.stringify(toFresh()[0])) > 64_000, 'more than a helper used to take in one message');
+  assert.deepEqual(toFresh()[0], asTold(admin.state.queue), 'all of it');
+  const end = toFresh()[0].at(-1).qid;
+  admin.send({ type: 'remove', qid: end });
+  await until(() => toFresh().length === 2, 'a change at its end is told');
+  assert.deepEqual(toFresh()[1], toFresh()[0].filter((q) => q.qid !== end));
+  fresh.ws.close();
 
   // A newer TV page takes over from the old one.
   const tv2 = await client({ role: 'tv', key: KEY });

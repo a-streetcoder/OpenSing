@@ -123,7 +123,8 @@ export default {
         let stats = {};
         try { stats = JSON.parse(text); } catch { /* none */ }
         const old = !!now && !['cdg', 'video'].includes(r.lyrics) && !(stats.maker >= now) && !(stats.maker === undefined && stats.models);
-        return full ? { ...r, made_at, stats, old } : { ...r, ...(old && { old }) };
+        const duet = stats.duet === true; // make.py's checks: the singers were told apart
+        return full ? { ...r, made_at, stats, old, ...(duet && { duet }) } : { ...r, ...(old && { old }), ...(duet && { duet }) };
       }));
     }
 
@@ -335,6 +336,15 @@ export class Party extends DurableObject {
       this.s.started = this.s.current.qid;
       this.tell('song_started', this.entry(this.s.current));
     }
+    // Every change to the queue comes through here (added, removed, moved, started), so add-ons hear of it from one
+    // place: the songs waiting, in order, as the guests see them, without anyone's id. Labels and making progress are
+    // left out, so an add-on that labels songs when the queue changes doesn't hear its own labels as a change.
+    const waiting = ordered(queue).map((q) => { const { qid, song, title, artist, singer } = this.view(q); return { qid, song, title, artist, singer }; });
+    const told = JSON.stringify(waiting);
+    if (told !== this.toldQueue) {
+      this.toldQueue = told; // kept in memory only: after the party wakes from sleep add-ons may hear the same queue again
+      this.tell('queue_changed', waiting);
+    }
     const wanted = new Set([...queue, ...wishes].map((q) => q.song));
     for (const id of Object.keys(jobs)) {
       if (!wanted.has(id) && jobs[id].stage !== 'working') delete jobs[id];
@@ -363,6 +373,7 @@ export class Party extends DurableObject {
         artist: next.artist,
         upload: !!jobs[next.song].upload,
         remake: !!jobs[next.song].remake,
+        ...(typeof jobs[next.song].duet === 'boolean' && { duet: jobs[next.song].duet }),
         folder: set.folder, // a song from the music folder is made from its file there
         where,
       });
@@ -418,6 +429,7 @@ export class Party extends DurableObject {
       if (this.s.set.requests === 'closed' && !known) return refuse('The host has closed requests, so no one new can join right now.');
       const colour = chosen(m.colour, this.s.gels?.length) ?? known?.colour ?? this.nextColour();
       this.s.singers[gid] = { last: 0, ...known, colour, name };
+      if (!known) this.tell('singer_joined', { singer: name, singer_id: guestId(gid) }); // a phone coming back isn't new
       ws.serializeAttachment({ ...this.who(ws), role: 'guest', gid });
       return this.commit();
     }
@@ -468,6 +480,7 @@ export class Party extends DurableObject {
       this.ctx.storage.kv.put('machine', this.machine);
       // A helper that starts in the middle of a song is told who is singing, so its add-ons know too.
       if (this.s.current && this.s.playing) this.send(ws, { type: 'event', name: 'song_started', data: this.entry(this.s.current) });
+      this.toldQueue = null; // and what is in the queue, by commit() below
       this.send(ws, { type: 'event', name: 'lists_changed', data: { lists: this.ownLists(), hello: true } });
       // Words an add-on is showing stay only while that add-on is there.
       if (this.s.join && !Object.hasOwn(this.machine.addons, this.s.join.addon)) this.s.join = null; // its way in went with it
@@ -529,6 +542,7 @@ export class Party extends DurableObject {
     if (!gid) {
       gid = `host-${crypto.randomUUID()}`;
       singers[gid] = { last: 0, colour: colour ?? this.nextColour(), name };
+      this.tell('singer_joined', { singer: name, singer_id: guestId(gid) });
     }
     return gid;
   }
@@ -643,7 +657,6 @@ export class Party extends DurableObject {
     return { qid: q.qid, song: q.song, title: q.title, artist: q.artist, singer: this.s.singers[q.gid]?.name ?? '', singer_id: guestId(q.gid) };
   }
 
-  // Tells the helper's add-ons that something happened at the party (helper/addons.py: opensing.on).
   // Takes a saved song out of the library for good: its row and its files. Not while it is in the queue or playing.
   // told: the host did it, so add-ons hear of it (a store passes it on); a store doing it itself is not told back.
   async forget(id, told) {
@@ -666,6 +679,7 @@ export class Party extends DurableObject {
     return this.s.lists.filter((l) => !l.id.startsWith('chart')).map((l) => ({ name: l.name, songs: l.songs, hidden: l.hidden }));
   }
 
+  // Tells the helper's add-ons that something happened at the party (helper/addons.py: opensing.on).
   tell(name, data) {
     const helper = this.helper();
     if (helper) this.send(helper, { type: 'event', name, data });
@@ -895,7 +909,7 @@ export class Party extends DurableObject {
       const row = await this.env.DB.prepare('SELECT title, artist FROM songs WHERE id = ?').bind(m.id).first();
       if (!row) return;
       s.wishes = [...s.wishes.filter((w) => w.song !== m.id), { song: m.id, title: row.title, artist: row.artist }];
-      s.jobs[m.id] = { stage: 'waiting', remake: true };
+      s.jobs[m.id] = { stage: 'waiting', remake: true, ...(typeof m.duet === 'boolean' && { duet: m.duet }) };
       this.commit();
     } else if (m.type === 'retry' && Object.hasOwn(s.jobs, m.id) && s.jobs[m.id].stage === 'failed') {
       // maker: Try again, somewhere an add-on makes songs
@@ -1040,6 +1054,10 @@ export class Party extends DurableObject {
       )
         .bind(...[m.id, title, artist, Number(m.duration) || 0, clean(m.lyrics, 20) || 'none', JSON.stringify(m.stats ?? {})], ...(made ? [made] : []))
         .run();
+      // The host asked for a duet, this computer tried (credited_duet), but couldn't tell the singers apart.
+      if (job?.duet === true && m.stats?.credited_duet && m.stats.duet !== true) {
+        for (const w of this.byRole('admin')) this.send(w, { type: 'note', text: `${title}: couldn't tell the two singers apart, so it stays a single-singer song.` });
+      }
       delete this.s.jobs[m.id];
       this.s.wishes = this.s.wishes.filter((w) => w.song !== m.id);
       for (const q of [...this.s.queue, this.s.current]) if (q?.song === m.id) Object.assign(q, { title, artist });

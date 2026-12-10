@@ -249,7 +249,7 @@ the css from them in `setup`. Only the TV page can be restyled: never the admin 
   white), as long as nothing hides or shrinks `#qr`.
 - Parts to style: `body`, `#logo`, `#lyrics` (words are `.w`, backing-vocal words `.w.bg`, sung colour is `--fill`),
   `#stage`, `#now`, `#after`, `#label`, `#clock`, `#count`, `#guide`, `footer`, `#singer`, `#song`, `#bar`, `#join`,
-  `#joinAt`, `#joinCode`, `.box`, `#extra` (the box `show("tv")` fills: top left, at the right while a song
+  `#joinAt`, `#joinCode`, `.box`, `#extra` (the box `show("tv")` fills: between songs a row of its own at the bottom left, under the footer and above `#bar`, so it never covers the countdown; at the right while a song
   plays), `.burst`. With two add-ons that bring a look, the first is worn. Colours on `:root`: `--gel`, `--gel2`, `--both`, `--deep`, `--pale`.
   `body:has(.singing)` while a song plays; `.duet` during a duet.
 - **Never hide, cover, fade, filter, clip or shrink `#qr` or `#join`.** The TV checks: if the QR code stops being
@@ -401,6 +401,8 @@ def create(rate):                    # once per microphone, each time the microp
 | `"party_started"` | none | The host began a new party: the queue, the singers and everything add-ons were showing are gone. Clear your scores and votes here. |
 | `"song_started"` | `entry`: `{"qid", "song", "title", "artist", "singer", "singer_id"}` | A song has begun to play. Also sent when the helper starts in the middle of one, so the same `qid` can come twice: it is the same performance. |
 | `"song_ended"` | `entry`, plus `"how"`: `"sung"` or `"skipped"` | It is over. |
+| `"singer_joined"` | `singer`: `{"singer", "singer_id"}` | Someone new is at the party: a guest joining from their phone, or a name the host or a guest added a song for. Once per singer: not when a phone comes back. A new party starts the count again. |
+| `"queue_changed"` | `queue`: `[{"qid", "song", "title", "artist", "singer"}]` | A song was added, removed or moved, or left the queue to be sung. `queue` is the songs waiting, in order, without anyone's id. Also sent when the helper starts, and it can come again with the same queue. A name the host added who later joins from their phone is a second `singer_joined`; one that comes while the helper is off isn't sent later. These two events and `party_started` arrive one at a time, in order, so the last queue is the queue now. |
 | `"song_requested"` | `request`: `{"song", "title", "artist", "singer", "by", "notes"}` | A guest asked for a song. `singer` and `by` (who asked) are names. It has no `qid` yet. `notes` has what was filled in for this add-on's `request_fields`. |
 | `"song_made"` | `song`: `{"id", "title", "artist", "duration", "lyrics"}` | A song was just made (here, or by an add-on's maker), or supplied by a store's `fetch` (your own included). Its files can be read from `opensing.server` now. It appears in `/api/songs` a moment later, so use the dict you are given. |
 
@@ -560,7 +562,13 @@ python helper/addons.py try <your folder> event song_started singer=Ann qid=2   
 In these, `singer=`, `qid=` (default 1: give each song its own), `as=Name` (a guest; `id=` too, for two guests with
 one name) and, for `song_ended`, `how=skipped` change what the add-on is told.
 python helper/addons.py try <your folder> <action> field=value other="two words"
+python helper/addons.py try <your folder> event singer_joined singer=Ann --then queue as=Ann --then queue as=Ann
 ```
+
+Several steps go in one call with `--then` between them: they run in order on the add-on loaded once, so state kept in
+memory carries over between them, and each step's result is printed under `Step 1: ...`, `Step 2: ...` (with no
+values: `field=•••`, and `{…}` for JSON). A step that fails, a choice that isn't there, or a press that crashes
+is wrong, the next steps still run, and the exit code is 1. A refusal with `opensing.Problem` is not wrong.
 
 Each prints the add-on's answer and checks its shape. `WRONG: ...` lines say what to fix, and the exit code is 1.
 An action that refuses with `opensing.Problem` prints its words and still counts as the right shape (exit code 0).
@@ -579,7 +587,7 @@ from a folder**. After that, saving a file reloads the add-on in the running app
 
 `examples/addons/hello` is the one to read first (a card, a setting, a store, an event). OpenSing's own add-ons,
 in the `addons` folder, are working examples of the rest:
-`fireworks` (events, bursts, and a scene of its own on the TV), `tremolo` (an effect, a preset, a slider field) and `lrc-songs` (a file type, lyrics, a last step and two switches in
+`fireworks` (events, bursts, and a scene of its own on the TV), `banana-welcome` (`singer_joined`, `queue_changed` and words on the TV), `tremolo` (an effect, a preset, a slider field) and `lrc-songs` (a file type, lyrics, a last step and two switches in
 one add-on). A last step (`finish`) and `song_made` can't be run by `try`: they need a song being made in the app.
 Under `try`, a switch is given as `name=yes` or `name=no` and a slider as `name=7`.
 

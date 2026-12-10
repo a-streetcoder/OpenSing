@@ -25,12 +25,13 @@ host's add-ons put in front of them: a card under More, a different look on the 
 
 ## Try the example
 
-There are three, each a complete add-on:
+Each of these is a complete add-on:
 
 | Example | What it shows |
 |---|---|
 | `examples/addons/hello` | A card with a setting, a store with one short song, an event |
 | `addons/fireworks` | Applause when a song starts and fireworks when it ends: events, bursts, an animation of its own on the TV |
+| `addons/banana-welcome` | A banana for every new singer and a count of the songs waiting: `singer_joined`, `queue_changed`, words on the TV |
 | `addons/tremolo` | A voice effect, a preset that uses it, a slider on its card |
 | `addons/lrc-songs` | Several parts in one: a file type, a place to find lyrics, a last step, two switches |
 
@@ -63,7 +64,12 @@ python helper/addons.py try my-addon guest vote for=Ann as=Bob                  
 python helper/addons.py try my-addon host go say=Hello                           a host card button
 python helper/addons.py try my-addon now 5 singer=Ann as=Bob                     a choice on the song being sung
 python helper/addons.py try my-addon event song_started singer=Ann               as if it happened at the party
+python helper/addons.py try addons/banana-welcome event singer_joined singer=Ann --then event queue_changed songs=1
 ```
+
+The last runs two steps in one go: put `--then` between them. They run in order on the add-on loaded once, so what it
+keeps in memory carries over from one step to the next, as at a party, and each step's result is printed under its
+number.
 
 A source has `search <text>` and `get <id>` in the same way. Each one prints what the add-on answered and checks its
 shape: a line starting `WRONG:` says what to fix, and the command then ends with an error. `try` doesn't start
@@ -542,12 +548,18 @@ opensing.on("ready", lambda: ...)            # the helper has started; opensing.
 opensing.on("party_started", lambda: ...)        # the host began a new party: clear scores and votes
 opensing.on("song_started", lambda entry: ...)   # a song has begun: {"qid", "song", "title", "artist", "singer", "singer_id"}
 opensing.on("song_ended", lambda entry: ...)     # it is over; entry also has "how": "sung" or "skipped"
+opensing.on("singer_joined", lambda singer: ...) # someone new: {"singer", "singer_id"}; not a phone coming back
+opensing.on("queue_changed", lambda queue: ...)  # added, removed, moved, or gone up to sing: the songs waiting, in order
+# queue is [{"qid", "song", "title", "artist", "singer"}], without anyone's id
 opensing.on("song_requested", lambda request: ...)   # a guest asked for one (see the request, below)
 opensing.on("song_made", lambda song: ...)   # a song was just made, or supplied by a store
 # song is {"id", "title", "artist", "duration", "lyrics"}; its files can be read from opensing.server now
 ```
 
 Handlers run in the helper's own threads, so start a thread of your own for anything slow.
+
+A name the host added who later joins from their own phone is a second `singer_joined`, as the party keeps them as
+two. A singer who joins while the helper is off isn't told again later.
 
 ### A card
 
