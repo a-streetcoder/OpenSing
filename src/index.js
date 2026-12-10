@@ -551,7 +551,14 @@ export class Party extends DurableObject {
   enqueue(gid, { song, title, artist, saved }, { by, colour, notes } = {}) {
     const singer = this.s.singers[gid];
     singer.last = roundFor(this.s.current?.round ?? this.lowestRound(), singer.last);
-    this.s.queue.push({ qid: ++this.s.seq, gid, by, colour, notes, song, title, artist, round: singer.last });
+    const entry = { qid: ++this.s.seq, gid, by, colour, notes, song, title, artist, round: singer.last };
+    // Fair queue: in the active round, don't make a newcomer wait behind a second song for the currently singing singer.
+    const curGid = this.s.current?.gid;
+    const sameRoundCur = curGid && curGid !== gid && entry.round === this.s.current?.round
+      ? this.s.queue.findIndex((q) => q.gid === curGid && q.round === entry.round)
+      : -1;
+    if (sameRoundCur >= 0) this.s.queue.splice(sameRoundCur, 0, entry);
+    else this.s.queue.push(entry);
     if (!saved) this.s.jobs[song] ??= { stage: 'waiting' };
     this.resume();
     this.commit();
