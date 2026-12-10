@@ -53,6 +53,7 @@ count, peaks = 0, [0.0] * MICS
 extras, broken = [], {}  # add-ons' effects, and why any of them was switched off
 added = []  # those effects for each microphone that is on: added[microphone] = [Extra, ...]
 mixes, picked, whole = [], "", None  # add-ons' effects on the whole mix, the one the host picked, and it running
+picking, chosen = threading.Lock(), 0  # chosen counts the picks, so a slow create() for an older one is dropped
 layouts, layout = [], None  # what add-ons know about sound cards, and the plan for the card that is open
 
 
@@ -89,7 +90,7 @@ def load_extras():
         broken.clear()
         if stream:  # the microphones are on: each gets the effects as they are now, and the singing carries on
             added = [[Extra(e, stream.samplerate) for e in extras] for _ in range(count)]
-        pick(picked)
+        pick()
         return addons.presets()
     except Exception as e:
         logging.warning("The voice mix couldn't load the add-ons: %s", e)
@@ -129,8 +130,8 @@ class Extra:
         if self.id in broken or not self.process:
             return x
         began = time.perf_counter()
-        try:
-            y = np.asarray(self.process(x, amount), np.float32)
+        try:  # it is given a copy, so one that changes the block and then fails leaves the voice as it was
+            y = np.asarray(self.process(x.copy(), amount), np.float32)
             if y.shape != x.shape or not np.isfinite(y).all():
                 raise ValueError("it must return as many samples as it was given, all of them numbers")
         except Exception as e:
@@ -142,21 +143,35 @@ class Extra:
             self.did = max(self.did, float(np.abs(y - x).max()) / heard)
         if self.slow >= 10:
             broken[self.id] = "it is too slow for live sound"
+            return x
         return y
 
 
-def pick(id):
-    """Starts the whole-mix effect the host picked ("" for none), while the microphones are on."""
-    global picked, whole
-    picked = id
-    e = next((e for e in mixes if e["id"] == id), None)
-    whole = Extra(e, stream.samplerate) if e and stream else None
+def pick(id=None):
+    """Starts the whole-mix effect the host picked ("" for none; None for the one picked already, as add-ons change),
+    while the microphones are on. One no add-on brings any more is none. Only the newest pick is kept: one whose
+    create() finishes after the host chose another is dropped."""
+    global picked, whole, chosen
+    with picking:
+        e = next((e for e in mixes if e["id"] == (picked if id is None else id)), None)
+        picked, chosen = e["id"] if e else "", chosen + 1
+        mine = chosen
+    made = Extra(e, stream.samplerate) if e and stream else None  # outside the lock: create() may be slow
+    with picking:
+        if mine == chosen:
+            whole = made
 
 
 def mixed(voice):
     """All the voices together, through the whole-mix effect if one is picked and turned up. Watched like the others:
     one that fails or is too slow gives the voices back as they were."""
-    return whole(voice, levels["whole"]) if whole and levels["whole"] else voice
+    effect = whole  # once: a pick at this moment changes the next block, not half of this one
+    return effect(voice, levels["whole"]) if effect and levels["whole"] else voice
+
+
+def listed(effects):
+    """Effects as the Sound tab gets them: with why any was switched off."""
+    return [{"id": e["id"], "label": e["label"], "tip": e["tip"], "error": broken.get(e["id"], "")} for e in effects]
 
 
 def cards():
@@ -315,7 +330,7 @@ def open_card(name, card):
     tones = [(Tone(stream.samplerate, False), Tone(stream.samplerate, True)) for _ in range(mics)]
     radios = [Radio(stream.samplerate) for _ in range(mics)]
     added = [[Extra(e, stream.samplerate) for e in extras] for _ in range(mics)]
-    pick(picked)
+    pick()
     stream.start()
     opened = name
 
@@ -358,13 +373,14 @@ def apply(want):
         for extra in mine:
             if levels[f"{extra.id}{k + 1}"]:
                 doing[f"{extra.id}{k + 1}"], extra.did = round(extra.did, 2), 0.0
-    if whole and levels["whole"]:
-        doing["whole"], whole.did = round(whole.did, 2), 0.0
+    effect = whole
+    if effect and levels["whole"]:
+        doing["whole"], effect.did = round(effect.did, 2), 0.0
     return {"devices": list(found), "on": bool(stream), "device": opened, "error": error, "mics": count, "peaks": heard,
             "ms": round(sum(stream.latency) * 1000) if stream else None,
-            "effects": [{"id": e["id"], "label": e["label"], "tip": e["tip"], "error": broken.get(e["id"], "")} for e in extras],
+            "effects": listed(extras),
             "presets": PRESETS, "doing": doing, "whole_fx": picked,
-            "mixes": [{"id": e["id"], "label": e["label"], "tip": e["tip"], "error": broken.get(e["id"], "")} for e in mixes],
+            "mixes": listed(mixes),
             # Which inputs are the microphones and where the voices go, counted from 1, and the add-on that said so.
             "layout": {"inputs": [n + 1 for n in layout["inputs"]], "outputs": [n + 1 for n in layout["outputs"]], "from": layout["from"],
                        "problem": layout["problem"]} if stream and layout else None,
@@ -446,6 +462,10 @@ def demo():
         for _ in range(12):
             assert bad(block, 0.5) is block or name == "slow"
         assert f"fx-{name}" in broken, name
+    # One that changes the block it was given and then fails: the voice comes out as it was.
+    before = block.copy()
+    spoils = Extra({"id": "fx-spoils", "create": lambda rate: lambda x, amount: (x.fill(0), 1 / 0)}, rate)
+    assert np.array_equal(spoils(block, 0.5), before) and np.array_equal(block, before)
     assert "too slow" in broken["fx-slow"] and "didn't start" in broken["fx-unborn"]
     # The whole-mix effect: the voices go through it while it behaves, and come out as they were when it fails or is slow.
     global whole
@@ -456,10 +476,27 @@ def demo():
     levels["whole"] = 0.5
     for name, create in (("fails", lambda rate: lambda x, amount: 1 / 0), ("slow", lambda rate: lambda x, amount: (time.sleep(0.004), x * 0)[1])):
         whole = Extra({"id": f"mix-{name}", "create": create}, rate)
-        for _ in range(12):
-            heard = mixed(block)
-        assert f"mix-{name}" in broken and heard is block, f"a {name} whole-mix effect gives the voices back"
-    whole = None
+        heard = [mixed(block) for _ in range(12)]
+        assert f"mix-{name}" in broken and all(h is block for h in heard[9 if name == "slow" else 0:]), f"a {name} whole-mix effect gives the voices back"
+    assert not heard[8].any(), "a slow one is heard until the block that switches it off, which is dry"
+    # The newest pick wins: Off, chosen while the one picked before is still starting, stays Off. One that is gone is Off.
+    global stream, mixes
+    started, go = threading.Event(), threading.Event()
+    late = lambda rate: (started.set(), go.wait(5), lambda x, amount: x)[2]
+    stream, mixes = type("Card", (), {"samplerate": rate})(), [{"id": "mix-late", "create": late}]
+    first = threading.Thread(target=pick, args=("mix-late",))
+    first.start()
+    assert started.wait(5)
+    pick("")
+    go.set()
+    first.join(5)
+    assert not first.is_alive() and whole is None and picked == ""
+    pick("mix-late")
+    assert whole and picked == "mix-late"
+    mixes = []
+    pick()
+    assert whole is None and picked == "", "an effect no add-on brings any more is Off"
+    stream = None
     print("ok")
 
 

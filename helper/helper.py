@@ -366,9 +366,8 @@ class Helper:
     async def refresh(self):
         """An add-on's files changed (someone is building one): load the add-ons again, as they are now, and say
         hello again so admin shows the news. Nothing restarts, and a song being made carries on."""
-        await asyncio.to_thread(addons.reload)
+        await asyncio.to_thread(addons.reload)  # which also tells the add-ons they are ready
         make.OWN_LYRICS, library.FORMATS = addons.lyrics, addons.formats()
-        addons.ready(SERVER, AUTH)
         print(f"Add-ons loaded again: {', '.join(addons.loaded) or 'none'}", flush=True)
         if self.ws:
             await self.ws.close()

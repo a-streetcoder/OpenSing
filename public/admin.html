@@ -2061,6 +2061,7 @@ function voiceAdvice() {
 function addEffects(list = [], presets = {}, mixes = []) {
   // Effects on the whole mix: a list to pick one from, shown when an add-on brings any.
   $('wholeRow').hidden = !mixes.length;
+  if (!mixes.some((e) => e.id === mics.whole_fx)) mics.whole_fx = ''; // its add-on is gone: Off
   if ($('wholeFx').dataset.list !== JSON.stringify(mixes)) {
     $('wholeFx').dataset.list = JSON.stringify(mixes);
     $('wholeFx').replaceChildren(new Option('Off', ''), ...mixes.map((e) => Object.assign(new Option(e.error ? `${e.label} (switched off)` : e.label, e.id),

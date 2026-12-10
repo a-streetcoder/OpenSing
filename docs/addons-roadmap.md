@@ -13,12 +13,12 @@ This page is the plan for getting there. [The guide](addons.md) says what works 
 
 ## Where add-ons can run
 
-OpenSing is four programs working together, and each needs its own way in. Today add-ons run in the first only.
+OpenSing is four programs working together, and each needs its own way in. Today add-ons run in the first two.
 
 | Place | What it does | What an add-on there can change | Way in |
 |---|---|---|---|
 | **The helper** (Python) | Finds and makes songs, reads files | Songs: where they come from, how they are made and kept | Built: `setup(opensing)` |
-| **The voice mix** (Python, live sound) | Mixes the microphones with the song | Effects, sound cards, where sound goes | Built for effects; the rest in stage 2 |
+| **The voice mix** (Python, live sound) | Mixes the microphones and plays them; the song plays on the page, not here | Effects, sound cards, where the voices go | Built for effects (each microphone, and the whole mix) and card layouts; the rest in stage 2 |
 | **The party** (the server) | The queue, turns, requests, settings | The rules of the party | Stage 4 |
 | **The pages** (TV, phones, admin) | Everything people see | Looks, lyrics, extra screens and controls | Stage 4, in a box of its own |
 
@@ -72,8 +72,7 @@ step is one fixed method today.
 | Part | Fixed today | What an add-on adds | Stage |
 |---|---|---|---|
 | Voice effects | Reverb, Echo, Retro, Bass, Treble | An **effect**: one more slider on every microphone | Built |
-| Effects on the whole mix | The shared reverb and echo | A **whole-mix effect** on all the voices together: a limiter, a reverb for everyone | Built |
-| The song through an effect | Nothing | An effect on the song itself, which plays on the page, not through the voice mix | 3, with outputs |
+| Effects on the whole mix | The shared reverb and echo | A **whole-mix effect** on all the voices together: a limiter, a reverb for everyone | Planned for 0.2.6 |
 | Effect presets | Six built-in | A **preset**, from code; as a pack with no code | Built; packs in 2 |
 | Sound cards | The first four inputs, the first two outputs | A card's **layout**: which inputs are microphones, where the voices go. Then a **driver**, for cards the sound library can't open | Layout built; driver in 2 |
 | Where the song plays | This computer, a TV | An **output**: other speakers, other rooms | 3 |
@@ -144,9 +143,8 @@ Each stage ends with real add-ons using it, a documented API, and an example tha
 
 The reason add-ons exist: support what we don't own and haven't seen.
 
-- **Effects on the whole mix**, not only on one microphone: a limiter, a different reverb for everyone. Built, in
-  0.2.6. The song itself through an effect is in stage 3, with outputs: the song plays on the page, not through the
-  voice mix.
+- **Effects on the whole mix**, not only on one microphone: a limiter, a different reverb for everyone. Planned for
+  0.2.6.
 - **File types that need making.** Today a file type hands over a finished song. Next, it can hand over music and
   words and let OpenSing take the singer out and time them.
 - **Sound cards.** First as packs: the driver, buffer and channels that work for a card, so a host with that card
@@ -155,7 +153,8 @@ The reason add-ons exist: support what we don't own and haven't seen.
 
 ### Stage 3: making songs, and where sound goes
 
-Makers, separators, timers, outputs (and the song itself through an effect, which goes with them), listeners. The making of a song becomes a list of steps with a name each, and
+Makers, separators, timers, outputs (and with them the song itself through an effect: the song plays on the page, not
+through the voice mix), listeners. The making of a song becomes a list of steps with a name each, and
 an add-on can replace a step or add one, as it can already for the lyrics and the last step. The built-in steps are
 the defaults.
 

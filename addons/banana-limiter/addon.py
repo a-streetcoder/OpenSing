@@ -17,11 +17,14 @@ def setup(opensing):
             ceiling = 1 - 0.9 * amount
             peak = float(np.abs(samples).max())
             want = min(1.0, ceiling / peak) if peak else 1.0
-            # Down at once for a loud moment, back up over about a third of a second.
-            new = want if want < gain else gain + (want - gain) * (1 - np.exp(-len(samples) / (0.3 * rate)))
+            if want <= gain:  # a loud moment: the whole block turned down at once, so it keeps its shape
+                gain = want
+                return samples * np.float32(want)
+            # Quieter again: back up over about a third of a second, never above what this block can take.
+            new = gain + (want - gain) * (1 - np.exp(-len(samples) / (0.3 * rate)))
             out = samples * np.linspace(gain, new, len(samples), dtype=np.float32)
             gain = new
-            return np.clip(out, -ceiling, ceiling)
+            return out
 
         return process
 
