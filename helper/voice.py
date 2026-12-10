@@ -50,7 +50,7 @@ START = {"mic": 0.8, "rev": 0.2, "echo": 0.15, "retro": 0.0, "bass": 0.5, "trebl
 levels = {f"{name}{k}": v for k in range(1, MICS + 1) for name, v in START.items()} | {"whole": 0.5}  # whole: the mix effect's slider
 stream = opened = None
 count, peaks = 0, [0.0] * MICS
-extras, broken = [], {}  # add-ons' effects, and why any of them was switched off
+extras, broken = [], {}  # add-ons' effects, and why any of them was switched off since they were last loaded
 added = []  # those effects for each microphone that is on: added[microphone] = [Extra, ...]
 mixes, picked, whole = [], "", None  # add-ons' effects on the whole mix, the one the host picked, and it running
 picking, chosen = threading.Lock(), 0  # chosen counts the picks, so a slow create() for an older one is dropped
@@ -78,7 +78,7 @@ def plan(name, ins, outs, api):
 
 def load_extras():
     """Add-ons' effects and presets. An add-on that can't be loaded here is left out; the voices carry on."""
-    global extras, added, layouts, mixes
+    global extras, added, layouts, mixes, broken
     try:
         import addons
         addons.reload()
@@ -87,7 +87,7 @@ def load_extras():
         for e in extras:
             for k in range(1, MICS + 1):
                 levels.setdefault(f"{e['id']}{k}", 0.0)
-        broken.clear()
+        broken = {}  # a new one: an effect of the last load that fails late marks its own, not the one loaded now
         if stream:  # the microphones are on: each gets the effects as they are now, and the singing carries on
             added = [[Extra(e, stream.samplerate) for e in extras] for _ in range(count)]
         pick()
@@ -119,14 +119,15 @@ class Extra:
     time a block lasts ten times over, and the effect is off for every microphone until OpenSing starts again."""
 
     def __init__(self, effect, rate):
-        self.id, self.rate, self.slow, self.did = effect["id"], rate, 0, 0.0
+        self.id, self.rate, self.slow, self.did, self.broken = effect["id"], rate, 0, 0.0, broken  # this load's
         try:
             self.process = effect["create"](rate)
         except Exception as e:
             self.process = None
-            broken[self.id] = f"it didn't start: {e}"[:150]
+            self.broken[self.id] = f"it didn't start: {e}"[:150]
 
     def __call__(self, x, amount):
+        broken = self.broken
         if self.id in broken or not self.process:
             return x
         began = time.perf_counter()
@@ -424,6 +425,7 @@ def demo():
     """The hall keeps its length, starts silent and rings on, fading. The echo repeats 0.22 s later, quieter each
     time. Bass and treble leave a flat setting alone, and turned up make their own range louder, not the other.
     The radio keeps the middle of a voice and drops the bass."""
+    global broken
     rate = 48000
     click = np.zeros(4800, np.float32)
     click[0] = 1
@@ -484,7 +486,7 @@ def demo():
     started, go = threading.Event(), threading.Event()
     late = lambda rate: (started.set(), go.wait(5), lambda x, amount: x)[2]
     stream, mixes = type("Card", (), {"samplerate": rate})(), [{"id": "mix-late", "create": late}]
-    first = threading.Thread(target=pick, args=("mix-late",))
+    first = threading.Thread(target=pick, args=("mix-late",), daemon=True)
     first.start()
     assert started.wait(5)
     pick("")
@@ -493,6 +495,20 @@ def demo():
     assert not first.is_alive() and whole is None and picked == ""
     pick("mix-late")
     assert whole and picked == "mix-late"
+    # Its add-on is mended and loaded again while the old one is still starting; the old one then fails. The mended
+    # one is used, and not switched off by the old one's failure.
+    started.clear()
+    old = lambda rate: (started.set(), go.wait(5), 1 / 0)
+    go.clear()
+    mixes = [{"id": "mix-late", "create": old}]
+    first = threading.Thread(target=pick, daemon=True)
+    first.start()
+    assert started.wait(5)
+    broken, mixes = {}, [{"id": "mix-late", "create": lambda rate: lambda x, amount: x * 0.5}]  # as load_extras does
+    pick()
+    go.set()
+    first.join(5)
+    assert not first.is_alive() and "mix-late" not in broken and abs(mixed(block)).max() < abs(block).max()
     mixes = []
     pick()
     assert whole is None and picked == "", "an effect no add-on brings any more is Off"

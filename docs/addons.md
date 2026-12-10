@@ -570,7 +570,8 @@ A ready-made mix in the Sound tab's preset list: amounts from 0 to 100 for the b
 ### Events
 
 ```python
-opensing.on("ready", lambda: ...)            # the helper has started; opensing.server and opensing.auth are set
+opensing.on("ready", lambda: ...)            # the helper has started; opensing.server and opensing.auth are set; once for each time it is loaded,
+                                             # and before any other event (one sent earlier waits until then)
 opensing.on("party_started", lambda: ...)        # the host began a new party: clear scores and votes
 opensing.on("song_started", lambda entry: ...)   # a song has begun: {"qid", "song", "title", "artist", "singer", "singer_id"}
 opensing.on("song_ended", lambda entry: ...)     # it is over; entry also has "how": "sung" or "skipped"

@@ -185,6 +185,7 @@ class Addon:
         self.server, self.auth = where
         self.error = ""
         self.closed = False  # True once this add-on has been loaded again: a thread it started should then stop
+        self._ready, self._waiting = False, []  # told "ready" yet (False, "sending", True), and events kept until then
         self._source, self._store, self._handlers, self._card = None, None, {}, None
         self._formats, self._lyrics, self._finish, self._effects, self._presets = [], [], [], [], {}
         self._makers, self._cards, self._looks, self._guest, self._request, self._colours, self._queue = [], [], [], None, [], [], None
@@ -623,6 +624,8 @@ def loading_all():
             del held[:len(todo)]
     for event, args in todo:
         emit(event, *args)
+    if not busy:
+        make_ready()
 
 
 def load(only=None):
@@ -663,8 +666,6 @@ def reload():
                 del sys.modules[name]
         loaded.clear()
         load()
-        if where[0] is not None:  # the new ones are told they are ready before anything else they are sent
-            held.insert(0, ("ready", ()))
     return loaded
 
 
@@ -885,14 +886,10 @@ def requested(request):
     """A guest asked for a song. Each add-on is told, with only what was filled in for its own fields."""
     notes = request.get("notes") or {}
     with loading:  # not while the add-ons are loading again; the handlers run after
-        everyone = list(loaded.items())
-    for name, a in everyone:
-        mine = {k.split(".", 1)[1]: v for k, v in notes.items() if k.startswith(f"{name}.")}
-        for function in a._handlers.get("song_requested", []):
-            try:
-                function({**request, "notes": mine})
-            except Exception as e:
-                logging.warning("%s: song_requested failed: %s", a.title, e)
+        now = [(a, ({**request, "notes": {k.split(".", 1)[1]: v for k, v in notes.items() if k.startswith(f"{name}.")}},)) for name, a in loaded.items()]
+        now = [(a, args) for a, args in now if not hold_back(a, "song_requested", args)]
+    for a, args in now:
+        tell(a, "song_requested", args)
 
 
 def guest_cards():
@@ -967,27 +964,54 @@ def presets():
 lists_now = []  # the host's own lists, as the party last said them (opensing.lists())
 
 
+def tell(a, event, args):
+    for function in a._handlers.get(event, []):
+        try:
+            function(*copy.deepcopy(args))  # a copy each, so one add-on changing what it was given can't change it for the next
+        except Exception as e:
+            logging.warning("%s: %s failed: %s", a.title, event, e)
+
+
+def hold_back(a, event, args):
+    """Under the lock: an add-on not told "ready" yet keeps a copy of the event until it has been (make_ready)."""
+    if a._ready is not True:
+        a._waiting.append((event, copy.deepcopy(args)))
+    return a._ready is not True
+
+
 def emit(event, *args):
     with loading:  # not while the add-ons are loading again; the handlers run after, so a slow one holds nothing up
         if busy:  # sent from an add-on's setup: kept until every add-on has loaded (loading_all)
-            held.append((event, args))
+            held.append((event, copy.deepcopy(args)))
             return
-        everyone = list(loaded.values())
-    for a in everyone:
-        for function in a._handlers.get(event, []):
-            try:
-                function(*copy.deepcopy(args))  # a copy each, so one add-on changing what it was given can't change it for the next
-            except Exception as e:
-                logging.warning("%s: %s failed: %s", a.title, event, e)
+        now = [a for a in loaded.values() if not hold_back(a, event, args)]
+    for a in now:
+        tell(a, event, args)
+
+
+def make_ready():
+    """Once OpenSing is ready, tells each add-on that hasn't heard, once, before anything else, then hands it what it
+    kept meanwhile, in order. At start, after a reload, and for one added while a song is made."""
+    with loading:
+        fresh = [a for a in loaded.values() if a._ready is False] if where[0] is not None else []
+        for a in fresh:
+            a._ready, a.server, a.auth = "sending", *where
+    for a in fresh:
+        tell(a, "ready", ())
+        while True:
+            with loading:
+                if not a._waiting:
+                    a._ready = True
+                    break
+                event, args = a._waiting.pop(0)
+            tell(a, event, args)
 
 
 def ready(server, auth):
     global where
     with loading:
         where = (server, auth)
-        for a in loaded.values():
-            a.server, a.auth = server, auth
-    emit("ready")
+    make_ready()
 
 
 def adds(a):
@@ -1213,6 +1237,7 @@ def try_out(folder, what=None, arg=None, again=False, out=None):
         return ["addon.json can't be used: it needs a \"name\" of lower-case letters, digits and hyphens"], False
     if addon.error:
         return [f"It didn't load: {addon.error}"], False
+    addon._ready = True  # tried alone: events reach it as they are sent, and "ready" only when asked for
     text = arg if isinstance(arg, str) else " ".join(arg or [])  # what was typed after search, find, get or fetch
     out, faults = [] if out is None else out, []
     if importlib.util.find_spec("keyring") is None:  # OpenSing has it; a plain Python may not
@@ -1578,28 +1603,36 @@ def check():
         (tmp / "addons" / "live" / "addon.py").write_text("def setup(o):\n    o.store(lambda q: [1, 2], lambda s, f, p: None)\n")
         assert signature() != before and reload()["live"] is not old and old.closed and find("x") == [1, 2]
         # An event sent while the add-ons load again waits, and reaches every one of them once (issue 34). One an
-        # add-on sends from its setup is held until all have loaded, and each is told it is ready before either.
+        # add-on sends from its setup is held until all have loaded, as it was when sent. Each add-on is told it is
+        # ready once, before anything else, whenever it is loaded.
         gate = sys.modules["opensing_check_gate"] = types.SimpleNamespace(started=threading.Event(), go=threading.Event(),
                                                                           sending=threading.Event(), got=[], emit=emit)
         hear = "    for e in ('ready', 'singer_joined'):\n        o.on(e, lambda s=None, e=e: g.got.append((o.name, (s or {}).get('singer', e), o.server)))\n"
-        for name, more in (("ear-a", "    g.emit('singer_joined', {'singer': 'Bob'})\n    g.started.set()\n    assert g.go.wait(5)\n"), ("ear-z", "")):
+        bob = "    x = {'singer': 'Bob'}\n    g.emit('singer_joined', x)\n    x['singer'] = 'Changed'\n    g.started.set()\n    assert g.go.wait(5)\n"
+        for name, more in (("ear-a", bob), ("ear-z", "")):
             (tmp / "addons" / name).mkdir()
             (tmp / "addons" / name / "addon.json").write_text(f'{{"name": "{name}", "api": 1}}')
             (tmp / "addons" / name / "addon.py").write_text("import opensing_check_gate as g\ndef setup(o):\n" + hear + more)
-        again = threading.Thread(target=reload)
+        again = threading.Thread(target=reload, daemon=True)  # daemons: a regression that deadlocks fails, not hangs
         again.start()
         assert gate.started.wait(5), "ear-a is loading, ear-z not yet"
-        sender = threading.Thread(target=lambda: (gate.sending.set(), emit("singer_joined", {"singer": "Ann", "singer_id": "g-ann"})))
+        sender = threading.Thread(target=lambda: (gate.sending.set(), emit("singer_joined", {"singer": "Ann", "singer_id": "g-ann"})), daemon=True)
         sender.start()
         assert gate.sending.wait(5)
         gate.go.set()
         again.join(5)
         sender.join(5)
-        assert not again.is_alive() and not sender.is_alive()
+        assert not again.is_alive() and not sender.is_alive(), "reload and emit deadlocked"
+        mine = lambda name: [what for who, what, server in gate.got if who == name and server == "http://127.0.0.1:1"]
         for name in ("ear-a", "ear-z"):
-            mine = [(what, server) for who, what, server in gate.got if who == name]
-            assert sorted(mine) == [(w, "http://127.0.0.1:1") for w in ("Ann", "Bob", "ready")], (name, mine)
-            assert mine.index(("ready", "http://127.0.0.1:1")) < mine.index(("Bob", "http://127.0.0.1:1")), mine
+            assert sorted(mine(name)) == ["Ann", "Bob", "ready"] and mine(name)[0] == "ready", (name, gate.got)
+        ready("http://127.0.0.1:1", {})  # said again: nobody is told twice
+        (tmp / "addons" / "ear-n").mkdir()
+        (tmp / "addons" / "ear-n" / "addon.json").write_text('{"name": "ear-n", "api": 1}')
+        (tmp / "addons" / "ear-n" / "addon.py").write_text("import opensing_check_gate as g\ndef setup(o):\n" + hear)
+        load()  # one added while a song is being made: told it is ready too
+        assert [mine(n).count("ready") for n in ("ear-a", "ear-z", "ear-n")] == [1, 1, 1], gate.got
+        for name in ("ear-a", "ear-z", "ear-n"):
             __import__("shutil").rmtree(tmp / "addons" / name)
             del loaded[name]
         del sys.modules["opensing_check_gate"]
