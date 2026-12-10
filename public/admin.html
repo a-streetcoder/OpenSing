@@ -1060,7 +1060,8 @@ const songRow = (s, more = true) => {
     gone.classList.add('danger');
     icons.append(icon('lists', 'Lists', () => pick(s), `Lists: ${full(s)}`),
       icon('again', 'Make again', () => { send({ type: 'remake', id: s.id }); say(`${s.title} will be made again. It plays as it is until then.`); }, `Make again: ${full(s)}`),
-      ...(!['cdg', 'video'].includes(s.lyrics)
+      // An add-on's maker ignores the choice, so it is only offered while songs are made on this computer.
+      ...(!['cdg', 'video'].includes(s.lyrics) && !state.machine?.makers?.some((x) => x.id === state.set.maker && x.ready)
         ? [s.duet
           ? icon('solo', 'Make as single singer', () => { send({ type: 'remake', id: s.id, duet: false }); say(`${s.title} will be made again as a single-singer song. It plays as it is until then.`); }, `Make ${full(s)} as a single singer`)
           : icon('duet', 'Make as duet', () => { send({ type: 'remake', id: s.id, duet: true }); say(`${s.title} will be made again as a duet. It plays as it is until then.`); }, `Make ${full(s)} as a duet`)]

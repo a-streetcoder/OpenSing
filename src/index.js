@@ -121,7 +121,7 @@ export default {
         let stats = {};
         try { stats = JSON.parse(text); } catch { /* none */ }
         const old = !!now && !['cdg', 'video'].includes(r.lyrics) && !(stats.maker >= now) && !(stats.maker === undefined && stats.models);
-        const duet = !!stats?.checks?.duet;
+        const duet = stats.duet === true; // make.py's checks: the singers were told apart
         return full ? { ...r, made_at, stats, old, ...(duet && { duet }) } : { ...r, ...(old && { old }), ...(duet && { duet }) };
       }));
     }
@@ -1040,6 +1040,10 @@ export class Party extends DurableObject {
       )
         .bind(...[m.id, title, artist, Number(m.duration) || 0, clean(m.lyrics, 20) || 'none', JSON.stringify(m.stats ?? {})], ...(made ? [made] : []))
         .run();
+      // The host asked for a duet, this computer tried (credited_duet), but couldn't tell the singers apart.
+      if (job?.duet === true && m.stats?.credited_duet && m.stats.duet !== true) {
+        for (const w of this.byRole('admin')) this.send(w, { type: 'note', text: `${title}: couldn't tell the two singers apart, so it stays a single-singer song.` });
+      }
       delete this.s.jobs[m.id];
       this.s.wishes = this.s.wishes.filter((w) => w.song !== m.id);
       for (const q of [...this.s.queue, this.s.current]) if (q?.song === m.id) Object.assign(q, { title, artist });
