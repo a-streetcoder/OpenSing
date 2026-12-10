@@ -74,7 +74,7 @@ step is one fixed method today.
 | Voice effects | Reverb, Echo, Retro, Bass, Treble | An **effect**: one more slider on every microphone | Built |
 | Effects on the whole mix | The shared reverb and echo | A **whole-mix effect** on all the voices together: a limiter, a reverb for everyone | Planned for 0.2.6 |
 | Effect presets | Six built-in | A **preset**, from code; as a pack with no code | Built; packs planned for 0.2.6 |
-| Sound cards | The first four inputs, the first two outputs | A card's **layout**: which inputs are microphones, where the voices go. Then a **driver**, for cards the sound library can't open | Layout built; driver in 2 |
+| Sound cards | The first four inputs, the first two outputs | A card's **layout**: which inputs are microphones, where the voices go. Then a **driver**, for cards the sound library can't open | Layout built; as a pack planned for 0.2.6; driver in 2 |
 | Where the song plays | This computer, a TV | An **output**: other speakers, other rooms | 3 |
 | Listening to the singer | Nothing | A **listener**: pitch, scoring, applause | 3 |
 
@@ -147,10 +147,11 @@ The reason add-ons exist: support what we don't own and haven't seen.
   0.2.6.
 - **File types that need making.** Today a file type hands over a finished song. Next, it can hand over music and
   words and let OpenSing take the singer out and time them.
-- **Sound cards.** First as packs: the driver, buffer and channels that work for a card, so a host with that card
-  gets a low delay without tuning. Then drivers, for devices the built-in library can't open.
-- **Packs**, as a kind of add-on with no code: presets and song lists, no warning to install, and an add-on can say
-  the oldest OpenSing it needs. Planned for 0.2.6. Sound-card settings in a pack next.
+- **Sound cards.** First as packs: the channels, buffer and rate that work for a card, so a host with that card
+  gets a low delay without tuning (the driver type stays the voice mix's choice). Planned for 0.2.6. Then drivers,
+  for devices the built-in library can't open.
+- **Packs**, as a kind of add-on with no code: presets, song lists and sound-card layouts, no warning to install, and
+  an add-on can say the oldest OpenSing it needs. Planned for 0.2.6.
 
 ### Stage 3: making songs, and where sound goes
 

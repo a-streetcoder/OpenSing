@@ -2,6 +2,17 @@
   "name": "OpenSing",
   "addons": [
     {
+      "name": "banana-desk",
+      "title": "Banana desk",
+      "description": "No code: the layout of a Focusrite Scarlett 2i2, for the voice mix. Its two front inputs are the microphones, the voices go out of outputs 1 and 2, and it opens with a low delay at 48 kHz. It knows the card by the name Scarlett 2i2, as a Mac shows it; on Windows the card is called Focusrite USB, so the usual settings are used there instead. On a Mac, make the Scarlett the system's sound output: the voices go to that device.",
+      "version": "1.0.0",
+      "pack": true,
+      "path": "addons/banana-desk",
+      "files": {
+        "addon.json": "b1e28eb810deebbd5dfe2facd7e4257392ac0bfdbb5718503b7e2279f3540e95"
+      }
+    },
+    {
       "name": "banana-limiter",
       "title": "Banana limiter",
       "description": "A limiter for everyone: when the whole bunch sings at once, the loudest moments are held under a ceiling, so the speakers don't crackle.",
