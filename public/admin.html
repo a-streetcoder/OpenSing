@@ -1691,10 +1691,12 @@ function show() {
   $('upNext').textContent = ready ? `Next: ${ready.singer}, ${ready.title}` : 'Nobody is ready to sing next.';
   showTime();
   // Known once the song has loaded on the TV.
-  $('duet').hidden = !p?.duet;
-  $('solo').hidden = !!p?.duet;
-  $('bvoxBox').hidden = !p?.bvox;
-  $('songMix').hidden = !['playing', 'paused'].includes(p?.phase); // duet and bvox are known once it plays
+  const curSong = cur && songs.find((s) => s.id === cur.song);
+  const hasLead = !['cdg', 'video'].includes(curSong?.lyrics);
+  $('duet').hidden = !hasLead || !p?.duet;
+  $('solo').hidden = !hasLead || !!p?.duet;
+  $('bvoxBox').hidden = !hasLead || !p?.bvox;
+  $('songMix').hidden = !hasLead || !['playing', 'paused'].includes(p?.phase); // duet and bvox are known once it plays
   if (cur) [gel.c, second(cur.colour)].forEach((c, n) => {
     $('duet').querySelectorAll('i')[n].style.setProperty('--c', c);
     $(`lead${n + 1}`).style.setProperty('--fill', c);
