@@ -19,7 +19,7 @@ rmSync(STATE, { recursive: true, force: true });
 execFileSync(process.execPath, [WRANGLER, 'd1', 'migrations', 'apply', 'opensing', '--local', '--persist-to', STATE], {
   env: { ...process.env, CI: '1' },
 });
-const dev = spawn(
+let dev = spawn(
   process.execPath,
   [WRANGLER, 'dev', '--ip', '127.0.0.1', '--port', String(PORT), '--inspector-port', '9239', '--persist-to', STATE, '--var', 'BREAK_SECONDS:2'],
   { stdio: 'ignore' },
@@ -837,6 +837,54 @@ try {
   await until(() => admin.state.player?.phase === 'locked', 'the new TV needs a click');
   tv2.ws.close();
   await until(() => admin.state.player === null, 'TV shown as closed');
+
+  // A song paused at 30 s comes back paused at 30 s after a restart, and an ordinary state message doesn't pause a playing song.
+  if (!admin.state.current) {
+    admin.send({ type: 'add', id: B, name: 'Ann' });
+    await until(() => admin.state.current, 'song ready for resume check');
+  }
+  admin.send({ type: 'play', qid: admin.state.current.qid, on: true });
+  await until(() => admin.state.playing, 'song playing before pause/restart');
+  const tv3 = await client({ role: 'tv', key: KEY });
+  await until(() => tv3.state, 'tv3 connected');
+  tv3.send({ type: 'pos', take: admin.state.take, pos: 30 });
+  admin.send({ type: 'play', qid: admin.state.current.qid, on: false });
+  await until(() => !admin.state.playing && admin.state.resumePos === 30, 'paused at 30 s');
+  const savedQid = admin.state.current.qid;
+  tv3.ws.close();
+  admin.ws.close();
+  if (process.platform === 'win32') execFileSync('taskkill', ['/PID', String(dev.pid), '/T', '/F'], { stdio: 'ignore' });
+  else dev.kill();
+  await sleep(500);
+  dev = spawn(
+    process.execPath,
+    [WRANGLER, 'dev', '--ip', '127.0.0.1', '--port', String(PORT), '--inspector-port', '9239', '--persist-to', STATE, '--var', 'BREAK_SECONDS:2'],
+    { stdio: 'ignore' },
+  );
+  for (let i = 0; ; i++) {
+    try {
+      if ((await fetch(`${BASE}/api/songs`, { headers: auth })).ok) break;
+    } catch {
+      // still starting
+    }
+    if (i > 200) assert.fail('restarted server did not answer');
+    await sleep(100);
+  }
+  const admin2 = await client({ role: 'admin', key: KEY });
+  await until(() => admin2.state, 'admin reconnected after restart');
+  assert.equal(admin2.state.current?.qid, savedQid, 'same song after restart');
+  assert.equal(admin2.state.playing, false, 'paused song comes back paused after restart');
+  assert.equal(admin2.state.resumePos, 30, 'paused song comes back at 30 s after restart');
+  admin2.send({ type: 'play', qid: admin2.state.current.qid, on: true });
+  await until(() => admin2.state.playing, 'song playing after resume');
+  const h2 = await client({ role: 'helper', key: KEY, fresh: false });
+  await until(() => h2.state, 'non-fresh helper connected');
+  admin2.send({ type: 'set', gap: 60 });
+  await until(() => admin2.state.set.gap === 60, 'ordinary state message processed');
+  assert.equal(admin2.state.playing, true, 'an ordinary state message does not pause a playing song');
+  h2.ws.close();
+  admin2.ws.close();
+
   console.log('All party checks passed');
 } catch (e) {
   failed = true;

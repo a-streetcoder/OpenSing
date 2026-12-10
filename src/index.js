@@ -173,11 +173,6 @@ export class Party extends DurableObject {
       ...ctx.storage.kv.get('state'),
     };
     this.lastPosSave = 0;
-    if (this.s.current && this.s.playing) {
-      // Quitting mid-song resumes paused at the saved position instead of auto-playing on launch.
-      this.s.playing = false;
-      ctx.storage.kv.put('state', this.s);
-    }
     this.s.set = { ...DEFAULTS, ...this.s.set };
     this.s.history ??= [];
     // The session guests join with its code. When requests are closed, only guests who have already joined get back in.
@@ -484,6 +479,8 @@ export class Party extends DurableObject {
           .map((f) => ({ ...f, name: f.name.replace('--', '.') })),
         makers: Array.isArray(m.makers) ? m.makers.slice(0, 10).filter((x) => /^[a-z0-9][a-z0-9-]{0,39}$/.test(x?.id)).map((x) => ({ id: x.id, label: clean(x.label, 30) || x.id, ready: x.ready !== false, why: clean(x.why, 120) })) : [] };
       this.ctx.storage.kv.put('machine', this.machine);
+      // A fresh launch of the helper starts paused so mid-song restarts wait for the host instead of auto-playing.
+      if (m.fresh && this.s.current && this.s.playing) this.s.playing = false;
       // A helper that starts in the middle of a song is told who is singing, so its add-ons know too.
       if (this.s.current && this.s.playing) this.send(ws, { type: 'event', name: 'song_started', data: this.entry(this.s.current) });
       this.toldQueue = null; // and what is in the queue, by commit() below
@@ -730,6 +727,14 @@ export class Party extends DurableObject {
     else this.play({ qid: this.s.current.qid, on: true });
   }
 
+  savePos(pos) {
+    this.s.resumePos = Math.max(0, Number.isFinite(pos) ? pos : 0);
+    if (Date.now() - this.lastPosSave >= 5000) {
+      this.lastPosSave = Date.now();
+      this.ctx.storage.kv.put('state', this.s);
+    }
+  }
+
   play(m) {
     if (!this.s.current || m.qid !== this.s.current.qid) return;
     if (!m.on && this.s.playing) {
@@ -762,18 +767,11 @@ export class Party extends DurableObject {
       // Just before a song starts, its position is a little below 0.
       const player = { phase: m.phase, take: m.take, pos: time(m.pos, -5), dur: time(m.dur), duet: m.duet === true, bvox: m.bvox === true, error: clean(m.error, 200), at: Date.now() };
       ws.serializeAttachment({ ...me, player });
-      if (this.s.current && m.take === this.s.take && m.phase === 'paused') {
-        this.s.resumePos = Math.max(0, player.pos);
-        this.ctx.storage.kv.put('state', this.s);
-      }
+      if (this.s.current && m.take === this.s.take && m.phase === 'paused') this.savePos(player.pos);
       this.broadcast();
     } else if (m.type === 'pos' && this.s.current && m.take === this.s.take && Number.isFinite(m.pos)) {
       // Silent position heartbeat for mid-song restart recovery: don't broadcast or snap the TV clock.
-      this.s.resumePos = Math.max(0, m.pos);
-      if (Date.now() - this.lastPosSave >= 5000) {
-        this.lastPosSave = Date.now();
-        this.ctx.storage.kv.put('state', this.s);
-      }
+      this.savePos(m.pos);
     } else if (m.type === 'ended') {
       // The take stops a repeated message from skipping the next song.
       if (this.s.current && m.take === this.s.take) this.advance(false);
@@ -841,8 +839,7 @@ export class Party extends DurableObject {
       this.commit();
     } else if (m.type === 'seek' && s.current && m.take === s.take && Number.isFinite(m.pos)) {
       const pos = Math.max(0, m.pos);
-      s.resumePos = pos;
-      this.ctx.storage.kv.put('state', s);
+      this.savePos(pos);
       for (const x of this.byRole('tv')) this.send(x, { type: 'seek', take: s.take, pos });
     } else if (m.type === 'set') {
       const { auto, gap } = s.set;
@@ -1096,8 +1093,7 @@ export class Party extends DurableObject {
     const me = this.who(ws);
     if (me?.role === 'tv' && me.player?.take === this.s.take && this.s.current && (me.player.phase === 'playing' || me.player.phase === 'paused')) {
       const pos = me.player.phase === 'playing' ? me.player.pos + (Date.now() - me.player.at) / 1000 : me.player.pos;
-      this.s.resumePos = Math.max(0, Number.isFinite(pos) ? pos : 0);
-      this.ctx.storage.kv.put('state', this.s);
+      this.savePos(pos);
     }
     this.broadcast();
   }
