@@ -75,6 +75,8 @@ try {
   assert.equal((await fetch(file, { method: 'PUT', body: 'sound', headers: auth })).status, 204);
   assert.equal(await (await fetch(file, { headers: auth })).text(), 'sound');
   assert.equal((await fetch(`${BASE}/api/files/${A}/other.txt`, { headers: auth })).status, 404);
+  assert.equal((await fetch(`${BASE}/api/files/${A}/lead1.m4a`, { headers: auth })).status, 404);
+  assert.equal((await fetch(`${BASE}/api/files/${A}/lead2.m4a`, { headers: auth })).status, 404);
 
   // Other sites can't connect, nor can a TV with the wrong key.
   const evil = await fetch(`${BASE}/api/party`, { headers: { Upgrade: 'websocket', Origin: 'https://evil.example' } }).catch(() => null);

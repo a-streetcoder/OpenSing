@@ -666,6 +666,7 @@ A song is a folder of files with fixed names. A store's `fetch` writes them, and
 | `lead.m4a` | The lead singer alone, the same length. The host can turn it up or down. With no singer to offer, write a silent track of the song's length. | Always |
 | `lyrics.json` | The words and when each is sung (below). | Always |
 | `bvox.m4a` | Backing vocals alone. | If the song has them |
+| `lead1.m4a`, `lead2.m4a` | The two singers separated for lines they sing together (optional). | Duets with shared lines |
 | `video.mp4` | A karaoke video's picture, H.264, without sound. Its sound is `backing.m4a`. | Karaoke videos |
 | `graphics.cdg` | A karaoke disc's lyric pictures (CD+G). | Karaoke discs |
 
