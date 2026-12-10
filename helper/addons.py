@@ -1658,6 +1658,8 @@ def check():
         assert ok and "the layout of sound cards named big desk" in lines[0] and len(sound_cards()) == 20, lines
         assert sound_cards()[0] == {"match": "big desk", "inputs": [9, 10, 11, 12], "outputs": [3, 4], "latency": None, "blocksize": 64, "rate": None, "from": "fruit"}
         good = {"match": "Desk", "latency": 0.005, "blocksize": 0, "rate": 44100}
+        (fruit / "addon.json").write_text(json.dumps({"name": "fruit", "api": 1, "pack": True, "sound_cards": [good]}))
+        assert try_out(fruit)[1] and sound_cards() == [{"match": "desk", "inputs": [], "outputs": [], "latency": 0.005, "blocksize": 0, "rate": 44100, "from": "fruit"}], sound_cards()
         for bad in ([{"inputs": [1]}], [{"match": "x", "driver": "ASIO"}], ["x"], [{"match": "x", "inputs": ["one"]}], [good, {"match": " "}], [good, {"match": 7}],
                     [good, {"match": "x", "rate": 0}], [good, {"match": "x", "rate": "fast"}], [good, {"match": "x", "latency": "lowest"}],
                     [good, {"match": "x", "latency": -1}], [good, {"match": "x", "blocksize": 64.5}], [good, {"match": "x", "blocksize": -64}]):
