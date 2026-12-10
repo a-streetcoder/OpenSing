@@ -792,6 +792,7 @@ function tab(name, focus) {
   }
   if (focus) $(`tab-${name}`).focus();
   store.set('adminTab', name);
+  if (name === 'addons' && typeof party !== 'undefined' && party) loadAddons();
 }
 function wire(t) {
   $(`tab-${t}`).onclick = () => tab(t);
@@ -2196,7 +2197,7 @@ refused = unlock($('unlock'), key, () => {
   if (!remote) startPreview(); // the TV page, like the sound, only opens on this computer
   party = connect(() => ({ role: 'admin', key }), receive, (up) => {
     say(up ? '' : 'Reconnecting…', true);
-    if (up) loadSongs(); else endSearch();
+    if (up) { loadSongs(); loadAddons(); } else endSearch();
     // Stuck on Reconnecting: the app starts its server again by itself, but the host gets the button too. (While the
     // server is away this page can't learn that the helper is off, which is what shows the button otherwise.)
     clearTimeout(downTimer);
