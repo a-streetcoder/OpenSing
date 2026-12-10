@@ -169,7 +169,8 @@ const preview = new URLSearchParams(location.search).has('preview');
 document.documentElement.classList.toggle('preview', preview);
 let party, refused, state = { queue: [], current: null, helper: false, playing: false, take: 0, rest: null, set: { sync: 0, screenDelay: 0 } };
 let length = 0, lines = [], shown = -2, loading = 0;
-let disc = null; // a karaoke disc's lyric pictures, for a song that has them and not our words
+let disc = null, discBg = ''; // a karaoke disc's lyric pictures, for a song that has them and not our words
+const discCtx = $('disc').getContext('2d'), discImg = discCtx.createImageData(300, 216);
 let film = false; // or a karaoke video, shown in time with the sound
 let phase = 'idle'; // idle, loading, playing, paused or error: what the player in admin is doing
 let myTake = null; // the take whose words this page has loaded
@@ -191,6 +192,7 @@ let heard = null; // { pos, at, running }: where the player's song was, and when
 const playerTime = () => (heard ? heard.pos + (heard.running ? (performance.now() - heard.at) / 1000 : 0) : 0);
 function stopMedia() {
   disc = null;
+  discBg = '';
   film = false;
   document.body.style.backgroundColor = '';
   $('disc').hidden = $('film').hidden = true;
@@ -343,12 +345,16 @@ function draw() {
   }
   if (disc) {
     const picture = disc.at(at + state.set.sync / 1000);
-    $('disc').hidden = false;
-    $('stage').classList.add('singing');
+    if ($('disc').hidden) {
+      $('disc').hidden = false;
+      $('stage').classList.add('singing');
+    }
     if (picture) {
       // Without the disc's empty border, which only makes the words smaller.
-      $('disc').getContext('2d').putImageData(new ImageData(picture, 300, 216), -6, -12);
-      document.body.style.backgroundColor = `rgb(${picture[0]}, ${picture[1]}, ${picture[2]})`;
+      discImg.data.set(picture);
+      discCtx.putImageData(discImg, -6, -12);
+      const bg = `rgb(${picture[0]}, ${picture[1]}, ${picture[2]})`;
+      if (bg !== discBg) { discBg = bg; document.body.style.backgroundColor = bg; }
     }
   }
   if (film) {
