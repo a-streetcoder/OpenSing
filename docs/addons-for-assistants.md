@@ -259,7 +259,8 @@ under Making songs in Settings and gets every new song while chosen.
 `opensing.sound_card("UMC1820", inputs=[9, 10], outputs=[3, 4])`. Data only, no functions. `match` is text in the
 card's name (any case). `inputs`: which input numbers are microphones, counted from 1, four at most (default: the
 first four). `outputs`: where the voices go (default 1 and 2). The rest are optional opening settings: `latency`
-("low", "high" or seconds), `blocksize` (samples; 0 lets the card choose), `rate` (Hz). It can't be tried without the
+("low", "high" or seconds), `blocksize` (samples; 0 lets the card choose), `rate` (Hz). Checked as it is given: `match` non-blank text, `latency` "low", "high" or seconds (above 0, up to 1), `blocksize` a
+whole number 0 to 8192, `rate` 8000 to 384000; anything else raises `opensing.Problem`. It can't be tried without the
 card: say so. It can't make a card work that the system's sound library can't open.
 
 ### `opensing.tv_look(css, logo=None)`: how the TV page looks

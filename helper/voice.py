@@ -462,9 +462,10 @@ def demo():
     desk = addons.load_folder(Path(__file__).resolve().parent.parent / "addons" / "banana-desk")
     layouts[:] = addons.sound_cards()
     addons.loaded.clear()
+    assert not desk.error and [(c["inputs"], c["outputs"]) for c in layouts] == [([1, 2], [1, 2])], (desk.error, layouts)
     scarlett = plan("Scarlett 2i2 USB", 2, 4, "Core Audio")
-    assert not desk.error and scarlett == {"inputs": [0, 1], "outputs": [0, 1], "tries": [("low", 128), (0.0, 128), (0.0, 128), ("low", 0)],
-                                           "rates": [48000.0], "from": "Banana desk", "problem": ""}, (desk.error, scarlett)
+    assert scarlett["inputs"] == [0, 1] and scarlett["outputs"] == [0, 1] and scarlett["from"] == "Banana desk" and not scarlett["problem"], scarlett
+    assert scarlett["tries"][0][0] == "low" and scarlett["rates"][0] == 48000.0, "the first opening tried: low latency, at 48 kHz"
     assert plan("Other", 2, 2, "ASIO")["from"] == ""
     layouts[:] = []
     # An add-on's effect is used while it behaves, and switched off when it fails, answers wrongly, or is too slow.

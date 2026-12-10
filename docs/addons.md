@@ -327,7 +327,8 @@ is wired, for anyone who has that card:
 - `inputs`: the input numbers that are microphones, counted from 1 as printed on the card, four at most.
 - `outputs`: the output numbers the voices go to.
 - `latency`, `blocksize`, `rate`, optional: what the card needs to open with a low delay, when the usual tries
-  don't manage it.
+  don't manage it. `latency` is `"low"`, `"high"` or seconds (up to 1), `blocksize` whole samples up to 8192 (0: the
+  card's own choice), `rate` Hz from 8000 to 384000. A layout outside these stops the add-on loading, with the reason.
 
 The Sound tab says when a layout is in use and which add-on it came from. One that names an input or output the card
 doesn't have is left unused. A card that the system's sound library can't open at all needs more than a layout: that

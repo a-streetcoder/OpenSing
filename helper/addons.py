@@ -249,8 +249,18 @@ class Addon:
         inputs: the card's input numbers that are microphones, counted from 1 as printed on it, four at most
         (without this, its first four). outputs: the output numbers the voices are sent to (without this, 1 and 2).
         latency, blocksize, rate: what the card needs to open with a low delay, if the usual tries don't work:
-        latency is "low", "high" or seconds; blocksize is samples, 0 for the card's own choice; rate is in Hz."""
-        self._cards.append({"match": str(match).lower(), "inputs": [int(n) for n in inputs or []][:4], "outputs": [int(n) for n in outputs or []][:8],
+        latency is "low", "high" or seconds; blocksize is samples, 0 for the card's own choice; rate is in Hz.
+        One that isn't right raises Problem, so the add-on (or pack) doesn't load and none of its layouts is used."""
+        number = lambda x: isinstance(x, (int, float)) and not isinstance(x, bool)
+        if not isinstance(match, str) or not match.strip():
+            raise Problem("A sound card's match must be text in the card's name")
+        if latency is not None and latency not in ("low", "high") and not (number(latency) and 0 < latency <= 1):
+            raise Problem("A sound card's latency must be \"low\", \"high\" or seconds, up to 1")
+        if blocksize is not None and not (isinstance(blocksize, int) and not isinstance(blocksize, bool) and 0 <= blocksize <= 8192):
+            raise Problem("A sound card's blocksize must be a whole number of samples, up to 8192 (0: the card's own choice)")
+        if rate is not None and not (number(rate) and 8000 <= rate <= 384000):
+            raise Problem("A sound card's rate must be in Hz, from 8000 to 384000")
+        self._cards.append({"match": match.lower(), "inputs": [int(n) for n in inputs or []][:4], "outputs": [int(n) for n in outputs or []][:8],
                             "latency": latency, "blocksize": blocksize, "rate": rate, "from": self.title})
 
     def guest_card(self, title, note="", fields=(), actions=()):
@@ -643,7 +653,7 @@ def pack(addon, about):
             raise Problem('A song list needs a "name", and "songs" of {"title", "artist"}')
         addon._lists.append({"pack": addon.name, "name": str(x["name"])[:40], "songs": songs})
     for card in list(about.get("sound_cards") or [])[:20]:  # the same as opensing.sound_card; the driver stays the voice mix's choice
-        if not isinstance(card, dict) or not str(card.get("match") or "").strip() or set(card) - {"match", "inputs", "outputs", "latency", "blocksize", "rate"}:
+        if not isinstance(card, dict) or "match" not in card or set(card) - {"match", "inputs", "outputs", "latency", "blocksize", "rate"}:
             raise Problem('A sound card needs a "match", and nothing but "inputs", "outputs", "latency", "blocksize" and "rate" besides')
         addon.sound_card(**card)
     return addon
@@ -1647,7 +1657,10 @@ def check():
         lines, ok = try_out(fruit)
         assert ok and "the layout of sound cards named big desk" in lines[0] and len(sound_cards()) == 20, lines
         assert sound_cards()[0] == {"match": "big desk", "inputs": [9, 10, 11, 12], "outputs": [3, 4], "latency": None, "blocksize": 64, "rate": None, "from": "fruit"}
-        for bad in ([{"inputs": [1]}], [{"match": "x", "driver": "ASIO"}], ["x"], [{"match": "x", "inputs": ["one"]}]):
+        good = {"match": "Desk", "latency": 0.005, "blocksize": 0, "rate": 44100}
+        for bad in ([{"inputs": [1]}], [{"match": "x", "driver": "ASIO"}], ["x"], [{"match": "x", "inputs": ["one"]}], [good, {"match": " "}], [good, {"match": 7}],
+                    [good, {"match": "x", "rate": 0}], [good, {"match": "x", "rate": "fast"}], [good, {"match": "x", "latency": "lowest"}],
+                    [good, {"match": "x", "latency": -1}], [good, {"match": "x", "blocksize": 64.5}], [good, {"match": "x", "blocksize": -64}]):
             (fruit / "addon.json").write_text(json.dumps({"name": "fruit", "api": 1, "pack": True, "sound_cards": bad}))
             assert try_out(fruit)[0][0].startswith("It didn't load") and not sound_cards(), bad
         # One made for a newer OpenSing says so, pack or code, instead of failing on what this one lacks.
