@@ -1090,7 +1090,7 @@ def adds(a):
         + ([f"the preset{'s' if len(a._presets) > 1 else ''} {', '.join(a._presets)} (in the Sound tab's preset list)" if len(a._presets) <= 3
             else f"{len(a._presets)} presets (in the Sound tab's preset list)"] if a._presets else []) \
         + ([f"{len(a._lists)} song list{'s' if len(a._lists) > 1 else ''} (under Songs)"] if a._lists else []) \
-        + ([f"{a._left_out} of them left out: too long to send"] if a._left_out else [])
+        + ([f"{a._left_out} song list{'s' if a._left_out > 1 else ''} {LEFT_OUT}"] if a._left_out else [])
 
 
 def newest(items, limit):
@@ -1104,19 +1104,32 @@ def newest(items, limit):
 
 
 HELLO_ROOM = 31_000  # characters of the helper's hello for its add-ons, leaving room for its own few inside 32,000
+LEFT_OUT = "left out: too long to send"  # on a pack's card, kept however short the hello must be
 
 
 def hello_parts():
-    """What the helper's hello says about the add-ons (helper.py adds the rest). If it is too long to send, the
-    longest lists of what an add-on adds are left off its card first."""
+    """What the helper's hello says about the add-ons (helper.py adds the rest). If it is too long to send: first the
+    longest lists of what an add-on adds are left off its card (but not how many of a pack's lists were left out),
+    then every card's title, note and error are cut short, and last whole cards are left out from the end, with one
+    entry ("-left-out", never an add-on's name) saying how many."""
     said = {"search": "on" if sources() else "", "stores": stores(), "makers": maker_list(), "now": now_buttons(),
             "guest": guest_cards(), "queue": queue_buttons(), "hostButtons": host_buttons(), "host": host_cards(),
             "request": request_fields(), "colours": colours(), "addons": report()}
-    # ponytail: measures the whole hello once per card dropped; fine for the hundred add-ons the check tries
-    for card in sorted(said["addons"].values(), key=lambda c: -len(json.dumps(c.get("adds", [])))):
-        if len(json.dumps(said)) <= HELLO_ROOM:
+    cards, fits = said["addons"], lambda: len(json.dumps(said)) <= HELLO_ROOM
+    total = len(cards)
+    # ponytail: measures the whole hello once per card changed; fine for the hundreds of add-ons the check tries
+    for card in sorted(cards.values(), key=lambda c: -len(json.dumps(c.get("adds", [])))):
+        if fits():
             break
-        card["adds"] = []
+        card["adds"] = [x for x in card.get("adds", []) if x.endswith(LEFT_OUT)]
+    if not fits():
+        for card in cards.values():
+            card.update({k: card[k][:n] for k, n in (("title", 40), ("note", 80), ("error", 80)) if isinstance(card.get(k), str)})
+    names = list(cards)
+    while not fits() and names:
+        del cards[names.pop()]
+        cards["-left-out"] = {"title": f"{total - len(names)} more add-ons", "version": "", "adds": [],
+                              "error": "Left out of this list: too much to send", "look": False}
     return said
 
 
@@ -1883,7 +1896,7 @@ def check():
         assert len(sent) <= PACK_ROOM and len(said) < 32_000, (len(sent), len(said))
         assert [x["pack"] for x in json.loads(sent)["lists"]] == ["small"] and all(a._left_out == 20 for a in bigs) and not small._left_out
         assert json.loads(said)["addons"]["small"]["adds"] == ["1 song list (under Songs)"]
-        assert "20 of them left out: too long to send" in report()["big-0"]["adds"] and "20 presets (in the Sound tab's preset list)" in report()["big-0"]["adds"]
+        assert "20 song lists left out: too long to send" in json.loads(said)["addons"]["big-0"]["adds"] and "20 presets (in the Sound tab's preset list)" in report()["big-0"]["adds"]
         # Lists that fill the room to the last character: as many fit as can, counted as json.dumps writes them.
         tight = Addon(tmp, {"name": "tight"})
         tight._lists = [{"pack": "tight", "name": f"{n:03}", "songs": [{"title": "Day-O", "artist": ""}]} for n in range(1000)]
@@ -1899,6 +1912,21 @@ def check():
             loaded[f"wordy-{n}"]._presets = {f"{k}" + "🍌" * 29: {"rev": 1} for k in range(3)}
         said = json.loads(sent_hello())
         assert len(sent_hello()) < 32_000 and any(c["adds"] for c in said["addons"].values()) and any(not c["adds"] for c in said["addons"].values())
+        # Many packs with long banana titles and lists too long to send: every card still says how many of its lists
+        # were left out, with titles cut short; with even more, whole cards go from the end and one entry says how many.
+        for count in (45, 400):
+            loaded.clear()
+            for n in range(count):
+                a = loaded[f"wide-{n}"] = Addon(tmp, {"name": f"wide-{n}", "title": "🍌" * 60})
+                a._presets = {f"{k}" + "🍌" * 29: {"rev": 1} for k in range(3)}
+                a._lists = [{"pack": a.name, "name": "🍌" * 40, "songs": [{"title": "🍌" * 150, "artist": "a" * 100}] * 500}]
+            parts = hello_parts()
+            assert len(json.dumps(parts)) <= HELLO_ROOM and len(sent_hello()) <= 32_000, (count, len(json.dumps(parts)))
+            told = json.loads(sent_hello())["addons"]
+            if count == 45:
+                assert all(c["adds"] == [f"1 song list {LEFT_OUT}"] and len(c["title"]) == 40 for c in told.values()), told["wide-0"]
+            else:
+                assert "-left-out" in told and told["-left-out"]["title"] == f"{count - len(told) + 1} more add-ons" and len(told) > 10, len(told)
         loaded.clear()
         loaded.update(before)
         # A maker and a sound card's layout, from an add-on made here.
