@@ -56,6 +56,9 @@ function runPython(args, input, onLine) {
 app.setAppUserModelId('OpenSing'); // its own taskbar button and icon, not Electron's
 // A test copy on another port (OPENSING_PORT) keeps its own settings, so it can run next to the real one.
 if (process.env.OPENSING_PORT) app.setPath('userData', `${app.getPath('userData')}-${process.env.OPENSING_PORT}`);
+// This run of OpenSing, for the helper and each card's button (helper/addons.py, Secrets): a keychain entry the host
+// refused isn't asked for again until the next run. Set here, not inherited: a restart of the app is a new run.
+process.env.OPENSING_SESSION = randomUUID();
 
 // Sound here starts without waiting for a click.
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
