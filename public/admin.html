@@ -2214,8 +2214,10 @@ async function voice(send = mics, got = null) { // got: an answer already asked 
   }
   addEffects(r.effects, r.presets, r.mixes);
   if (newBoot(r) && send !== mics && !r.on && mics.on) return voice(); // so they are turned back on
-  if (r.on) Object.assign(mics, { on: true, device: r.device, whole_fx: r.whole_fx ?? mics.whole_fx }, Object.fromEntries([...KNOBS, ...MICS.map((k) => `mute${k}`)].map((id) => [id, r[id] ?? mics[id]])));
-  else if (mics.on) { mics.on = false; store.set('mics', JSON.stringify(mics)); } // stopped or wouldn't start: off until the host turns them on
+  if (r.on) { // as the helper has them, kept: a card it went back to (another wouldn't start) is the one a fresh page asks for
+    Object.assign(mics, { on: true, device: r.device, whole_fx: r.whole_fx ?? mics.whole_fx }, Object.fromEntries([...KNOBS, ...MICS.map((k) => `mute${k}`)].map((id) => [id, r[id] ?? mics[id]])));
+    store.set('mics', JSON.stringify(mics));
+  } else if (mics.on) { mics.on = false; store.set('mics', JSON.stringify(mics)); } // stopped or wouldn't start: off until the host turns them on
   if (send === mics) micsProblem = ''; // the host acted: an older problem is done with
   const line = r.error && (send.on && !r.on ? `Couldn’t turn the microphones on: ${r.error}` : r.error);
   if (line && !micsProblem.includes(line)) micsProblem = micsProblem ? `${micsProblem} ${line}` : line; // kept until the host acts

@@ -1075,6 +1075,28 @@ try {
   assert.deepEqual([(await listed()).length, await inApp.js(`${helloRow}.querySelector('.list input[type=text]').value`), await inApp.text('addonNote-hello')],
     [100, 'one more', 'Words can have at most 100 items. Remove one first.'], 'a full list says so');
 
+  // A sound card that won't start: the voice mix goes back to the one that was working, and admin keeps that as the
+  // chosen card, so a page opened after the helper starts again asks for it, not for the one that failed. The voice
+  // mix here is a stand-in inside each page, answering what it is asked.
+  const voicePage = async (answer) => {
+    const p = await page(null, 1280, 800);
+    await p.cdp('Page.addScriptToEvaluateOnNewDocument', { source: `(() => { window.sent = []; const real = window.fetch;
+      window.fetch = (u, o) => !String(u).startsWith('http://127.0.0.1:8791') ? real(u, o) : (window.sent.push(JSON.parse(o.body)), Promise.resolve(new Response(JSON.stringify(
+        { devices: ['Desk', 'S4'], mics: 1, peaks: [0], effects: [], presets: {}, mixes: [], whole_fx: '', error: null, ...(${answer})(JSON.parse(o.body)) })))); })()` });
+    await p.cdp('Page.navigate', { url: `${BASE}/admin#key=${KEY}` });
+    return p;
+  };
+  const working = await voicePage(`(w) => ({ boot: 'first', on: true, device: 'Desk', error: w.device === 'S4' ? "S4 wouldn't start (an error). The microphones are back on Desk." : null })`);
+  await working.until(`document.getElementById('micsDevice').value === 'Desk'`);
+  await working.js(`(() => { const d = document.getElementById('micsDevice'); d.value = 'S4'; d.dispatchEvent(new Event('change')); return 1; })()`);
+  await working.until(`document.getElementById('micsNote').textContent.includes('back on Desk') && document.getElementById('micsDevice').value === 'Desk'`);
+  await working.cdp('Page.close');
+  const restarted = await voicePage(`(w) => ({ boot: 'again', on: !!w.on, device: w.on ? w.device : null })`);
+  await restarted.until(`window.sent.some((w) => w.on)`);
+  assert.equal(await restarted.js(`window.sent.find((w) => w.on).device`), 'Desk', 'the helper started again: the microphones come back on the card that worked');
+  await restarted.cdp('Page.close');
+  await admin.cdp('Page.bringToFront');
+
   for (const [w, h] of [[1100, 700], [800, 900], [390, 844]]) {
     await admin.cdp('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile: w < 500 });
     await sleep(300);

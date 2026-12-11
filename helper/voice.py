@@ -65,6 +65,7 @@ drivers = {}  # sound devices add-ons open themselves, by name
 STALL = 2.0  # seconds without a block from a driver before it counts as stopped, as a card that stopped would
 OPENING = 5.0  # seconds a driver may take to open, start or close
 seen, left, leaving = {}, "", threading.Lock()  # the cards last listed; what went wrong closing a driver, for the next answer
+working = None  # the card open now, and the settings it opened with, to go back to if another won't start
 BOOT = os.urandom(8).hex()  # in every answer: a new one tells the Sound tab the helper started again
 
 
@@ -227,6 +228,10 @@ def cards(again=False):
     return found | {name: (None, None, "driver") for name in drivers}
 
 
+class LaneTimeout(Exception):
+    """A driver's lane didn't answer in time: the driver may still be at work there."""
+
+
 class Lane:
     """One driver's own thread, kept for the run. Its open, start and close take turns there, so a close waits for a start
     still under way, and a driver that hangs holds up only itself: the voice mix waits OPENING seconds, then carries on."""
@@ -264,7 +269,7 @@ class Lane:
                 if not done["ready"].is_set():
                     done["gone"] = True
                     if wait:
-                        raise TimeoutError("it took too long to answer")
+                        raise LaneTimeout("it took too long to answer")
                     return None
         if "error" in done:
             raise done["error"]
@@ -272,6 +277,10 @@ class Lane:
 
 
 lanes = {}  # each driver's Lane, by its name
+
+
+class WontStart(RuntimeError):
+    """A card that refused every rate and buffer size tried, or a driver that raised (not one whose lane didn't answer)."""
 
 
 class Driven:
@@ -297,7 +306,7 @@ class Driven:
                 raise ValueError("its latency must be seconds, from 0 to 1")
         except Exception as e:
             close = self.close()  # one that opens late is closed when it does
-            raise RuntimeError(f"{self.name} didn't start: {e}" + (f". {close}" if close else "")) from e
+            raise (RuntimeError if isinstance(e, LaneTimeout) else WontStart)(f"{self.name} didn't start: {e}" + (f". {close}" if close else "")) from e
 
     def block(self, heard, out, *rest):
         if not self.retired and not self.why:
@@ -315,7 +324,7 @@ class Driven:
         try:
             self.lane.call(lambda: self.own.start())
         except Exception as e:  # the voice mix closes it, as it does a card that won't start
-            raise RuntimeError(f"{self.name} didn't start: {e}") from e
+            raise (RuntimeError if isinstance(e, LaneTimeout) else WontStart)(f"{self.name} didn't start: {e}") from e
         self.last = time.monotonic()  # the wait for its first block starts now
 
     @property
@@ -430,8 +439,9 @@ def close():
     return problem or ""
 
 
-def open_card(name, card):
-    global stream, opened
+def open_card(name, card, kept=None):
+    """kept: the rate, latency and buffer size it opened with before, to open it with those only."""
+    global stream, opened, working
     close()
     mic, speakers, api = card
     global count, added, layout
@@ -462,30 +472,55 @@ def open_card(name, card):
         out[:] = 0
         out[:, outs] = np.clip(voice, -1, 1)[:, None]  # the same in each of the outputs the voices go to
 
+    def ready():  # the effects, at the rate it opened at, before it starts
+        nonlocal hall, repeat, tones, radios
+        global added
+        hall, repeat = Hall(stream.samplerate), Repeat(stream.samplerate)
+        tones = [(Tone(stream.samplerate, False), Tone(stream.samplerate, True)) for _ in range(mics)]
+        radios = [Radio(stream.samplerate) for _ in range(mics)]
+        added = [[Extra(e, stream.samplerate) for e in extras] for _ in range(mics)]
+        pick()
+
     if driver:  # the add-on opens it, at the rate it chooses
         stream = Driven(driver, play)
+        marked = set(broken)
+        try:
+            ready()
+            stream.start()
+        except Exception:
+            for fx in set(broken) - marked:  # as for a card: an effect that failed here may work on the next one opened
+                broken.pop(fx, None)
+            raise
     else:
         tries = layout["tries"]
         # The rate the card says it uses, then the two usual ones: a virtual card (Voicemeeter) named one it refused.
         rates = list(dict.fromkeys(layout["rates"] + [sd.query_devices(speakers)["default_samplerate"], 48000.0, 44100.0]))
         problem = None
-        for rate, (latency, pieces) in [(r, t) for r in rates for t in tries]:
+        # Opening and starting can each fail (a card's driver may refuse only at the start): either way, the next is tried.
+        for kept in [kept] if kept else [(r, *t) for r in rates for t in tries]:
+            rate, latency, pieces = kept
             try:
                 stream = sd.Stream(device=(mic, speakers), samplerate=rate, channels=(max(ins) + 1, max(outs) + 1), dtype="float32",
                                    latency=latency, blocksize=pieces, callback=play,
                                    extra_settings=sd.WasapiSettings(auto_convert=True) if api == "Windows WASAPI" else None)
+            except sd.PortAudioError as e:
+                problem = problem or e
+                continue
+            marked = set(broken)
+            try:
+                ready()
+                stream.start()
                 break
             except sd.PortAudioError as e:
                 problem = problem or e
+                with contextlib.suppress(Exception):
+                    stream.close()
+                stream = None
+                for fx in set(broken) - marked:  # an effect that failed at this rate may work at the next
+                    broken.pop(fx, None)
         else:
-            raise problem
-    hall, repeat = Hall(stream.samplerate), Repeat(stream.samplerate)
-    tones = [(Tone(stream.samplerate, False), Tone(stream.samplerate, True)) for _ in range(mics)]
-    radios = [Radio(stream.samplerate) for _ in range(mics)]
-    added = [[Extra(e, stream.samplerate) for e in extras] for _ in range(mics)]
-    pick()
-    stream.start()
-    opened = name
+            raise WontStart(f"{name} wouldn't start ({problem}).")
+    opened, working = name, (name, card, None if driver else kept)
 
 
 def apply(want):
@@ -507,6 +542,7 @@ def apply(want):
             why = getattr(stream, "why", "")  # an add-on's driver says why
             error = said(f"The sound card stopped{': ' + why if why else ''}. Turn the microphones on again.", close())
         found = cards(again=not stream)
+        back = working if stream else None  # the card that is working, if another won't start
         if "on" in want:
             if not want["on"]:
                 error = said(error, close())
@@ -520,7 +556,16 @@ def apply(want):
                 if name != opened and busy():  # a driver at work may be inside the sound library: nothing opens until it is done
                     error = said(error, f"{busy()} is still busy. Try again in a moment.")
                 elif name != opened:
-                    open_card(name, found[name])
+                    try:
+                        open_card(name, found[name])
+                    except WontStart as e:  # closed first: a driver may then still be busy, and nothing opens until it is done
+                        error = said(error, str(e), close())
+                        if back and not busy():
+                            try:
+                                open_card(*back)
+                                error = said(error, f"The microphones are back on {back[0]}.")
+                            except Exception as again:
+                                error = said(error, f"{back[0]} didn't open again either: {again}", close())
     except Exception as e:  # the cards found are still listed, so another can be chosen
         error = said(error, str(e), close())
     global left
@@ -714,12 +759,28 @@ def demo():
 
         def close(self):
             self.active = False
+
+    class Card:  # a card's stream, opened by the sound library: start fails as its device's "refuses" says
+        def __init__(self, device, samplerate, latency, blocksize, **more):
+            self.device, self.samplerate, self.latency, self.active, self.closed = devices[device[0]], samplerate, 0.01, False, False
+            self.name, self.kept = self.device["name"], (samplerate, latency, blocksize)
+
+        def start(self):
+            if self.device["refuses"](self.samplerate):
+                raise OSError("Error starting stream: Internal PortAudio error [PaErrorCode -9986]")
+            self.active = True
+
+        def close(self):
+            self.active, self.closed = False, True
     every = []
     remember = lambda **kw: every.append(Speakers(**kw)) or every[-1]
+    native = []
     looks, hostapis, devices = [], [], []  # each time the sound library is asked for its cards; what it has
     sd = types.SimpleNamespace(query_hostapis=lambda: hostapis, default=types.SimpleNamespace(hostapi=0), _terminate=lambda: None, _initialize=lambda: None,
-                               query_devices=lambda *a, kind=None: {"default_samplerate": 48000.0, "max_output_channels": 1} if kind else (looks.append(1), devices)[1],
-                               OutputStream=remember, PortAudioError=OSError)
+                               query_devices=lambda *a, kind=None: {"default_samplerate": 48000.0, "max_output_channels": 1} if kind
+                               else devices[a[0]] if a else (looks.append(1), devices)[1],
+                               OutputStream=remember, Stream=lambda **kw: native.append(Card(**kw)) or native[-1], WasapiSettings=lambda **kw: None,
+                               PortAudioError=OSError)
     sys.modules["sounddevice"], STALL, OPENING = sd, 1.0, 1.0
     finished = lambda check: any(check() or time.sleep(0.05) for _ in range(100))  # waits up to 5 seconds for it
     try:
@@ -759,6 +820,9 @@ def demo():
                     raise OSError("stuck")
         made, go, hold, shut = {}, threading.Event(), threading.Event(), threading.Event()
 
+        def refuse():
+            raise OSError("no start")
+
         def driver(name, **kw):
             return {"name": name, "inputs": 1, "outputs": 2, "open": lambda callback: made.setdefault(name, Fake(callback, **kw))}
         late = types.SimpleNamespace(closed=False, samplerate=48000.0, close=lambda: setattr(late, "closed", True))
@@ -767,12 +831,15 @@ def demo():
                    "Odd": driver("Odd", rate=5.0), "Fails": driver("Fails", heard=np.ones((480, 0), np.float32), close_fails=True),
                    "Late": driver("Late", wait=go, close_fails=True), "Laggy": driver("Laggy", latency=1e308),
                    "Sticky": driver("Sticky", close_fails=True), "Fine": driver("Fine", latency=0.02),
-                   "Slow to close": driver("Slow to close", close_wait=shut), "Spare": driver("Spare")}
+                   "Slow to close": driver("Slow to close", close_wait=shut), "Spare": driver("Spare"),
+                   "Throws": {**driver("Throws"), "open": lambda callback: types.SimpleNamespace(samplerate=48000.0, start=refuse, close=lambda: None)}}
         said = apply({"on": True, "device": "Raises"})
         assert said["error"] == "Raises didn't start: division by zero" and not said["on"] and said["devices"] == list(drivers), said
         # While one hangs, nothing is opened and the sound library isn't asked anything: a card it listed before stays.
         hostapis.append({"name": "Windows WASAPI", "default_output_device": 0, "devices": [0]})
-        devices.append({"name": "Desk", "hostapi": 0, "max_input_channels": 2, "max_output_channels": 2})
+        # Desk refuses to start at 44.1 kHz, the rate it says it uses, and starts at 48.
+        devices.append({"name": "Desk", "hostapi": 0, "max_input_channels": 2, "max_output_channels": 2, "default_samplerate": 44100.0,
+                        "refuses": lambda rate: rate == 44100.0})
         assert apply({})["devices"] == ["Desk", *drivers]
         said = apply({"on": True, "device": "Hangs"})
         assert said["error"] == "Hangs didn't start: it took too long to answer. Hangs is still busy, and is closed once it answers." and not said["on"], said
@@ -813,6 +880,57 @@ def demo():
         assert finished(lambda: made["Late"].closed) and len(made["Late"].outs) == 3 and not np.concatenate(made["Late"].outs).any()
         assert finished(lambda: not lanes["Late"].busy()) and apply({})["error"] == "Late didn't close: stuck.", "its close failed after: the next answer says so"
         assert apply({})["error"] is None, "once"
+        # From a driver that works, one that raises opening or starting (or answers wrongly) gives the microphones back
+        # to it. One that takes too long doesn't: its lane is busy, so nothing opens until it is done.
+        assert apply({"on": True, "device": "Fine"})["on"]
+        # Its own TimeoutError, raised at once, is a failure like any other. An effect that failed with the one that
+        # wouldn't start isn't switched off for the one the microphones go back to.
+        drivers["Own timeout"] = {"name": "Own timeout", "open": lambda play: (_ for _ in ()).throw(TimeoutError("no answer from the box")), "inputs": 1, "outputs": 2}
+        once = []
+
+        def first_fails(rate):  # made first for Throws, which then won't start
+            once.append(rate)
+            return 1 / 0 if len(once) == 1 else lambda x, amount: x * 0.5
+        extras[:] = [{"id": "fx-once", "label": "Once", "tip": "", "create": first_fails, "broken": broken}]
+        levels["fx-once1"] = 1.0
+        for device, why in (("Throws", "no start"), ("Raises", "division by zero"), ("Odd", "its samplerate must be 8000 to 384000 Hz, not 5"),
+                            ("Own timeout", "no answer from the box")):
+            said = apply({"on": True, "device": device})
+            assert said["on"] and said["device"] == "Fine" and said["error"] == f"{device} didn't start: {why}. The microphones are back on Fine.", said
+        assert "fx-once" not in broken and np.allclose(added[0][0](block, 1.0), block * 0.5), broken
+        extras[:] = []
+        del levels["fx-once1"]
+        stuck = threading.Event()
+        drivers["Stuck"] = {"name": "Stuck", "open": lambda play: (stuck.wait(5), late)[1], "inputs": 1, "outputs": 2}
+        said = apply({"on": True, "device": "Stuck"})
+        assert not said["on"] and said["error"] == "Stuck didn't start: it took too long to answer. Stuck is still busy, and is closed once it answers.", said
+        stuck.set()
+        assert finished(lambda: not lanes["Stuck"].busy())
+        assert not apply({"on": False})["on"]
+        # A card that opens but won't start (a Traktor S4 on a Mac): the next settings are tried, and each one that
+        # opened is closed. Desk starts at the next rate after refusing its own. An add-on's effect that can't be made at
+        # the rate refused is made again at the next, and works there.
+        extras[:] = [{"id": "fx-rate", "label": "Rate", "tip": "", "create": lambda rate: 1 / 0 if rate == 44100.0 else lambda x, amount: x * 0.5, "broken": broken}]
+        levels["fx-rate1"] = levels["fx-rate2"] = 1.0
+        said = apply({"on": True, "device": "Desk"})
+        assert said["on"] and said["device"] == "Desk" and not said["error"], said
+        assert [c.kept for c in native] == [(44100.0, 0.0, 128), (44100.0, 0.0, 128), (44100.0, "low", 0), (48000.0, 0.0, 128)], [c.kept for c in native]
+        assert all(c.closed for c in native[:3]) and native[3].active
+        assert "fx-rate" not in broken and np.allclose(added[0][0](block, 1.0), block * 0.5), broken
+        extras[:] = []
+        del levels["fx-rate1"], levels["fx-rate2"]
+        # S4 refuses every one: the Sound tab says so, and Desk is back on, opened once, with the settings it had.
+        hostapis[0]["devices"].append(1)
+        devices.append({"name": "S4", "hostapi": 0, "max_input_channels": 4, "max_output_channels": 4, "default_samplerate": 48000.0, "refuses": lambda rate: True})
+        native.clear()
+        said = apply({"on": True, "device": "S4"})
+        assert said["on"] and said["device"] == "Desk" and said["error"] == "S4 wouldn't start (Error starting stream: Internal PortAudio error "             "[PaErrorCode -9986]). The microphones are back on Desk.", said
+        assert [c.name for c in native] == ["S4"] * 6 + ["Desk"] and all(c.closed for c in native[:6]), [c.name for c in native]
+        assert native[-1].kept == (48000.0, 0.0, 128) and native[-1].active
+        # With nothing working before, they stay off, with the message.
+        assert not apply({"on": False})["on"]
+        said = apply({"on": True, "device": "S4"})
+        assert not said["on"] and said["error"].startswith("S4 wouldn't start (") and not any(c.active for c in native), said
     finally:
         sd, STALL, OPENING, drivers = real_sd, real_stall, real_opening, {}
         sys.modules["sounddevice"] = real_sd
