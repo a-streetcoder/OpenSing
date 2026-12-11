@@ -164,7 +164,7 @@
   #now { padding: 14px 18px; background: var(--gel); color: #000; border: 3px solid #000; box-shadow: 6px 6px 0 var(--pale); overflow-wrap: anywhere; transition: background-color .3s; }
   #now b { display: block; font: 850 clamp(1.6rem, 2.6vw, 2.4rem)/1.05 var(--display); font-stretch: 90%; }
   #now span { display: block; margin-top: 4px; font-weight: 600; }
-  .bar { height: 10px; background: var(--line); overflow: hidden; }
+  .bar { height: 10px; background: var(--line); overflow: hidden; touch-action: pan-y; }
   #bar { height: 14px; cursor: pointer; touch-action: none; }
   .bar i { display: block; height: 100%; background: var(--gel); transform-origin: left; transform: scaleX(0); }
   #time { display: flex; justify-content: space-between; gap: 12px; margin-top: 6px; font-weight: 600; font-variant-numeric: tabular-nums; }
@@ -1865,6 +1865,16 @@ $('gapUp').onclick = () => setGap(30);
   };
   $('bar').onpointerdown = (e) => {
     if (e.button !== 0 || !state?.player?.dur) return;
+    if (e.pointerType === 'touch') {
+      const rect = $('bar').getBoundingClientRect();
+      const dur = state.player.dur;
+      const cur = state.player.phase === 'playing' ? state.player.pos + (performance.now() - heard) / 1000 : state.player.pos;
+      const thumbX = rect.left + Math.max(0, Math.min(1, cur / dur)) * rect.width;
+      if (Math.abs(e.clientX - thumbX) > 32) return;
+      seeking = true;
+      $('bar').setPointerCapture(e.pointerId);
+      return;
+    }
     seeking = true;
     $('bar').setPointerCapture(e.pointerId);
     sendSeek(e.clientX, true);
@@ -1883,10 +1893,36 @@ $('gapUp').onclick = () => setGap(30);
     send({ type: 'seek', take: state.take, pos: Math.max(0, Math.min(state.player.dur - 0.5, curPos + step)) });
   };
 }
+// Ignore accidental touch taps away from the slider thumb (e.g. while scrolling on mobile).
+const lockOffThumb = (el, clientX) => {
+  if (!(el instanceof HTMLInputElement) || el.type !== 'range') return false;
+  const min = Number(el.min || 0), max = Number(el.max || 100), val = Number(el.value || 0);
+  const rect = el.getBoundingClientRect();
+  const thumbX = rect.left + ((val - min) / Math.max(1e-9, max - min)) * rect.width;
+  if (Math.abs(clientX - thumbX) > 24) {
+    el.dataset.lock = el.value;
+    return true;
+  }
+  delete el.dataset.lock;
+  return false;
+};
+document.addEventListener('touchstart', (e) => {
+  if (e.touches.length === 1) lockOffThumb(e.target, e.touches[0].clientX);
+}, { passive: true, capture: true });
+document.addEventListener('pointerdown', (e) => {
+  if (e.pointerType === 'touch' && lockOffThumb(e.target, e.clientX)) e.preventDefault();
+}, true);
+for (const ev of ['touchend', 'touchcancel', 'pointerup', 'pointercancel']) {
+  document.addEventListener(ev, (e) => {
+    if (e.target instanceof HTMLInputElement && e.target.type === 'range') delete e.target.dataset.lock;
+  }, true);
+}
 for (const id of Object.keys(UNITS)) {
   $(id).oninput = () => {
+    const el = $(id);
+    if (el.dataset.lock !== undefined) { el.value = el.dataset.lock; return; }
     moved[id] = performance.now();
-    mixing[id] = +$(id).value;
+    mixing[id] = +el.value;
     showMix();
     mixTimer ??= setTimeout(() => {
       send({ type: 'set', ...mixing });
