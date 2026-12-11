@@ -2059,7 +2059,9 @@ window.opensing?.whatsNew().then((w) => {
   $('whatsNewList').replaceChildren(...w.notes.flatMap((n) => {
     const list = el('ul');
     list.append(...n.lines.map((line) => el('li', line)));
-    return w.notes.length > 1 ? [el('h3', n.version), list] : [list];
+    // Thanks to the release's contributors, under its notes (public/changes.json "thanks").
+    const thanks = n.thanks?.length ? [el('h3', w.notes.length > 1 ? `Thanks, ${n.version}` : 'Thanks'), ...n.thanks.map((t) => el('p', t))] : [];
+    return [...(w.notes.length > 1 ? [el('h3', n.version)] : []), list, ...thanks];
   }));
   $('whatsNew').hidden = false;
 });
