@@ -91,6 +91,11 @@ def singers_of(info):
     return singers
 
 
+def tagged(artist):
+    """A music-folder file's artist tag, such as "RAYE feat. Al Green", as credits: it has nothing else to go by."""
+    return {"artist": re.sub(r"\s+[(\[]?(?:feat|ft|featuring)\.?\s+", ", ", artist, flags=re.I).strip("()[] ")}
+
+
 def is_duet(info):
     """More than one credited singer. Known before the voices are separated, unlike who sings each line."""
     return len(singers_of(info)) > 1
@@ -1027,7 +1032,7 @@ def make(folder, progress, original, info=None, title="", artist="", duet=None, 
     lap("audio")
 
     force_duet = duet is True
-    duet = False if duet is False else (force_duet or is_duet(info))
+    duet = False if duet is False else (force_duet or is_duet(info or tagged(artist)))
     duration = split(wav, folder, progress)
     lap("separate")
 
@@ -1112,6 +1117,8 @@ def check():
     assert singers_in_lead(loud, quiet, rate, [{"t": 0, "e": 10, "who": 0}]), "a singer with no lines alone"
     assert is_duet({"artists": ["Gigi D'Alessio", "Anna Tatangelo"]})
     assert not is_duet({"artists": ["Queen", "Queen"]}) and not is_duet({})
+    assert is_duet(tagged("RAYE feat. Al Green")) and is_duet(tagged("Mina, Celentano")) and is_duet(tagged("Eminem (ft. Rihanna)"))
+    assert not is_duet(tagged("Earth, Wind & Fire")) and not is_duet(tagged("Sublime")) and not is_duet(tagged(""))
     assert not is_duet({"artists": ["http://www.example.com/", "Frank Sinatra"]})
     assert not is_duet({"artists": ["Idina Menzel", "Disney"]})
     assert is_duet({"artists": ["Adriano Celentano, Mina, MinaCelentano"]}) and is_duet({"artists": ["Prince", "Princess Nokia"]})
