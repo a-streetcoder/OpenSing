@@ -1,7 +1,8 @@
 {
   "name": "banana-mic",
   "title": "Banana mic",
-  "description": "A pretend microphone that sings a short tune, for trying the voice mix and its effects without a microphone. Choose Banana mic (pretend) in the Sound tab and turn the microphones on: the tune plays through this computer's usual speakers, with the effects you set.",
+  "description": "Needs OpenSing 0.2.6. A pretend microphone that sings a short tune, for trying the voice mix and its effects without a microphone. Choose Banana mic (pretend) in the Sound tab and turn the microphones on: the tune plays through this computer's usual speakers, with the effects you set.",
   "version": "1.0.0",
+  "opensing": "0.2.6",
   "api": 1
 }

@@ -1,7 +1,8 @@
 {
   "name": "banana-folders",
   "title": "Banana folders",
-  "description": "A folder and a list on one card. Pick a folder and list a few words; on Save its card counts the bananas in the folder (the music files) and says which of your words are in their names.",
+  "description": "Needs OpenSing 0.2.6. A folder and a list on one card. Pick a folder and list a few words; on Save its card counts the bananas in the folder (the music files) and says which of your words are in their names.",
   "version": "1.0.0",
+  "opensing": "0.2.6",
   "api": 1
 }

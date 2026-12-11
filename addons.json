@@ -4,44 +4,44 @@
     {
       "name": "banana-desk",
       "title": "Banana desk",
-      "description": "No code: the layout of a Focusrite Scarlett 2i2, for the voice mix. Its two front inputs are the microphones, the voices go out of outputs 1 and 2, and it opens with a low delay at 48 kHz. It knows the card by the name Scarlett 2i2, as a Mac shows it; on Windows the card is called Focusrite USB, so the usual settings are used there instead. On a Mac, make the Scarlett the system's sound output: the voices go to that device.",
+      "description": "Needs OpenSing 0.2.6. No code: the layout of a Focusrite Scarlett 2i2, for the voice mix. Its two front inputs are the microphones, the voices go out of outputs 1 and 2, and it opens with a low delay at 48 kHz. It knows the card by the name Scarlett 2i2, as a Mac shows it; on Windows the card is called Focusrite USB, so the usual settings are used there instead. On a Mac, make the Scarlett the system's sound output: the voices go to that device.",
       "version": "1.0.0",
       "pack": true,
       "path": "addons/banana-desk",
       "files": {
-        "addon.json": "b1e28eb810deebbd5dfe2facd7e4257392ac0bfdbb5718503b7e2279f3540e95"
+        "addon.json": "852a4d48bc993ca96e1b2b3813229da486b7e3672a3a07f509135d0cf6e8d3f0"
       }
     },
     {
       "name": "banana-folders",
       "title": "Banana folders",
-      "description": "A folder and a list on one card. Pick a folder and list a few words; on Save its card counts the bananas in the folder (the music files) and says which of your words are in their names.",
+      "description": "Needs OpenSing 0.2.6. A folder and a list on one card. Pick a folder and list a few words; on Save its card counts the bananas in the folder (the music files) and says which of your words are in their names.",
       "version": "1.0.0",
       "path": "addons/banana-folders",
       "files": {
-        "addon.json": "d174f30ba766acf3d9795e556576a126878a2a962c7454c2b98a681d654e017d",
+        "addon.json": "66575d7b95fa4a0f9baf7f760b39e2ae64911cb97d527910465e37a210c32656",
         "addon.py": "e92d63556166a360864194f399e2f1e5f644bbf85df6def6cdd3da413f5fa0b4"
       }
     },
     {
       "name": "banana-limiter",
       "title": "Banana limiter",
-      "description": "A limiter for everyone: when the whole bunch sings at once, the loudest moments are held under a ceiling, so the speakers don't crackle.",
+      "description": "Needs OpenSing 0.2.6. A limiter for everyone: when the whole bunch sings at once, the loudest moments are held under a ceiling, so the speakers don't crackle.",
       "version": "1.0.1",
       "path": "addons/banana-limiter",
       "files": {
-        "addon.json": "1951c7d85c56bfce1700efad5208f22e6f7be38c4fc4a0aab3ca430755cb0b61",
+        "addon.json": "315ac2f985d9a24b4684fd67261e947461db1611715c2bed855583f2b37dd411",
         "addon.py": "780ab7c78322a926d61257b789f945f773183a142316058656f57a7f0c02922a"
       }
     },
     {
       "name": "banana-mic",
       "title": "Banana mic",
-      "description": "A pretend microphone that sings a short tune, for trying the voice mix and its effects without a microphone. Choose Banana mic (pretend) in the Sound tab and turn the microphones on: the tune plays through this computer's usual speakers, with the effects you set.",
+      "description": "Needs OpenSing 0.2.6. A pretend microphone that sings a short tune, for trying the voice mix and its effects without a microphone. Choose Banana mic (pretend) in the Sound tab and turn the microphones on: the tune plays through this computer's usual speakers, with the effects you set.",
       "version": "1.0.0",
       "path": "addons/banana-mic",
       "files": {
-        "addon.json": "377cb24cda38ea0e9846f15570764247b8d4e4afc5738c6b3e3b3c369a986924",
+        "addon.json": "f7b231a7904537ff3b2fb29a0785d33907b7bcdac7f48e6c3ce56406fdbd5cd3",
         "addon.py": "5c4f900488b109c67f3fc642559d7360021eda99635db2011aa1f4d905cc869b"
       }
     },
@@ -82,11 +82,11 @@
     {
       "name": "banana-words",
       "title": "Banana words",
-      "description": "Songs with their words next to them: an audio file and a .txt file of the same name, one line of the song per line. OpenSing takes the singer out and times those words, instead of looking the words up.",
+      "description": "Needs OpenSing 0.2.6. Songs with their words next to them: an audio file and a .txt file of the same name, one line of the song per line. OpenSing takes the singer out and times those words, instead of looking the words up.",
       "version": "1.0.1",
       "path": "addons/banana-words",
       "files": {
-        "addon.json": "d4412c60c8399e1740863771622826d553eff3abc55527c02f29c2da4cbeca55",
+        "addon.json": "b8ce9d7c90555f1e01fae3a1adc298d76b06576fd256b19ca7a8af1301cd2c93",
         "addon.py": "e5458223d3d7a62615a046c826f1732dd3b15ce81dfbdc10ec80f87445f8fec1"
       }
     },
