@@ -1450,6 +1450,7 @@ const addonNotes = {};
 // What the host changed on a card and hasn't saved, by "add-on.field" (and "add-on.field typing" for a list's new item
 // not added yet): kept through redraws until one of the card's buttons works.
 const cardDrafts = {};
+const forgetDrafts = (name) => { for (const k of Object.keys(cardDrafts)) if (k.startsWith(`${name}.`)) delete cardDrafts[k]; };
 async function loadAddons() {
   if (!inApp) return;
   addonList = (await window.opensing.addons.list()) ?? addonList;
@@ -1508,6 +1509,11 @@ function showAddons() {
     const inputs = (l?.fields ?? []).map((f) => {
       const key = `${a.name}.${f.name}`, was = Object.hasOwn(cardDrafts, key) ? cardDrafts[key] : status.values?.[f.name];
       let box;
+      if (f.kind === 'list' && l.tooLong?.includes(f.name)) { // too long to send here: shown as such, and not sent back
+        const field = part('div', { className: 'list' }, part('strong', { textContent: f.label ?? f.name }), part('p', { className: 'note', textContent: 'This list is too long to show here.' }));
+        field.dataset.advanced = f.advanced ? '1' : '';
+        return field;
+      }
       if (f.kind === 'list') {
         // Its items are kept as JSON in a hidden box, so they are kept and sent like any other field's value.
         box = part('input', { type: 'hidden', name: f.name });
@@ -1564,12 +1570,13 @@ function showAddons() {
       input.dataset.advanced = f.advanced ? '1' : '';
       return input;
     });
-    const boxes = inputs.map((i) => i.querySelector('[data-key]'));
+    const boxes = inputs.map((i) => i.querySelector('[data-key]')).filter(Boolean);
     const values = () => Object.fromEntries(boxes.map((b) => [b.name, b.dataset.kind === 'switch' ? b.checked : b.dataset.kind === 'slider' ? +b.value : b.dataset.kind === 'list' ? listOf(b.value) : b.value]));
     const buttons = (l?.actions ?? []).filter((x) => !hide.includes(x.name)).map((x) => { const b = part('button', { type: 'button', className: x.primary ? 'primary' : '', textContent: status.labels?.[x.name] ?? x.label ?? x.name }); b.dataset.advanced = x.advanced ? '1' : ''; return b; });
     (l?.actions ?? []).filter((x) => !hide.includes(x.name)).forEach((x, i) => {
-      buttons[i].onclick = () => addonTask(a.name, buttons, 'Working on it…', () => window.opensing.addons.run(a.name, x.name, values()), true)
-        .then((ok) => { if (ok) for (const k of Object.keys(cardDrafts)) if (k.startsWith(`${a.name}.`)) delete cardDrafts[k]; }); // saved: the add-on's values from now on
+      // While it runs nothing on the card can change, as what was sent becomes the add-on's own values when it works.
+      buttons[i].onclick = () => addonTask(a.name, [...form.querySelectorAll('input, select, button')], 'Working on it…', () => window.opensing.addons.run(a.name, x.name, values()), true)
+        .then((ok) => { if (ok) forgetDrafts(a.name); });
     });
     const says = a.off ? 'Switched off.' : !state.machine ? 'The helper is off, so this can’t be checked.' : !l ? 'It starts the next time the helper does.'
       : l.error ? `It didn’t start: ${l.error}` : status.text ?? '';
@@ -1580,7 +1587,7 @@ function showAddons() {
     const fresh = update && part('button', { type: 'button', textContent: `Update to ${update.version}` });
     if (fresh) fresh.onclick = () => addonTask(a.name, [fresh], 'Updating…', () => window.opensing.addons.install(a.source, a.name));
     const gone = part('button', { type: 'button', textContent: a.folder ? 'Forget it' : 'Remove' });
-    gone.onclick = () => addonTask(a.name, [gone], 'Removing…', () => window.opensing.addons.remove(a.name));
+    gone.onclick = () => addonTask(a.name, [gone], 'Removing…', () => window.opensing.addons.remove(a.name)).then((ok) => { if (ok) forgetDrafts(a.name); });
     // What the add-on marked advanced (the manual way, the rarely needed) waits under a heading of its own, closed
     // until the host opens it, with the add-on's instructions as a link. OpenSing draws it, as it does the rest.
     const plain = (x) => !x.dataset.advanced, deep = (x) => !!x.dataset.advanced;

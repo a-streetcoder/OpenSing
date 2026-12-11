@@ -122,7 +122,8 @@ try {
     addons: { hello: { title: 'Hello', version: '1.0.0', error: '', look: true, note: 'An example.', adds: ['the effect Tremolo', 'XYZ files (.xyz)'],
       fields: [{ name: 'greeting', label: 'Greeting' }, { name: 'mode', label: 'Mode', kind: 'choice', options: ['one', { value: 'two', label: 'Two' }] },
         { name: 'loud', label: 'Loud', kind: 'switch' }, { name: 'speed', label: 'Speed', kind: 'slider', min: 1, max: 12 }, { name: 'byhand', label: 'By hand', advanced: true },
-        { name: 'music', label: 'Music', kind: 'folder' }, { name: 'words', label: 'Words', kind: 'list', placeholder: 'A word' }],
+        { name: 'music', label: 'Music', kind: 'folder' }, { name: 'words', label: 'Words', kind: 'list', placeholder: 'A word' },
+        { name: 'old', label: 'Old list', kind: 'list' }], tooLong: ['old'],
       guide: 'https://example.com/guide', steps: ['First this.', 'Then that.'], actions: [{ name: 'save', label: 'Save', primary: true }, { name: 'manual', label: 'Do it by hand', advanced: true }], status: { text: 'It says: <b>Hello</b>', values: { mode: 'two', speed: 5, words: ['ripe'] } } },
       // One being built, loaded from a folder: the helper sends its own log lines and how long each part last took.
       'banana-welcome': { title: 'Banana welcome', version: '1.0.0', error: '', adds: [], log: ['20:01:02 Peeled <b>one</b>', '20:01:03 queue_changed failed: TypeError()'],
@@ -1019,6 +1020,8 @@ try {
     await inApp.until(`${helloRow}.textContent.includes(${JSON.stringify(text)})`);
   };
   assert.deepEqual(await listed(), ['ripe'], 'a list shows what the add-on says it holds');
+  assert.deepEqual(await inApp.js(`(() => { const old = [...${helloRow}.querySelectorAll('.list')].find((d) => d.textContent.startsWith('Old list')); return [old.textContent, old.querySelectorAll('input, button').length]; })()`),
+    ['Old listThis list is too long to show here.', 0], 'a list too long to send is said so, and can’t be changed or sent');
   await inApp.js(`window.opensing.chooseFolder = (title) => new Promise((r) => { window.opensing.calls.push(['chooseFolder', title]); window.pickNow = r; }); 1`);
   await inApp.click(`[...${helloRow}.querySelectorAll('button')].find((b) => b.textContent === 'Choose…')`);
   await inApp.until(`!!window.pickNow`);

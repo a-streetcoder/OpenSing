@@ -30,12 +30,22 @@ def tally(folder, words, kinds):
     return text
 
 
+def as_list(words):
+    """The words as a list. An OpenSing older than list fields sends, and so kept, them as text: that is one item."""
+    if isinstance(words, str):
+        return [words.strip()] if words.strip() else []
+    return words if isinstance(words, list) else []
+
+
 def setup(opensing):
     def save(values):
         # OpenSing checks both before they get here: "" or a folder that is there, and a list of text. An OpenSing
         # older than folder and list fields sends them as text: the folder is checked here, a list is one item.
-        folder, words = values.get("folder", ""), values.get("words", [])
-        words = [words.strip()[:100]] if isinstance(words, str) and words.strip() else words if isinstance(words, list) else []
+        # A list it couldn't show (too long to send) isn't sent: what is kept stays.
+        folder = values.get("folder", "")
+        words = as_list(values["words"]) if "words" in values else as_list(opensing.settings.get("words", []))
+        if any(len(w) > 100 for w in words):
+            raise opensing.Problem("Words to look for: an item can have up to 100 characters")
         if folder and not os.path.isdir(folder):
             raise opensing.Problem(f"Folder: there is no folder at {folder}")
         said = tally(folder, words, opensing.audio_types) if folder else ""
@@ -45,7 +55,7 @@ def setup(opensing):
         return f"Saved. {said}" if said else "Saved."
 
     def status():
-        folder, words = opensing.settings.get("folder", ""), opensing.settings.get("words", [])
+        folder, words = opensing.settings.get("folder", ""), as_list(opensing.settings.get("words", []))
         return {"text": opensing.settings.get("said", "") if folder else "Pick a folder to count its bananas.",
                 "values": {"folder": folder, "words": words}}
 

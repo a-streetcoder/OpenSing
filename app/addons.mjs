@@ -27,8 +27,8 @@ const WARNING = 'An add-on is code that someone else wrote. It runs on this comp
 // loaded it from (adminOrigin, '' until then). Not whatever page the window shows now, which may be elsewhere.
 export function isAdminFrame(frameUrl, adminOrigin) {
   try {
-    const u = new URL(frameUrl);
-    return /^http:\/\/127\.0\.0\.1:\d+$/.test(adminOrigin) && u.origin === adminOrigin && u.pathname === '/admin';
+    const u = new URL(frameUrl), at = new URL(adminOrigin); // port 80 has no port in an origin
+    return at.protocol === 'http:' && at.hostname === '127.0.0.1' && u.origin === at.origin && u.pathname === '/admin';
   } catch { return false; }
 }
 

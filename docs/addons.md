@@ -710,7 +710,8 @@ under the card which field and why, your action isn't run, and what they typed s
 - A **list** is text items the host adds (with **Add** or Enter) and removes; the same item can be there twice. Your
   action gets a list of text, blank items left out: at most 100 items of up to 100 characters each, and no more than
   6,000 characters for the whole list as OpenSing sends it (a letter outside English can take 6 of those). In
-  `status()`, `values` gives the list to show. Since 0.2.6.
+  `status()`, `values` gives the list to show. A longer one there isn't sent: the card says the list is too long to
+  show, and its buttons leave that field out of `values`, so keep what you have when it's missing. Since 0.2.6.
 
 - An action's `run(values)` gets the fields as a dict and returns a line to show. It runs in a process of its own, so
   it may take minutes (waiting for someone to sign in, say), and it shares nothing with the helper except

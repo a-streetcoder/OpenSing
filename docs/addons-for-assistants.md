@@ -522,8 +522,9 @@ def status():       # -> {"text", "values", "hide", "labels", "attention"}, ever
   or trimmed if only that exists). A drive can go: check it again when you use it, not by scanning in `status()`.
 - `list` (since 0.2.6): text items the host adds and removes, repeats allowed. The action gets a list of strings,
   stripped, blanks dropped. Refused: more than 100 items, an item over 100 characters, or over 6,000 characters for
-  `json.dumps(the list)` (non-English letters take 6 each). A `folder` or `list` field without a `name` stops the
-  add-on loading, with the error on its card.
+  `json.dumps(the list)` (non-English letters take 6 each). A list over that in `status()` `values` isn't sent; the
+  card says it is too long to show, and its actions get `values` without that key: keep the stored list then. A
+  `folder` or `list` field without a `name` stops the add-on loading, with the error on its card.
 - The card also lists, by itself, what the add-on adds ("It adds: the effect Tremolo, …").
 
 ### The rest

@@ -555,10 +555,11 @@ class Addon:
         doesn't know is left out, so an add-on written for the newer one still loads.)
         status() returns {"text": a line, "values": {field: text}, "hide": [action names], "labels": {action: label},
         "attention": {"text": ..., "action": name}}, all optional. attention is shown when OpenSing opens."""
+        fields = list(fields)  # once: a generator would be used up by the check below
         for f in fields:  # its values are checked by name, so a folder or a list without one is the add-on's mistake
             if isinstance(f, dict) and f.get("kind") in ("folder", "list") and not (isinstance(f.get("name"), str) and f["name"]):
                 raise Problem(f'A "{f["kind"]}" field needs a "name"')
-        self._card = {"note": str(note), "fields": list(fields), "actions": list(actions), "status": status, "guide": str(guide or ""), "steps": [str(x) for x in steps]}
+        self._card = {"note": str(note), "fields": fields, "actions": list(actions), "status": status, "guide": str(guide or ""), "steps": [str(x) for x in steps]}
 
     def log(self, text):
         logging.warning("%s: %s", self.title, text)
@@ -1204,6 +1205,14 @@ def report():
                 says["status"] = (answered(c["status"]) if c["status"] else None) or {}
             except Exception as e:
                 says["status"] = {"text": f"It couldn't say how it is: {e}"[:200]}
+            # A list too long for the hello (saved before the limit, or set by the add-on itself) isn't sent: the card
+            # says so and keeps that field read-only, so a Save can't replace the list with an empty one.
+            shown = says["status"].get("values") if isinstance(says["status"], dict) else None
+            big = [f["name"] for f in c["fields"] if isinstance(shown, dict) and isinstance(f, dict) and f.get("kind") == "list"
+                   and isinstance(shown.get(f.get("name")), list) and len(json.dumps(shown[f["name"]])) > LIST_ROOM]
+            if big:
+                says["status"] = {**says["status"], "values": {k: v for k, v in shown.items() if k not in big}}
+                says["tooLong"] = big
         if a.built and each >= 150:  # for its card's Advanced section, while it is being built
             took = newest([(str(k)[:40], v) for k, v in list(a._took.items())[-20:]], each // 4)
             says["took"], says["log"] = dict(took), newest(list(a._log), each - len(json.dumps(took)))
@@ -1783,6 +1792,24 @@ def check():
         cards = hello_parts()["addons"]
         assert "-left-out" not in cards and {"banana-folders", "hello"} <= set(cards) and cards["hello"]["status"]["text"], list(cards)
         assert cards["banana-folders"]["status"]["values"]["words"] == most and loaded["banana-folders"].settings.get("words") == most
+        # A list kept before there was a limit, too long to send: left out, and both cards still fit.
+        loaded["banana-folders"].settings.set("words", [f"{n:03}" + "w" * 77 for n in range(400)])
+        cards = hello_parts()["addons"]
+        assert "-left-out" not in cards and {"banana-folders", "hello"} <= set(cards) and cards["banana-folders"]["tooLong"] == ["words"], list(cards)
+        assert cards["banana-folders"]["status"]["values"] == {"folder": ""} and len(loaded["banana-folders"].settings.get("words")) == 400
+        # Words kept as text by an older OpenSing: one item on the card, and too long a one is refused on Save.
+        loaded["banana-folders"].settings.set("words", " ripe ")
+        assert report()["banana-folders"]["status"]["values"]["words"] == ["ripe"]
+        try:
+            loaded["banana-folders"]._card["actions"][0]["run"]({"folder": "", "words": "x" * 101})
+            raise AssertionError("a long word kept as text")
+        except Problem as e:
+            assert "Words to look for" in str(e), e
+        # Fields given as a generator are checked and kept, not used up.
+        kept = hello._card
+        hello.card(fields=(f for f in [{"name": "w", "kind": "list"}]))
+        assert [f["name"] for f in hello._card["fields"]] == ["w"]
+        hello._card = kept
         # A pack: data in addon.json, presets and song lists, and nothing of it runs, not even an addon.py beside it.
         fruit = tmp / "addons" / "fruit"
         fruit.mkdir()

@@ -31,7 +31,8 @@ try {
   const at = 'http://127.0.0.1:8787';
   for (const [url, origin, want] of [[`${at}/admin#key=x`, at, true], [`${at}/admin`, at, true], [`${at}/tv`, at, false], [`${at}/`, at, false],
     ['http://127.0.0.1:9999/admin', at, false], ['http://localhost:8787/admin', at, false], ['https://example.com/admin', at, false],
-    ['not a url', at, false], [undefined, at, false], [`${at}/admin`, '', false]]) assert.equal(isAdminFrame(url, origin), want, `${url} on ${origin}`);
+    ['not a url', at, false], [undefined, at, false], [`${at}/admin`, '', false],
+    ['http://127.0.0.1/admin', new URL('http://127.0.0.1:80/admin#key=x').origin, true], ['http://127.0.0.1:8787/admin', 'http://127.0.0.1', false]]) assert.equal(isAdminFrame(url, origin), want, `${url} on ${origin}`);
   // The helper's side (helper/addons.py --check), with OpenSing's own add-ons that it tries.
   const own = await runPython(['helper/addons.py', '--check', '--quick']); // --quick: without timing effects, which can fail on a busy computer
   assert.ok(own.ok, `helper/addons.py --check: ${own.text}`);
