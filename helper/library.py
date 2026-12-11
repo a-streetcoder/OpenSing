@@ -74,6 +74,8 @@ def read_tags(path):
             said = kind["about"](path) if kind["about"] else None
         except Exception:  # the add-on can't say: the file's name will do
             said = None
+        if said is False:  # the add-on says it isn't a song, such as words with no music beside them
+            return None
         for key in ("title", "artist", "duration"):
             if said and said.get(key):
                 tags[key] = round(float(said[key]), 1) if key == "duration" else str(said[key])
@@ -147,7 +149,10 @@ def songs(folder):
                         real = os.path.normcase(p.resolve())
                         if real not in seen and real not in mine:
                             st = p.stat()
-                            mine[real] = (p, f"{st.st_mtime_ns}:{st.st_size}")
+                            # An add-on's kind of file may depend on the files beside it: it is read again when
+                            # its folder changes (a file added, removed or renamed there changes the folder's time).
+                            near = f":{p.parent.stat().st_mtime_ns}" if p.suffix.lower() in FORMATS else ""
+                            mine[real] = (p, f"{st.st_mtime_ns}:{st.st_size}{near}")
             except OSError:  # unplugged (even halfway through), moved, or from another computer: the others still count
                 gone.append(d)
                 continue
@@ -241,6 +246,16 @@ def check():
         assert len(search(f"{music}\n{music / 'Some Folder'}", "metallica")) == 1
         # Folders are split as the party splits them: only at a newline, at most 20, none cut short.
         assert split_folders("a\u2028b\r\nc\n" + "x" * 401 + "".join(f"\n{i}" for i in range(30))) == ["a\u2028b", "c"] + [str(i) for i in range(18)]
+        # An add-on's kind of file that says it isn't a song is left out, until a file beside it changes that.
+        global FORMATS
+        FORMATS = {".txt": {"name": "words", "about": lambda p: {} if p.with_suffix(".mp3").is_file() else False}}
+        try:
+            assert [s["title"] for s in search(str(music), "notes")] == []
+            ffmpeg("-f", "lavfi", "-i", "anullsrc=r=44100:cl=mono", "-t", 1, music / "notes.mp3")
+            _index["listed"] = 0
+            assert [s["kind"] for s in search(str(music), "notes")] == ["audio", "words"]
+        finally:
+            FORMATS = {}
         print("All library checks passed")
     finally:
         shutil.rmtree(tmp, ignore_errors=True)

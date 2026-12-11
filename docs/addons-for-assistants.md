@@ -199,7 +199,7 @@ About `find`:
 opensing.format([".xyz"], read=read, name="XYZ karaoke", about=about)
 def read(path, folder, progress):   # path: pathlib.Path of the file; write a finished song into folder; -> same dict as a store's fetch
                                     #   or, for a file that needs making: -> {"audio": path of an audio file, "words": [lines]}
-def about(path):                    # optional; -> {"title", "artist", "duration"} for the list; missing keys come from the file's name
+def about(path):                    # optional; -> {"title", "artist", "duration"} for the list; missing keys come from the file's name; False: not listed
 ```
 
 Files with those extensions in the host's music folder are listed in Add a song with `name` beside them, and adding
@@ -208,10 +208,14 @@ when the folder is scanned (results are cached), so it may open the file but sho
 
 Since 0.2.6 `read` may instead return `{"audio": path, "words": [lines]}`: an audio file that can be read (a `str` or
 `Path`, in `folder` or anywhere) and a non-empty list of the song's lines as text, plain or timed the `.lrc` way, at
-most 2,000 lines of 500 characters each. OpenSing then makes the song on this computer (even when a maker is chosen):
-it separates the voices and times those words, as for words from `opensing.lyrics`, and never looks the words up.
-Last steps run. A wrong shape fails the song with what is wrong (`try ... read` shows it as WRONG). Example:
-`addons/banana-words` (an audio file with a `.txt` of its words beside it).
+most 2,000 lines of 500 characters each (an item with line breaks is that many lines). Every line timed, or none:
+mixed is refused; `.lrc` tags such as `[ar:...]` don't count. OpenSing then makes the song on this computer (even when
+a maker is chosen): it separates the voices and times those words, as for words from `opensing.lyrics`, and never
+looks the words up. The words are saved with the song and used again by Make again. Last steps run. A wrong shape
+fails the song with what is wrong (`try ... read` shows it as WRONG). `opensing.audio_types` is the tuple of audio
+extensions the music folder takes (lower case, with the dot). `about` returning `False` leaves a file out of the list;
+it is asked again when its folder changes. Example: `addons/banana-words` (an audio file with a `.txt` of its words
+beside it, listed only when the audio is there).
 
 ### `opensing.lyrics(find)`: where a song's words come from when it is made
 

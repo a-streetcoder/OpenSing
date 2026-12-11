@@ -871,7 +871,8 @@ function fixes(q) {
   return [
     button('Try again', () => send({ type: 'retry', id: q.song }), `Try again: ${q.title}`),
     // and anywhere an add-on makes songs, when it's ready and isn't where songs are made already
-    ...(state.machine?.makers ?? []).filter((x) => x.ready && x.id !== state.set.maker).map((x) => button(`Try again on ${x.label}`, () => send({ type: 'retry', id: q.song, maker: x.id }), `Try again on ${x.label}: ${q.title}`)),
+    // not for a song only this computer makes (a file an add-on reads)
+    ...(q.job.here ? [] : state.machine?.makers ?? []).filter((x) => x.ready && x.id !== state.set.maker).map((x) => button(`Try again on ${x.label}`, () => send({ type: 'retry', id: q.song, maker: x.id }), `Try again on ${x.label}: ${q.title}`)),
     button('Upload audio', () => chooseFile(q.song), `Upload audio: ${q.title}`),
   ];
 }

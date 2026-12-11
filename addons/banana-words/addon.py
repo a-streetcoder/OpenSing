@@ -1,20 +1,34 @@
 """A file type that needs making: an audio file with its words in a .txt file of the same name next to it
 ("Artist - Song.mp3" and "Artist - Song.txt"), one line of the song per line. The add-on hands over the music and
-the words, and OpenSing makes the song as it makes any other, but doesn't look the words up. See docs/addons.md.
+the words, and OpenSing makes the song as it makes any other, but doesn't look the words up. A .txt with no music
+next to it isn't listed. See docs/addons.md.
 
     python helper/addons.py try addons/banana-words read "C:/Music/Artist - Song.txt"
 """
-AUDIO = (".mp3", ".m4a", ".flac", ".wav", ".ogg", ".opus")
+MOST = 1_000_000  # characters of words read at most: far more than any song's
 
 
 def setup(opensing):
+    def music_for(path):
+        """The audio file with the same name, of any kind the music folder takes and in any case, or None."""
+        # ponytail: one look through the folder per .txt; a folder with thousands of both is slow to list the first time.
+        return next((p for p in path.parent.iterdir()
+                     if p.stem == path.stem and p.suffix.lower() in opensing.audio_types and p.is_file()), None)
+
+    def about(path):
+        return {} if music_for(path) else False  # False: not a song, so not in the list
+
     def read(path, folder, progress):
-        music = next((path.with_suffix(ext) for ext in AUDIO if path.with_suffix(ext).is_file()), None)
+        music = music_for(path)
         if not music:
             raise opensing.Problem(f"There is no music next to {path.name}. It needs an audio file with the same name")
-        words = [line.strip() for line in path.read_text(encoding="utf-8", errors="replace").splitlines() if line.strip()]
+        with open(path, encoding="utf-8", errors="replace") as f:
+            text = f.read(MOST + 1)
+        if len(text) > MOST:
+            raise opensing.Problem(f"{path.name} is too big for a song's words")
+        words = [line.strip() for line in text.splitlines() if line.strip()]
         if not words:
             raise opensing.Problem(f"{path.name} has no words")
         return {"audio": str(music), "words": words}
 
-    opensing.format([".txt"], read=read, name="music with .txt words")
+    opensing.format([".txt"], read=read, name="music with .txt words", about=about)

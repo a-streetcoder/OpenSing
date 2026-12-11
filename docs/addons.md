@@ -261,13 +261,18 @@ opensing.format([".xyz"], read=read, name="XYZ karaoke", about=about)
   ([A finished song](#a-finished-song)). Raise `opensing.Problem` if the file can't be used.
 - Or, for a file that needs making, `read` returns `{"audio": path, "words": [lines]}`: the path of an audio file
   (in `folder`, or anywhere it can be read) and the song's words as a list of lines, plain or timed the `.lrc` way
-  (`"[00:12.40] Hello"`), at most 2,000 lines of 500 characters. OpenSing then makes the song as it makes a new one,
-  taking the singer out and timing the words, but uses these words instead of looking them up, as with
-  [a place to find lyrics](#a-place-to-find-lyrics). It is made on this computer even when a maker is chosen, and
+  (`"[00:12.40] Hello"`), at most 2,000 lines of 500 characters; an item with line breaks counts as that many lines.
+  Either every line has a time or none has: `.lrc` tags such as `[ar:...]` don't count. OpenSing then makes the song
+  as it makes a new one, taking the singer out and timing the words, but uses these words instead of looking them
+  up, as with [a place to find lyrics](#a-place-to-find-lyrics). The words are saved with the song, so Make again
+  uses them too. It is made on this computer even when a maker is chosen, and
   [last steps](#a-last-step-when-a-song-is-made) run as for any song made here. If the shape is wrong, the song
-  fails with what is wrong, and `try ... read` says so. `addons/banana-words` does this. Since 0.2.6.
+  fails with what is wrong, and `try ... read` says so. `opensing.audio_types` lists the kinds of audio file the
+  music folder takes (`".mp3"`, ...), for finding the music beside a file. `addons/banana-words` does this. Since 0.2.6.
 - `about(path)`, optional, returns `{"title", "artist", "duration"}` for the list in Add a song. Without it, or for
-  any it leaves out, the file's name is used ("Artist - Title").
+  any it leaves out, the file's name is used ("Artist - Title"). It returns `False` for a file that isn't a song
+  (words with no music beside them, say): that file isn't listed. It is asked again when a file beside it is added,
+  removed or renamed.
 - `name` is shown next to each such file in the list.
 
 Files with those extensions in the host's music folder are then listed, and adding one calls `read` instead of making

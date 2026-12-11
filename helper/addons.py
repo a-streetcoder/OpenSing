@@ -61,6 +61,7 @@ import importlib.util
 import inspect
 import json
 import logging
+import re
 import sys
 import tempfile
 import threading
@@ -68,6 +69,7 @@ import time
 from collections import deque
 from pathlib import Path
 
+import library
 import make
 
 API = 1  # goes up when an add-on written for this file would no longer work
@@ -197,6 +199,7 @@ class Addon:
         self._styles, self._timers, self._lists, self._left_out = [], {}, [], 0
         self._host_button, self._host_card, self._now = None, None, None
         self._drivers = []
+        self.audio_types = tuple(sorted(library.AUDIO))  # the audio files the music folder takes, as .mp3
 
     def source(self, search, get, details=None):
         """Somewhere songs come from. search(text) returns a list of {"id", "title", "artist", "duration"}, or
@@ -220,7 +223,7 @@ class Addon:
         fetch. Or it returns {"audio": the path of an audio file, "words": [the song's lines, as text]}, and the song
         is made from them as a new one is, without looking its words up; lines may be timed ("[01:02.50] words").
         about(path), optional, returns {"title", "artist", "duration"} for the list; without it the file's name is
-        used."""
+        used. It returns False to leave the file out of the list."""
         self._formats.append({"extensions": [str(e).lower() for e in extensions], "read": self._timed("read", read), "name": str(name)[:30], "about": about})
 
     def lyrics(self, find):
@@ -1245,25 +1248,37 @@ def faults_in_songs(items, kinds=False):
     return faults
 
 
-def faults_in_words(got):
-    """What's wrong with the audio and words a file type's read handed over."""
-    faults = []
+AUDIO_FAULT = "\"audio\" must be the path of an audio file that can be read"
+
+
+def words_from(got):
+    """(the song's lines, what's wrong) from the audio and words a file type's read handed over. An item with line
+    breaks is that many lines. Untimed words lose their .lrc tags ([ar:...]); timed ones keep them, for [offset:]."""
+    faults, lines = [], []
     audio = got.get("audio")
     try:
         if not isinstance(audio, (str, Path)) or not Path(audio).is_file():
             raise OSError
         open(audio, "rb").close()
     except OSError:
-        faults.append(f"\"audio\" must be the path of an audio file that can be read (got {audio!r})"[:200])
-    words = got["words"]
-    if not isinstance(words, list) or not all(isinstance(w, str) for w in words) or not "".join(words).strip():
-        faults.append("\"words\" must be a list of the song's lines, as text, with some words in it")
-    elif len(words) > WORDS_MAX[0] or max(map(len, words)) > WORDS_MAX[1]:
-        faults.append(f"\"words\" can have up to {WORDS_MAX[0]} lines of up to {WORDS_MAX[1]} characters")
-    return faults
+        faults.append(AUDIO_FAULT)  # no path: this text can reach the guests
+    words = got.get("words")
+    if not isinstance(words, list) or len(words) > 2000 or not all(isinstance(w, str) for w in words):
+        return lines, faults + ["\"words\" must be a list of up to 2000 lines, as text"]
+    for w in words:
+        lines += w.splitlines() or [""]
+    if len(lines) > 2000 or any(len(line) > 500 for line in lines):
+        return [], faults + ["\"words\" can have up to 2000 lines of up to 500 characters"]
+    sung = [line for line in lines if line.strip() and not LRC_TAG.fullmatch(line.strip())]
+    timed = [bool(re.match(r"\s*\[\d+:\d", line)) for line in sung]
+    if not sung:
+        faults.append("\"words\" has no words in it")
+    elif any(timed) and not all(timed):
+        faults.append("some lines have times and some don't")
+    return (lines if any(timed) else sung), faults
 
 
-WORDS_MAX = (2000, 500)  # lines, and characters in a line, that a file type may hand over
+LRC_TAG = re.compile(r"\[[a-zA-Z#]+:[^\]]*\]")
 
 
 def faults_in_song(ready, folder):
@@ -1415,7 +1430,7 @@ def try_out(folder, what=None, arg=None, again=False, out=None):
         if "qid" in found:
             found["qid"] = int(found["qid"])
         return found
-    show = lambda value: out.append(json.dumps(value, indent=2, ensure_ascii=False))
+    show = lambda value: out.append(json.dumps(value, indent=2, ensure_ascii=False, default=repr))
     actions = [x["name"] for x in (addon._card or {}).get("actions", [])]
     if not what:
         out.append(f"{addon.title} {addon.version} loaded. It offers: " + (", ".join(
@@ -1467,9 +1482,10 @@ def try_out(folder, what=None, arg=None, again=False, out=None):
             except Problem as e:
                 return out + [f"It refused, in its own words: {e}", "That has the right shape."], True
             if isinstance(got, dict) and "words" in got:
-                show({**got, "audio": str(got.get("audio"))})
-                faults = faults_in_words(got)
-                out.append("It handed over music and words: OpenSing would make the song from them, without looking its words up")
+                faults = words_from(got)[1]
+                show(got)
+                if not faults:
+                    out.append("It handed over music and words: OpenSing would make the song from them, without looking its words up")
             else:
                 show(got)
                 faults = faults_in_song(got, tmp)
@@ -1790,20 +1806,28 @@ def check():
         assert (music / "Made.lrc").read_text(encoding="utf-8").splitlines()[:3] == ["[ti:Made]", "[ar:Me]", "[00:01.00]Hello from an add-on"]
         # A file type that hands over music and words, for OpenSing to make the song from (make.py's check makes one).
         paired = example.parent.parent.parent / "addons" / "banana-words"
-        (music / "Test Artist - Tune.txt").write_text("Sing a line\n\n  and another one\n")
-        lines, ok = try_out(paired, "read", str(music / "Test Artist - Tune.txt"))
+        shutil.copyfile(example / "hello-backing.m4a", music / "Test Artist - Tune2.MP3")  # any case of a library extension
+        (music / "Test Artist - Tune2.txt").write_text("[ti:Tune]\nSing a line\n\n  and another one\n")
+        lines, ok = try_out(paired, "read", str(music / "Test Artist - Tune2.txt"))
         assert ok and "It handed over music and words" in "\n".join(lines) and '"and another one"' in "\n".join(lines), lines
         (music / "Alone.txt").write_text("no music here\n")
-        assert "There is no music next to Alone.txt" in "\n".join(try_out(paired, "read", str(music / "Alone.txt"))[0])
+        lines = "\n".join(try_out(paired, "read", str(music / "Alone.txt"))[0])
+        assert "In the list: False" in lines and "There is no music next to Alone.txt" in lines, lines
         clip = str(music / "Test Artist - Tune.m4a")
-        assert faults_in_words({"audio": clip, "words": ["[00:01.00]Sing"]}) == []
-        for bad, fault in [({"audio": str(music / "gone.mp3"), "words": ["a"]}, '"audio" must be'), ({"audio": str(music), "words": ["a"]}, '"audio" must be'),
-                           ({"audio": None, "words": ["a"]}, '"audio" must be'), ({"audio": clip, "words": []}, '"words" must be'),
-                           ({"audio": clip, "words": [" ", ""]}, '"words" must be'), ({"audio": clip, "words": "a line"}, '"words" must be'),
-                           ({"audio": clip, "words": ["a", 2]}, '"words" must be'), ({"audio": clip, "words": ["a"] * 2001}, "up to 2000 lines"),
-                           ({"audio": clip, "words": ["a" * 501]}, "up to 2000 lines")]:
-            got = faults_in_words(bad)
+        assert words_from({"audio": clip, "words": ["[ti:Tune]", "Sing", "", "and more"]}) == (["Sing", "and more"], [])
+        assert words_from({"audio": clip, "words": ["[offset:+100]\n[00:01.00]Sing", "[00:02.00]"]}) == (["[offset:+100]", "[00:01.00]Sing", "[00:02.00]"], [])
+        for bad, fault in [({"audio": str(music / "gone.mp3"), "words": ["a"]}, AUDIO_FAULT), ({"audio": clip, "words": []}, "has no words"),
+                           ({"audio": clip, "words": ["a\nb"] * 1001}, "up to 2000 lines"), ({"audio": clip, "words": ["[00:01.00]a", "b"]}, "some lines have times")]:
+            got = words_from(bad)[1]
             assert len(got) == 1 and fault in got[0], (bad, got)
+        # A wrong shape is said, without the handoff, even when the result can't be shown as JSON.
+        (tmp / "wordy").mkdir()
+        (tmp / "wordy" / "addon.json").write_text('{"name": "wordy", "api": 1}')
+        (tmp / "wordy" / "addon.py").write_text("from pathlib import Path\ndef setup(o):\n"
+                                              "    o.format(['.wdy'], read=lambda p, f, s: {'audio': Path('gone.mp3'), 'words': ['a']}, name='wordy')\n")
+        (music / "x.wdy").write_text("")
+        lines, ok = try_out(tmp / "wordy", "read", str(music / "x.wdy"))
+        assert not ok and f"WRONG: {AUDIO_FAULT}" in lines and "It handed over" not in "\n".join(lines), lines
         # An add-on whose file changes is loaded again as it is now, and the old one is told it has been replaced.
         loaded.clear()
         (tmp / "addons" / "live").mkdir()

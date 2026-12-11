@@ -1219,35 +1219,79 @@ def check():
     words = [{"words": [{"w": "a", "t": t, "e": t + 1}]} for t in (0.5, 4.0)]
     assert sung_together(noise, 16000, words) == [False, True]
     assert sung_together(noise * [[1], [0.1]], 16000, words) == [False, False]  # faint traces don't count
-    # Words handed over with the audio (a file type's read): they are timed, and none are looked for.
+    # A file type's music and words, through the helper's job: the words are timed and never looked up, the original
+    # saved is the reader's audio as it was, and Make again uses the same words. Models and the server are stood in for.
     import shutil
     import tempfile
-    real = {k: globals()[k] for k in ("split", "lyrics_for", "time_song")}
-    given = []
+    import types
+    import requests
+    os.environ["HOST_KEY"] = "check"  # nothing is sent anywhere
+    import helper as h  # its own copy of this file, as make
+    m, tmp, saved = h.make, Path(tempfile.mkdtemp()), {}
 
-    def stand_in_split(wav, folder, progress):  # no models: each track is the clip itself
+    def put(song, name, path):
+        saved[name] = Path(path).read_bytes()
+
+    def get(song, name, path):
+        if name not in saved:
+            raise requests.HTTPError(response=types.SimpleNamespace(status_code=404))
+        Path(path).write_bytes(saved[name])
+        return Path(path)
+
+    def split(wav, folder, progress):  # no models: each track is the clip itself
         for name in ("backing", "lead", "bvox", "voices"):
             shutil.copyfile(wav, folder / f"{name}.wav")
         return 1.0
 
     def no_lookup(*a):
-        raise AssertionError("the words were looked for")
+        raise AssertionError("the words were looked up")
 
-    globals().update(split=stand_in_split, lyrics_for=no_lookup,
-                     time_song=lambda lead, mix, hit, exact, duration: (given.append((hit, exact)), ([], "check", {}))[1])
-    tmp = Path(tempfile.mkdtemp())
+    def time_words(hear, lead, mix, rows, synced, exact=False):  # each line where it says, or at 0
+        return [{"t": t or 0, "e": (t or 0) + 1, "words": [{"w": w, "t": t or 0, "e": (t or 0) + 1} for w in text.split()]}
+                for t, text in rows if text], "aligned", {"lrclib_agrees": None}
+
+    def no_video(*a, **k):
+        raise AssertionError("made as a karaoke video")
+
+    def run(job):
+        saved.pop("lyrics.json", None)
+        done = h.run_job({"title": "Tune", "artist": "Me", **job}, lambda step: None)
+        lines = json.loads(saved["lyrics.json"])["lines"] if done["type"] == "done" else None
+        return done, lines and [(x["t"], " ".join(w["w"] for w in x["words"])) for x in lines]
+
+    real = [(m, {k: getattr(m, k) for k in ("split", "lyrics_for", "time_words", "WORK", "DATA")}),
+            (h, {k: getattr(h, k) for k in ("put", "get", "requests", "karaoke_video")}), (h.library, {k: getattr(h.library, k) for k in ("FORMATS", "path_of")})]
     try:
-        ffmpeg("-f", "lavfi", "-i", "sine=frequency=440:duration=1", tmp / "clip.wav")  # a short clip, made here
-        steps = []
-        done = make(tmp / "song", steps.append, tmp / "clip.wav", title="Tune", artist="Me", words=["Sing a line", "and another one"])
-        assert given == [({"own": True, "syncedLyrics": None, "plainLyrics": "Sing a line\nand another one", "trackName": "Tune",
-                           "artistName": "Me", "duration": 1.0}, True)], given
-        assert "Finding the lyrics" not in steps and done["lyrics"] == "check" and (tmp / "song" / "lead.m4a").is_file(), (steps, done)
-        given.clear()
-        make(tmp / "timed", steps.append, tmp / "clip.wav", words=["[00:00.50]Sing a line"])
-        assert given[0][0]["syncedLyrics"] == "[00:00.50]Sing a line", given
+        m.WORK, m.DATA, m.split, m.lyrics_for, m.time_words = tmp / "work", tmp, split, no_lookup, time_words
+        h.put, h.get, h.karaoke_video = put, get, no_video
+        h.requests = types.SimpleNamespace(HTTPError=requests.HTTPError, delete=lambda *a, **k: types.SimpleNamespace(raise_for_status=lambda: None))
+        music = tmp / "music"
+        music.mkdir()
+        ffmpeg("-f", "lavfi", "-i", "sine=frequency=440:duration=1", music / "Tune.wav")  # a short clip, made here
+        (music / "Tune.txt").write_text("Sing a line\nand another one\n", encoding="utf-8")
+        (music / "Timed.wav").write_bytes((music / "Tune.wav").read_bytes())
+        (music / "Timed.txt").write_text("[ar:Me]\n[00:00.20]Sing a line\n[00:00.60]and another one\n", encoding="utf-8")
+        (music / "Clip.mp4").write_bytes(b"")
+        words = h.addons.load_folder(HERE.parent / "addons" / "banana-words")._formats[0]
+        clip = {"name": "clip", "read": lambda path, folder, progress: {"audio": str(music / "Tune.wav"), "words": ["Hi there"]}}
+        gone = {"name": "gone", "read": lambda path, folder, progress: {"audio": str(folder / "missing.wav"), "words": ["Hi"]}}
+        h.library.FORMATS = {".txt": words, ".mp4": clip, ".gone": gone}
+        h.library.path_of = lambda folder, song: {"fTune000000": music / "Tune.txt", "fTimed00000": music / "Timed.txt",
+                                                  "fClip000000": music / "Clip.mp4", "fGone000000": music / "x.gone"}.get(song)
+        done, lines = run({"id": "fTune000000"})
+        assert done["type"] == "done" and lines == [(0, "Sing a line"), (0, "and another one")], (done, lines)
+        assert saved["original"] == (music / "Tune.wav").read_bytes() and saved["words.txt"] == b"Sing a line\nand another one"
+        (music / "Tune.txt").unlink()  # the music folder is gone: Make again needs only what was saved
+        assert run({"id": "fTune000000", "remake": True})[1] == lines
+        assert run({"id": "fTimed00000"})[1] == [(0.2, "Sing a line"), (0.6, "and another one")]
+        assert run({"id": "fClip000000"})[1] == [(0, "Hi there")], "an .mp4 a file type reads is not a karaoke video"
+        done = run({"id": "fGone000000", "where": "elsewhere"})[0]
+        assert done == {"type": "failed", "id": "fGone000000", "error": "The gone file type's audio couldn't be opened", "here": True}, done
     finally:
-        globals().update(real)
+        for module, values in real:
+            for k, v in values.items():
+                setattr(module, k, v)
+        h.addons.loaded.pop("banana-words", None)
         shutil.rmtree(tmp, ignore_errors=True)
     print("All checks passed")
 

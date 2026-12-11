@@ -15,6 +15,7 @@ const FILES = {
   'graphics.cdg': 'application/octet-stream', // a karaoke disc's own lyric pictures (CD+G), for a song added from one
   original: 'application/octet-stream',
   upload: 'application/octet-stream',
+  'words.txt': 'text/plain; charset=utf-8', // the words a song came with (a file type's), for Make again
 };
 const COLOURS = 6;
 const MAX_WAITING = 5; // per guest
@@ -159,7 +160,7 @@ export default {
 };
 
 // Seconds spent so far, not a time of day, because the pages' clocks can be wrong.
-const jobView = (job) => job && { stage: job.stage, step: job.step, error: job.error, took: job.stage === 'working' && job.started ? (Date.now() - job.started) / 1000 : undefined };
+const jobView = (job) => job && { stage: job.stage, step: job.step, error: job.error, here: job.here, took: job.stage === 'working' && job.started ? (Date.now() - job.started) / 1000 : undefined };
 
 export class Party extends DurableObject {
   constructor(ctx, env) {
@@ -1080,7 +1081,7 @@ export class Party extends DurableObject {
     if (m.type === 'progress' && job) {
       job.step = clean(m.step, 60);
     } else if (m.type === 'failed' && job) {
-      this.s.jobs[m.id] = { stage: 'failed', error: clean(m.error, 200), ...(job.remake && { remake: true }) };
+      this.s.jobs[m.id] = { stage: 'failed', error: clean(m.error, 200), ...(job.remake && { remake: true }), ...(m.here === true && { here: true }) };
     } else if (m.type === 'done') {
       const title = clean(m.title, 150);
       const artist = clean(m.artist, 100);
