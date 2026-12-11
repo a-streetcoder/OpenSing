@@ -37,6 +37,7 @@ Each of these is a complete add-on:
 | `addons/lrc-songs` | Several parts in one: a file type, a place to find lyrics, a last step, two switches |
 | `addons/banana-pack` | [A pack](#a-pack-an-add-on-with-no-code): presets and a song list, with no code |
 | `addons/banana-desk` | A pack with a sound card's layout: a Focusrite Scarlett 2i2 |
+| `addons/banana-mic` | A driver: a pretend microphone that sings a tune, to try the voice mix without a microphone |
 
 Start with `hello`.
 
@@ -193,6 +194,7 @@ all around one idea. Its card says what it adds.
 | [A last step](#a-last-step-when-a-song-is-made) | How a song is made |
 | [A maker](#somewhere-else-to-make-songs) | Where songs are made |
 | [A sound card's layout](#a-sound-cards-layout) | Which inputs are microphones |
+| [A sound device of your own](#a-sound-device-of-your-own) | A device the sound library can't open |
 | [A look for the TV](#a-look-for-the-tv) | Everything on the TV but the join code |
 | [Another way in](#another-way-in-for-guests) | Where guests join, and what the TV writes for it |
 | [More to fill in with a request](#more-to-fill-in-with-a-request), [more colours](#more-colours), [a button](#a-button-on-each-song-in-the-queue) and [a label](#a-label-on-a-song-in-the-queue) in the queue, [a card](#something-more-for-guests-to-do) | The guests' page, in its own places |
@@ -331,8 +333,40 @@ is wired, for anyone who has that card:
   card's own choice), `rate` Hz from 8000 to 384000. A layout outside these stops the add-on loading, with the reason.
 
 The Sound tab says when a layout is in use and which add-on it came from. One that names an input or output the card
-doesn't have is left unused. A card that the system's sound library can't open at all needs more than a layout: that
-is on the [roadmap](addons-roadmap.md).
+doesn't have is left unused. A card that the system's sound library can't open at all needs more than a layout:
+[a sound device of your own](#a-sound-device-of-your-own).
+
+### A sound device of your own
+
+```python
+opensing.driver("Banana mic (pretend)", open, inputs=1, outputs=2)
+```
+
+For a device the system's sound library can't open, the add-on opens it itself. The Sound tab lists it by its name
+with the sound cards (in place of a card with the same name), even when the sound library finds none, and when the
+host chooses it, the voice mix calls `open(callback)` instead of the sound library. `inputs` and `outputs` say how
+many the device has (1 to 64). A [layout](#a-sound-cards-layout) whose `match` is in its name only says which of
+them are the microphones and where the voices go: its `latency`, `blocksize` and `rate` don't apply, as the driver
+opens the device its own way.
+
+- `open(callback)` opens the device and returns its stream: something with `samplerate` (Hz, 8000 to 384000),
+  `start()` and `close()`, and, if it can say, `latency` (one number, seconds, up to 1; without it the Sound tab says the
+  delay isn't known). Nothing should play before `start()`. The voice mix reads `samplerate` and `latency` once,
+  when it opens, and calls nothing else of the stream.
+- Once started, the driver calls `callback(heard, out, frames, time, status)` for each block, as the sound library
+  would: `heard` is a numpy float32 array of `frames` rows and `inputs` columns, what the device heard; `out` is one
+  of `outputs` columns that the voice mix fills with the voices, for the driver to play. `time` and `status` may be
+  `None`.
+- It runs in the voice mix, like an effect, and is watched like a sound card. Its `open`, `start` and `close` take
+  turns on a thread of its own. One that raises, or takes more than five seconds, gets the message a card that won't
+  start gets ("Banana mic (pretend) didn't start: ..."); the voice mix carries on, and closes it once it answers. Until
+  then no device is opened, this one or any other: the Sound tab says it is still busy, to try again in a moment. After the voice mix gives up on it or closes it, `callback` mixes nothing and gives
+  back silence. A block it can't mix (`heard` of the wrong shape, say), or no block for two seconds, and the Sound
+  tab says "The sound card stopped", with why when there is a reason. A `close` that fails is reported there too.
+
+`addons/banana-mic` is a pretend one: its microphone sings a tune made in code, and the voices go to the computer's
+usual speakers through the sound library's output stream, so `callback` is called whenever the speakers want a block.
+`try <folder>` shows that the driver is registered; only choosing it in the Sound tab opens it.
 
 ### A look for the TV
 

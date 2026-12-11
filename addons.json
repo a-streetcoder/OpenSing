@@ -24,6 +24,17 @@
       }
     },
     {
+      "name": "banana-mic",
+      "title": "Banana mic",
+      "description": "A pretend microphone that sings a short tune, for trying the voice mix and its effects without a microphone. Choose Banana mic (pretend) in the Sound tab and turn the microphones on: the tune plays through this computer's usual speakers, with the effects you set.",
+      "version": "1.0.0",
+      "path": "addons/banana-mic",
+      "files": {
+        "addon.json": "377cb24cda38ea0e9846f15570764247b8d4e4afc5738c6b3e3b3c369a986924",
+        "addon.py": "5c4f900488b109c67f3fc642559d7360021eda99635db2011aa1f4d905cc869b"
+      }
+    },
+    {
       "name": "banana-pack",
       "title": "Banana pack",
       "description": "No code, only bananas: three banana presets for the microphones, and a banana song list that fills itself from the songs you already have.",

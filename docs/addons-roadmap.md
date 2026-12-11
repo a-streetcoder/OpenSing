@@ -18,7 +18,7 @@ OpenSing is four programs working together, and each needs its own way in. Today
 | Place | What it does | What an add-on there can change | Way in |
 |---|---|---|---|
 | **The helper** (Python) | Finds and makes songs, reads files | Songs: where they come from, how they are made and kept | Built: `setup(opensing)` |
-| **The voice mix** (Python, live sound) | Mixes the microphones and plays them; the song plays on the page, not here | Effects, sound cards, where the voices go | Built for effects (each microphone, and the whole mix) and card layouts; the rest in stage 2 |
+| **The voice mix** (Python, live sound) | Mixes the microphones and plays them; the song plays on the page, not here | Effects, sound cards, where the voices go | Built for effects (each microphone, and the whole mix), card layouts and drivers; the rest in stage 2 |
 | **The party** (the server) | The queue, turns, requests, settings | The rules of the party | Stage 4 |
 | **The pages** (TV, phones, admin) | Everything people see | Looks, lyrics, extra screens and controls | Stage 4, in a box of its own |
 
@@ -74,7 +74,7 @@ step is one fixed method today.
 | Voice effects | Reverb, Echo, Retro, Bass, Treble | An **effect**: one more slider on every microphone | Built |
 | Effects on the whole mix | The shared reverb and echo | A **whole-mix effect** on all the voices together: a limiter, a reverb for everyone | Planned for 0.2.6 |
 | Effect presets | Six built-in | A **preset**, from code; as a pack with no code | Built; packs planned for 0.2.6 |
-| Sound cards | The first four inputs, the first two outputs | A card's **layout**: which inputs are microphones, where the voices go. Then a **driver**, for cards the sound library can't open | Layout built; as a pack planned for 0.2.6; driver in 2 |
+| Sound cards | The first four inputs, the first two outputs | A card's **layout**: which inputs are microphones, where the voices go. Then a **driver**, for cards the sound library can't open | Layout built; as a pack planned for 0.2.6; driver planned for 0.2.6 |
 | Where the song plays | This computer, a TV | An **output**: other speakers, other rooms | 3 |
 | Listening to the singer | Nothing | A **listener**: pitch, scoring, applause | 3 |
 
@@ -128,7 +128,7 @@ Each stage ends with real add-ons using it, a documented API, and an example tha
 - Marketplaces, installing with fingerprints, loading an add-on from a folder, and a command to try every part
   without the app.
 - Where songs are made: a maker, chosen in Settings like the built-in ones.
-- Sound cards: a layout, for cards wired unlike ours.
+- Sound cards: a layout, for cards wired unlike ours, and a driver, for a device the sound library can't open.
 - The TV: a look, which restyles everything but the join code; a box of words, bursts that float up, and scenes of
   the add-on's own for a few seconds. Bursts and scenes show in admin's preview too.
 - Admin: a card for the host on the Live tab, and a button on each song in the queue.
@@ -149,7 +149,7 @@ The reason add-ons exist: support what we don't own and haven't seen.
   words and let OpenSing take the singer out and time them.
 - **Sound cards.** First as packs: the channels, buffer and rate that work for a card, so a host with that card
   gets a low delay without tuning (the driver type stays the voice mix's choice). Planned for 0.2.6. Then drivers,
-  for devices the built-in library can't open.
+  for devices the built-in library can't open: planned for 0.2.6 too (`addons/banana-mic` is a pretend one).
 - **Packs**, as a kind of add-on with no code: presets, song lists and sound-card layouts, no warning to install, and
   an add-on can say the oldest OpenSing it needs. Planned for 0.2.6.
 
