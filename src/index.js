@@ -1113,7 +1113,7 @@ export class Party extends DurableObject {
   webSocketClose(ws) {
     const me = this.who(ws);
     if (me?.role === 'tv' && me.player?.take === this.s.take && this.s.current && (me.player.phase === 'playing' || me.player.phase === 'paused')) {
-      this.savePos(this.s.resumePos || me.player.pos, { flush: true });
+      this.savePos(this.s.resumePos ?? me.player.pos, { flush: true });
     }
     this.broadcast();
   }

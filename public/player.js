@@ -207,6 +207,7 @@ export function soundPlayer(key, changed) {
   function linked(up, code) {
     reported = false;
     if (code !== 4000) return;
+    pendingOffset = null;
     silence();
     loading++;
     myTake = null;
@@ -258,6 +259,7 @@ export function soundPlayer(key, changed) {
     clearInterval(posTimer);
     posTimer = null;
     removeEventListener('pagehide', onUnload);
+    pendingOffset = null;
     silence();
     loading++;
     myTake = null;
