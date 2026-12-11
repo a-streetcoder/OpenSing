@@ -483,11 +483,13 @@ opensing.card(
             {"name": "password", "label": "Password", "kind": "secret"},
             {"name": "quality", "label": "Quality", "kind": "choice", "options": ["small", {"value": "big", "label": "Big files"}]},
             {"name": "backup", "label": "Back up new songs", "kind": "switch"},
-            {"name": "keep", "label": "Days to keep", "kind": "slider", "min": 1, "max": 30, "step": 1}],
+            {"name": "keep", "label": "Days to keep", "kind": "slider", "min": 1, "max": 30, "step": 1},
+            {"name": "folder", "label": "Folder", "kind": "folder"},                                  # since 0.2.6
+            {"name": "skip", "label": "Names to skip", "kind": "list", "placeholder": "A name"}],      # since 0.2.6
     actions=[{"name": "save", "label": "Save", "run": save, "primary": True}],
     status=status,
 )
-def save(values):   # {"address": "text", "password": "text", "quality": "big", "backup": True, "keep": 7}; -> a line to show, or raise opensing.Problem
+def save(values):   # {"address": "text", "password": "text", "quality": "big", "backup": True, "keep": 7, "folder": "C:/Music", "skip": ["Ann"]}; -> a line to show, or raise opensing.Problem
 def save(values, progress):   # or take a second argument for work that takes minutes: progress("Deploying", done=3, total=10)
                               # shows under the card as it goes; done and total are optional and may be None
 def status():       # -> {"text", "values", "hide", "labels", "attention"}, every key optional
@@ -511,8 +513,18 @@ def status():       # -> {"text", "values", "hide", "labels", "attention"}, ever
   (inside Advanced when there is one). `steps=["...", "..."]` is how to set it up, a line each: a numbered list
   under **How to set it up**, closed until opened (ten steps at most). Keep `note` to a sentence or two on what the
   add-on does, and the card's first view to what most hosts need: one main button.
-- Everything is shown as plain text. Field kinds: `text`, `secret`, `choice`, `switch`, `slider`. In `status()`,
-  `values` fills them: text for the first three, `True`/`False` for a switch, a number for a slider.
+- Everything is shown as plain text. Field kinds: `text`, `secret`, `choice`, `switch`, `slider`, `folder`, `list`.
+  In `status()`, `values` fills them: text for the first three, `True`/`False` for a switch, a number for a slider, a
+  path for a folder, a list of text for a list.
+- Folder and list values are checked before any of the card's buttons runs its action; a wrong one is refused with a
+  message under the card naming the field, the action isn't run, and the host's edits stay.
+- `folder` (since 0.2.6): a path, picked in the app or typed. The action gets `""` or a folder that exists (as given,
+  or trimmed if only that exists). A drive can go: check it again when you use it, not by scanning in `status()`.
+- `list` (since 0.2.6): text items the host adds and removes, repeats allowed. The action gets a list of strings,
+  stripped, blanks dropped. Refused: more than 100 items, an item over 100 characters, or over 6,000 characters for
+  `json.dumps(the list)` (non-English letters take 6 each). A list over that in `status()` `values` isn't sent; the
+  card says it is too long to show, and its actions get `values` without that key: keep the stored list then. A
+  `folder` or `list` field without a `name` stops the add-on loading, with the error on its card.
 - The card also lists, by itself, what the add-on adds ("It adds: the effect Tremolo, …").
 
 ### The rest
@@ -657,8 +669,8 @@ the newest as fit in its share of about 12,000 characters, split among the add-o
 `examples/addons/hello` is the one to read first (a card, a setting, a store, an event). OpenSing's own add-ons,
 in the `addons` folder, are working examples of the rest:
 `fireworks` (events, bursts, and a scene of its own on the TV), `banana-welcome` (`singer_joined`, `queue_changed` and words on the TV), `tremolo` (an effect, a preset, a slider field), `banana-limiter` (an effect on the whole mix), `lrc-songs` (a file type, lyrics, a last step and two switches in
-one add-on) and `banana-words` (a file type that hands over music and words to be made). A last step (`finish`) and `song_made` can't be run by `try`: they need a song being made in the app.
-Under `try`, a switch is given as `name=yes` or `name=no` and a slider as `name=7`.
+one add-on), `banana-words` (a file type that hands over music and words to be made) and `banana-folders` (a folder field and a list field on a card). A last step (`finish`) and `song_made` can't be run by `try`: they need a song being made in the app.
+Under `try`, a switch is given as `name=yes` or `name=no`, a slider as `name=7`, and a list as `name=one,two`.
 
 ## Common mistakes
 

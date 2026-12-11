@@ -8,7 +8,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'no
 import os from 'node:os';
 import path from 'node:path';
 import { python } from '../runtime-paths.mjs';
-import { addons, needsNewer } from '../app/addons.mjs';
+import { addons, isAdminFrame, needsNewer } from '../app/addons.mjs';
 
 const root = path.join(import.meta.dirname, '..'), data = mkdtempSync(path.join(os.tmpdir(), 'opensing-addons-'));
 const handlers = {}, asked = [];
@@ -27,6 +27,12 @@ const ask = (name, ...args) => handlers[name]('app', ...args);
 const state = () => JSON.parse(readFileSync(path.join(data, 'helper/addons.json'), 'utf8'));
 
 try {
+  // The folder dialog answers admin only, on the address the app loaded it from.
+  const at = 'http://127.0.0.1:8787';
+  for (const [url, origin, want] of [[`${at}/admin#key=x`, at, true], [`${at}/admin`, at, true], [`${at}/tv`, at, false], [`${at}/`, at, false],
+    ['http://127.0.0.1:9999/admin', at, false], ['http://localhost:8787/admin', at, false], ['https://example.com/admin', at, false],
+    ['not a url', at, false], [undefined, at, false], [`${at}/admin`, '', false],
+    ['http://127.0.0.1/admin', new URL('http://127.0.0.1:80/admin#key=x').origin, true], ['http://127.0.0.1:8787/admin', 'http://127.0.0.1', false]]) assert.equal(isAdminFrame(url, origin), want, `${url} on ${origin}`);
   // The helper's side (helper/addons.py --check), with OpenSing's own add-ons that it tries.
   const own = await runPython(['helper/addons.py', '--check', '--quick']); // --quick: without timing effects, which can fail on a busy computer
   assert.ok(own.ok, `helper/addons.py --check: ${own.text}`);

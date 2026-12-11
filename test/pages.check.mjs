@@ -112,7 +112,7 @@ try {
   // A stand-in helper, so nothing is really made.
   const helper = new WebSocket(`${BASE.replace('http', 'ws')}/api/party`);
   await new Promise((r) => { helper.onopen = r; });
-  helper.send(JSON.stringify({ type: 'hello', role: 'helper', key: KEY, busy: null, search: 'on',
+  const helperHello = { type: 'hello', role: 'helper', key: KEY, busy: null, search: 'on',
     request: [{ name: 'extras.note', label: 'A note for the host', placeholder: 'Anything to say?' }], colours: [{ name: 'Hot pink', c: '#ff4fa3', deep: '#3a0a22', pale: '#ffe6f2' }],
     queue: [{ id: 'hello', label: 'Vote' }], hostButtons: [{ id: 'hello', label: 'Star' }],
     host: [{ id: 'hello', title: 'Announce', note: 'Tell everyone something.', fields: [{ name: 'say', label: 'What to say' }], actions: [{ name: 'go', label: 'Announce', primary: true }] },
@@ -121,17 +121,22 @@ try {
       ...['two', 'three'].map((id) => ({ id, title: `More ${id}`, note: 'Another add-on’s card.', fields: [], actions: [{ name: 'go', label: 'Go', primary: true }] }))],
     addons: { hello: { title: 'Hello', version: '1.0.0', error: '', look: true, note: 'An example.', adds: ['the effect Tremolo', 'XYZ files (.xyz)'],
       fields: [{ name: 'greeting', label: 'Greeting' }, { name: 'mode', label: 'Mode', kind: 'choice', options: ['one', { value: 'two', label: 'Two' }] },
-        { name: 'loud', label: 'Loud', kind: 'switch' }, { name: 'speed', label: 'Speed', kind: 'slider', min: 1, max: 12 }, { name: 'byhand', label: 'By hand', advanced: true }],
-      guide: 'https://example.com/guide', steps: ['First this.', 'Then that.'], actions: [{ name: 'save', label: 'Save', primary: true }, { name: 'manual', label: 'Do it by hand', advanced: true }], status: { text: 'It says: <b>Hello</b>', values: { mode: 'two', speed: 5 } } },
+        { name: 'loud', label: 'Loud', kind: 'switch' }, { name: 'speed', label: 'Speed', kind: 'slider', min: 1, max: 12 }, { name: 'byhand', label: 'By hand', advanced: true },
+        { name: 'music', label: 'Music', kind: 'folder' }, { name: 'words', label: 'Words', kind: 'list', placeholder: 'A word' },
+        { name: 'old', label: 'Old list', kind: 'list' }], tooLong: ['old'],
+      guide: 'https://example.com/guide', steps: ['First this.', 'Then that.'], actions: [{ name: 'save', label: 'Save', primary: true }, { name: 'manual', label: 'Do it by hand', advanced: true }], status: { text: 'It says: <b>Hello</b>', values: { mode: 'two', speed: 5, words: ['ripe'] } } },
       // One being built, loaded from a folder: the helper sends its own log lines and how long each part last took.
       'banana-welcome': { title: 'Banana welcome', version: '1.0.0', error: '', adds: [], log: ['20:01:02 Peeled <b>one</b>', '20:01:03 queue_changed failed: TypeError()'],
-        took: { singer_joined: 0.002, queue_changed: 0.013 } } } }));
-  helper.onmessage = (e) => {
+        took: { singer_joined: 0.002, queue_changed: 0.013 } } } };
+  helper.send(JSON.stringify(helperHello));
+  // Its answers, on whichever connection asked: a helper that starts again has a new one.
+  const answers = (ws) => (e) => {
     const m = JSON.parse(e.data);
-    if (m.type === 'files') helper.send(JSON.stringify({ type: 'files', rid: m.rid, q: m.q, items: m.q === 'zombie' ? [{ id: 'fAbCdEfGhIj', title: 'Zombie', artist: 'The Cranberries', duration: 306 }] : m.q === 'the' ? SITE_SONGS : [] }));
-    if (m.type === 'job') helper.send(JSON.stringify({ type: 'progress', id: m.id, step: 'Removing the lead vocal' }));
-    if (m.type === 'search') helper.send(JSON.stringify({ type: 'results', rid: m.rid, items: [...(m.q === 'respect' ? [respect] : []), { id: 'aaaaaaaaaaa', title: 'A New Song With Quite A Long Name', artist: 'Somebody', duration: 201 }, { id: 'bbbbbbbbbbb', title: 'Another', artist: 'Singer', duration: 99 }] }));
+    if (m.type === 'files') ws.send(JSON.stringify({ type: 'files', rid: m.rid, q: m.q, items: m.q === 'zombie' ? [{ id: 'fAbCdEfGhIj', title: 'Zombie', artist: 'The Cranberries', duration: 306 }] : m.q === 'the' ? SITE_SONGS : [] }));
+    if (m.type === 'job') ws.send(JSON.stringify({ type: 'progress', id: m.id, step: 'Removing the lead vocal' }));
+    if (m.type === 'search') ws.send(JSON.stringify({ type: 'results', rid: m.rid, items: [...(m.q === 'respect' ? [respect] : []), { id: 'aaaaaaaaaaa', title: 'A New Song With Quite A Long Name', artist: 'Somebody', duration: 201 }, { id: 'bbbbbbbbbbb', title: 'Another', artist: 'Singer', duration: 99 }] }));
   };
+  helper.onmessage = answers(helper);
 
   const admin = await page(`${BASE}/admin#key=${KEY}&join=127.0.0.1:8798`, 1440, 900);
   // The cast tab follows the TV: a retry that worked from another tab replaces an old error, and a stop brings the button back.
@@ -980,7 +985,7 @@ try {
   await inApp.type('#addonList details.addon input[type=text]', 'Ciao');
   await inApp.click(`[...document.querySelectorAll('#addonList details.addon button')].find((b) => b.textContent === 'Save')`);
   await inApp.until(`document.getElementById('addonNote-hello').textContent === 'Saved.'`);
-  assert.deepEqual(await inApp.js(`window.opensing.calls.find((c) => c[0] === 'run')`), ['run', 'hello', 'save', { byhand: '', greeting: 'Ciao', mode: 'two', loud: false, speed: 5 }], 'text, a choice, a switch and a slider');
+  assert.deepEqual(await inApp.js(`window.opensing.calls.find((c) => c[0] === 'run')`), ['run', 'hello', 'save', { byhand: '', greeting: 'Ciao', mode: 'two', loud: false, speed: 5, music: '', words: ['ripe'] }], 'text, a choice, a switch, a slider, a folder and a list');
   assert.ok(await inApp.js(`document.querySelector('#addonList details.addon[data-name=hello]').open`), 'the row stays open when the list is drawn again');
   await inApp.click(`document.querySelector('#addonList .offer button')`);
   await inApp.until(`window.opensing.calls.some((c) => c[0] === 'install')`);
@@ -1004,6 +1009,71 @@ try {
     [false, 'Advanced', 'Last took: singer_joined 0.002 s, queue_changed 0.013 s.', '20:01:02 Peeled <b>one</b>\n20:01:03 queue_changed failed: TypeError()', false, false],
     'a folder add-on’s log and timings, under Advanced');
   assert.equal(await inApp.js(`(() => { const p = document.getElementById('addonsPanel'); return Math.max(0, ...[...p.querySelectorAll('.card')].map((c) => Math.round(c.getBoundingClientRect().right - p.getBoundingClientRect().right))); })()`), 0, 'the Add-ons tab fits');
+
+  // A folder and a list on a card: the folder picked in the app or typed, the list's items added and removed, what
+  // the host changed kept when the card is drawn again before Save, and what was saved shown again after a reload,
+  // as the helper says it after the save.
+  const helloRow = `document.querySelector('#addonList details.addon[data-name=hello]')`;
+  const listed = () => inApp.js(`[...${helloRow}.querySelectorAll('.list li b')].map((b) => b.textContent)`);
+  const redraw = async (text) => { // a line from the add-on draws the card again
+    helper.send(JSON.stringify({ type: 'show', addon: 'hello', where: 'card', text }));
+    await inApp.until(`${helloRow}.textContent.includes(${JSON.stringify(text)})`);
+  };
+  assert.deepEqual(await listed(), ['ripe'], 'a list shows what the add-on says it holds');
+  assert.deepEqual(await inApp.js(`(() => { const old = [...${helloRow}.querySelectorAll('.list')].find((d) => d.textContent.startsWith('Old list')); return [old.textContent, old.querySelectorAll('input, button').length]; })()`),
+    ['Old listThis list is too long to show here.', 0], 'a list too long to send is said so, and can’t be changed or sent');
+  await inApp.js(`window.opensing.chooseFolder = (title) => new Promise((r) => { window.opensing.calls.push(['chooseFolder', title]); window.pickNow = r; }); 1`);
+  await inApp.click(`[...${helloRow}.querySelectorAll('button')].find((b) => b.textContent === 'Choose…')`);
+  await inApp.until(`!!window.pickNow`);
+  await redraw('Drawn while the dialog was open');
+  await inApp.js(`window.pickNow('D:/Picked'); 1`);
+  await inApp.until(`${helloRow}.querySelector('input[name=music]').value === 'D:/Picked'`);
+  assert.deepEqual(await inApp.js(`window.opensing.calls.find((c) => c[0] === 'chooseFolder')`), ['chooseFolder', 'Hello: Music'], 'the picked folder goes into the card as it is now');
+  await inApp.js(`${helloRow}.querySelector('input[name=music]').value = ''; 1`);
+  await inApp.type('#addonList details.addon[data-name=hello] input[name=music]', 'C:/Music/Bananas');
+  await inApp.type('#addonList details.addon[data-name=hello] .list input[type=text]', 'peel');
+  await inApp.click(`[...${helloRow}.querySelectorAll('.list button')].find((b) => b.textContent === 'Add')`);
+  await inApp.type('#addonList details.addon[data-name=hello] .list input[type=text]', 'kiwi');
+  await inApp.js(`${helloRow}.querySelector('.list input[type=text]').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); 1`);
+  await inApp.type('#addonList details.addon[data-name=hello] .list input[type=text]', 'peel');
+  await inApp.js(`${helloRow}.querySelector('.list input[type=text]').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, isComposing: true })); 1`);
+  assert.equal(await inApp.js(`${helloRow}.querySelector('.list input[type=text]').value`), 'peel', 'Enter while composing a letter adds nothing');
+  await inApp.click(`[...${helloRow}.querySelectorAll('.list button')].find((b) => b.textContent === 'Add')`);
+  await inApp.click(`${helloRow}.querySelector('.list button[aria-label="Remove ripe"]')`);
+  await inApp.type('#addonList details.addon[data-name=hello] .list input[type=text]', 'fig');
+  assert.deepEqual(await listed(), ['peel', 'kiwi', 'peel'], 'an item is added with Add or Enter, also twice, and removed');
+  await redraw('Drawn again before Save');
+  assert.deepEqual([await inApp.js(`${helloRow}.querySelector('input[name=music]').value`), await listed(), await inApp.js(`${helloRow}.querySelector('.list input[type=text]').value`)],
+    ['C:/Music/Bananas', ['peel', 'kiwi', 'peel'], 'fig'], 'the folder, the list and a half-typed item stay when the card is drawn again');
+  await inApp.shot('admin-addon-folder-list');
+  await inApp.click(`[...${helloRow}.querySelectorAll('button')].find((b) => b.textContent === 'Save')`);
+  await inApp.until(`window.opensing.calls.filter((c) => c[0] === 'run').length === 2`);
+  const saved = (await inApp.js(`window.opensing.calls.filter((c) => c[0] === 'run')[1]`))[3];
+  assert.deepEqual([saved.music, saved.words], ['C:/Music/Bananas', ['peel', 'kiwi', 'peel']], 'the folder and the list are sent with the rest');
+  helper.send(JSON.stringify({ type: 'show', addon: 'hello', where: 'card', text: '' }));
+  helperHello.addons.hello.status = { ...helperHello.addons.hello.status, values: { ...helperHello.addons.hello.status.values, music: saved.music, words: saved.words } };
+  // The helper starts again after a save, and says hello afresh on a new connection (the party closes the old one),
+  // answering there. The party has taken it in when it tells the new helper the lists.
+  const helperAgain = new WebSocket(`${BASE.replace('http', 'ws')}/api/party`);
+  await new Promise((r) => { helperAgain.onopen = r; });
+  await new Promise((r) => {
+    const answer = answers(helperAgain);
+    helperAgain.onmessage = (e) => { answer(e); const m = JSON.parse(e.data); if (m.type === 'event' && m.name === 'lists_changed' && m.data?.hello) r(); };
+    helperAgain.send(JSON.stringify(helperHello));
+  });
+  await inApp.cdp('Page.reload');
+  await inApp.until(`document.getElementById('joinAt').textContent && !document.getElementById('whatsNew').hidden`);
+  await inApp.click(`document.getElementById('whatsNewOk')`);
+  await inApp.click(`document.getElementById('tab-addons')`);
+  await inApp.until(`!!${helloRow}`);
+  await inApp.click(`[...document.querySelectorAll('#addonList summary')].find((s) => s.textContent.startsWith('Hello'))`);
+  await inApp.until(`${helloRow}.querySelector('input[name=music]').value === 'C:/Music/Bananas'`);
+  assert.deepEqual(await listed(), ['peel', 'kiwi', 'peel'], 'the list is kept after a reload');
+  // At 100 items, Add says so and keeps what was typed.
+  await inApp.js(`(() => { const add = ${helloRow}.querySelector('.list input[type=text]'), plus = [...${helloRow}.querySelectorAll('.list button')].find((b) => b.textContent === 'Add');
+    for (let i = 0; i < 97; i++) { add.value = 'w' + i; plus.click(); } add.value = 'one more'; plus.click(); return 1; })()`);
+  assert.deepEqual([(await listed()).length, await inApp.js(`${helloRow}.querySelector('.list input[type=text]').value`), await inApp.text('addonNote-hello')],
+    [100, 'one more', 'Words can have at most 100 items. Remove one first.'], 'a full list says so');
 
   for (const [w, h] of [[1100, 700], [800, 900], [390, 844]]) {
     await admin.cdp('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile: w < 500 });
