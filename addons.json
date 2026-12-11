@@ -15,12 +15,12 @@
     {
       "name": "banana-folders",
       "title": "Banana folders",
-      "description": "A folder and a list on one card. Pick a folder and list a few words; its card counts the bananas in the folder (the music files) and says which of your words are in their names.",
+      "description": "A folder and a list on one card. Pick a folder and list a few words; on Save its card counts the bananas in the folder (the music files) and says which of your words are in their names.",
       "version": "1.0.0",
       "path": "addons/banana-folders",
       "files": {
-        "addon.json": "b0677ed19dc230c7164e7d78c870e70d40a1066afaba01654461645058ebb14b",
-        "addon.py": "37f83b01faa7cb7ecbaaab40c4de7576b0ff429ce10f81fdb4e330e6cf7de399"
+        "addon.json": "d174f30ba766acf3d9795e556576a126878a2a962c7454c2b98a681d654e017d",
+        "addon.py": "b7e2e1d9f6cc1b42a5a2a2c1548318afc237638baa0fd81f0f140fe5297abd5a"
       }
     },
     {

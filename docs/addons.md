@@ -700,13 +700,17 @@ A field's `kind` is `text` (the usual), `secret`, `choice`, `switch`, `slider`, 
 text for the first three, `True` or `False` for a switch, a number for a slider, a path for a folder and a list of
 text for a list.
 
+A folder and a list are checked before any of the card's buttons runs your action. If one is wrong, the host is told
+under the card which field and why, your action isn't run, and what they typed stays on the card.
+
 - A **folder** is a path. In the app the host picks it with **Choose…**, the way they pick the music folder, or types
-  it. OpenSing checks it before your action gets it: `""` (none) or a folder that is there; otherwise the host is told
-  under the card, and your action isn't run. A folder can go later (an unplugged drive), so check it again in
-  `status()`. Since 0.2.6.
-- A **list** is text items the host adds (with **Add** or Enter) and removes. Your action gets a list of text, blank
-  items left out: at most 100 items of up to 100 characters each, or the host is told and your action isn't run. In
-  `status()`, `values` gives the list to show; a longer one is cut to that size. Since 0.2.6.
+  it. Your action gets `""` (none) or a folder that is there. A folder can go later (an unplugged drive), so check it
+  again when you use it. Keep `status()` quick: count or look through a folder in the action, and save what you
+  found. Since 0.2.6.
+- A **list** is text items the host adds (with **Add** or Enter) and removes; the same item can be there twice. Your
+  action gets a list of text, blank items left out: at most 100 items of up to 100 characters each, and no more than
+  6,000 characters for the whole list as OpenSing sends it (a letter outside English can take 6 of those). In
+  `status()`, `values` gives the list to show. Since 0.2.6.
 
 - An action's `run(values)` gets the fields as a dict and returns a line to show. It runs in a process of its own, so
   it may take minutes (waiting for someone to sign in, say), and it shares nothing with the helper except

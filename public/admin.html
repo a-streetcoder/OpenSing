@@ -1447,6 +1447,9 @@ $('folderClear').onclick = () => send({ type: 'set', folder: '' });
 const SECRET_MARKET = 'almoretti/robinsing-builds'; // only shown once the version has given up its secret
 let addonList = { here: [], markets: [] }, addonDrawn = '', addonAsked = false, updatesTold = false;
 const addonNotes = {};
+// What the host changed on a card and hasn't saved, by "add-on.field" (and "add-on.field typing" for a list's new item
+// not added yet): kept through redraws until one of the card's buttons works.
+const cardDrafts = {};
 async function loadAddons() {
   if (!inApp) return;
   addonList = (await window.opensing.addons.list()) ?? addonList;
@@ -1495,16 +1498,15 @@ function showAddons() {
   const drawn = JSON.stringify([here, markets, live, secret, !!state.machine, state.look, state.cardWords]);
   if (drawn === addonDrawn) return;
   addonDrawn = drawn;
-  const typed = Object.fromEntries([...$('addonList').querySelectorAll('[data-key]')].filter((i) => i.dataset.dirty).map((i) => [i.dataset.key, i.type === 'checkbox' ? i.checked : i.value]));
   const open = new Set([...$('addonList').querySelectorAll('details.addon[open]')].map((d) => d.dataset.name));
   const openMore = new Set([...$('addonList').querySelectorAll('details.more[open]')].map((d) => d.dataset.more));
   const rows = {};
   for (const a of here) {
     const l = a.off ? null : live[a.name], status = l?.status ?? {}, hide = status.hide ?? [];
-    // A field is a text box, a password, a choice, a switch, a slider, a folder or a list. What the host typed and
-    // hasn't saved stays.
+    // A field is a text box, a password, a choice, a switch, a slider, a folder or a list. What the host changed and
+    // hasn't saved stays (cardDrafts).
     const inputs = (l?.fields ?? []).map((f) => {
-      const key = `${a.name}.${f.name}`, was = typed[key] ?? status.values?.[f.name];
+      const key = `${a.name}.${f.name}`, was = Object.hasOwn(cardDrafts, key) ? cardDrafts[key] : status.values?.[f.name];
       let box;
       if (f.kind === 'list') {
         // Its items are kept as JSON in a hidden box, so they are kept and sent like any other field's value.
@@ -1512,19 +1514,26 @@ function showAddons() {
         box.dataset.key = key;
         box.dataset.kind = 'list';
         let items = listOf(was);
-        const ul = part('ul'), add = part('input', { type: 'text', maxLength: 100, spellcheck: false, autocomplete: 'off', placeholder: f.placeholder ?? '' });
+        const typing = `${key} typing`;
+        const ul = part('ul'), add = part('input', { type: 'text', maxLength: 100, spellcheck: false, autocomplete: 'off', placeholder: f.placeholder ?? '', value: cardDrafts[typing] ?? '' });
         const plus = part('button', { type: 'button', textContent: 'Add' });
         const show = () => {
           box.value = JSON.stringify(items);
-          ul.replaceChildren(...items.map((t, i) => line({ title: t, acts: [button('Remove', () => { items = items.filter((_, j) => j !== i); box.dataset.dirty = '1'; show(); }, `Remove ${t}`)] })));
+          ul.replaceChildren(...items.map((t, i) => line({ title: t, acts: [button('Remove', () => { items = items.filter((_, j) => j !== i); cardDrafts[key] = items; show(); }, `Remove ${t}`)] })));
         };
+        const say = (text) => { addonNotes[a.name] = text; const n = $(`addonNote-${a.name}`); if (n) n.textContent = text; };
+        add.oninput = () => { cardDrafts[typing] = add.value; };
         plus.onclick = () => {
           const t = add.value.trim();
-          if (t && !items.includes(t) && items.length < 100) { items = [...items, t]; box.dataset.dirty = '1'; show(); }
-          add.value = '';
+          if (!t) return add.focus();
+          if (items.length >= 100) { say(`${f.label ?? f.name} can have at most 100 items. Remove one first.`); return add.focus(); } // what was typed stays
+          items = [...items, t];
+          cardDrafts[key] = items;
+          show();
+          add.value = cardDrafts[typing] = '';
           add.focus();
         };
-        add.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); plus.click(); } }; // adds, not saves
+        add.onkeydown = (e) => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); plus.click(); } }; // adds, not saves; not while composing a letter
         show();
         const field = part('div', { className: 'list' }, part('label', {}, `${f.label ?? f.name} `, part('div', { className: 'row' }, add, plus)), ul, box);
         field.dataset.advanced = f.advanced ? '1' : '';
@@ -1543,7 +1552,13 @@ function showAddons() {
       if (shown) box.oninput = () => { shown.textContent = box.value; };
       // A folder is its path: typed, or picked in the app the way the music folder is.
       const pick = f.kind === 'folder' && window.opensing?.chooseFolder ? part('button', { type: 'button', textContent: 'Choose…' }) : null;
-      if (pick) pick.onclick = async () => { const got = await window.opensing.chooseFolder(`${a.title}: ${f.label ?? f.name}`); if (got) { box.value = got; box.dataset.dirty = '1'; } };
+      if (pick) pick.onclick = async () => {
+        const got = await window.opensing.chooseFolder(`${a.title}: ${f.label ?? f.name}`);
+        if (!got) return;
+        cardDrafts[key] = got; // into the field as it is now: the card may have been drawn again while the dialog was open
+        const now = $('addonList').querySelector(`[data-key="${CSS.escape(key)}"]`);
+        if (now) now.value = got;
+      };
       const input = f.kind === 'switch' ? part('label', { className: 'check' }, box, ` ${f.label ?? f.name}`)
         : part('label', {}, `${f.label ?? f.name} `, shown, pick ? part('div', { className: 'row' }, box, pick) : box);
       input.dataset.advanced = f.advanced ? '1' : '';
@@ -1553,7 +1568,8 @@ function showAddons() {
     const values = () => Object.fromEntries(boxes.map((b) => [b.name, b.dataset.kind === 'switch' ? b.checked : b.dataset.kind === 'slider' ? +b.value : b.dataset.kind === 'list' ? listOf(b.value) : b.value]));
     const buttons = (l?.actions ?? []).filter((x) => !hide.includes(x.name)).map((x) => { const b = part('button', { type: 'button', className: x.primary ? 'primary' : '', textContent: status.labels?.[x.name] ?? x.label ?? x.name }); b.dataset.advanced = x.advanced ? '1' : ''; return b; });
     (l?.actions ?? []).filter((x) => !hide.includes(x.name)).forEach((x, i) => {
-      buttons[i].onclick = () => addonTask(a.name, buttons, 'Working on it…', () => window.opensing.addons.run(a.name, x.name, values()), true);
+      buttons[i].onclick = () => addonTask(a.name, buttons, 'Working on it…', () => window.opensing.addons.run(a.name, x.name, values()), true)
+        .then((ok) => { if (ok) for (const k of Object.keys(cardDrafts)) if (k.startsWith(`${a.name}.`)) delete cardDrafts[k]; }); // saved: the add-on's values from now on
     });
     const says = a.off ? 'Switched off.' : !state.machine ? 'The helper is off, so this can’t be checked.' : !l ? 'It starts the next time the helper does.'
       : l.error ? `It didn’t start: ${l.error}` : status.text ?? '';
@@ -1582,7 +1598,7 @@ function showAddons() {
     if (steps) steps.dataset.more = `${a.name} steps`;
     const form = part('form', { hidden: !inApp || (!inputs.length && !buttons.length && !trace.length) }, ...inputs.filter(plain), part('div', { className: 'row' }, ...buttons.filter(plain)),
       ...(more ? [more] : guide ? [part('p', { className: 'note' }, guide)] : []));
-    form.oninput = (e) => { if (e.target.dataset.key) e.target.dataset.dirty = '1'; };
+    form.oninput = (e) => { const b = e.target; if (b.dataset.key) cardDrafts[b.dataset.key] = b.type === 'checkbox' ? b.checked : b.value; };
     form.onsubmit = (e) => { e.preventDefault(); buttons.find((b) => b.className === 'primary')?.click(); };
     // One row, closed until it's clicked: its name and how it is. Open, its own settings and the ways to manage it.
     const row = rows[a.name] = part('details', { className: 'addon', open: open.has(a.name) },

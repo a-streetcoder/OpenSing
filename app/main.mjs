@@ -175,7 +175,15 @@ function run() {
       } catch (err) { note(`\nWhat's new: ${err.message}\n`); return null; }
     });
     ipcMain.handle('whats-new-dismiss', (e) => { if (mine(e)) dismiss(); });
-    ipcMain.handle('choose-folder', (e, title) => (mine(e) ? chooseFolder(typeof title === 'string' && title ? title.slice(0, 100) : 'Choose your music folder') : null));
+    // Only admin itself, as the app opened it, may ask. A card's caption is one plain line.
+    const atAdmin = (e) => {
+      try {
+        const u = new URL(e.senderFrame?.url ?? ''), page = new URL(win.webContents.getURL()); // the frame asking, and the page open
+        return mine(e) && /^http:\/\/127\.0\.0\.1:\d+$/.test(page.origin) && u.origin === page.origin && u.pathname === '/admin';
+      } catch { return false; }
+    };
+    const caption = (t) => (typeof t === 'string' ? t.replace(/[\p{Cc}\p{Cf}]/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, 100) : '');
+    ipcMain.handle('choose-folder', (e, title) => (atAdmin(e) ? chooseFolder(caption(title) || 'Choose your music folder') : null));
     // Add-ons: Settings lists, installs and removes them (addons.mjs).
     const migrateAddons = addons({ data, root, ipcMain, mine, confirm, runPython, chooseFolder, note, official: 'a-streetcoder/OpenSing',
       progress: (name, said) => { if (!win.isDestroyed()) win.webContents.send('addon-progress', { name, text: said.progress, done: said.done, total: said.total }); } });

@@ -153,8 +153,6 @@ The reason add-ons exist: support what we don't own and haven't seen.
   for devices the built-in library can't open: planned for 0.2.6 too (`addons/banana-mic` is a pretend one).
 - **Packs**, as a kind of add-on with no code: presets, song lists and sound-card layouts, no warning to install, and
   an add-on can say the oldest OpenSing it needs. Planned for 0.2.6.
-- **A folder and a list on a card**: a folder the host picks, and a list of words or names they add to and remove
-  from, drawn by OpenSing like the rest of the card. Planned for 0.2.6 (`addons/banana-folders` uses both).
 
 ### Stage 3: making songs, and where sound goes
 

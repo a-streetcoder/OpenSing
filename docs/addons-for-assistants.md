@@ -516,11 +516,14 @@ def status():       # -> {"text", "values", "hide", "labels", "attention"}, ever
 - Everything is shown as plain text. Field kinds: `text`, `secret`, `choice`, `switch`, `slider`, `folder`, `list`.
   In `status()`, `values` fills them: text for the first three, `True`/`False` for a switch, a number for a slider, a
   path for a folder, a list of text for a list.
-- `folder` (since 0.2.6): a path, picked in the app or typed. Before the action runs, OpenSing refuses anything but
-  `""` or a folder that exists, with a message under the card. Check it again in `status()`: a drive can go.
-- `list` (since 0.2.6): text items the host adds and removes. The action gets a list of strings, stripped, blanks
-  dropped; more than 100 items or an item over 100 characters is refused with a message. A longer list in `status()`
-  `values` is cut to that.
+- Folder and list values are checked before any of the card's buttons runs its action; a wrong one is refused with a
+  message under the card naming the field, the action isn't run, and the host's edits stay.
+- `folder` (since 0.2.6): a path, picked in the app or typed. The action gets `""` or a folder that exists (as given,
+  or trimmed if only that exists). A drive can go: check it again when you use it, not by scanning in `status()`.
+- `list` (since 0.2.6): text items the host adds and removes, repeats allowed. The action gets a list of strings,
+  stripped, blanks dropped. Refused: more than 100 items, an item over 100 characters, or over 6,000 characters for
+  `json.dumps(the list)` (non-English letters take 6 each). A `folder` or `list` field without a `name` stops the
+  add-on loading, with the error on its card.
 - The card also lists, by itself, what the add-on adds ("It adds: the effect Tremolo, …").
 
 ### The rest

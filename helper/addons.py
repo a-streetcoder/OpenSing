@@ -544,7 +544,8 @@ class Addon:
         "choice" (with "options": ["a", "b"] or [{"value", "label"}]), "switch" (on or off), or "slider" (with
         "min", "max", "step"). run(values) gets text for the first three, True or False, or a number.
         Since 0.2.6 also "folder" (a path, picked in the app: run gets "" or a folder that is there) and "list" (text
-        items the host adds and removes: run gets a list of up to LIST_MOST items of up to ITEM_MOST characters).
+        items the host adds and removes: run gets a list of up to LIST_MOST items of up to ITEM_MOST characters, and
+        LIST_ROOM characters as the helper sends it). A wrong value is refused under the card before run is called.
         actions: [{"name", "label", "run": function, "primary": True for the main one}]. run(values) gets the
         fields as a dict and returns a line to show, or raises opensing.Problem.
         A field or an action with "advanced": True is kept under an Advanced heading that is closed until the host
@@ -554,6 +555,9 @@ class Addon:
         doesn't know is left out, so an add-on written for the newer one still loads.)
         status() returns {"text": a line, "values": {field: text}, "hide": [action names], "labels": {action: label},
         "attention": {"text": ..., "action": name}}, all optional. attention is shown when OpenSing opens."""
+        for f in fields:  # its values are checked by name, so a folder or a list without one is the add-on's mistake
+            if isinstance(f, dict) and f.get("kind") in ("folder", "list") and not (isinstance(f.get("name"), str) and f["name"]):
+                raise Problem(f'A "{f["kind"]}" field needs a "name"')
         self._card = {"note": str(note), "fields": list(fields), "actions": list(actions), "status": status, "guide": str(guide or ""), "steps": [str(x) for x in steps]}
 
     def log(self, text):
@@ -1200,10 +1204,6 @@ def report():
                 says["status"] = (answered(c["status"]) if c["status"] else None) or {}
             except Exception as e:
                 says["status"] = {"text": f"It couldn't say how it is: {e}"[:200]}
-            shown = says["status"].get("values") if isinstance(says["status"], dict) else None
-            for f in says["fields"] if isinstance(shown, dict) else []:  # a list in its status kept to what a save takes
-                if f.get("kind") == "list" and isinstance(shown.get(f["name"]), list):
-                    shown[f["name"]] = [str(x)[:ITEM_MOST] for x in shown[f["name"]][:LIST_MOST]]
         if a.built and each >= 150:  # for its card's Advanced section, while it is being built
             took = newest([(str(k)[:40], v) for k, v in list(a._took.items())[-20:]], each // 4)
             says["took"], says["log"] = dict(took), newest(list(a._log), each - len(json.dumps(took)))
@@ -1211,7 +1211,9 @@ def report():
     return out
 
 
-LIST_MOST, ITEM_MOST = 100, 100  # a card's list field: items, and characters each. Several still fit in the hello
+# A card's list field: items, characters each, and characters of the whole list as the helper sends it (JSON, where a
+# letter outside English takes 6 characters, or 12), so a saved list never pushes cards out of the hello (HELLO_ROOM).
+LIST_MOST, ITEM_MOST, LIST_ROOM = 100, 100, 6000
 
 
 def card_values(addon, values):
@@ -1228,19 +1230,20 @@ def card_values(addon, values):
         if kind == "folder":
             if not isinstance(values[name], str):
                 raise Problem(f"{label}: a folder is written as its path")
-            path = values[name] = values[name].strip()
-            try:
-                there = not path or Path(path).is_dir()
-            except (OSError, ValueError):
-                there = False
-            if not there:
-                raise Problem(f"{label}: there is no folder at {path[:200]}")
+            path = values[name]
+            if path and not Path(path).is_dir():  # the path as given; trimmed only when that isn't a folder (typed padding)
+                path = path.strip()
+                if path and not Path(path).is_dir():
+                    raise Problem(f"{label}: there is no folder at {path[:200]}")
+            values[name] = path
         else:
             if not isinstance(values[name], list) or not all(isinstance(x, str) for x in values[name]):
                 raise Problem(f"{label}: a list is items of text")
             items = values[name] = [x.strip() for x in values[name] if x.strip()]
             if len(items) > LIST_MOST or any(len(x) > ITEM_MOST for x in items):
                 raise Problem(f"{label}: at most {LIST_MOST} items, of up to {ITEM_MOST} characters each")
+            if len(json.dumps(items)) > LIST_ROOM:  # as the helper sends it
+                raise Problem(f"{label}: the list is too long to keep. Take some items out, or make them shorter")
     return values
 
 
@@ -1703,6 +1706,7 @@ def check():
         tmp = Path(tmp)
         for name, about, code in [
             ("broken", '{"name": "broken", "api": 1}', "def setup(opensing):\n    raise RuntimeError('no')\n"),
+            ("nameless", '{"name": "nameless", "api": 1}', "def setup(opensing):\n    opensing.card(fields=[{'kind': 'list'}])\n"),
             ("newer", '{"name": "newer", "api": 99}', "def setup(opensing):\n    pass\n"),
             ("off", '{"name": "off", "api": 1}', "def setup(opensing):\n    pass\n"),
             ("Bad Name", '{"name": "Bad Name", "api": 1}', "def setup(opensing):\n    pass\n"),
@@ -1716,7 +1720,8 @@ def check():
         make.DATA = tmp
         loaded.clear()
         logging.disable(logging.WARNING)
-        assert sorted(load()) == ["broken", "hello", "newer"], sorted(loaded)
+        assert sorted(load()) == ["broken", "hello", "nameless", "newer"], sorted(loaded)
+        assert loaded["nameless"].error == 'A "list" field needs a "name"' and report()["nameless"]["error"], "a list without a name: only its own card says so"
         assert loaded["broken"].error == "no" and "another version" in loaded["newer"].error and not loaded["hello"].error
         hello = loaded["hello"]
         assert [s["title"] for s in find("say hello")] == ["Hello"] and find("zzz") == [] and sources() == []
@@ -1756,22 +1761,28 @@ def check():
         assert try_out(tremolo, "save", ["speed=8"])[0][0].startswith("Saved.")
         assert loaded["tremolo"].settings.get("speed") == 8.0 and report()["tremolo"]["fields"][0]["kind"] == "slider"
         assert effects()[0]["id"] == "fx-tremolo" and presets() == {"Wobbly": {"rev": 20, "fx-tremolo": 60}}
-        # A folder and a list on a card: checked before the add-on gets them, and a list kept short on the card.
+        # A folder and a list on a card: checked before the add-on gets them.
         folders = example.parent.parent.parent / "addons" / "banana-folders"
         (tmp / "bunch").mkdir()
         (tmp / "bunch" / "Ripe one.mp3").write_bytes(b"")
-        assert try_out(folders, "save", json.dumps({"folder": f" {tmp / 'bunch'} ", "words": ["ripe", " ", "kiwi"]}))[0][0].startswith("Saved.")
+        assert try_out(folders, "save", json.dumps({"folder": f" {tmp / 'bunch'} ", "words": ["ripe", " ", "kiwi"]}))[0][0].startswith("Saved. 1 banana")
         assert loaded["banana-folders"].settings.get("words") == ["ripe", "kiwi"] and loaded["banana-folders"].settings.get("folder") == str(tmp / "bunch")
         assert report()["banana-folders"]["status"]["text"] == "1 banana in the folder. Found: ripe.", report()["banana-folders"]["status"]
         for bad, says in [({"folder": str(tmp / "nope")}, "there is no folder at"), ({"folder": 3}, "written as its path"), ({"words": "ripe"}, "items of text"),
-                          ({"words": ["x"] * 101}, "at most 100 items"), ({"words": ["x" * 101]}, "at most 100 items")]:
+                          ({"words": ["x"] * 101}, "at most 100 items"), ({"words": ["x" * 101]}, "at most 100 items"),
+                          ({"words": ["香" * 100] * 9 + ["香" * 94]}, "too long to keep")]:
             try:
                 run_action(loaded["banana-folders"], "save", bad)
                 raise AssertionError(bad)
             except Problem as e:
                 assert says in str(e), (bad, e)
-        loaded["banana-folders"].settings.set("words", ["y" * 300] * 300)
-        assert [len(x) for x in report()["banana-folders"]["status"]["values"]["words"]] == [100] * 100, "a long list is cut on its card"
+        # A list at the most it can be, in letters that take 6 characters each to send: every card still fits.
+        most = ["香" * 100] * 9 + ["香" * 93]
+        assert len(json.dumps(most)) == 5998 and run_action(loaded["banana-folders"], "save", {"folder": "", "words": most}).startswith("Saved.")
+        loaded["hello"] = hello  # another add-on beside it, with a card of its own
+        cards = hello_parts()["addons"]
+        assert "-left-out" not in cards and {"banana-folders", "hello"} <= set(cards) and cards["hello"]["status"]["text"], list(cards)
+        assert cards["banana-folders"]["status"]["values"]["words"] == most and loaded["banana-folders"].settings.get("words") == most
         # A pack: data in addon.json, presets and song lists, and nothing of it runs, not even an addon.py beside it.
         fruit = tmp / "addons" / "fruit"
         fruit.mkdir()
