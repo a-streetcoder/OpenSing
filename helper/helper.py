@@ -11,6 +11,7 @@ import sys
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 
 import requests
 import websockets
@@ -34,6 +35,7 @@ def graphics_card():
 SERVER = os.environ.get("OPENSING_URL", "http://127.0.0.1:8787").rstrip("/")
 PARTS = ("backing.m4a", "lead.m4a", "lyrics.json")
 OPTIONAL = ("bvox.m4a", "lead1.m4a", "lead2.m4a")  # backing vocals and split duet tracks
+WORDS_BYTES = 2000 * (500 * 4 + 1)  # the most a song's saved words.txt can be: 2,000 lines of 500 characters (src/index.js)
 IN_ORDER = ThreadPoolExecutor(1)  # add-ons' handlers for events whose order matters, one at a time
 
 
@@ -58,13 +60,21 @@ def put(song, name, path):
     r.raise_for_status()
 
 
-def get(song, name, path):
+def get(song, name, path, most=None):
+    """Saves one of a song's files at path. most: the most bytes it may have."""
     with requests.get(f"{SERVER}/api/files/{song}/{name}", stream=True, timeout=120, headers=AUTH) as r:
         r.raise_for_status()
         with open(path, "wb") as f:
             for block in r.iter_content(1 << 20):
+                if most is not None and f.tell() + len(block) > most:
+                    raise make.SongError(f"Its saved {name} is too big")
                 f.write(block)
     return path
+
+
+def missing(e):
+    """Whether a file couldn't be fetched because it isn't there, not because something failed."""
+    return e.response is not None and e.response.status_code == 404
 
 
 _saved = {"at": 0.0, "ids": set()}
@@ -82,59 +92,95 @@ def saved_songs():
 def run_job(job, progress):
     """Runs in a thread. Returns the message to send when it finishes."""
     song = job["id"]
-    folder = make.WORK / song
+    folder = given = make.WORK / song
+    kind = words = None  # words: from a kind of file an add-on reads, when it hands over music and words
+    here = False  # only this computer can make it, so no maker is to blame or to try it on
     try:
         if not make.VIDEO_ID.fullmatch(song):
             raise make.SongError("That isn't a valid song ID")
         shutil.rmtree(folder, ignore_errors=True)  # leftovers from an earlier try
         folder.mkdir(parents=True)
         again = bool(job.get("remake"))  # the host asked for a saved song to be made again, from its original recording
-        local = None if again else library.path_of(job.get("folder"), song)
-        ready = None if again else addons.fetch(song, folder, progress)  # an add-on may keep it made already
+        upload = bool(job.get("upload"))  # or from audio they uploaded, which comes before any other
+        local = None if again or upload else library.path_of(job.get("folder"), song)
+        ready = None if again or upload else addons.fetch(song, folder, progress)  # an add-on may keep it made already
         if job.get("keep") and not ready:  # asked for by an add-on, from its store: it is never made here instead
             raise make.SongError("No store has it")
         kind = local and library.FORMATS.get(local.suffix.lower())
-        if not ready and kind:  # a kind of file an add-on reads: it hands over a finished song
-            ready = kind["read"](local, folder, progress)
-            if addons.faults_in_song(ready, folder):
-                logging.warning("%s files: %s", kind["name"], "; ".join(addons.faults_in_song(ready, folder)))
+        here = bool(kind)
+        if not ready and kind:  # a kind of file an add-on reads: it hands over a finished song, or music and words
+            given = folder / "read"  # its own folder, so nothing it writes is in the way of making the song
+            given.mkdir()
+            ready = kind["read"](local, given, progress)
+            if isinstance(ready, dict) and "words" in ready:
+                words, faults = addons.words_from(ready)
+                if faults:
+                    logging.warning("%s files: %s (audio %r)", kind["name"], "; ".join(faults), ready.get("audio"))
+                    raise make.SongError(f"The {kind['name']} file type's audio couldn't be opened" if faults[0] == addons.AUDIO_FAULT
+                                         else f"That {kind['name']} file couldn't be read: {faults[0]}")
+                original, ready = Path(ready["audio"]), None
+            elif addons.faults_in_song(ready, given):
+                logging.warning("%s files: %s", kind["name"], "; ".join(addons.faults_in_song(ready, given)))
                 raise make.SongError(f"That {kind['name']} file couldn't be read")
         if ready:
             for name in ready.pop("files"):
-                put(song, name, folder / name)
+                put(song, name, given / name)
+            # A song replaced by a store's copy has no words of its own to make it again with.
+            requests.delete(f"{SERVER}/api/files/{song}/words.txt", timeout=60, headers=AUTH).raise_for_status()
             return {"type": "done", "id": song, **ready}
         progress("Getting the audio")
-        if again:
+        if again or upload:
+            here, info = True, None  # until its saved files are in: a failure fetching them is this computer's, not a maker's
             try:
-                original, info = get(song, "original", folder / "original.bin"), None
-            except requests.HTTPError:  # it came from an add-on's store without it: the store may still have it
-                original = addons.original(song, folder)
+                name = "original" if again else "upload"
+                original = get(song, name, folder / f"{name}.bin")
+            except requests.HTTPError as e:
+                if not (again and missing(e)):
+                    raise make.SongError("Its saved files couldn't be fetched. Try again") from None
+                original = addons.original(song, folder)  # it came from an add-on's store without it: the store may still have it
                 if not original:
                     raise make.SongError("Its original recording isn't kept here, so it can't be made again") from None
+            try:
+                saved = get(song, "words.txt", folder / "words.txt", most=WORDS_BYTES)  # the words it came with, if it did
+            except requests.HTTPError as e:
+                if not missing(e):
+                    raise make.SongError("Its saved files couldn't be fetched. Try again") from None
+                saved = None
+            here = bool(saved)
+            if saved:  # the same song's words, used again with this audio, checked as when they came
+                try:
+                    lines = saved.read_bytes().decode("utf-8").splitlines()
+                except UnicodeDecodeError:
+                    lines = None
+                words, faults = addons.words_from({"audio": original, "words": lines}) if lines else ([], ["it is empty"])
+                if faults:
+                    raise make.SongError(f"Its saved words can't be used: {faults[0]}")
+        elif words:
+            info = None
         elif local:  # a song from the music folder: made from the file itself, which is only read
             original, info = local, None
-        elif job.get("upload"):
-            original, info = get(song, "upload", folder / "upload.bin"), None
         elif addons.sources():
             original, info = addons.sources()[0]["get"](song, folder)
         else:
             raise make.SongError(NO_SEARCH)
         names = {"title": job.get("title", ""), "artist": job.get("artist", "")}
-        disc = library.pair(local, folder) if local else None
-        if local and local.suffix.lower() in library.VIDEO:
+        disc = library.pair(local, folder) if local and not words else None
+        if local and local.suffix.lower() in library.VIDEO and not words:
             done = karaoke_video(folder, progress, original, **names)
             put(song, "video.mp4", folder / "video.mp4")
         elif disc:
             done = karaoke_disc(folder, progress, *disc, **names)
             put(song, "graphics.cdg", disc[1])
-        elif job.get("where") in addons.makers():  # somewhere an add-on makes songs
+        elif job.get("where") in addons.makers() and not words:  # somewhere an add-on makes songs; it can't be given words
             maker = addons.makers()[job["where"]]
             done = {"original": str(original), **maker["make"](folder, progress, original, info, **names)}
             if not all((folder / name).is_file() for name in PARTS):
                 raise make.SongError(f"{maker['label']} didn't hand back a whole song")
             done["stats"] = {**(done.get("stats") or {}), "maker": make.MAKER}
         else:
-            done = make.make(folder, progress, original, info, **names, duet=job.get("duet"))
+            if words and job.get("where") in addons.makers():
+                progress("Making it on this computer, as it came with its words")
+            done = make.make(folder, progress, original, info, **names, duet=job.get("duet"), words=words)
             done["stats"] = {**(done.get("stats") or {}), "maker": make.MAKER}  # which generation of making made it
         # Add-ons' last steps, on the finished files, before they are saved.
         addons.finish(folder, {"id": song, "file": str(local) if local else None, **{k: done.get(k) for k in ("title", "artist", "duration", "lyrics")}})
@@ -146,17 +192,21 @@ def run_job(job, progress):
             else:  # a song made again may have had one before
                 requests.delete(f"{SERVER}/api/files/{song}/{name}", timeout=60, headers=AUTH).raise_for_status()
         put(song, "original", done.pop("original"))
+        if kind and words:  # kept with the original, for Make again (saved words used again stay as they are)
+            (folder / "words.txt").write_bytes("\n".join(words).encode())
+            put(song, "words.txt", folder / "words.txt")
         return {"type": "done", "id": song, **done}
     except make.SongError as e:
-        return {"type": "failed", "id": song, "error": str(e)}
+        # A file an add-on reads, or a song that came with its words, is only made here: no maker to try it on.
+        return {"type": "failed", "id": song, "error": str(e), **({"here": True} if here else {})}
     except Exception as e:  # one bad song must not stop the helper
         logging.exception("Making %s failed", song)
-        maker = addons.makers().get(job.get("where"))
+        maker = None if here else addons.makers().get(job.get("where"))
         text = f"{maker['label']} couldn't make it. The helper window has the details" if maker \
             else "The graphics card ran out of memory. Close other apps and try again" if "out of memory" in str(e).lower() \
             else "Something went wrong. The helper window has the details"
         make.free_gpu()
-        return {"type": "failed", "id": song, "error": text}
+        return {"type": "failed", "id": song, "error": text, **({"here": True} if here else {})}
     finally:
         shutil.rmtree(folder, ignore_errors=True)
 

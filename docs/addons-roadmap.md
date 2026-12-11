@@ -50,7 +50,7 @@ Every part of the app, what is fixed in it today, and what opens up. "Built" is 
 |---|---|---|---|
 | Where songs come from | The music folder, uploaded files | A **source**: search, and a song's audio | Built |
 | Where finished songs are kept | This computer | A **store**: find and fetch. One that keeps two computers the same can also be handed each song as it is made, list what it holds, and remove a song | Built |
-| Karaoke file types | Audio files, CD+G discs, karaoke videos | A **file type**: read a file into a song OpenSing plays | Built |
+| Karaoke file types | Audio files, CD+G discs, karaoke videos | A **file type**: read a file into a song OpenSing plays, or into music and words for OpenSing to make into one | Built; music and words planned for 0.2.6 |
 | Song lists | The built-in lists by country, and the host's own | An add-on can read the host's lists and set them, so they can be shared between computers. A list **pack**, with no code; later, a list that updates itself | Reading and setting built; packs planned for 0.2.6 |
 | Reading names from files | Tags, then the file's name | A **namer**: title and artist from a collection's own naming | 3 |
 
@@ -146,7 +146,8 @@ The reason add-ons exist: support what we don't own and haven't seen.
 - **Effects on the whole mix**, not only on one microphone: a limiter, a different reverb for everyone. Planned for
   0.2.6.
 - **File types that need making.** Today a file type hands over a finished song. Next, it can hand over music and
-  words and let OpenSing take the singer out and time them.
+  words and let OpenSing take the singer out and time them. Planned for 0.2.6 (`addons/banana-words` reads music with
+  a `.txt` of its words beside it).
 - **Sound cards.** First as packs: the channels, buffer and rate that work for a card, so a host with that card
   gets a low delay without tuning (the driver type stays the voice mix's choice). Planned for 0.2.6. Then drivers,
   for devices the built-in library can't open: planned for 0.2.6 too (`addons/banana-mic` is a pretend one).

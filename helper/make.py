@@ -344,14 +344,19 @@ def find_lyrics(title, channel, duration):
 OWN_LYRICS = None  # the helper sets this: a function that asks the add-ons for a song's words (addons.py)
 
 
+def own_entry(text, wanted, duration):
+    """Words this computer already has (an add-on's), timed the LRC way or not, in the shape of an LRCLIB entry."""
+    timed = bool(re.search(r"^\s*\[\d+:\d", text, re.M))
+    return {"own": True, "syncedLyrics": text if timed else None, "plainLyrics": text, "trackName": wanted[0], "artistName": wanted[1],
+            "duration": duration}
+
+
 def lyrics_for(info, wanted, duration, original=None):
     """(LRCLIB's entry or None, whether it's for exactly this recording, the artist named in every match)
     An add-on's words come first, in the shape of an LRCLIB entry, and count as being for exactly this recording."""
     own = OWN_LYRICS and OWN_LYRICS({"title": wanted[0], "artist": wanted[1], "duration": duration, "file": str(original) if original else None})
     if own:
-        timed = bool(re.search(r"^\s*\[\d+:\d", own, re.M))
-        return {"own": True, "syncedLyrics": own if timed else None, "plainLyrics": own, "trackName": wanted[0], "artistName": wanted[1],
-                "duration": duration}, True, []
+        return own_entry(own, wanted, duration), True, []
     exact = exact_lyrics(info) if info else None
     hit, artists = (exact, []) if exact else find_lyrics(*wanted, duration)
     return hit, bool(exact), artists
@@ -995,10 +1000,11 @@ def mark_duet(all_wav, lines, force=False):
 
 # ---------- everything together ----------
 
-def make(folder, progress, original, info=None, title="", artist="", duet=None):
+def make(folder, progress, original, info=None, title="", artist="", duet=None, words=None):
     """Makes one song in folder from the audio file original. info is the banana's details for it (banana.download), or
-    None for an uploaded file, named title and artist. Returns its details, or raises SongError. Never picks a banana itself;
-    the only internet it needs is LRCLIB."""
+    None for an uploaded file, named title and artist. words, if given, are its lines (timed the LRC way or not), and
+    then they aren't looked for. Returns its details, or raises SongError. Never picks a banana itself; the only internet
+    it needs is LRCLIB."""
     took, t0 = {}, time.perf_counter()
 
     def lap(name):
@@ -1025,8 +1031,11 @@ def make(folder, progress, original, info=None, title="", artist="", duet=None):
     duration = split(wav, folder, progress)
     lap("separate")
 
-    progress("Finding the lyrics")
-    hit, exact, artists = lyrics_for(info, wanted, duration, original)
+    if words:  # handed over with the audio, by an add-on's file type
+        hit, exact, artists = own_entry("\n".join(words), wanted, duration), True, []
+    else:
+        progress("Finding the lyrics")
+        hit, exact, artists = lyrics_for(info, wanted, duration, original)
     lap("lyrics")
 
     lines, timed, checks = [], "none", {}
@@ -1210,6 +1219,114 @@ def check():
     words = [{"words": [{"w": "a", "t": t, "e": t + 1}]} for t in (0.5, 4.0)]
     assert sung_together(noise, 16000, words) == [False, True]
     assert sung_together(noise * [[1], [0.1]], 16000, words) == [False, False]  # faint traces don't count
+    # A file type's music and words, through the helper's job: the words are timed and never looked up, the original
+    # saved is the reader's audio as it was, and Make again uses the same words. Models and the server are stood in for.
+    import shutil
+    import tempfile
+    import types
+    import requests
+    os.environ["HOST_KEY"] = "check"  # nothing is sent anywhere
+    import helper as h  # its own copy of this file, as make
+    m, tmp, saved, deleted, broken, looked = h.make, Path(tempfile.mkdtemp()), {}, [], set(), []
+
+    def put(song, name, path):
+        saved[song, name] = Path(path).read_bytes()
+
+    def get(song, name, path, most=None):
+        if name in broken or (song, name) not in saved:
+            raise requests.HTTPError(response=types.SimpleNamespace(status_code=500 if name in broken else 404))
+        Path(path).write_bytes(saved[song, name])
+        return Path(path)
+
+    def split(wav, folder, progress):  # no models: each track is the clip itself
+        for name in ("backing", "lead", "bvox", "voices"):
+            shutil.copyfile(wav, folder / f"{name}.wav")
+        return 1.0
+
+    def lookup(info, wanted, duration, original=None):  # finds nothing, and says it was asked
+        looked.append(wanted[0])
+        return None, False, []
+
+    def time_words(hear, lead, mix, rows, synced, exact=False):  # each line where it says, or at 0
+        return [{"t": t or 0, "e": (t or 0) + 1, "words": [{"w": w, "t": t or 0, "e": (t or 0) + 1} for w in text.split()]}
+                for t, text in rows if text], "aligned", {"lrclib_agrees": None}
+
+    def no_video(*a, **k):
+        raise AssertionError("made as a karaoke video")
+
+    def store(song, folder, progress):  # a store that has one song, and replaces it
+        if song != "sStore00000":
+            return None
+        for name in h.PARTS:
+            (folder / name).write_text('{"lines": []}' if name == "lyrics.json" else "x")
+        return {"title": "Kept", "artist": "Store", "duration": 1, "lyrics": "none", "stats": {}, "files": list(h.PARTS)}
+
+    def mixer(path, folder, progress):  # writes its audio where the maker writes its own: in the way, if they shared
+        shutil.copyfile(music / "Tune.wav", folder / "mix.wav")
+        return {"audio": folder / "mix.wav", "words": ["Hi there"]}
+
+    def run(job):
+        done = h.run_job({"title": "Tune", "artist": "Me", **job}, lambda step: None)
+        lines = json.loads(saved.pop((job["id"], "lyrics.json")))["lines"] if done["type"] == "done" else None
+        return done, lines and [(x["t"], " ".join(w["w"] for w in x["words"])) for x in lines]
+
+    real = [(m, {k: getattr(m, k) for k in ("split", "lyrics_for", "time_words", "WORK", "DATA")}), (h.addons, {k: getattr(h.addons, k) for k in ("fetch", "original")}),
+            (h, {k: getattr(h, k) for k in ("put", "get", "requests", "karaoke_video")}), (h.library, {k: getattr(h.library, k) for k in ("FORMATS", "path_of")})]
+    try:
+        m.WORK, m.DATA, m.split, m.lyrics_for, m.time_words = tmp / "work", tmp, split, lookup, time_words
+        h.put, h.get, h.karaoke_video, h.addons.fetch = put, get, no_video, store
+        h.addons.original = lambda song, folder: Path(shutil.copyfile(music / "Other.wav", folder / "kept.wav"))  # a store's original
+        h.requests = types.SimpleNamespace(HTTPError=requests.HTTPError, delete=lambda url, **k: deleted.append(url) or types.SimpleNamespace(raise_for_status=lambda: None))
+        music = tmp / "music"
+        music.mkdir()
+        ffmpeg("-f", "lavfi", "-i", "sine=frequency=440:duration=1", music / "Tune.wav")  # a short clip, made here
+        ffmpeg("-f", "lavfi", "-i", "sine=frequency=880:duration=1", music / "Other.wav")  # and another recording of it
+        (music / "Tune.txt").write_text("Sing a line\nand another one\n", encoding="utf-8")
+        (music / "Timed.wav").write_bytes((music / "Tune.wav").read_bytes())
+        (music / "Timed.txt").write_text("[ar:Me]\n[00:00.20]Sing a line\n[00:00.60]and another one\n", encoding="utf-8")
+        (music / "Clip.mp4").write_bytes(b"")
+        words = h.addons.load_folder(HERE.parent / "addons" / "banana-words")._formats[0]
+        gone = {"name": "gone", "read": lambda path, folder, progress: {"audio": str(folder / "missing.wav"), "words": ["Hi"]}}
+        h.library.FORMATS = {".txt": words, ".mp4": {"name": "mixer", "read": mixer}, ".gone": gone}
+        h.library.path_of = lambda folder, song: {"fTune000000": music / "Tune.txt", "fTimed00000": music / "Timed.txt",
+                                                  "fClip000000": music / "Clip.mp4", "fGone000000": music / "x.gone"}.get(song)
+        clip = (music / "Tune.wav").read_bytes()
+        done, lines = run({"id": "fTune000000"})
+        assert done["type"] == "done" and lines == [(0, "Sing a line"), (0, "and another one")], (done, lines)
+        assert saved["fTune000000", "original"] == clip and saved["fTune000000", "words.txt"] == b"Sing a line\nand another one"
+        (music / "Tune.txt").unlink()  # the music folder is gone: Make again needs only what was saved
+        assert run({"id": "fTune000000", "remake": True})[1] == lines
+        assert run({"id": "fTimed00000"})[1] == [(0.2, "Sing a line"), (0.6, "and another one")]
+        assert run({"id": "fClip000000"})[1] == [(0, "Hi there")], "an .mp4 a file type reads is not a karaoke video"
+        assert saved["fClip000000", "original"] == clip, "the reader's own mix.wav, as it wrote it"
+        done = run({"id": "fGone000000", "where": "elsewhere"})[0]
+        assert done == {"type": "failed", "id": "fGone000000", "error": "The gone file type's audio couldn't be opened", "here": True}, done
+        assert looked == [], "songs with their words never look them up"
+        # Audio the host uploads comes before the music folder and any store. It is the same song, so it is made with
+        # the words saved with it, which stay as they are; a song with none has its words looked up as usual.
+        other, kept = (music / "Other.wav").read_bytes(), saved["fTune000000", "words.txt"]
+        saved["fTune000000", "upload"] = saved["sStore00000", "upload"] = other
+        assert run({"id": "fTune000000", "upload": True})[1] == lines and saved["fTune000000", "original"] == other
+        assert saved["fTune000000", "words.txt"] is kept and looked == []
+        done = run({"id": "sStore00000", "upload": True})[0]
+        assert done["title"] == "Tune" and looked == ["Tune"] and ("sStore00000", "words.txt") not in saved, done
+        # Make again of a song whose original only its store keeps.
+        done = run({"id": "sOrig000000", "remake": True})[0]
+        assert done["type"] == "done" and saved["sOrig000000", "original"] == other, done
+        # Saved words that are empty, or that can't be fetched, fail it here: they are never looked up instead.
+        saved["fTune000000", "words.txt"] = b""
+        assert run({"id": "fTune000000", "remake": True})[0]["error"] == "Its saved words can't be used: it is empty"
+        broken.add("words.txt")
+        done = run({"id": "fTune000000", "remake": True, "where": "elsewhere"})[0]
+        assert done == {"type": "failed", "id": "fTune000000", "error": "Its saved files couldn't be fetched. Try again", "here": True}, done
+        # A store's copy of a song takes away words saved with an older one.
+        assert run({"id": "sStore00000"})[0]["type"] == "done" and deleted[-1].endswith("/sStore00000/words.txt"), deleted
+    finally:
+        for module, values in real:
+            for k, v in values.items():
+                setattr(module, k, v)
+        h.addons.loaded.pop("banana-words", None)
+        shutil.rmtree(tmp, ignore_errors=True)
     print("All checks passed")
 
 
