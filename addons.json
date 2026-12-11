@@ -27,11 +27,11 @@
       "name": "banana-limiter",
       "title": "Banana limiter",
       "description": "A limiter for everyone: when the whole bunch sings at once, the loudest moments are held under a ceiling, so the speakers don't crackle.",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "path": "addons/banana-limiter",
       "files": {
-        "addon.json": "cf8c4d0258e6ba0b003967b64c69abe62d23fe6f6f3b86f071708611af91dfeb",
-        "addon.py": "929dfd9842a56d4b1a45b2741060c002ea72f37a2f3f7bf2280b8ee89ae86b52"
+        "addon.json": "1951c7d85c56bfce1700efad5208f22e6f7be38c4fc4a0aab3ca430755cb0b61",
+        "addon.py": "780ab7c78322a926d61257b789f945f773183a142316058656f57a7f0c02922a"
       }
     },
     {

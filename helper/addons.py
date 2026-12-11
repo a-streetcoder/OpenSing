@@ -2192,12 +2192,24 @@ def check():
             import numpy as np
         except ImportError:
             np = None
-        if np:  # a loud start is turned down whole, peaks in proportion, not cut flat at the ceiling
+        if np:  # a loud start is turned down across its first block, then held under the ceiling in proportion
             squeeze = effects(mix=True)[0]["create"](48000)
             squeeze(np.zeros(128, np.float32), 1.0)
             loud = np.tile(np.array([0.9, -0.5, 0.3, -0.2], np.float32), 32)
-            out = squeeze(loud, 1.0)
-            assert np.allclose(out, loud * (0.1 / 0.9), atol=1e-6) and abs(out).max() <= 0.1 + 1e-6, out[:4]
+            first, out = squeeze(loud, 1.0), squeeze(loud, 1.0)
+            assert abs(first[96:]).max() <= 0.1 + 1e-6, "a sudden loud start is under the ceiling within 2 ms"
+            assert abs(first[-1] - loud[-1] * 0.1 / 0.9) < 1e-6 and np.allclose(out, loud * (0.1 / 0.9), atol=1e-6), out[:4]
+            # A low note in short blocks, and the slider moved: the gain never jumps at a block's edge (a crackle).
+            squeeze, t = effects(mix=True)[0]["create"](48000), np.arange(48000) / 48000
+            note, gains, last = (0.3 * np.sin(2 * np.pi * 131 * t)).astype(np.float32), [], None
+            for n, at in enumerate(range(0, 48000, 128)):
+                x = note[at:at + 128]
+                y = squeeze(x, min(1.0, n / 200))
+                g = y[np.abs(x) > 0.05] / x[np.abs(x) > 0.05]
+                if last is not None and len(g):
+                    gains.append(abs(g[0] - last))
+                last = g[-1] if len(g) else last
+            assert max(gains) < 0.01, max(gains)
         assert signature(settings=True) != signature() or not list((tmp / "addon-settings").glob("*.json"))
         STATE.write_text(json.dumps({"off": ["off", "sloppy"], "local": [str(example), str(banana)]}))
         loaded.clear()
