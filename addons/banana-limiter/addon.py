@@ -11,7 +11,7 @@ def setup(opensing):
         import numpy as np
         # The gain slides from block to block, never jumps: a jump at a block's edge is a click, and many are a crackle.
         gain, quiet = 1.0, 0  # quiet: how many samples have needed less turning down than now
-        hold = int(0.1 * rate)
+        hold, attack = int(0.1 * rate), max(1, int(0.002 * rate))
 
         def process(samples, amount):
             nonlocal gain, quiet
@@ -25,7 +25,11 @@ def setup(opensing):
                 # wobbles), then back up over about a third of a second
                 quiet += len(samples)
                 new = gain if quiet < hold else gain + (want - gain) * (1 - np.exp(-len(samples) / (0.3 * rate)))
-            out = samples * np.linspace(gain, new, len(samples), dtype=np.float32)
+            ramp = np.linspace(gain, new, len(samples), dtype=np.float32)
+            if new < gain:  # down within 2 ms, so a sudden loud start barely passes the ceiling, then held there
+                fast = min(len(samples), attack)
+                ramp[:fast], ramp[fast:] = np.linspace(gain, new, fast, dtype=np.float32), new
+            out = samples * ramp
             gain = new
             return out
 

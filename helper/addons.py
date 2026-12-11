@@ -2197,6 +2197,7 @@ def check():
             squeeze(np.zeros(128, np.float32), 1.0)
             loud = np.tile(np.array([0.9, -0.5, 0.3, -0.2], np.float32), 32)
             first, out = squeeze(loud, 1.0), squeeze(loud, 1.0)
+            assert abs(first[96:]).max() <= 0.1 + 1e-6, "a sudden loud start is under the ceiling within 2 ms"
             assert abs(first[-1] - loud[-1] * 0.1 / 0.9) < 1e-6 and np.allclose(out, loud * (0.1 / 0.9), atol=1e-6), out[:4]
             # A low note in short blocks, and the slider moved: the gain never jumps at a block's edge (a crackle).
             squeeze, t = effects(mix=True)[0]["create"](48000), np.arange(48000) / 48000
