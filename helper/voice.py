@@ -243,10 +243,14 @@ class Lane:
             except BaseException as e:  # whatever the driver raises, this thread carries on
                 done["error"] = e if isinstance(e, Exception) else RuntimeError(f"it raised {type(e).__name__}")
             with self.lock:
-                done["ready"].set()
                 gone = done.get("gone")
-            if gone and "error" in done and done["late"]:  # nobody waits for it any more
-                done["late"](done["error"])
+                if not gone:
+                    done["ready"].set()
+            if gone:  # nobody waits for it any more: what went wrong is kept before the lane counts as free
+                if "error" in done and done["late"]:
+                    with contextlib.suppress(Exception):
+                        done["late"](done["error"])
+                done["ready"].set()
 
     def busy(self):
         return self.last is not None and not self.last["ready"].is_set()
@@ -428,7 +432,7 @@ def close():
 
 def open_card(name, card):
     global stream, opened
-    keep(close())  # the device switched from, if it didn't close
+    close()
     mic, speakers, api = card
     global count, added, layout
     driver = drivers[name] if api == "driver" else None
@@ -510,9 +514,11 @@ def apply(want):
                 raise RuntimeError("No microphone found.")
             else:
                 name = want.get("device") if want.get("device") in found else next(iter(found))
-                busy = next((n for n, lane in lanes.items() if lane.busy()), None) if name != opened else None
-                if busy:  # a driver still at work may be inside the sound library: nothing is opened until it is done
-                    error = said(error, f"{busy} is still busy. Try again in a moment.")
+                busy = lambda: next((n for n, lane in lanes.items() if lane.busy()), None)
+                if name != opened and not busy():
+                    error = said(error, close())  # the device switched from: told in this answer if it didn't close
+                if name != opened and busy():  # a driver at work may be inside the sound library: nothing opens until it is done
+                    error = said(error, f"{busy()} is still busy. Try again in a moment.")
                 elif name != opened:
                     open_card(name, found[name])
     except Exception as e:  # the cards found are still listed, so another can be chosen
@@ -734,8 +740,8 @@ def demo():
         # Drivers that go wrong get the message a card would; the devices stay listed, and the voice mix carries on.
 
         class Fake:  # a driver's stream: start mixes three blocks, after a wait if it is given one
-            def __init__(self, callback, rate=48000.0, heard=None, wait=None, close_fails=False, latency=None):
-                self.samplerate, self.callback, self.heard, self.wait, self.close_fails = rate, callback, heard, wait, close_fails
+            def __init__(self, callback, rate=48000.0, heard=None, wait=None, close_fails=False, latency=None, close_wait=None):
+                self.samplerate, self.callback, self.heard, self.wait, self.close_fails, self.close_wait = rate, callback, heard, wait, close_fails, close_wait
                 self.outs, self.closed = [], False
                 if latency is not None:
                     self.latency = latency
@@ -747,10 +753,11 @@ def demo():
                     self.callback(np.full((480, 1), 0.5, np.float32) if self.heard is None else self.heard, self.outs[-1], 480, None, None)
 
             def close(self):
+                assert not self.close_wait or self.close_wait.wait(5)
                 self.closed = True
                 if self.close_fails:
                     raise OSError("stuck")
-        made, go, hold = {}, threading.Event(), threading.Event()
+        made, go, hold, shut = {}, threading.Event(), threading.Event(), threading.Event()
 
         def driver(name, **kw):
             return {"name": name, "inputs": 1, "outputs": 2, "open": lambda callback: made.setdefault(name, Fake(callback, **kw))}
@@ -759,7 +766,8 @@ def demo():
                    "Hangs": {"name": "Hangs", "open": lambda play: (hold.wait(5), late)[1], "inputs": 1, "outputs": 2},
                    "Odd": driver("Odd", rate=5.0), "Fails": driver("Fails", heard=np.ones((480, 0), np.float32), close_fails=True),
                    "Late": driver("Late", wait=go, close_fails=True), "Laggy": driver("Laggy", latency=1e308),
-                   "Sticky": driver("Sticky", close_fails=True), "Fine": driver("Fine", latency=0.02)}
+                   "Sticky": driver("Sticky", close_fails=True), "Fine": driver("Fine", latency=0.02),
+                   "Slow to close": driver("Slow to close", close_wait=shut), "Spare": driver("Spare")}
         said = apply({"on": True, "device": "Raises"})
         assert said["error"] == "Raises didn't start: division by zero" and not said["on"] and said["devices"] == list(drivers), said
         # While one hangs, nothing is opened and the sound library isn't asked anything: a card it listed before stays.
@@ -783,6 +791,13 @@ def demo():
         said = apply({"on": True, "device": "Fine"})
         assert said["on"] and said["device"] == "Fine" and said["ms"] == 20 and said["error"] == "Sticky didn't close: stuck.", said
         assert not apply({"on": False})["on"]
+        # Switching from one whose close hangs: the answer says it is busy, and the other isn't opened.
+        assert apply({"on": True, "device": "Slow to close"})["on"]
+        said = apply({"on": True, "device": "Spare"})
+        assert said["error"] == "Slow to close didn't close: it took too long to answer. Slow to close is still busy. Try again in a moment." \
+            and not said["on"] and "Spare" not in made, said
+        shut.set()
+        assert finished(lambda: not lanes["Slow to close"].busy())
         said = apply({"on": True, "device": "Odd"})
         assert said["error"] == "Odd didn't start: its samplerate must be 8000 to 384000 Hz, not 5" and made["Odd"].closed, said
         # Its blocks fail (it hears no inputs): they are silence, and the next look says why, and that closing it failed.
