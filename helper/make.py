@@ -1227,7 +1227,7 @@ def check():
     import requests
     os.environ["HOST_KEY"] = "check"  # nothing is sent anywhere
     import helper as h  # its own copy of this file, as make
-    m, tmp, saved, deleted, broken = h.make, Path(tempfile.mkdtemp()), {}, [], set()
+    m, tmp, saved, deleted, broken, looked = h.make, Path(tempfile.mkdtemp()), {}, [], set(), []
 
     def put(song, name, path):
         saved[song, name] = Path(path).read_bytes()
@@ -1243,8 +1243,9 @@ def check():
             shutil.copyfile(wav, folder / f"{name}.wav")
         return 1.0
 
-    def no_lookup(*a):
-        raise AssertionError("the words were looked up")
+    def lookup(info, wanted, duration, original=None):  # finds nothing, and says it was asked
+        looked.append(wanted[0])
+        return None, False, []
 
     def time_words(hear, lead, mix, rows, synced, exact=False):  # each line where it says, or at 0
         return [{"t": t or 0, "e": (t or 0) + 1, "words": [{"w": w, "t": t or 0, "e": (t or 0) + 1} for w in text.split()]}
@@ -1269,15 +1270,17 @@ def check():
         lines = json.loads(saved.pop((job["id"], "lyrics.json")))["lines"] if done["type"] == "done" else None
         return done, lines and [(x["t"], " ".join(w["w"] for w in x["words"])) for x in lines]
 
-    real = [(m, {k: getattr(m, k) for k in ("split", "lyrics_for", "time_words", "WORK", "DATA")}), (h.addons, {"fetch": h.addons.fetch}),
+    real = [(m, {k: getattr(m, k) for k in ("split", "lyrics_for", "time_words", "WORK", "DATA")}), (h.addons, {k: getattr(h.addons, k) for k in ("fetch", "original")}),
             (h, {k: getattr(h, k) for k in ("put", "get", "requests", "karaoke_video")}), (h.library, {k: getattr(h.library, k) for k in ("FORMATS", "path_of")})]
     try:
-        m.WORK, m.DATA, m.split, m.lyrics_for, m.time_words = tmp / "work", tmp, split, no_lookup, time_words
+        m.WORK, m.DATA, m.split, m.lyrics_for, m.time_words = tmp / "work", tmp, split, lookup, time_words
         h.put, h.get, h.karaoke_video, h.addons.fetch = put, get, no_video, store
+        h.addons.original = lambda song, folder: Path(shutil.copyfile(music / "Other.wav", folder / "kept.wav"))  # a store's original
         h.requests = types.SimpleNamespace(HTTPError=requests.HTTPError, delete=lambda url, **k: deleted.append(url) or types.SimpleNamespace(raise_for_status=lambda: None))
         music = tmp / "music"
         music.mkdir()
         ffmpeg("-f", "lavfi", "-i", "sine=frequency=440:duration=1", music / "Tune.wav")  # a short clip, made here
+        ffmpeg("-f", "lavfi", "-i", "sine=frequency=880:duration=1", music / "Other.wav")  # and another recording of it
         (music / "Tune.txt").write_text("Sing a line\nand another one\n", encoding="utf-8")
         (music / "Timed.wav").write_bytes((music / "Tune.wav").read_bytes())
         (music / "Timed.txt").write_text("[ar:Me]\n[00:00.20]Sing a line\n[00:00.60]and another one\n", encoding="utf-8")
@@ -1298,6 +1301,18 @@ def check():
         assert saved["fClip000000", "original"] == clip, "the reader's own mix.wav, as it wrote it"
         done = run({"id": "fGone000000", "where": "elsewhere"})[0]
         assert done == {"type": "failed", "id": "fGone000000", "error": "The gone file type's audio couldn't be opened", "here": True}, done
+        assert looked == [], "songs with their words never look them up"
+        # Audio the host uploads comes before the music folder and any store. It is the same song, so it is made with
+        # the words saved with it, which stay as they are; a song with none has its words looked up as usual.
+        other, kept = (music / "Other.wav").read_bytes(), saved["fTune000000", "words.txt"]
+        saved["fTune000000", "upload"] = saved["sStore00000", "upload"] = other
+        assert run({"id": "fTune000000", "upload": True})[1] == lines and saved["fTune000000", "original"] == other
+        assert saved["fTune000000", "words.txt"] is kept and looked == []
+        done = run({"id": "sStore00000", "upload": True})[0]
+        assert done["title"] == "Tune" and looked == ["Tune"] and ("sStore00000", "words.txt") not in saved, done
+        # Make again of a song whose original only its store keeps.
+        done = run({"id": "sOrig000000", "remake": True})[0]
+        assert done["type"] == "done" and saved["sOrig000000", "original"] == other, done
         # Saved words that are empty, or that can't be fetched, fail it here: they are never looked up instead.
         saved["fTune000000", "words.txt"] = b""
         assert run({"id": "fTune000000", "remake": True})[0]["error"] == "Its saved words can't be used: it is empty"

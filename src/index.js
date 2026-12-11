@@ -163,7 +163,7 @@ export default {
 };
 
 // Seconds spent so far, not a time of day, because the pages' clocks can be wrong.
-const jobView = (job) => job && { stage: job.stage, step: job.step, error: job.error, here: job.here, took: job.stage === 'working' && job.started ? (Date.now() - job.started) / 1000 : undefined };
+const jobView = (job) => job && { stage: job.stage, step: job.step, error: job.error, here: job.here, duet: job.duet, took: job.stage === 'working' && job.started ? (Date.now() - job.started) / 1000 : undefined };
 
 export class Party extends DurableObject {
   constructor(ctx, env) {
@@ -941,8 +941,9 @@ export class Party extends DurableObject {
     } else if (m.type === 'retry' && Object.hasOwn(s.jobs, m.id) && s.jobs[m.id].stage === 'failed') {
       // maker: Try again, somewhere an add-on makes songs. A Make again is tried again as one, from what was saved,
       // unless the host uploads its audio instead.
-      const remake = s.jobs[m.id].remake && !m.upload;
-      s.jobs[m.id] = { stage: 'waiting', upload: !!m.upload, ...(remake && { remake: true }), ...(typeof m.maker === 'string' && { maker: clean(m.maker, 40) }) };
+      // The host's choice of duet or not is kept too.
+      const { remake, duet } = s.jobs[m.id];
+      s.jobs[m.id] = { stage: 'waiting', upload: !!m.upload, ...(remake && !m.upload && { remake: true }), ...(typeof duet === 'boolean' && { duet }), ...(typeof m.maker === 'string' && { maker: clean(m.maker, 40) }) };
       this.commit();
     }
   }
@@ -1086,7 +1087,7 @@ export class Party extends DurableObject {
     if (m.type === 'progress' && job) {
       job.step = clean(m.step, 60);
     } else if (m.type === 'failed' && job) {
-      this.s.jobs[m.id] = { stage: 'failed', error: clean(m.error, 200), ...(job.remake && { remake: true }), ...(m.here === true && { here: true }) };
+      this.s.jobs[m.id] = { stage: 'failed', error: clean(m.error, 200), ...(job.remake && { remake: true }), ...(typeof job.duet === 'boolean' && { duet: job.duet }), ...(m.here === true && { here: true }) };
     } else if (m.type === 'done') {
       const title = clean(m.title, 150);
       const artist = clean(m.artist, 100);

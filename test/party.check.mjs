@@ -340,7 +340,7 @@ try {
   assert.equal((await songsNow()).find((x) => x.id === 'ooooooooooo').old, true, 'and add-ons are told the same');
   for (const id of ['nnnnnnnnnnn', 'ccccccccccc', 'ooooooooooo']) newer.send({ type: 'removeSong', id });
   await until(async () => !(await plain()).some((x) => x.id === 'ccccccccccc'), 'tidied');
-  admin.send({ type: 'remake', id: KEEP });
+  admin.send({ type: 'remake', id: KEEP, duet: true });
   await until(() => admin.state.wishes.some((w) => w.song === KEEP && w.job), 'Make again puts the song in line to be made');
   // Added to the queue meanwhile, it is ready to sing as it is: being made again doesn't hold its turn.
   admin.send({ type: 'add', id: KEEP, name: 'Ann' });
@@ -351,7 +351,7 @@ try {
   // It is handed to the helper in its turn, marked as one to make again (when nothing else is being made).
   const turn = newer.log.findLast((m) => m.type === 'job' && m.id === KEEP);
   if (turn) assert.equal(turn.remake, true);
-  // One that fails is tried again as a Make again, so it is still ready to sing meanwhile.
+  // One that fails is tried again as a Make again, so it is still ready to sing meanwhile, with the host's duet choice.
   newer.send({ type: 'failed', id: KEEP, error: 'Down' });
   await until(() => admin.state.wishes.find((w) => w.song === KEEP)?.job?.stage === 'failed', 'a Make again failed');
   admin.send({ type: 'retry', id: KEEP });
@@ -361,6 +361,7 @@ try {
   assert.equal(admin.state.queue.find((q) => q.song === KEEP).job, undefined, 'Try again keeps it a Make again');
   admin.send({ type: 'remove', qid: admin.state.queue.find((q) => q.song === KEEP).qid });
   await until(() => !admin.state.queue.some((q) => q.song === KEEP), 'taken out once more');
+  assert.equal(admin.state.wishes.find((w) => w.song === KEEP).job.duet, true, 'and the host asked for it as a duet, which is kept');
   newer.send({ type: 'done', id: KEEP, title: 'Kept', artist: 'Store', duration: 10, lyrics: 'aligned', stats: { models: ['new.ckpt'] } });
   await until(async () => (await songsNow()).find((x) => x.id === KEEP)?.stats.models[0] === 'new.ckpt', 'and the new one replaces it');
   assert.notEqual((await songsNow()).find((x) => x.id === KEEP).made_at, '2026-01-02 03:04:05', 'made now');

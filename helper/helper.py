@@ -101,8 +101,9 @@ def run_job(job, progress):
         shutil.rmtree(folder, ignore_errors=True)  # leftovers from an earlier try
         folder.mkdir(parents=True)
         again = bool(job.get("remake"))  # the host asked for a saved song to be made again, from its original recording
-        local = None if again else library.path_of(job.get("folder"), song)
-        ready = None if again else addons.fetch(song, folder, progress)  # an add-on may keep it made already
+        upload = bool(job.get("upload"))  # or from audio they uploaded, which comes before any other
+        local = None if again or upload else library.path_of(job.get("folder"), song)
+        ready = None if again or upload else addons.fetch(song, folder, progress)  # an add-on may keep it made already
         if job.get("keep") and not ready:  # asked for by an add-on, from its store: it is never made here instead
             raise make.SongError("No store has it")
         kind = local and library.FORMATS.get(local.suffix.lower())
@@ -128,12 +129,13 @@ def run_job(job, progress):
             requests.delete(f"{SERVER}/api/files/{song}/words.txt", timeout=60, headers=AUTH).raise_for_status()
             return {"type": "done", "id": song, **ready}
         progress("Getting the audio")
-        if again:
-            here = True  # until its saved files are in: a failure fetching them is this computer's, not a maker's
+        if again or upload:
+            here, info = True, None  # until its saved files are in: a failure fetching them is this computer's, not a maker's
             try:
-                original, info = get(song, "original", folder / "original.bin"), None
+                name = "original" if again else "upload"
+                original = get(song, name, folder / f"{name}.bin")
             except requests.HTTPError as e:
-                if not missing(e):
+                if not (again and missing(e)):
                     raise make.SongError("Its saved files couldn't be fetched. Try again") from None
                 original = addons.original(song, folder)  # it came from an add-on's store without it: the store may still have it
                 if not original:
@@ -145,7 +147,7 @@ def run_job(job, progress):
                     raise make.SongError("Its saved files couldn't be fetched. Try again") from None
                 saved = None
             here = bool(saved)
-            if saved:  # used again, checked as when they came
+            if saved:  # the same song's words, used again with this audio, checked as when they came
                 try:
                     lines = saved.read_bytes().decode("utf-8").splitlines()
                 except UnicodeDecodeError:
@@ -157,8 +159,6 @@ def run_job(job, progress):
             info = None
         elif local:  # a song from the music folder: made from the file itself, which is only read
             original, info = local, None
-        elif job.get("upload"):
-            original, info = get(song, "upload", folder / "upload.bin"), None
         elif addons.sources():
             original, info = addons.sources()[0]["get"](song, folder)
         else:
@@ -192,7 +192,7 @@ def run_job(job, progress):
             else:  # a song made again may have had one before
                 requests.delete(f"{SERVER}/api/files/{song}/{name}", timeout=60, headers=AUTH).raise_for_status()
         put(song, "original", done.pop("original"))
-        if words:  # kept with the original, for Make again
+        if kind and words:  # kept with the original, for Make again (saved words used again stay as they are)
             (folder / "words.txt").write_bytes("\n".join(words).encode())
             put(song, "words.txt", folder / "words.txt")
         return {"type": "done", "id": song, **done}

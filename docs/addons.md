@@ -265,8 +265,8 @@ opensing.format([".xyz"], read=read, name="XYZ karaoke", about=about)
   Either every line has a whole time (`[mm:ss]` or `[mm:ss.xx]`) or none has: `.lrc` tags such as `[ar:...]` don't
   count, and timed lines with no words, which mark where a line ends, are fine among the others. OpenSing then makes the song
   as it makes a new one, taking the singer out and timing the words, but uses these words instead of looking them
-  up, as with [a place to find lyrics](#a-place-to-find-lyrics). The words are saved with the song, so Make again
-  uses them too. It is made on this computer even when a maker is chosen, and
+  up, as with [a place to find lyrics](#a-place-to-find-lyrics). The words are saved with the song, so Make again,
+  and audio the host uploads for it, use them too. It is made on this computer even when a maker is chosen, and
   [last steps](#a-last-step-when-a-song-is-made) run as for any song made here. If the shape is wrong, the song
   fails with what is wrong, and `try ... read` says so. `opensing.audio_types` lists the kinds of audio file the
   music folder takes (`".mp3"`, ...), the preferred first, for finding the music beside a file. `addons/banana-words` does this. Since 0.2.6.

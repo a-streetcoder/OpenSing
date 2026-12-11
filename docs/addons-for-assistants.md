@@ -211,7 +211,7 @@ Since 0.2.6 `read` may instead return `{"audio": path, "words": [lines]}`: an au
 most 2,000 lines of 500 characters each (an item with line breaks is that many lines). Every line timed, or none:
 mixed is refused, and so is a time that isn't whole (`[mm:ss]` or `[mm:ss.xx]`); `.lrc` tags such as `[ar:...]` don't count. OpenSing then makes the song on this computer (even when
 a maker is chosen): it separates the voices and times those words, as for words from `opensing.lyrics`, and never
-looks the words up. The words are saved with the song and used again by Make again. Last steps run. A wrong shape
+looks the words up. The words are saved with the song and used again by Make again and by audio the host uploads for it. Last steps run. A wrong shape
 fails the song with what is wrong (`try ... read` shows it as WRONG). `opensing.audio_types` is the tuple of audio
 extensions the music folder takes (lower case, with the dot), the preferred first. `about` returning `False` leaves a file out of the list;
 it is asked again when its folder changes (a listed file only when it changes itself). Example: `addons/banana-words` (an audio file with a `.txt` of its words
