@@ -50,8 +50,10 @@ Every part of the app, what is fixed in it today, and what opens up. "Built" is 
 |---|---|---|---|
 | Where songs come from | The music folder, uploaded files | A **source**: search, and a song's audio | Built |
 | Where finished songs are kept | This computer | A **store**: find and fetch. One that keeps two computers the same can also be handed each song as it is made, list what it holds, and remove a song | Built |
-| Karaoke file types | Audio files, CD+G discs, karaoke videos | A **file type**: read a file into a song OpenSing plays, or into music and words for OpenSing to make into one | Built; music and words planned for 0.2.6 |
-| Song lists | The built-in lists by country, and the host's own | An add-on can read the host's lists and set them, so they can be shared between computers. A list **pack**, with no code; later, a list that updates itself | Reading and setting built; packs planned for 0.2.6 |
+| Karaoke file types | Audio files, CD+G discs, karaoke videos | A **file type**: read a file into a song OpenSing plays, or into music and words for OpenSing to make into one | Built; music and words built in 0.2.6 |
+| Song lists | The built-in lists by country, and the host's own | An add-on can read the host's lists and set them, so they can be shared between computers. A list **pack**, with no code; later, a list that updates itself | Reading and setting built; packs built in 0.2.6 |
+| Browsing a store | Searching it | A store that can also be **browsed**: by letter, a page at a time, in the order asked for. Suggested in #55 | Adds to stage 1's stores, so it can come early |
+| Labels on songs | None | A **label** an add-on puts on songs, and the song list filtered by it. From outside pull requests | 4 |
 | Reading names from files | Tags, then the file's name | A **namer**: title and artist from a collection's own naming | 3 |
 
 ### Making a song
@@ -61,9 +63,11 @@ step is one fixed method today.
 
 | Part | Fixed today | What an add-on adds | Stage |
 |---|---|---|---|
+| Before making | Nothing | A **first step**: fill in or correct a song's credits and singers before it is made. From outside pull requests | 3 |
 | Finding lyrics | One lyrics service | A **place to find lyrics**, asked first | Built |
 | Where songs are made | This computer | A **maker**: another machine or service that does the work | Built |
 | Separating voices | The built-in models | A **separator**: another model | 3 |
+| The separated tracks | Kept as they are | A **step on the tracks**: change the singer and the backing before they are kept. From outside pull requests | 3 |
 | Timing the words | The built-in method | A **timer** | 3 |
 | After a song is made | Nothing | A **last step**: change the key or tempo, add a count-in, write other files | Built |
 
@@ -72,10 +76,12 @@ step is one fixed method today.
 | Part | Fixed today | What an add-on adds | Stage |
 |---|---|---|---|
 | Voice effects | Reverb, Echo, Retro, Bass, Treble | An **effect**: one more slider on every microphone | Built |
-| Effects on the whole mix | The shared reverb and echo | A **whole-mix effect** on all the voices together: a limiter, a reverb for everyone | Planned for 0.2.6 |
-| Effect presets | Six built-in | A **preset**, from code; as a pack with no code | Built; packs planned for 0.2.6 |
-| Sound cards | The first four inputs, the first two outputs | A card's **layout**: which inputs are microphones, where the voices go. Then a **driver**, for cards the sound library can't open | Layout built; as a pack planned for 0.2.6; driver planned for 0.2.6 |
+| Effects on the whole mix | The shared reverb and echo | A **whole-mix effect** on all the voices together: a limiter, a reverb for everyone | Built in 0.2.6 |
+| Effects on one song | Nothing | An **effect on one song's audio**, not only on the whole mix. From outside pull requests | 3 |
+| Effect presets | Six built-in | A **preset**, from code; as a pack with no code | Built; packs built in 0.2.6 |
+| Sound cards | The first four inputs, the first two outputs | A card's **layout**: which inputs are microphones, where the voices go. Then a **driver**, for cards the sound library can't open | Layout built; as a pack and the driver built in 0.2.6 |
 | Where the song plays | This computer, a TV | An **output**: other speakers, other rooms | 3 |
+| Music between songs | None | **Music between songs** on the TV: the add-on is told when a break starts and ends, and plays audio it brings. Suggested in #55 | 3 |
 | Listening to the singer | Nothing | A **listener**: pitch, scoring, applause | 3 |
 
 ### The party
@@ -86,7 +92,8 @@ step is one fixed method today.
 | Whose turn it is | One song per singer per round | A **turn rule** | 4 |
 | What a request carries | A song and a singer | **More to fill in**: a note, a dedication | Built |
 | Voting on who sings next | Nothing | A **button** on each song in the guests' queue and a **label** the host sees. The order stays the host's | Built |
-| Who may ask for a song | Open, ask the host, closed | A **request rule**: tickets, limits | 4 |
+| Who may ask for a song | Open, ask the host, closed | A **request rule**: tickets, limits. It sees each request before it is queued, and lets it in, sends it to the host, or turns it down with a reason: a song already sung, a limit per singer. Suggested in #55 | 4 |
+| The order of the queue | The host drags songs | A **move**: a guest moves their own song up, the host swaps one song for another. Suggested in #55 | 4 |
 | Between songs | A break of a set length | A **break**: what happens, and for how long | 4 |
 | Telling the outside world | Nothing | Events to lights, chat, a scoreboard | 2, with the events |
 | How guests reach the party | This computer's address on the Wi-Fi | **Another way in**: the add-on brings guests to a door OpenSing opens for it, and says what address to show. How it gets them there is its own | Built |
@@ -101,13 +108,15 @@ step is one fixed method today.
 | Between songs on the TV | Who's next | A **between-songs screen** | 4 |
 | Admin | Live, Songs, Sound, Add-ons | An add-on's **card** in the Add-ons tab, a **card for the host** on the Live tab (and so on their phone), a **button** on each song in the queue. In OpenSing's own look | Built; buttons in Songs in 4 |
 | Phones | Queue and search | In the page's own places: fields on the request, colours, a button and a label on each song, a **line for everybody** at the top; and a **card** under a More tab. In OpenSing's own look | Built |
+| Song lists on the screens | No buttons from add-ons | A **button** on each song in the saved songs and what was sung: a vote, a favourite. And a way to **change a song's title and artist** everywhere it shows. Suggested in #55 | 4 |
+| A guest's request and card | The same fields every time, no PIN | Fields **filled in already** for the singer and song, like the key they sang it in last time, and a **PIN** before a guest's card. Suggested in #55 | 4 |
 | Language | English | A translation **pack** | 4 |
 
 ### Settings
 
 | Part | Fixed today | What an add-on adds | Stage |
 |---|---|---|---|
-| An add-on's own card, in the Add-ons tab | Text boxes, passwords, choices, switches, sliders, buttons, a guide, steps to follow, and a part kept under Advanced. An add-on can ask for its card to be drawn again | A folder picker, a list | Built; a folder and a list planned for 0.2.6; more in 2 |
+| An add-on's own card, in the Add-ons tab | Text boxes, passwords, choices, switches, sliders, buttons, a guide, steps to follow, and a part kept under Advanced. An add-on can ask for its card to be drawn again | A folder picker, a list | Built; a folder and a list built in 0.2.6; more in 2 |
 | The built-in cards | Written by hand | Described the same way as an add-on's, so an add-on can add a field or a choice to any of them | 4 |
 | What a setting applies to | The whole party | A setting per singer, per song, or per microphone | 4 |
 
@@ -139,20 +148,23 @@ Each stage ends with real add-ons using it, a documented API, and an example tha
   add-on describes what it wants there, and OpenSing draws it.
 - An example to learn from, and OpenSing's own add-ons, one of which changes four parts of the app at once.
 
-### Stage 2: the things we can't test ourselves
+Next for stores, and it can come before the later stages: browsing one by letter, a page at a time, in the order
+asked for (suggested in #55).
+
+### Stage 2: the things we can't test ourselves. Built, in 0.2.6
 
 The reason add-ons exist: support what we don't own and haven't seen.
 
-- **Effects on the whole mix**, not only on one microphone: a limiter, a different reverb for everyone. Planned for
+- **Effects on the whole mix**, not only on one microphone: a limiter, a different reverb for everyone. Built in
   0.2.6.
 - **File types that need making.** Today a file type hands over a finished song. Next, it can hand over music and
-  words and let OpenSing take the singer out and time them. Planned for 0.2.6 (`addons/banana-words` reads music with
+  words and let OpenSing take the singer out and time them. Built in 0.2.6 (`addons/banana-words` reads music with
   a `.txt` of its words beside it).
 - **Sound cards.** First as packs: the channels, buffer and rate that work for a card, so a host with that card
-  gets a low delay without tuning (the driver type stays the voice mix's choice). Planned for 0.2.6. Then drivers,
-  for devices the built-in library can't open: planned for 0.2.6 too (`addons/banana-mic` is a pretend one).
+  gets a low delay without tuning (the driver type stays the voice mix's choice). Built in 0.2.6. Then drivers,
+  for devices the built-in library can't open: built in 0.2.6 too (`addons/banana-mic` is a pretend one).
 - **Packs**, as a kind of add-on with no code: presets, song lists and sound-card layouts, no warning to install, and
-  an add-on can say the oldest OpenSing it needs. Planned for 0.2.6.
+  an add-on can say the oldest OpenSing it needs. Built in 0.2.6.
 
 ### Stage 3: making songs, and where sound goes
 
@@ -160,6 +172,10 @@ Makers, separators, timers, outputs (and with them the song itself through an ef
 through the voice mix), listeners. The making of a song becomes a list of steps with a name each, and
 an add-on can replace a step or add one, as it can already for the lyrics and the last step. The built-in steps are
 the defaults.
+
+From outside pull requests: a first step that fills in or corrects a song's credits and singers before it is made,
+a step on the separated tracks before they are kept, and an effect on one song's audio. Suggested in #55: music
+between songs, as an output. The add-on is told when a break starts and ends, and plays audio it brings on the TV.
 
 This is where the helper's own code (`make`, `library`) stops being something add-ons borrow: what they need from it
 becomes part of `opensing`, with the same promise as the rest.
@@ -173,6 +189,11 @@ The two places add-ons can't reach yet.
   tabs and panels are built on that.
 - **Party rules.** A rule is a small function that answers one question (whose turn is next? may this guest ask for a
   song?) from the state it is handed, and can't do anything else. It runs with the party, boxed in the same way.
+  A request rule sees each request before it is queued, and can let it in, send it to the host, or turn it down
+  with a reason. Rules can also move a song in the queue, or swap two (both suggested in #55).
+- **Songs on the screens.** Labels on songs and a filter for them (from outside pull requests). A button on each
+  song in the song lists, changing a song's title and artist, request fields filled in for the singer and song, and
+  a PIN before a guest's card (suggested in #55).
 - **Themes, lyric styles and translations** as packs.
 - **Settings described one way.** The built-in cards are rebuilt on the parts add-ons' cards use.
 
