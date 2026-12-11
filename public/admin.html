@@ -2130,6 +2130,15 @@ const meters = (r) => {
   else if (r.peaks?.some((p) => p > 0.01)) $('wholeDoing').textContent = r.doing.whole > 0.02 ? ' working' : ' no change heard';
 };
 let micsAgain, micsTurn = 0, polling = false, micsProblem = '', micsBoot = store.get('micsBoot'); // micsTurn counts the requests, so an answer a newer one has overtaken is dropped
+// Whether an answer comes from a helper that started again (an add-on was added, say), which has the microphones off:
+// a new boot id, after a known one, that neither this tab nor another (the stored one, read now) has seen. Records it.
+// Never by "off" alone. The id is kept in memory too, for when the browser can't store it.
+function newBoot(r) {
+  const boot = typeof r.boot === 'string' && r.boot ? r.boot : null, stored = store.get('micsBoot');
+  const fresh = !!boot && !!(micsBoot || stored) && boot !== micsBoot && boot !== stored;
+  if (boot) { micsBoot = boot; store.set('micsBoot', boot); }
+  return fresh;
+}
 async function voice(send = mics, got = null) { // got: an answer already asked for
   if (send === mics) store.set('mics', JSON.stringify(mics));
   clearTimeout(micsAgain);
@@ -2145,10 +2154,7 @@ async function voice(send = mics, got = null) { // got: an answer already asked 
     return;
   }
   addEffects(r.effects, r.presets, r.mixes);
-  // A helper that started again (an add-on was added, say) has them off: known by a new boot id, never by "off" alone.
-  const boot = typeof r.boot === 'string' && r.boot ? r.boot : null, restarted = !!boot && !!micsBoot && boot !== micsBoot;
-  if (boot) { micsBoot = boot; store.set('micsBoot', boot); } // kept across page loads too
-  if (send !== mics && restarted && !r.on && mics.on) return voice(); // so they are turned back on
+  if (newBoot(r) && send !== mics && !r.on && mics.on) return voice(); // so they are turned back on
   if (r.on) Object.assign(mics, { on: true, device: r.device, whole_fx: r.whole_fx ?? mics.whole_fx }, Object.fromEntries([...KNOBS, ...MICS.map((k) => `mute${k}`)].map((id) => [id, r[id] ?? mics[id]])));
   else if (mics.on) { mics.on = false; store.set('mics', JSON.stringify(mics)); } // stopped or wouldn't start: off until the host turns them on
   if (send === mics) micsProblem = ''; // the host acted: an older problem is done with
@@ -2200,7 +2206,9 @@ if (!remote) {
     ask({}).then((r) => {
       if (turn !== micsTurn || !mics.on) return; // the host changed something meanwhile: its own answer counts
       addEffects(r.effects, r.presets, r.mixes);
-      return r.on && !r.error ? meters(r) : voice({}, r); // stopped, or a problem to tell: says so
+      if (!r.on || r.error) return voice({}, r); // stopped, or a problem to tell: says so (and records its boot id)
+      newBoot(r);
+      meters(r);
     }, () => {}).finally(() => { polling = false; });
   }, 300);
   // Opening the tab asks afresh, so effects from an add-on installed since the page loaded are there.
