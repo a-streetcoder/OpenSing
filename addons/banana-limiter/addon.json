@@ -2,6 +2,6 @@
   "name": "banana-limiter",
   "title": "Banana limiter",
   "description": "A limiter for everyone: when the whole bunch sings at once, the loudest moments are held under a ceiling, so the speakers don't crackle.",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "api": 1
 }
