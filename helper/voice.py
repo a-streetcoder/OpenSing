@@ -197,7 +197,7 @@ def mixed(voice):
         heard_whole = False
         return voice
     out = effect(voice, amount or heard_whole)  # fading out: at the last amount it had, as 0 isn't one it takes
-    if on != heard_whole and out is not voice:  # turned up from zero or down to it: faded across this block, as a jump would click
+    if on != bool(heard_whole) and out is not voice:  # turned up from zero or down to it: faded across this block, as a jump would click
         fade = np.linspace(0, 1, len(voice), dtype=np.float32)
         out = voice + (out - voice) * (fade if on else 1 - fade)
     heard_whole = amount if on else False
