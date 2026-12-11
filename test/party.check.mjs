@@ -77,6 +77,11 @@ try {
   assert.equal((await fetch(`${BASE}/api/files/${A}/other.txt`, { headers: auth })).status, 404);
   assert.equal((await fetch(`${BASE}/api/files/${A}/lead1.m4a`, { headers: auth })).status, 404);
   assert.equal((await fetch(`${BASE}/api/files/${A}/lead2.m4a`, { headers: auth })).status, 404);
+  // A song's saved words have a size limit.
+  const words = `${BASE}/api/files/${A}/words.txt`;
+  assert.equal((await fetch(words, { method: 'PUT', body: 'Sing a line', headers: auth })).status, 204);
+  assert.equal((await fetch(words, { method: 'PUT', body: 'x'.repeat(2000 * 2001 + 1), headers: auth })).status, 413);
+  assert.equal(await (await fetch(words, { headers: auth })).text(), 'Sing a line');
 
   // Other sites can't connect, nor can a TV with the wrong key.
   const evil = await fetch(`${BASE}/api/party`, { headers: { Upgrade: 'websocket', Origin: 'https://evil.example' } }).catch(() => null);
@@ -346,6 +351,16 @@ try {
   // It is handed to the helper in its turn, marked as one to make again (when nothing else is being made).
   const turn = newer.log.findLast((m) => m.type === 'job' && m.id === KEEP);
   if (turn) assert.equal(turn.remake, true);
+  // One that fails is tried again as a Make again, so it is still ready to sing meanwhile.
+  newer.send({ type: 'failed', id: KEEP, error: 'Down' });
+  await until(() => admin.state.wishes.find((w) => w.song === KEEP)?.job?.stage === 'failed', 'a Make again failed');
+  admin.send({ type: 'retry', id: KEEP });
+  await until(() => admin.state.wishes.find((w) => w.song === KEEP)?.job?.stage !== 'failed', 'tried again');
+  admin.send({ type: 'add', id: KEEP, name: 'Ann' });
+  await until(() => admin.state.queue.some((q) => q.song === KEEP), 'queued again');
+  assert.equal(admin.state.queue.find((q) => q.song === KEEP).job, undefined, 'Try again keeps it a Make again');
+  admin.send({ type: 'remove', qid: admin.state.queue.find((q) => q.song === KEEP).qid });
+  await until(() => !admin.state.queue.some((q) => q.song === KEEP), 'taken out once more');
   newer.send({ type: 'done', id: KEEP, title: 'Kept', artist: 'Store', duration: 10, lyrics: 'aligned', stats: { models: ['new.ckpt'] } });
   await until(async () => (await songsNow()).find((x) => x.id === KEEP)?.stats.models[0] === 'new.ckpt', 'and the new one replaces it');
   assert.notEqual((await songsNow()).find((x) => x.id === KEEP).made_at, '2026-01-02 03:04:05', 'made now');

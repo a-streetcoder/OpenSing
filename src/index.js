@@ -17,6 +17,7 @@ const FILES = {
   upload: 'application/octet-stream',
   'words.txt': 'text/plain; charset=utf-8', // the words a song came with (a file type's), for Make again
 };
+const MAX_WORDS = 2000 * (500 * 4 + 1); // bytes in a words.txt: 2,000 lines of 500 characters (helper.py WORDS_BYTES)
 const COLOURS = 6;
 const MAX_WAITING = 5; // per guest
 const MAX_WISHES = 500;
@@ -139,6 +140,8 @@ export default {
       const path = `songs/${id}/${name}`;
       if (request.method === 'PUT') {
         if (!request.body) return new Response('Empty file', { status: 400 });
+        const size = request.headers.get('Content-Length');
+        if (name === 'words.txt' && !(size !== null && Number(size) <= MAX_WORDS)) return new Response('Too big', { status: 413 });
         await env.AUDIO.put(path, request.body, { httpMetadata: { contentType: FILES[name] } });
         return new Response(null, { status: 204 });
       }
@@ -936,8 +939,10 @@ export class Party extends DurableObject {
       s.jobs[m.id] = { stage: 'waiting', remake: true, ...(typeof m.duet === 'boolean' && { duet: m.duet }) };
       this.commit();
     } else if (m.type === 'retry' && Object.hasOwn(s.jobs, m.id) && s.jobs[m.id].stage === 'failed') {
-      // maker: Try again, somewhere an add-on makes songs
-      s.jobs[m.id] = { stage: 'waiting', upload: !!m.upload, ...(typeof m.maker === 'string' && { maker: clean(m.maker, 40) }) };
+      // maker: Try again, somewhere an add-on makes songs. A Make again is tried again as one, from what was saved,
+      // unless the host uploads its audio instead.
+      const remake = s.jobs[m.id].remake && !m.upload;
+      s.jobs[m.id] = { stage: 'waiting', upload: !!m.upload, ...(remake && { remake: true }), ...(typeof m.maker === 'string' && { maker: clean(m.maker, 40) }) };
       this.commit();
     }
   }

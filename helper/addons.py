@@ -199,7 +199,7 @@ class Addon:
         self._styles, self._timers, self._lists, self._left_out = [], {}, [], 0
         self._host_button, self._host_card, self._now = None, None, None
         self._drivers = []
-        self.audio_types = tuple(sorted(library.AUDIO))  # the audio files the music folder takes, as .mp3
+        self.audio_types = library.AUDIO  # the audio files the music folder takes, as .mp3, the preferred first
 
     def source(self, search, get, details=None):
         """Somewhere songs come from. search(text) returns a list of {"id", "title", "artist", "duration"}, or
@@ -1253,7 +1253,8 @@ AUDIO_FAULT = "\"audio\" must be the path of an audio file that can be read"
 
 def words_from(got):
     """(the song's lines, what's wrong) from the audio and words a file type's read handed over. An item with line
-    breaks is that many lines. Untimed words lose their .lrc tags ([ar:...]); timed ones keep them, for [offset:]."""
+    breaks is that many lines. Untimed words lose their .lrc tags ([ar:...]); timed ones keep them, for [offset:].
+    Times are read as make.parse_lrc reads them."""
     faults, lines = [], []
     audio = got.get("audio")
     try:
@@ -1262,22 +1263,28 @@ def words_from(got):
         open(audio, "rb").close()
     except OSError:
         faults.append(AUDIO_FAULT)  # no path: this text can reach the guests
-    words = got.get("words")
+    words, too_many = got.get("words"), "\"words\" can have up to 2000 lines of up to 500 characters"
     if not isinstance(words, list) or len(words) > 2000 or not all(isinstance(w, str) for w in words):
-        return lines, faults + ["\"words\" must be a list of up to 2000 lines, as text"]
+        return [], faults + ["\"words\" must be a list of up to 2000 lines, as text"]
+    if sum(map(len, words)) > 2000 * 501:  # before splitting: no more text than the most lines could hold
+        return [], faults + [too_many]
     for w in words:
-        lines += w.splitlines() or [""]
-    if len(lines) > 2000 or any(len(line) > 500 for line in lines):
-        return [], faults + ["\"words\" can have up to 2000 lines of up to 500 characters"]
+        for line in w.splitlines() or [""]:
+            if len(lines) == 2000 or len(line) > 500:
+                return [], faults + [too_many]
+            lines.append(line)
     sung = [line for line in lines if line.strip() and not LRC_TAG.fullmatch(line.strip())]
-    timed = [bool(re.match(r"\s*\[\d+:\d", line)) for line in sung]
-    if not sung:
-        faults.append("\"words\" has no words in it")
+    timed = [bool(STAMP.match(line)) for line in sung]
+    if any(re.match(r"\s*\[\d+:\d", line) and not STAMP.match(line) for line in sung):
+        faults.append("a line's time isn't whole: it must be like [01:02.50]")
     elif any(timed) and not all(timed):
         faults.append("some lines have times and some don't")
+    elif not (any(text for _, text in make.parse_lrc("\n".join(sung))) if any(timed) else sung):
+        faults.append("\"words\" has no words in it")  # timed lines with no words only mark where lines end
     return (lines if any(timed) else sung), faults
 
 
+STAMP = re.compile(r"\s*\[\d+:\d+(?:\.\d+)?\]")  # a line's time, as make.parse_lrc finds it
 LRC_TAG = re.compile(r"\[[a-zA-Z#]+:[^\]]*\]")
 
 
@@ -1483,9 +1490,10 @@ def try_out(folder, what=None, arg=None, again=False, out=None):
                 return out + [f"It refused, in its own words: {e}", "That has the right shape."], True
             if isinstance(got, dict) and "words" in got:
                 faults = words_from(got)[1]
+                if faults:
+                    return out + [f"WRONG: {fault}" for fault in faults], False
                 show(got)
-                if not faults:
-                    out.append("It handed over music and words: OpenSing would make the song from them, without looking its words up")
+                out.append("It handed over music and words: OpenSing would make the song from them, without looking its words up")
             else:
                 show(got)
                 faults = faults_in_song(got, tmp)
@@ -1806,10 +1814,14 @@ def check():
         assert (music / "Made.lrc").read_text(encoding="utf-8").splitlines()[:3] == ["[ti:Made]", "[ar:Me]", "[00:01.00]Hello from an add-on"]
         # A file type that hands over music and words, for OpenSing to make the song from (make.py's check makes one).
         paired = example.parent.parent.parent / "addons" / "banana-words"
-        shutil.copyfile(example / "hello-backing.m4a", music / "Test Artist - Tune2.MP3")  # any case of a library extension
-        (music / "Test Artist - Tune2.txt").write_text("[ti:Tune]\nSing a line\n\n  and another one\n")
+        # Its music in any case, of any kind the library takes; .mp3 first when there are several.
+        shutil.copyfile(example / "hello-backing.m4a", music / "TEST ARTIST - TUNE2.MP3")
+        shutil.copyfile(example / "hello-backing.m4a", music / "Test Artist - Tune2.aiff")
+        # Saved with a BOM, which must not hide the [ar:] tag at its start.
+        (music / "Test Artist - Tune2.txt").write_text("﻿[ar:Me]\n[00:01.00]Sing a line\n\n[00:02.00]and another one\n", encoding="utf-8")
         lines, ok = try_out(paired, "read", str(music / "Test Artist - Tune2.txt"))
-        assert ok and "It handed over music and words" in "\n".join(lines) and '"and another one"' in "\n".join(lines), lines
+        assert ok and "It handed over music and words" in "\n".join(lines) and '"[00:02.00]and another one"' in "\n".join(lines), lines
+        assert 'TUNE2.MP3"' in "\n".join(lines), lines
         (music / "Alone.txt").write_text("no music here\n")
         lines = "\n".join(try_out(paired, "read", str(music / "Alone.txt"))[0])
         assert "In the list: False" in lines and "There is no music next to Alone.txt" in lines, lines
@@ -1817,7 +1829,8 @@ def check():
         assert words_from({"audio": clip, "words": ["[ti:Tune]", "Sing", "", "and more"]}) == (["Sing", "and more"], [])
         assert words_from({"audio": clip, "words": ["[offset:+100]\n[00:01.00]Sing", "[00:02.00]"]}) == (["[offset:+100]", "[00:01.00]Sing", "[00:02.00]"], [])
         for bad, fault in [({"audio": str(music / "gone.mp3"), "words": ["a"]}, AUDIO_FAULT), ({"audio": clip, "words": []}, "has no words"),
-                           ({"audio": clip, "words": ["a\nb"] * 1001}, "up to 2000 lines"), ({"audio": clip, "words": ["[00:01.00]a", "b"]}, "some lines have times")]:
+                           ({"audio": clip, "words": ["a\nb"] * 1001}, "up to 2000 lines"), ({"audio": clip, "words": ["[00:01.00]a", "b"]}, "some lines have times"),
+                           ({"audio": clip, "words": ["[00:01.00]a", "[00:02.b"]}, "time isn't whole"), ({"audio": clip, "words": ["[ar:X]", "[00:01.00]"]}, "has no words")]:
             got = words_from(bad)[1]
             assert len(got) == 1 and fault in got[0], (bad, got)
         # A wrong shape is said, without the handoff, even when the result can't be shown as JSON.

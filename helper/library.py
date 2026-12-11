@@ -24,7 +24,7 @@ from pathlib import Path
 
 from make import WORK, norm
 
-AUDIO = {".mp3", ".m4a", ".flac", ".wav", ".ogg", ".opus", ".aac", ".wma", ".aiff", ".alac"}
+AUDIO = (".mp3", ".m4a", ".flac", ".wav", ".ogg", ".opus", ".aac", ".wma", ".aiff", ".alac")  # the first is preferred
 VIDEO = {".mp4", ".m4v", ".mov", ".mkv", ".avi", ".webm"}
 CACHE = WORK / "library.json"
 FRESH = 30  # seconds before the folder is listed again
@@ -137,7 +137,7 @@ def songs(folder):
             cache = json.loads(CACHE.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             cache = {}
-        gone, seen, files, stamp = [], set(), [], {}
+        gone, seen, files, stamp, near = [], set(), [], {}, {}
         for d in dirs:
             mine = {}  # this folder's files, kept only if all of it can be listed
             try:
@@ -145,26 +145,27 @@ def songs(folder):
                     raise FileNotFoundError(d)
                 for p in Path(d).rglob("*"):
                     # The same file once, when one folder is inside another. Names differ only in case on Windows.
-                    if p.suffix.lower() in AUDIO | VIDEO | {".zip"} | set(FORMATS) and p.is_file():
+                    if p.suffix.lower() in {*AUDIO, *VIDEO, ".zip", *FORMATS} and p.is_file():
                         real = os.path.normcase(p.resolve())
                         if real not in seen and real not in mine:
                             st = p.stat()
-                            # An add-on's kind of file may depend on the files beside it: it is read again when
-                            # its folder changes (a file added, removed or renamed there changes the folder's time).
-                            near = f":{p.parent.stat().st_mtime_ns}" if p.suffix.lower() in FORMATS else ""
-                            mine[real] = (p, f"{st.st_mtime_ns}:{st.st_size}{near}")
+                            # The folder's time, which a file added, removed or renamed in it changes: an add-on's
+                            # file it left out (words without their music, say) is asked about again then.
+                            mine[real] = (p, f"{st.st_mtime_ns}:{st.st_size}", p.parent.stat().st_mtime_ns if p.suffix.lower() in FORMATS else None)
             except OSError:  # unplugged (even halfway through), moved, or from another computer: the others still count
                 gone.append(d)
                 continue
             seen.update(mine)
-            files += [p for p, _ in mine.values()]
-            stamp.update({str(p): st for p, st in mine.values()})
+            files += [p for p, _, _ in mine.values()]
+            stamp.update({str(p): st for p, st, _ in mine.values()})
+            near.update({str(p): at for p, _, at in mine.values() if at})
         if len(gone) == len(dirs):  # none can be found: not the same as no songs
             raise FileNotFoundError(f"No such folder: {key}")
-        new = [p for p in files if cache.get(str(p), {}).get("stamp") != stamp[str(p)]]
+        new = [p for p in files if cache.get(str(p), {}).get("stamp") != stamp[str(p)]
+               or (str(p) in near and cache[str(p)]["tags"] is None and cache[str(p)].get("near") != near[str(p)])]
         with ThreadPoolExecutor(8) as pool:
             for p, tags in zip(new, pool.map(read_tags, new)):
-                cache[str(p)] = {"stamp": stamp[str(p)], "tags": tags}
+                cache[str(p)] = {"stamp": stamp[str(p)], "tags": tags, **({"near": near[str(p)]} if str(p) in near else {})}
         found = []
         for p in sorted(files):
             tags = cache[str(p)]["tags"]
@@ -248,12 +249,16 @@ def check():
         assert split_folders("a\u2028b\r\nc\n" + "x" * 401 + "".join(f"\n{i}" for i in range(30))) == ["a\u2028b", "c"] + [str(i) for i in range(18)]
         # An add-on's kind of file that says it isn't a song is left out, until a file beside it changes that.
         global FORMATS
-        FORMATS = {".txt": {"name": "words", "about": lambda p: {} if p.with_suffix(".mp3").is_file() else False}}
+        asked = []
+        FORMATS = {".txt": {"name": "words", "about": lambda p: asked.append(p.name) or ({} if p.with_suffix(".mp3").is_file() else False)}}
         try:
-            assert [s["title"] for s in search(str(music), "notes")] == []
+            (music / "Abba - Waterloo.txt").write_text("words")  # beside its music, in the same folder as notes.txt
+            assert [s["title"] for s in search(str(music), "notes")] == [] and "words" in [s["kind"] for s in search(str(music), "waterloo")]
             ffmpeg("-f", "lavfi", "-i", "anullsrc=r=44100:cl=mono", "-t", 1, music / "notes.mp3")
+            asked.clear()
             _index["listed"] = 0
             assert [s["kind"] for s in search(str(music), "notes")] == ["audio", "words"]
+            assert asked == ["notes.txt"], "only the file it left out is asked again, not one it listed"
         finally:
             FORMATS = {}
         print("All library checks passed")

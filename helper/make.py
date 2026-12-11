@@ -1227,15 +1227,15 @@ def check():
     import requests
     os.environ["HOST_KEY"] = "check"  # nothing is sent anywhere
     import helper as h  # its own copy of this file, as make
-    m, tmp, saved = h.make, Path(tempfile.mkdtemp()), {}
+    m, tmp, saved, deleted, broken = h.make, Path(tempfile.mkdtemp()), {}, [], set()
 
     def put(song, name, path):
-        saved[name] = Path(path).read_bytes()
+        saved[song, name] = Path(path).read_bytes()
 
-    def get(song, name, path):
-        if name not in saved:
-            raise requests.HTTPError(response=types.SimpleNamespace(status_code=404))
-        Path(path).write_bytes(saved[name])
+    def get(song, name, path, most=None):
+        if name in broken or (song, name) not in saved:
+            raise requests.HTTPError(response=types.SimpleNamespace(status_code=500 if name in broken else 404))
+        Path(path).write_bytes(saved[song, name])
         return Path(path)
 
     def split(wav, folder, progress):  # no models: each track is the clip itself
@@ -1253,18 +1253,28 @@ def check():
     def no_video(*a, **k):
         raise AssertionError("made as a karaoke video")
 
+    def store(song, folder, progress):  # a store that has one song, and replaces it
+        if song != "sStore00000":
+            return None
+        for name in h.PARTS:
+            (folder / name).write_text('{"lines": []}' if name == "lyrics.json" else "x")
+        return {"title": "Kept", "artist": "Store", "duration": 1, "lyrics": "none", "stats": {}, "files": list(h.PARTS)}
+
+    def mixer(path, folder, progress):  # writes its audio where the maker writes its own: in the way, if they shared
+        shutil.copyfile(music / "Tune.wav", folder / "mix.wav")
+        return {"audio": folder / "mix.wav", "words": ["Hi there"]}
+
     def run(job):
-        saved.pop("lyrics.json", None)
         done = h.run_job({"title": "Tune", "artist": "Me", **job}, lambda step: None)
-        lines = json.loads(saved["lyrics.json"])["lines"] if done["type"] == "done" else None
+        lines = json.loads(saved.pop((job["id"], "lyrics.json")))["lines"] if done["type"] == "done" else None
         return done, lines and [(x["t"], " ".join(w["w"] for w in x["words"])) for x in lines]
 
-    real = [(m, {k: getattr(m, k) for k in ("split", "lyrics_for", "time_words", "WORK", "DATA")}),
+    real = [(m, {k: getattr(m, k) for k in ("split", "lyrics_for", "time_words", "WORK", "DATA")}), (h.addons, {"fetch": h.addons.fetch}),
             (h, {k: getattr(h, k) for k in ("put", "get", "requests", "karaoke_video")}), (h.library, {k: getattr(h.library, k) for k in ("FORMATS", "path_of")})]
     try:
         m.WORK, m.DATA, m.split, m.lyrics_for, m.time_words = tmp / "work", tmp, split, no_lookup, time_words
-        h.put, h.get, h.karaoke_video = put, get, no_video
-        h.requests = types.SimpleNamespace(HTTPError=requests.HTTPError, delete=lambda *a, **k: types.SimpleNamespace(raise_for_status=lambda: None))
+        h.put, h.get, h.karaoke_video, h.addons.fetch = put, get, no_video, store
+        h.requests = types.SimpleNamespace(HTTPError=requests.HTTPError, delete=lambda url, **k: deleted.append(url) or types.SimpleNamespace(raise_for_status=lambda: None))
         music = tmp / "music"
         music.mkdir()
         ffmpeg("-f", "lavfi", "-i", "sine=frequency=440:duration=1", music / "Tune.wav")  # a short clip, made here
@@ -1273,20 +1283,29 @@ def check():
         (music / "Timed.txt").write_text("[ar:Me]\n[00:00.20]Sing a line\n[00:00.60]and another one\n", encoding="utf-8")
         (music / "Clip.mp4").write_bytes(b"")
         words = h.addons.load_folder(HERE.parent / "addons" / "banana-words")._formats[0]
-        clip = {"name": "clip", "read": lambda path, folder, progress: {"audio": str(music / "Tune.wav"), "words": ["Hi there"]}}
         gone = {"name": "gone", "read": lambda path, folder, progress: {"audio": str(folder / "missing.wav"), "words": ["Hi"]}}
-        h.library.FORMATS = {".txt": words, ".mp4": clip, ".gone": gone}
+        h.library.FORMATS = {".txt": words, ".mp4": {"name": "mixer", "read": mixer}, ".gone": gone}
         h.library.path_of = lambda folder, song: {"fTune000000": music / "Tune.txt", "fTimed00000": music / "Timed.txt",
                                                   "fClip000000": music / "Clip.mp4", "fGone000000": music / "x.gone"}.get(song)
+        clip = (music / "Tune.wav").read_bytes()
         done, lines = run({"id": "fTune000000"})
         assert done["type"] == "done" and lines == [(0, "Sing a line"), (0, "and another one")], (done, lines)
-        assert saved["original"] == (music / "Tune.wav").read_bytes() and saved["words.txt"] == b"Sing a line\nand another one"
+        assert saved["fTune000000", "original"] == clip and saved["fTune000000", "words.txt"] == b"Sing a line\nand another one"
         (music / "Tune.txt").unlink()  # the music folder is gone: Make again needs only what was saved
         assert run({"id": "fTune000000", "remake": True})[1] == lines
         assert run({"id": "fTimed00000"})[1] == [(0.2, "Sing a line"), (0.6, "and another one")]
         assert run({"id": "fClip000000"})[1] == [(0, "Hi there")], "an .mp4 a file type reads is not a karaoke video"
+        assert saved["fClip000000", "original"] == clip, "the reader's own mix.wav, as it wrote it"
         done = run({"id": "fGone000000", "where": "elsewhere"})[0]
         assert done == {"type": "failed", "id": "fGone000000", "error": "The gone file type's audio couldn't be opened", "here": True}, done
+        # Saved words that are empty, or that can't be fetched, fail it here: they are never looked up instead.
+        saved["fTune000000", "words.txt"] = b""
+        assert run({"id": "fTune000000", "remake": True})[0]["error"] == "Its saved words can't be used: it is empty"
+        broken.add("words.txt")
+        done = run({"id": "fTune000000", "remake": True, "where": "elsewhere"})[0]
+        assert done == {"type": "failed", "id": "fTune000000", "error": "Its saved files couldn't be fetched. Try again", "here": True}, done
+        # A store's copy of a song takes away words saved with an older one.
+        assert run({"id": "sStore00000"})[0]["type"] == "done" and deleted[-1].endswith("/sStore00000/words.txt"), deleted
     finally:
         for module, values in real:
             for k, v in values.items():

@@ -10,10 +10,12 @@ MOST = 1_000_000  # characters of words read at most: far more than any song's
 
 def setup(opensing):
     def music_for(path):
-        """The audio file with the same name, of any kind the music folder takes and in any case, or None."""
+        """The audio file with the same name, in any case, of a kind the music folder takes (the kind it prefers, if
+        there are several), or None."""
         # ponytail: one look through the folder per .txt; a folder with thousands of both is slow to list the first time.
-        return next((p for p in path.parent.iterdir()
-                     if p.stem == path.stem and p.suffix.lower() in opensing.audio_types and p.is_file()), None)
+        kinds = opensing.audio_types
+        found = [p for p in path.parent.iterdir() if p.stem.lower() == path.stem.lower() and p.suffix.lower() in kinds and p.is_file()]
+        return min(found, key=lambda p: (kinds.index(p.suffix.lower()), p.name), default=None)
 
     def about(path):
         return {} if music_for(path) else False  # False: not a song, so not in the list
@@ -22,7 +24,7 @@ def setup(opensing):
         music = music_for(path)
         if not music:
             raise opensing.Problem(f"There is no music next to {path.name}. It needs an audio file with the same name")
-        with open(path, encoding="utf-8", errors="replace") as f:
+        with open(path, encoding="utf-8-sig", errors="replace") as f:
             text = f.read(MOST + 1)
         if len(text) > MOST:
             raise opensing.Problem(f"{path.name} is too big for a song's words")
