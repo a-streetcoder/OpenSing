@@ -442,6 +442,19 @@ try {
   assert.ok(brand.text === 'OpenSing' && brand.left < 80 && brand.bottom < 60 && brand.smaller > 20 && brand.clear >= 0, `OpenSing box: ${JSON.stringify(brand)}`);
   const join = await tv.js(`(() => { const r = (q) => document.querySelector(q).getBoundingClientRect(), j = r('#join'), q = r('#qr'); return { above: q.top - r('#join strong').bottom, address: document.getElementById('joinAt').checkVisibility() || document.getElementById('joinCode').checkVisibility(), second: r('#lyrics > :nth-child(2)').top - j.bottom, right: innerWidth - j.right, left: j.left, first: Math.max(...[...document.querySelectorAll('#lyrics > :first-child > *')].map((w) => w.getBoundingClientRect().right)) }; })()`);
   assert.ok(join.above > 0 && !join.address && join.second >= 0 && join.right > 0 && join.first < join.left, `Join while singing: ${JSON.stringify(join)}`);
+  // Nothing from an add-on covers the words. Its box is one line under everything while a song is sung, and a look
+  // that lays something over the words comes off.
+  helper.send(JSON.stringify({ type: 'show', addon: 'hello', where: 'tv', text: 'Votes\nNonna 3\nLuca 1' }));
+  await tv.until(`!document.getElementById('extra').hidden`);
+  const under = await tv.js(`(() => { const e = document.getElementById('extra').getBoundingClientRect(), l = document.getElementById('lyrics').getBoundingClientRect(); return { below: Math.round(e.top - l.bottom), bottom: Math.round(innerHeight - e.bottom), right: Math.round(innerWidth - e.right), tall: Math.round(e.height), words: document.getElementById('extra').innerText }; })()`);
+  assert.ok(under.below >= 0 && under.bottom >= 0 && under.right >= 0 && under.tall < 60 && under.words.includes('Luca 1'), `the TV box while singing: ${JSON.stringify(under)}`);
+  await tv.shot('tv-singing-extra');
+  helper.send(JSON.stringify({ type: 'looks', looks: [{ id: 'hello', from: 'Hello', css: '#extra { position: fixed !important; inset: 25vh 0 auto 0 !important; height: 50vh !important; max-width: none !important; z-index: 50 !important; }' }] }));
+  await tv.until(`document.getElementById('look').textContent.includes('50vh')`);
+  await tv.until(`!document.getElementById('look').textContent`, 20000);
+  helper.send(JSON.stringify({ type: 'looks', looks: [] }));
+  helper.send(JSON.stringify({ type: 'show', addon: 'hello', where: 'tv', text: '' }));
+  await tv.until(`document.getElementById('extra').hidden`);
   // The longest name allowed stays on the screen.
   await tv.js(`document.getElementById('singer').textContent = 'W'.repeat(24)`);
   assert.ok(await tv.js(`document.getElementById('singer').getBoundingClientRect().left >= 0`), 'a long name fits');

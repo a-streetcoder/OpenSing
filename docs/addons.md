@@ -405,9 +405,11 @@ first is worn, and the others' rows say so.
 The admin page and the guests' page can't be restyled: those keep OpenSing's own look. To use a picture from the add-on's folder, put `opensing.image("logo.png")` into the CSS:
 `f'#logo {{ background: url("{opensing.image("logo.png")}") }}'`.
 
-**The join code is the one thing that stays.** The QR code is drawn where a look's CSS can't reach. If, with the look
-on, it is hidden, off the screen, faded, filtered, covered, or much smaller than it would otherwise be, the TV goes
-back to its own look and the add-on's row in the Add-ons tab says why. It is tried again once the add-on changes.
+**The join code and the words being sung stay.** The QR code is drawn where a look's CSS can't reach. If, with the
+look on, it is hidden, off the screen, faded, filtered, covered, or much smaller than it would otherwise be, the TV
+goes back to its own look and the add-on's row in the Add-ons tab says why. The same goes for the words while a song
+is sung: the lyrics, or a karaoke disc's or video's picture, must not be hidden, faded, filtered, covered or shrunk by
+more than a third. It is tried again once the add-on changes. Since 0.2.6 for the words.
 
 The page's parts:
 
@@ -540,9 +542,9 @@ the text in a `<b>` and forty empty `<i>` elements. Your styles turn those into 
 move them with CSS animations. Nothing of the add-on's runs on the TV but CSS, and the join code stays on top: a
 scene that covers it takes the add-on's styles off. With `solid=True` the scene is a screen of its own for those
 seconds, covering what the page was showing: the way to say something when a song ends, before the page says who
-is next. `addons/fireworks` shows the whole thing.
+is next. While a song is sung, its words stay on top of any scene. `addons/fireworks` shows the whole thing.
 
-`burst` is for what happens in the moment: a reaction, a cheer. OpenSing draws and moves it, clear of the lyrics,
+`burst` is for what happens in the moment: a reaction, a cheer. OpenSing draws and moves it, behind the lyrics,
 and drops the extra ones when too many come at once, so the screen stays readable.
 
 Other add-ons may be showing things too. OpenSing lays out every shared place, gives each add-on a part of its own
@@ -551,8 +553,9 @@ ever sits on top of anything else. Put what matters first.
 
 `show` is how an add-on tells everyone something that stays: a score, a tally, the question of a quiz. OpenSing draws it, and it stays
 until the add-on changes it or is switched off. Call it from anywhere in the helper: an event, a press, a maker at
-work, a thread of your own. On the TV the box sits clear of the lyrics and the join code, and a
-[look](#a-look-for-the-tv) can restyle it as `#extra`.
+work, a thread of your own. On the TV the box sits clear of the join code; while a song is sung it is one short line
+under the lyrics, each add-on's part cut to fit, so keep the first words the ones that matter. A
+[look](#a-look-for-the-tv) can restyle it as `#extra`, but not over the words.
 
 ### Something more for guests to do
 
