@@ -2129,13 +2129,15 @@ const meters = (r) => {
   if (!mics.whole_fx || !mics.whole || r.doing?.whole === undefined) $('wholeDoing').textContent = '';
   else if (r.peaks?.some((p) => p > 0.01)) $('wholeDoing').textContent = r.doing.whole > 0.02 ? ' working' : ' no change heard';
 };
-let micsAgain;
+let micsAgain, micsTurn = 0, polling = false; // micsTurn counts the requests, so an answer a newer one has overtaken is dropped
 async function voice(send = mics, got = null) { // got: an answer already asked for
   if (send === mics) store.set('mics', JSON.stringify(mics));
   clearTimeout(micsAgain);
+  const turn = ++micsTurn;
   let r;
   try {
     r = got ?? await ask(send);
+    if (turn !== micsTurn) return;
   } catch { // the helper starts after admin opens
     micsAgain = setTimeout(voice, 3000, send);
     $('micsNote').textContent = mics.on ? 'Waiting for the helper…' : '';
@@ -2186,10 +2188,17 @@ if (!remote) {
   // The input levels, while the tab is being looked at. The voice mix starts again whenever the helper does (an
   // add-on was added, say): then it may have new effects to show, and the microphones are turned back on.
   setInterval(() => {
-    if (mics.on && !$('voicePanel').hidden && !document.hidden) ask({}).then((r) => { addEffects(r.effects, r.presets, r.mixes); return r.on ? meters(r) : voice({}, r); }, () => {}); // stopped: says why
+    if (polling || !mics.on || $('voicePanel').hidden || document.hidden) return; // one look at a time
+    polling = true;
+    const turn = micsTurn;
+    ask({}).then((r) => {
+      if (turn !== micsTurn || !mics.on) return; // the host changed something meanwhile: its own answer counts
+      addEffects(r.effects, r.presets, r.mixes);
+      return r.on ? meters(r) : voice({}, r); // stopped: says why
+    }, () => {}).finally(() => { polling = false; });
   }, 300);
   // Opening the tab asks afresh, so effects from an add-on installed since the page loaded are there.
-  $('tab-voice').addEventListener('click', () => voice(mics.on ? mics : {}));
+  $('tab-voice').addEventListener('click', () => voice({})); // only asks: a helper that restarted turns them back on (voice)
 }
 
 // An optional add-on script for this computer's admin. Nothing ships one.

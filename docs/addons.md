@@ -350,7 +350,7 @@ them are the microphones and where the voices go: its `latency`, `blocksize` and
 opens the device its own way.
 
 - `open(callback)` opens the device and returns its stream: something with `samplerate` (Hz, 8000 to 384000),
-  `start()` and `close()`, and, if it can say, `latency` (one number, seconds; without it the Sound tab says the
+  `start()` and `close()`, and, if it can say, `latency` (one number, seconds, up to 1; without it the Sound tab says the
   delay isn't known). Nothing should play before `start()`. The voice mix reads `samplerate` and `latency` once,
   when it opens, and calls nothing else of the stream.
 - Once started, the driver calls `callback(heard, out, frames, time, status)` for each block, as the sound library

@@ -268,7 +268,7 @@ card: say so. It can't make a card work that the system's sound library can't op
 For a device the sound library can't open. `name` (text, 60 characters at most) is listed in the Sound tab with the
 sound cards, replacing a card of the same name; `inputs` and `outputs` are how many it has, 1 to 64. When the host
 chooses it, the voice mix (another process, like effects) calls `open(callback)`, which returns a stream with
-`samplerate` (Hz, 8000 to 384000), `start()` and `close()`, and optionally `latency` (one number, seconds; without
+`samplerate` (Hz, 8000 to 384000), `start()` and `close()`, and optionally `latency` (one number, seconds, up to 1; without
 it the delay shows as not known). `samplerate` and `latency` are read once, at open; nothing else of the stream is.
 After `start()` the driver calls `callback(heard, out, frames, time, status)` for every block, the sound library's
 own shape: `heard` is numpy float32 `(frames, inputs)`, `out` is `(frames, outputs)` and is filled with the voices for
