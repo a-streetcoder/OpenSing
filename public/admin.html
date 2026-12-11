@@ -348,7 +348,7 @@
   .app header .lights { margin-right: max(0px, calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, calc(100vw - 140px)) - 12px)); }
   .app header :is(button, a, input, label, #joinAt, #code, .state) { -webkit-app-region: no-drag; }
   /* Admin on another device has the live controls only (the server refuses the rest). */
-  .limited :is(#gear, #newSession, #controlsBtn, #soundHere, #tab-songs, #tab-voice, #tab-addons, #stage figure, #restartApp) { display: none !important; }
+  .limited :is(#gear, #newSession, #controlsBtn, #soundHere, #tab-songs, #tab-voice, #tab-addons, #stage figure, #restartApp, #editDuetLines) { display: none !important; }
   #remoteText { overflow-wrap: anywhere; }
   #remoteQr { width: 160px; background: var(--pale); border: 3px solid #000; box-shadow: 4px 4px 0 var(--pale); }
   #remoteQr svg { display: block; }
@@ -421,6 +421,13 @@
   #folderList li span { min-width: 0; overflow-wrap: anywhere; }
   #folderText { overflow-wrap: anywhere; }
   .busy { color: var(--gel); }
+  #duetLinesDlg { width: min(960px, calc(100vw - 32px)); }
+  #duetLinesList { display: grid; gap: 8px; max-height: 62vh; overflow-y: auto; overflow-x: hidden; padding-right: 4px; }
+  .duet-line { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 12px; border: 2px solid var(--line); border-radius: 10px; min-width: 0; }
+  .duet-line span { font-size: .95rem; line-height: 1.3; min-width: 0; }
+  .duet-pick { display: flex; gap: 4px; flex-shrink: 0; }
+  .duet-pick button { min-height: 32px; padding: 4px 10px; font-size: .82rem; }
+  .duet-pick button.on { background: var(--gel); color: #000; border-color: #000; font-weight: 700; }
 </style>
 <script>if (navigator.userAgent.includes('Electron')) document.documentElement.classList.add('app');</script>
 <script>const KEYS = /Mac/.test(navigator.platform) ? '⌘K' : 'Ctrl+K'; // the shortcut as this computer writes it</script>
@@ -522,7 +529,7 @@
         <div class="mixrow" id="songMix" hidden>
         <div class="mix" id="solo"><label for="lead">Lead vocal <output id="leadOut"></output></label><input id="lead" type="range" min="0" max="100"></div>
         <div id="duet" hidden>
-          <div class="mix"><label for="lead1"><span><i></i>First voice</span> <output id="lead1Out"></output></label><input id="lead1" type="range" min="0" max="100"></div>
+          <div class="mix" style="position:relative"><label for="lead1" style="padding-right:34px"><span><i></i>First voice</span> <output id="lead1Out"></output></label><button type="button" id="editDuetLines" class="icon" title="Edit duet line voices" aria-label="Edit duet line voices" style="position:absolute;top:6px;right:6px;width:28px;height:28px;min-height:28px;padding:3px"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="width:100%;height:100%"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg></button><input id="lead1" type="range" min="0" max="100"></div>
           <div class="mix"><label for="lead2"><span><i></i>Second voice</span> <output id="lead2Out"></output></label><input id="lead2" type="range" min="0" max="100"></div>
         </div>
         <div class="mix" id="bvoxBox" hidden title="Harmonies and choruses behind the lead. Older songs have them in the music."><label for="bvox">Backing vocals <output id="bvoxOut"></output></label><input id="bvox" type="range" min="0" max="100"></div>
@@ -704,6 +711,14 @@
     </div>
     <p id="askOld" class="note" hidden><i>Made the old way.</i> It can be made again while it waits its turn: it plays as it is if its turn comes first.</p>
     <div class="row"><button type="button" id="askCancel" class="cancel">Cancel</button><button type="button" id="askAgain" hidden>Add and make again</button><button class="primary">Add</button></div>
+  </form>
+</dialog>
+<dialog id="duetLinesDlg" aria-labelledby="duetLinesTitle" closedby="any">
+  <form id="duetLinesForm" style="display:grid;gap:12px;width:100%">
+    <h2 id="duetLinesTitle">Duet line voices</h2>
+    <p id="duetLinesSong" class="note"></p>
+    <div id="duetLinesList"></div>
+    <div class="row"><button type="button" id="duetLinesCancel" class="cancel">Cancel</button><button type="submit" id="duetLinesSave" class="primary">Save</button></div>
   </form>
 </dialog>
 <dialog id="session" aria-labelledby="sessionTitle">
@@ -1066,6 +1081,7 @@ const ICONS = {
   lists: '<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>',
   again: '<path d="M21 12a9 9 0 1 1-3-6.7"/><path d="M21 3v6h-6"/>',
   duet: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
+  duetLines: '<path d="M4 6h12M4 12h12M4 18h12"/><circle cx="19" cy="6" r="1.5"/><circle cx="19" cy="12" r="1.5"/><circle cx="19" cy="18" r="1.5"/>',
   solo: '<path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>',
   bin: '<path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14M10 11v5M14 11v5"/>',
 };
@@ -1095,9 +1111,10 @@ const songRow = (s, more = true) => {
       icon('again', 'Make again', () => { send({ type: 'remake', id: s.id }); say(`${s.title} will be made again. It plays as it is until then.`); }, `Make again: ${full(s)}`),
       // An add-on's maker ignores the choice, so it is only offered while songs are made on this computer.
       ...(!['cdg', 'video'].includes(s.lyrics) && !state.machine?.makers?.some((x) => x.id === state.set.maker && x.ready)
-        ? [s.duet
-          ? icon('solo', 'Make as single singer', () => { send({ type: 'remake', id: s.id, duet: false }); say(`${s.title} will be made again as a single-singer song. It plays as it is until then.`); }, `Make ${full(s)} as a single singer`)
-          : icon('duet', 'Make as duet', () => { send({ type: 'remake', id: s.id, duet: true }); say(`${s.title} will be made again as a duet. It plays as it is until then.`); }, `Make ${full(s)} as a duet`)]
+        ? (s.duet
+          ? [icon('solo', 'Make as single singer', () => { send({ type: 'remake', id: s.id, duet: false }); say(`${s.title} will be made again as a single-singer song. It plays as it is until then.`); }, `Make ${full(s)} as a single singer`),
+             icon('duetLines', 'Edit duet line voices', () => openDuetLines(s), `Edit duet lines: ${full(s)}`)]
+          : [icon('duet', 'Make as duet', () => { send({ type: 'remake', id: s.id, duet: true }); say(`${s.title} will be made again as a duet. It plays as it is until then.`); }, `Make ${full(s)} as a duet`)])
         : []),
       gone);
   }
@@ -1107,6 +1124,62 @@ const songRow = (s, more = true) => {
   return li;
 };
 const saved = songList({ input: $('filter'), chips: $('chips'), list: $('songs'), failed: say, row: (s) => songRow(s), auth: () => ({ Authorization: `Bearer ${key}` }) });
+
+let duetLinesSongId = '', duetLineWho = [], duetLinesReq = 0;
+async function openDuetLines(s) {
+  if (!s?.id && !s?.song) return;
+  const id = s.id || s.song, req = ++duetLinesReq;
+  duetLinesSongId = id;
+  duetLineWho = [];
+  $('duetLinesSong').textContent = full(s);
+  $('duetLinesList').replaceChildren(el('p', 'Loading lyrics…', 'note'));
+  $('duetLinesSave').disabled = true;
+  $('duetLinesDlg').showModal();
+  try {
+    const r = await fetch(`/api/files/${id}/lyrics.json`, { headers: { Authorization: `Bearer ${key}` }, cache: 'no-store' });
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    const data = await r.json();
+    if (req !== duetLinesReq) return;
+    const lines = Array.isArray(data?.lines) ? data.lines : [];
+    duetLineWho = lines.map((l) => (l.who === 1 || l.who === 2 ? l.who : 0));
+    if (!lines.length) {
+      $('duetLinesList').replaceChildren(el('p', 'No timed lyrics found for this song.', 'note'));
+      return;
+    }
+    const rows = lines.map((l, idx) => {
+      const row = el('div', null, 'duet-line');
+      const txt = (l.words || []).map((w) => w.w).join(' ') || '(instrumental)';
+      row.append(el('span', txt));
+      const pick = el('div', null, 'duet-pick');
+      const btns = [['Voice 1', 0], ['Voice 2', 1], ['Both', 2]].map(([label, val]) => {
+        const b = button(label, () => {
+          duetLineWho[idx] = val;
+          btns.forEach((x, j) => x.classList.toggle('on', j === val));
+        });
+        if (duetLineWho[idx] === val) b.classList.add('on');
+        return b;
+      });
+      pick.append(...btns);
+      row.append(pick);
+      return row;
+    });
+    $('duetLinesList').replaceChildren(...rows);
+    $('duetLinesSave').disabled = false;
+  } catch {
+    if (req !== duetLinesReq) return;
+    $('duetLinesList').replaceChildren(el('p', 'Couldn’t load lyrics for this song.', 'note'));
+  }
+}
+$('duetLinesCancel').onclick = () => $('duetLinesDlg').close();
+$('duetLinesForm').onsubmit = (e) => {
+  e.preventDefault();
+  if (!duetLinesSongId || !duetLineWho.length) return;
+  if (send({ type: 'setLineVoices', id: duetLinesSongId, who: duetLineWho })) {
+    $('duetLinesDlg').close();
+    say('Updated duet line voices.');
+  }
+};
+$('editDuetLines').onclick = () => { if (state?.current) openDuetLines(state.current); };
 
 async function loadSongs() {
   await saved.load();

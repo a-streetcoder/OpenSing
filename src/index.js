@@ -938,6 +938,19 @@ export class Party extends DurableObject {
       s.wishes = [...s.wishes.filter((w) => w.song !== m.id), { song: m.id, title: row.title, artist: row.artist }];
       s.jobs[m.id] = { stage: 'waiting', remake: true, ...(typeof m.duet === 'boolean' && { duet: m.duet }) };
       this.commit();
+    } else if (m.type === 'setLineVoices' && typeof m.id === 'string' && ID.test(m.id) && Array.isArray(m.who)) {
+      const obj = await this.env.AUDIO.get(`songs/${m.id}/lyrics.json`);
+      if (!obj) return;
+      let data;
+      try { data = JSON.parse(await obj.text()); } catch { return; }
+      if (!Array.isArray(data?.lines) || m.who.length !== data.lines.length) return;
+      if (!m.who.every((w) => w === 0 || w === 1 || w === 2)) return;
+      data.lines = data.lines.map((l, i) => ({ ...l, who: m.who[i] }));
+      await this.env.AUDIO.put(`songs/${m.id}/lyrics.json`, JSON.stringify(data), { httpMetadata: { contentType: 'application/json' } });
+      if (s.current?.song === m.id) {
+        for (const w of [...this.byRole('tv'), ...this.byRole('screen'), ...this.byRole('admin')]) this.send(w, { type: 'lyricsUpdated', id: m.id });
+      }
+      this.send(ws, { type: 'lineVoicesSaved', id: m.id });
     } else if (m.type === 'retry' && Object.hasOwn(s.jobs, m.id) && s.jobs[m.id].stage === 'failed') {
       // maker: Try again, somewhere an add-on makes songs. A Make again is tried again as one, from what was saved,
       // unless the host uploads its audio instead.
