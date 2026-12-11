@@ -175,7 +175,7 @@ function run() {
       } catch (err) { note(`\nWhat's new: ${err.message}\n`); return null; }
     });
     ipcMain.handle('whats-new-dismiss', (e) => { if (mine(e)) dismiss(); });
-    ipcMain.handle('choose-folder', (e) => (mine(e) ? chooseFolder('Choose your music folder') : null));
+    ipcMain.handle('choose-folder', (e, title) => (mine(e) ? chooseFolder(typeof title === 'string' && title ? title.slice(0, 100) : 'Choose your music folder') : null));
     // Add-ons: Settings lists, installs and removes them (addons.mjs).
     const migrateAddons = addons({ data, root, ipcMain, mine, confirm, runPython, chooseFolder, note, official: 'a-streetcoder/OpenSing',
       progress: (name, said) => { if (!win.isDestroyed()) win.webContents.send('addon-progress', { name, text: said.progress, done: said.done, total: said.total }); } });

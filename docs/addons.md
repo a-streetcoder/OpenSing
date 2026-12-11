@@ -39,6 +39,7 @@ Each of these is a complete add-on:
 | `addons/banana-desk` | A pack with a sound card's layout: a Focusrite Scarlett 2i2 |
 | `addons/banana-mic` | A driver: a pretend microphone that sings a tune, to try the voice mix without a microphone |
 | `addons/banana-words` | A file type that needs making: music with a `.txt` of its words next to it |
+| `addons/banana-folders` | A card with a folder and a list: it counts the bananas in the folder and looks for your words |
 
 Start with `hello`.
 
@@ -685,7 +686,9 @@ opensing.card(
             {"name": "password", "label": "Password", "kind": "secret"},
             {"name": "quality", "label": "Quality", "kind": "choice", "options": ["small", {"value": "big", "label": "Big files"}]},
             {"name": "backup", "label": "Back up new songs", "kind": "switch"},
-            {"name": "keep", "label": "Days to keep", "kind": "slider", "min": 1, "max": 30, "step": 1}],
+            {"name": "keep", "label": "Days to keep", "kind": "slider", "min": 1, "max": 30, "step": 1},
+            {"name": "folder", "label": "Folder", "kind": "folder"},
+            {"name": "skip", "label": "Names to skip", "kind": "list", "placeholder": "A name"}],
     actions=[{"name": "save", "label": "Save", "run": save, "primary": True}],
     status=status,
 )
@@ -693,8 +696,17 @@ opensing.card(
 
 OpenSing draws the card; none of your code runs in the page, and everything you return is shown as plain text.
 
-A field's `kind` is `text` (the usual), `secret`, `choice`, `switch` or `slider`. An action gets text for the first
-three, `True` or `False` for a switch, and a number for a slider.
+A field's `kind` is `text` (the usual), `secret`, `choice`, `switch`, `slider`, `folder` or `list`. An action gets
+text for the first three, `True` or `False` for a switch, a number for a slider, a path for a folder and a list of
+text for a list.
+
+- A **folder** is a path. In the app the host picks it with **Choose…**, the way they pick the music folder, or types
+  it. OpenSing checks it before your action gets it: `""` (none) or a folder that is there; otherwise the host is told
+  under the card, and your action isn't run. A folder can go later (an unplugged drive), so check it again in
+  `status()`. Since 0.2.6.
+- A **list** is text items the host adds (with **Add** or Enter) and removes. Your action gets a list of text, blank
+  items left out: at most 100 items of up to 100 characters each, or the host is told and your action isn't run. In
+  `status()`, `values` gives the list to show; a longer one is cut to that size. Since 0.2.6.
 
 - An action's `run(values)` gets the fields as a dict and returns a line to show. It runs in a process of its own, so
   it may take minutes (waiting for someone to sign in, say), and it shares nothing with the helper except

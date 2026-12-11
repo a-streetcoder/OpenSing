@@ -13,6 +13,17 @@
       }
     },
     {
+      "name": "banana-folders",
+      "title": "Banana folders",
+      "description": "A folder and a list on one card. Pick a folder and list a few words; its card counts the bananas in the folder (the music files) and says which of your words are in their names.",
+      "version": "1.0.0",
+      "path": "addons/banana-folders",
+      "files": {
+        "addon.json": "b0677ed19dc230c7164e7d78c870e70d40a1066afaba01654461645058ebb14b",
+        "addon.py": "37f83b01faa7cb7ecbaaab40c4de7576b0ff429ce10f81fdb4e330e6cf7de399"
+      }
+    },
+    {
       "name": "banana-limiter",
       "title": "Banana limiter",
       "description": "A limiter for everyone: when the whole bunch sings at once, the loudest moments are held under a ceiling, so the speakers don't crackle.",

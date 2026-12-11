@@ -107,7 +107,7 @@ step is one fixed method today.
 
 | Part | Fixed today | What an add-on adds | Stage |
 |---|---|---|---|
-| An add-on's own card, in the Add-ons tab | Text boxes, passwords, choices, switches, sliders, buttons, a guide, steps to follow, and a part kept under Advanced. An add-on can ask for its card to be drawn again | A folder picker, a list | Built; more in 2 |
+| An add-on's own card, in the Add-ons tab | Text boxes, passwords, choices, switches, sliders, buttons, a guide, steps to follow, and a part kept under Advanced. An add-on can ask for its card to be drawn again | A folder picker, a list | Built; a folder and a list planned for 0.2.6; more in 2 |
 | The built-in cards | Written by hand | Described the same way as an add-on's, so an add-on can add a field or a choice to any of them | 4 |
 | What a setting applies to | The whole party | A setting per singer, per song, or per microphone | 4 |
 
@@ -153,6 +153,8 @@ The reason add-ons exist: support what we don't own and haven't seen.
   for devices the built-in library can't open: planned for 0.2.6 too (`addons/banana-mic` is a pretend one).
 - **Packs**, as a kind of add-on with no code: presets, song lists and sound-card layouts, no warning to install, and
   an add-on can say the oldest OpenSing it needs. Planned for 0.2.6.
+- **A folder and a list on a card**: a folder the host picks, and a list of words or names they add to and remove
+  from, drawn by OpenSing like the rest of the card. Planned for 0.2.6 (`addons/banana-folders` uses both).
 
 ### Stage 3: making songs, and where sound goes
 

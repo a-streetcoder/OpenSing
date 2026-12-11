@@ -543,6 +543,8 @@ class Addon:
         fields: [{"name", "label", "kind"}], kind being "text" (the usual; with "placeholder"), "secret" (a password),
         "choice" (with "options": ["a", "b"] or [{"value", "label"}]), "switch" (on or off), or "slider" (with
         "min", "max", "step"). run(values) gets text for the first three, True or False, or a number.
+        Since 0.2.6 also "folder" (a path, picked in the app: run gets "" or a folder that is there) and "list" (text
+        items the host adds and removes: run gets a list of up to LIST_MOST items of up to ITEM_MOST characters).
         actions: [{"name", "label", "run": function, "primary": True for the main one}]. run(values) gets the
         fields as a dict and returns a line to show, or raises opensing.Problem.
         A field or an action with "advanced": True is kept under an Advanced heading that is closed until the host
@@ -1198,6 +1200,10 @@ def report():
                 says["status"] = (answered(c["status"]) if c["status"] else None) or {}
             except Exception as e:
                 says["status"] = {"text": f"It couldn't say how it is: {e}"[:200]}
+            shown = says["status"].get("values") if isinstance(says["status"], dict) else None
+            for f in says["fields"] if isinstance(shown, dict) else []:  # a list in its status kept to what a save takes
+                if f.get("kind") == "list" and isinstance(shown.get(f["name"]), list):
+                    shown[f["name"]] = [str(x)[:ITEM_MOST] for x in shown[f["name"]][:LIST_MOST]]
         if a.built and each >= 150:  # for its card's Advanced section, while it is being built
             took = newest([(str(k)[:40], v) for k, v in list(a._took.items())[-20:]], each // 4)
             says["took"], says["log"] = dict(took), newest(list(a._log), each - len(json.dumps(took)))
@@ -1205,10 +1211,44 @@ def report():
     return out
 
 
+LIST_MOST, ITEM_MOST = 100, 100  # a card's list field: items, and characters each. Several still fit in the hello
+
+
+def card_values(addon, values):
+    """A card's values, checked before its add-on gets them: a folder is "" or a folder that is there, a list is
+    text items (blank ones dropped). What's wrong is said under the card."""
+    if not isinstance(values, dict):
+        raise Problem("The card's values must be a dict")
+    values = dict(values)
+    for f in (addon._card or {}).get("fields", []):
+        name, kind = f.get("name"), f.get("kind")
+        if name not in values or kind not in ("folder", "list"):
+            continue
+        label = f.get("label") or name
+        if kind == "folder":
+            if not isinstance(values[name], str):
+                raise Problem(f"{label}: a folder is written as its path")
+            path = values[name] = values[name].strip()
+            try:
+                there = not path or Path(path).is_dir()
+            except (OSError, ValueError):
+                there = False
+            if not there:
+                raise Problem(f"{label}: there is no folder at {path[:200]}")
+        else:
+            if not isinstance(values[name], list) or not all(isinstance(x, str) for x in values[name]):
+                raise Problem(f"{label}: a list is items of text")
+            items = values[name] = [x.strip() for x in values[name] if x.strip()]
+            if len(items) > LIST_MOST or any(len(x) > ITEM_MOST for x in items):
+                raise Problem(f"{label}: at most {LIST_MOST} items, of up to {ITEM_MOST} characters each")
+    return values
+
+
 def run_action(addon, action, values, progress=None):
     todo = next((x["run"] for x in (addon._card or {}).get("actions", []) if x["name"] == action), None)
     if not todo:
         raise Problem("That add-on can't do that")
+    values = card_values(addon, values)
     # One that takes two things is given a way to say how far it has got, for work that takes minutes.
     return todo(values, progress or (lambda *a, **k: None)) if len(inspect.signature(todo).parameters) >= 2 else todo(values)
 
@@ -1631,11 +1671,13 @@ def try_out(folder, what=None, arg=None, again=False, out=None):
     elif what in actions:
         try:
             values = values_from(arg)
-            for f in addon._card["fields"]:  # typed here as text; the app sends a switch as yes or no and a slider as a number
+            for f in addon._card["fields"]:  # typed here as text; the app sends a switch as yes or no, a slider as a number, a list as a list
                 if f["name"] in values and f.get("kind") == "switch":
                     values[f["name"]] = str(values[f["name"]]).lower() in ("1", "true", "yes", "on")
                 elif f["name"] in values and f.get("kind") == "slider":
                     values[f["name"]] = float(values[f["name"]])
+                elif f["name"] in values and f.get("kind") == "list" and isinstance(values[f["name"]], str):
+                    values[f["name"]] = values[f["name"]].split(",")  # words=Ann,Bob
             said = lambda words, done=None, total=None: out.append(f"progress: {words}" + (f" ({done} of {total})" if total else ""))
             out.append(str(run_action(addon, what, values, said)))
         except Problem as e:
@@ -1714,6 +1756,22 @@ def check():
         assert try_out(tremolo, "save", ["speed=8"])[0][0].startswith("Saved.")
         assert loaded["tremolo"].settings.get("speed") == 8.0 and report()["tremolo"]["fields"][0]["kind"] == "slider"
         assert effects()[0]["id"] == "fx-tremolo" and presets() == {"Wobbly": {"rev": 20, "fx-tremolo": 60}}
+        # A folder and a list on a card: checked before the add-on gets them, and a list kept short on the card.
+        folders = example.parent.parent.parent / "addons" / "banana-folders"
+        (tmp / "bunch").mkdir()
+        (tmp / "bunch" / "Ripe one.mp3").write_bytes(b"")
+        assert try_out(folders, "save", json.dumps({"folder": f" {tmp / 'bunch'} ", "words": ["ripe", " ", "kiwi"]}))[0][0].startswith("Saved.")
+        assert loaded["banana-folders"].settings.get("words") == ["ripe", "kiwi"] and loaded["banana-folders"].settings.get("folder") == str(tmp / "bunch")
+        assert report()["banana-folders"]["status"]["text"] == "1 banana in the folder. Found: ripe.", report()["banana-folders"]["status"]
+        for bad, says in [({"folder": str(tmp / "nope")}, "there is no folder at"), ({"folder": 3}, "written as its path"), ({"words": "ripe"}, "items of text"),
+                          ({"words": ["x"] * 101}, "at most 100 items"), ({"words": ["x" * 101]}, "at most 100 items")]:
+            try:
+                run_action(loaded["banana-folders"], "save", bad)
+                raise AssertionError(bad)
+            except Problem as e:
+                assert says in str(e), (bad, e)
+        loaded["banana-folders"].settings.set("words", ["y" * 300] * 300)
+        assert [len(x) for x in report()["banana-folders"]["status"]["values"]["words"]] == [100] * 100, "a long list is cut on its card"
         # A pack: data in addon.json, presets and song lists, and nothing of it runs, not even an addon.py beside it.
         fruit = tmp / "addons" / "fruit"
         fruit.mkdir()
