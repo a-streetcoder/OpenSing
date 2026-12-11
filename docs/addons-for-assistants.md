@@ -275,7 +275,7 @@ own shape: `heard` is numpy float32 `(frames, inputs)`, `out` is `(frames, outpu
 the driver to play; `time` and `status` may be `None`. A layout from `opensing.sound_card` whose `match` is in `name`
 only routes its channels: its `latency`, `blocksize` and `rate` don't apply to a driver. Watched like a card: open,
 start and close run in turn on a thread of the driver's own; raising, or taking over five seconds, shows
-"<name> didn't start: <error>", and one still busy is closed when it answers and can't be tried again until then.
+"<name> didn't start: <error>", and one still busy is closed when it answers; until then no device is opened ("<name> is still busy. Try again in a moment.").
 After that, `callback` mixes nothing and returns silence. A block that can't be mixed, or no block for two seconds,
 shows "The sound card stopped" with the reason; a failed `close` is reported too. Anything else wrong raises
 `opensing.Problem` at registration. `try <folder>` lists it but can't open it. Example: `addons/banana-mic`, a

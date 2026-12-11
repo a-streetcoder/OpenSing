@@ -360,7 +360,7 @@ opens the device its own way.
 - It runs in the voice mix, like an effect, and is watched like a sound card. Its `open`, `start` and `close` take
   turns on a thread of its own. One that raises, or takes more than five seconds, gets the message a card that won't
   start gets ("Banana mic (pretend) didn't start: ..."); the voice mix carries on, and closes it once it answers. Until
-  then it can't be tried again. After the voice mix gives up on it or closes it, `callback` mixes nothing and gives
+  then no device is opened, this one or any other: the Sound tab says it is still busy, to try again in a moment. After the voice mix gives up on it or closes it, `callback` mixes nothing and gives
   back silence. A block it can't mix (`heard` of the wrong shape, say), or no block for two seconds, and the Sound
   tab says "The sound card stopped", with why when there is a reason. A `close` that fails is reported there too.
 

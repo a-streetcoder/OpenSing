@@ -64,7 +64,16 @@ layouts, layout = [], None  # what add-ons know about sound cards, and the plan 
 drivers = {}  # sound devices add-ons open themselves, by name
 STALL = 2.0  # seconds without a block from a driver before it counts as stopped, as a card that stopped would
 OPENING = 5.0  # seconds a driver may take to open, start or close
-seen, left = {}, ""  # the sound cards last listed, and what went wrong closing a driver after its answer was sent
+seen, left, leaving = {}, "", threading.Lock()  # the cards last listed; what went wrong closing a driver, for the next answer
+BOOT = os.urandom(8).hex()  # in every answer: a new one tells the Sound tab the helper started again
+
+
+def keep(problem):
+    """Keeps what went wrong closing a driver, for the next answer to say."""
+    global left
+    if problem:
+        with leaving:
+            left = problem
 
 
 def plan(name, ins, outs, api):
@@ -223,7 +232,7 @@ class Lane:
     still under way, and a driver that hangs holds up only itself: the voice mix waits OPENING seconds, then carries on."""
 
     def __init__(self):
-        self.jobs, self.last = queue.Queue(), None
+        self.jobs, self.last, self.lock = queue.Queue(), None, threading.Lock()
         threading.Thread(target=self.work, daemon=True).start()
 
     def work(self):
@@ -233,16 +242,26 @@ class Lane:
                 done["value"] = job()
             except BaseException as e:  # whatever the driver raises, this thread carries on
                 done["error"] = e if isinstance(e, Exception) else RuntimeError(f"it raised {type(e).__name__}")
-            done["ready"].set()
+            with self.lock:
+                done["ready"].set()
+                gone = done.get("gone")
+            if gone and "error" in done and done["late"]:  # nobody waits for it any more
+                done["late"](done["error"])
 
     def busy(self):
         return self.last is not None and not self.last["ready"].is_set()
 
-    def call(self, job, wait=True):
-        self.last = done = {"ready": threading.Event()}
+    def call(self, job, wait=True, late=None):
+        """job's answer, waiting OPENING seconds at most (or not at all). late(error): told if it fails after that."""
+        self.last = done = {"ready": threading.Event(), "late": late}
         self.jobs.put((job, done))
-        if wait and not done["ready"].wait(OPENING):
-            raise TimeoutError("it took too long to answer")
+        if not wait or not done["ready"].wait(OPENING):
+            with self.lock:
+                if not done["ready"].is_set():
+                    done["gone"] = True
+                    if wait:
+                        raise TimeoutError("it took too long to answer")
+                    return None
         if "error" in done:
             raise done["error"]
         return done.get("value")
@@ -261,8 +280,6 @@ class Driven:
         if self.name not in lanes:
             lanes[self.name] = Lane()
         self.lane = lanes[self.name]
-        if self.lane.busy():
-            raise RuntimeError(f"{self.name} didn't start: it is still busy with the last try. Try again in a moment")
 
         def opening():  # on the lane: what the driver's stream says about itself is read there too
             self.own = driver["open"](self.block)
@@ -306,17 +323,9 @@ class Driven:
         Returns what went wrong, for the Sound tab, or ""."""
         self.retired = True
         stuck = self.lane.busy()
-
-        def closing():
-            global left
-            try:
-                return self.own is None or self.own.close()
-            except Exception as e:
-                if stuck:  # its answer was sent already: the next one says so
-                    left = f"{self.name} didn't close: {e}."
-                raise
         try:
-            self.lane.call(closing, wait=not stuck)
+            self.lane.call(lambda: self.own is None or self.own.close(), wait=not stuck,
+                           late=lambda e: keep(f"{self.name} didn't close: {e}."))  # after its answer: the next one says so
         except Exception as e:
             logging.warning("%s didn't close: %s", self.name, e)
             return f"{self.name} didn't close: {e}."
@@ -418,8 +427,8 @@ def close():
 
 
 def open_card(name, card):
-    global stream, opened, left
-    left = close() or left  # the device switched from, if it didn't close
+    global stream, opened
+    keep(close())  # the device switched from, if it didn't close
     mic, speakers, api = card
     global count, added, layout
     driver = drivers[name] if api == "driver" else None
@@ -479,7 +488,7 @@ def apply(want):
     """Makes the sound match the settings that were sent, and says how things are. Without "on", nothing opens or
     closes: a page asks that way when it loads."""
     if sd is None:
-        return {"error": f"The sound library is missing ({missing})."}
+        return {"error": f"The sound library is missing ({missing}).", "boot": BOOT}
     for k in levels:
         if k in want:
             levels[k] = max(0.0, min(1.0, float(want[k]) / 100))
@@ -501,12 +510,16 @@ def apply(want):
                 raise RuntimeError("No microphone found.")
             else:
                 name = want.get("device") if want.get("device") in found else next(iter(found))
-                if name != opened:
+                busy = next((n for n, lane in lanes.items() if lane.busy()), None) if name != opened else None
+                if busy:  # a driver still at work may be inside the sound library: nothing is opened until it is done
+                    error = said(error, f"{busy} is still busy. Try again in a moment.")
+                elif name != opened:
                     open_card(name, found[name])
     except Exception as e:  # the cards found are still listed, so another can be chosen
         error = said(error, str(e), close())
     global left
-    error, left = said(error, left), ""
+    with leaving:
+        error, left = said(error, left), ""
     heard = [round(p, 3) for p in peaks[:count]]
     peaks[:] = [0.0] * MICS
     doing = {}  # for each add-on effect that is on: the most it has changed a voice since the last answer
@@ -517,7 +530,7 @@ def apply(want):
     effect = whole
     if effect and levels["whole"]:
         doing["whole"], effect.did = round(effect.did, 2), 0.0
-    return {"devices": list(found), "on": bool(stream), "device": opened, "error": error, "mics": count, "peaks": heard,
+    return {"boot": BOOT, "devices": list(found), "on": bool(stream), "device": opened, "error": error, "mics": count, "peaks": heard,
             "ms": None if not stream or stream.latency is None else round(float(np.sum(stream.latency)) * 1000),  # None: not known
             "effects": listed(extras),
             "presets": PRESETS, "doing": doing, "whole_fx": picked,
@@ -697,9 +710,9 @@ def demo():
             self.active = False
     every = []
     remember = lambda **kw: every.append(Speakers(**kw)) or every[-1]
-    looks = []  # each time the sound library is made to look afresh
-    sd = types.SimpleNamespace(query_hostapis=lambda: [], default=types.SimpleNamespace(hostapi=0), _terminate=lambda: looks.append(1), _initialize=lambda: None,
-                               query_devices=lambda *a, kind=None: {"default_samplerate": 48000.0, "max_output_channels": 1} if kind else [],
+    looks, hostapis, devices = [], [], []  # each time the sound library is asked for its cards; what it has
+    sd = types.SimpleNamespace(query_hostapis=lambda: hostapis, default=types.SimpleNamespace(hostapi=0), _terminate=lambda: None, _initialize=lambda: None,
+                               query_devices=lambda *a, kind=None: {"default_samplerate": 48000.0, "max_output_channels": 1} if kind else (looks.append(1), devices)[1],
                                OutputStream=remember, PortAudioError=OSError)
     sys.modules["sounddevice"], STALL, OPENING = sd, 1.0, 1.0
     finished = lambda check: any(check() or time.sleep(0.05) for _ in range(100))  # waits up to 5 seconds for it
@@ -749,12 +762,17 @@ def demo():
                    "Sticky": driver("Sticky", close_fails=True), "Fine": driver("Fine", latency=0.02)}
         said = apply({"on": True, "device": "Raises"})
         assert said["error"] == "Raises didn't start: division by zero" and not said["on"] and said["devices"] == list(drivers), said
+        # While one hangs, nothing is opened and the sound library isn't asked anything: a card it listed before stays.
+        hostapis.append({"name": "Windows WASAPI", "default_output_device": 0, "devices": [0]})
+        devices.append({"name": "Desk", "hostapi": 0, "max_input_channels": 2, "max_output_channels": 2})
+        assert apply({})["devices"] == ["Desk", *drivers]
         said = apply({"on": True, "device": "Hangs"})
         assert said["error"] == "Hangs didn't start: it took too long to answer. Hangs is still busy, and is closed once it answers." and not said["on"], said
         before = len(looks)
-        said = apply({"on": True, "device": "Hangs"})
-        assert said["error"] == "Hangs didn't start: it is still busy with the last try. Try again in a moment", "no second try piles up behind it"
-        assert len(looks) == before and said["devices"] == list(drivers), "while it is busy the sound library isn't made to look afresh"
+        assert apply({})["devices"] == ["Desk", *drivers] and len(looks) == before, "a look meanwhile answers from the last list"
+        for device in ("Hangs", "Desk"):
+            said = apply({"on": True, "device": device})
+            assert said["error"] == "Hangs is still busy. Try again in a moment." and not said["on"] and len(looks) == before, said
         hold.set()
         assert finished(lambda: late.closed), "one that opens after it was given up on is closed"
         assert finished(lambda: not lanes["Hangs"].busy()) and apply({})["devices"] and len(looks) > before, "then it looks afresh again"
