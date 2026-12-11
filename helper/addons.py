@@ -57,6 +57,7 @@ An add-on that fails is switched off for this run, with the reason on its card, 
 import contextlib
 import copy
 import functools
+import hashlib
 import importlib.util
 import inspect
 import json
@@ -135,11 +136,13 @@ class Settings:
 class Secrets:
     """Passwords and passes, kept by the operating system (Windows Credential Manager, the Mac's Keychain)."""
     PART = 1000  # Windows keeps at most 1280 characters under one name, so a long value is kept in parts
+    PARTS = 10  # at most, so a pass is up to 10,000 characters, and deleting one tries each part it can have
     trying = None  # only under `try` on a Python without the keychain library: a plain file to keep them in
     used = False
     # Each entry the host wouldn't let OpenSing read (a Mac's Deny) is not asked for again, and counts as not saved,
     # until OpenSing starts again or it is saved again. The add-on's card says so. Kept for the app's session (its
-    # OPENSING_SESSION) in a file, as a card's button runs in a process of its own; without one, in memory.
+    # OPENSING_SESSION) in a file for each entry, as a card's button runs in a process of its own; without a session,
+    # or when its file can't be written, in memory.
     refused = set()
     REFUSED = "OpenSing wasn't allowed to read its saved pass. Allow it when the computer asks at the next start, or save the pass again."
     reading, readers = threading.Lock(), {}  # one read at a time for each entry, so one question answers every caller
@@ -161,24 +164,33 @@ class Secrets:
     @staticmethod
     def refusals(add=None, drop=None):
         """The (service, key) of each entry refused this session, after adding or dropping one."""
-        session = os.environ.get("OPENSING_SESSION")
-        if not session:
-            Secrets.refused = (Secrets.refused | {add} - {None}) - {drop}
-            return Secrets.refused
-        file = make.DATA / "refused-secrets.json"
-        try:
-            kept = json.loads(file.read_text(encoding="utf-8"))
-            mine = {tuple(x) for x in kept["refused"]} if kept.get("session") == session else set()  # another session's: forgotten
-        except (OSError, ValueError, KeyError, TypeError):
-            mine = set()
-        now = (mine | {add} - {None}) - {drop}
-        if now != mine:  # ponytail: two processes changing it at once can lose one change; then that entry is asked for again
+        session, folder = os.environ.get("OPENSING_SESSION"), make.DATA / "refused-secrets"
+        file = lambda entry: folder / f"{session}-{hashlib.sha256(json.dumps(entry).encode()).hexdigest()[:32]}.json"
+        if add:
             try:
-                file.parent.mkdir(parents=True, exist_ok=True)
-                file.write_text(json.dumps({"session": session, "refused": sorted(now)}), encoding="utf-8")
+                if not session:
+                    raise OSError("no session")
+                folder.mkdir(parents=True, exist_ok=True)
+                for old in folder.iterdir():  # an earlier session's
+                    if not old.name.startswith(f"{session}-"):
+                        old.unlink(missing_ok=True)
+                part = file(add).with_suffix(f".{os.getpid()}.tmp")
+                part.write_text(json.dumps(add), encoding="utf-8")
+                os.replace(part, file(add))
             except OSError as e:
-                logging.warning("Couldn't keep which keychain entries were refused: %s", e)
-        return now
+                if session:
+                    logging.warning("Couldn't keep that a keychain entry was refused: %s", e)
+                Secrets.refused.add(add)
+        if drop:
+            Secrets.refused.discard(drop)
+            if session:
+                file(drop).unlink(missing_ok=True)
+        mine = set(Secrets.refused)
+        if session and folder.is_dir():
+            for kept in folder.glob(f"{session}-*.json"):
+                with contextlib.suppress(OSError, ValueError, TypeError):
+                    mine.add(tuple(json.loads(kept.read_text(encoding="utf-8"))))
+        return mine
 
     def get(self, key):
         if Secrets.trying:
@@ -203,29 +215,28 @@ class Secrets:
     def set(self, key, value):
         if Secrets.trying:
             return self._file(lambda mine: mine.update({key: value}))
+        if len(value) > self.PART * self.PARTS:
+            raise Problem(f"A pass can have at most {self.PART * self.PARTS:,} characters.")
         import keyring
         self.delete(key)
-        # And those of an older, longer one that a delete failing part way left after a gap: none may follow this one.
-        self.delete(key, -(-len(value) // self.PART))
         for i in range(0, len(value), self.PART):
             keyring.set_password(self.service, f"{key}.{i // self.PART}", value[i:i + self.PART])
         Secrets.refusals(drop=(self.service, key))
 
-    def delete(self, key, n=0):
-        """Deletes its parts from the nth, without reading them (on a Mac a read can ask the host), until one is surely
-        not there. Any other failure is raised: the pass may still be there."""
+    def delete(self, key):
+        """Deletes every part it can have, without reading them (on a Mac a read can ask the host): after a delete that
+        failed part way, a later part is still deleted. A part surely not there is fine; any other failure is raised,
+        as the pass may still be there."""
         if Secrets.trying:
-            return self._file(lambda mine: mine.pop(key, None)) if not n else None
+            return self._file(lambda mine: mine.pop(key, None))
         import keyring
-        while True:
+        for n in range(self.PARTS):
             try:
                 keyring.delete_password(self.service, f"{key}.{n}")
             except keyring.errors.PasswordDeleteError as e:
                 # Not there: Windows and Linux raise it with no cause, a Mac from errSecItemNotFound (-25300).
-                if e.__cause__ is None or getattr(e.__cause__, "args", (None,))[:1] == (-25300,):
-                    return
-                raise
-            n += 1
+                if e.__cause__ is not None and getattr(e.__cause__, "args", (None,))[:1] != (-25300,):
+                    raise
 
 
 class Addon:
@@ -1869,23 +1880,37 @@ def check():
                 pass
             kept["later.0"] = "ok"
             assert hello.secrets.get("later") == "ok"
-            # Forget stops only where a part is surely not there: a part it can't delete is raised, and a shorter pass
-            # isn't saved over the longer one's parts.
+            # Forget tries every part a pass can have: one it can't delete is raised, and a retry deletes it. A part
+            # surely not there is fine. A pass too long for the parts isn't saved.
             kept.update({"long.0": "a", "long.1": "b"})
             stuck.add("long.1")
-            for change in (lambda: hello.secrets.delete("long"), lambda: hello.secrets.set("long", "c")):
-                try:
-                    change()
-                    raise AssertionError("a part that wasn't deleted is raised")
-                except DeleteError:
-                    pass
+            try:
+                hello.secrets.delete("long")
+                raise AssertionError("a part that wasn't deleted is raised")
+            except DeleteError:
+                pass
             assert "long.0" not in kept and kept["long.1"] == "b"
             stuck.clear()
-            hello.secrets.set("long", "c")
-            assert kept["long.0"] == "c" and "long.1" not in kept
+            hello.secrets.delete("long")
+            assert not any(k.startswith("long.") for k in kept)
+            try:
+                hello.secrets.set("long", "x" * (Secrets.PART * Secrets.PARTS + 1))
+                raise AssertionError("too long")
+            except Problem:
+                pass
+            # Two refusals are two files, so neither overwrites the other; one whose file can't be written is kept in memory.
+            Secrets.refusals(add=("a", "1"))
+            Secrets.refusals(add=("b", "2"))
+            data, make.DATA = make.DATA, tmp / "addons.json"  # a file: no folder can be made in it
+            try:
+                Secrets.refusals(add=("c", "3"))
+            finally:
+                make.DATA = data
+            assert {("a", "1"), ("b", "2"), ("c", "3")} <= Secrets.refusals() and len(list((tmp / "refused-secrets").glob("one-*.json"))) >= 2
         finally:
             Secrets.trying, Secrets.refused = trying, set()
-            (tmp / "refused-secrets.json").unlink(missing_ok=True)
+            for left in (tmp / "refused-secrets").glob("*"):
+                left.unlink()
             if session is None:
                 os.environ.pop("OPENSING_SESSION", None)
             else:
