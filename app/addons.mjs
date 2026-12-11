@@ -23,6 +23,15 @@ const text = (v, n) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().sl
 const WARNING = 'An add-on is code that someone else wrote. It runs on this computer with the same access as OpenSing, to your '
   + 'files and the internet, and nobody at OpenSing has checked it. Only go on if you trust who made it.';
 
+// Whether a frame may open the folder dialog for a card's folder field: only admin itself, on the address the app
+// loaded it from (adminOrigin, '' until then). Not whatever page the window shows now, which may be elsewhere.
+export function isAdminFrame(frameUrl, adminOrigin) {
+  try {
+    const u = new URL(frameUrl);
+    return /^http:\/\/127\.0\.0\.1:\d+$/.test(adminOrigin) && u.origin === adminOrigin && u.pathname === '/admin';
+  } catch { return false; }
+}
+
 // "opensing" in addon.json: the oldest OpenSing an add-on works with, as X.Y.Z. Why this one can't take it, or ''.
 // The helper checks it the same way when it loads one (helper/addons.py, needs_newer).
 export function needsNewer(about, version) {

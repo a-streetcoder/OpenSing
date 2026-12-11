@@ -12,7 +12,7 @@ import path from 'node:path';
 import { Readable, Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { basePython, data, installed, node, python } from '../runtime-paths.mjs';
-import { addons } from './addons.mjs';
+import { addons, isAdminFrame } from './addons.mjs';
 import { newer, readSeen, seenAtStart, unseen, writeSeen } from './changes.mjs';
 
 const root = path.join(import.meta.dirname, '..');
@@ -95,7 +95,7 @@ function openInChrome(url) {
 function run() {
   // One copy at a time: opening OpenSing again shows the open window instead of starting a second server.
   if (!app.requestSingleInstanceLock()) return app.quit();
-  let server, win, playing = false, closing = false, opened = false;
+  let server, win, playing = false, closing = false, opened = false, adminOrigin = ''; // where admin was loaded from
   app.on('second-instance', () => { if (win && !win.isDestroyed()) { if (win.isMinimized()) win.restore(); win.focus(); } });
   // start.mjs starts Wrangler and the helper, so stop the whole tree.
   const stop = () => {
@@ -176,12 +176,7 @@ function run() {
     });
     ipcMain.handle('whats-new-dismiss', (e) => { if (mine(e)) dismiss(); });
     // Only admin itself, as the app opened it, may ask. A card's caption is one plain line.
-    const atAdmin = (e) => {
-      try {
-        const u = new URL(e.senderFrame?.url ?? ''), page = new URL(win.webContents.getURL()); // the frame asking, and the page open
-        return mine(e) && /^http:\/\/127\.0\.0\.1:\d+$/.test(page.origin) && u.origin === page.origin && u.pathname === '/admin';
-      } catch { return false; }
-    };
+    const atAdmin = (e) => mine(e) && isAdminFrame(e.senderFrame?.url, adminOrigin);
     const caption = (t) => (typeof t === 'string' ? t.replace(/[\p{Cc}\p{Cf}]/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, 100) : '');
     ipcMain.handle('choose-folder', (e, title) => (atAdmin(e) ? chooseFolder(caption(title) || 'Choose your music folder') : null));
     // Add-ons: Settings lists, installs and removes them (addons.mjs).
@@ -400,6 +395,7 @@ Add-ons, moving the old one: ${err.message}
         if (admin && !win.webContents.getURL().startsWith('http')) {
           call('step', 'Opening admin…');
           // The first time, admin asks whether to carry on the last session. A restart goes straight back into it.
+          adminOrigin = new URL(admin).origin;
           win.loadURL(opened ? admin : `${admin}&fresh=1`);
           if (!opened && installed) win.webContents.once('did-finish-load', checkForUpdate);
           opened = true;
