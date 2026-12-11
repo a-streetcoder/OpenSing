@@ -17,7 +17,7 @@ page, not a way for the people using that page to add to it.
 2. `addon.py` defines `setup(opensing)`. OpenSing calls it once, when its helper starts. Everything the add-on offers
    is registered there, by calling methods on `opensing`. Do nothing slow in `setup`.
 3. It is Python 3.10+, running inside OpenSing's helper process, on the host's computer, with full access. No sandbox.
-4. It can only do what is listed under **The API**. It cannot add sound-card drivers, change the party's rules
+4. It can only do what is listed under **The API**. It cannot change the party's rules
    (turns, requests) or the order of the queue, run its own code on the TV, phone or admin pages, or restyle the phone and admin pages, which
    keep OpenSing's look. (It can restyle the TV page with CSS, add a card for guests on their phones, and has its
    own card in admin.) Those are on the
@@ -34,7 +34,7 @@ page, not a way for the people using that page to add to it.
 
 - **Where your code runs.** `setup`, events, and every function you register for a source, store, file type, lyrics,
   last step, maker, guest card, host card and button run in OpenSing's **helper** process, in threads. A `card`
-  action (the Add-ons tab) runs in a **separate process**. An effect runs in the **voice mix**, another process.
+  action (the Add-ons tab) runs in a **separate process**. An effect or a driver runs in the **voice mix**, another process.
   They share nothing in memory: only `opensing.settings` and `opensing.secrets`.
 - **`opensing.tv_css(css)` and `opensing.scene(name, seconds=5, text="", solid=False)`: an animation of your own on the TV.**
   `solid=True` makes the scene a screen of its own (the page beneath is covered while it shows): use it at
@@ -72,7 +72,7 @@ page, not a way for the people using that page to add to it.
   `queue_button` or `now_buttons`. A song whose maker or source raised it is marked failed, with Try again.
 - **One of each per add-on:** `card`, `guest_card`, `host_card`, `queue_button`, `host_button`, `now_buttons`,
   `tv_look`, `request_fields` (one call, up to four fields). **As many as you like:** makers, effects, presets, file
-  types, sound cards; `colours` takes up to six.
+  types, sound cards, drivers; `colours` takes up to six.
 - **Fields** everywhere are dicts with `"name"`, `"label"`, and `"kind"`: `"text"` (default) or `"choice"` with
   `"options": [...]`, and on a `card` also `"secret"`, `"switch"`, `"slider"`. A choice sends the option's text. On
   a guest or host card it starts on the first option; on a request it starts empty.
@@ -261,7 +261,21 @@ card's name (any case). `inputs`: which input numbers are microphones, counted f
 first four). `outputs`: where the voices go (default 1 and 2). The rest are optional opening settings: `latency`
 ("low", "high" or seconds), `blocksize` (samples; 0 lets the card choose), `rate` (Hz). Checked as it is given: `match` non-blank text, `latency` "low", "high" or seconds (above 0, up to 1), `blocksize` a
 whole number 0 to 8192, `rate` 8000 to 384000; anything else raises `opensing.Problem`. It can't be tried without the
-card: say so. It can't make a card work that the system's sound library can't open.
+card: say so. It can't make a card work that the system's sound library can't open: that is `opensing.driver`.
+
+### `opensing.driver(name, open, inputs=1, outputs=2)`: a sound device the add-on opens itself
+
+For a device the sound library can't open. `name` (text, 60 characters at most) is listed in the Sound tab with the
+sound cards, replacing a card of the same name; `inputs` and `outputs` are how many it has, 1 to 64. When the host
+chooses it, the voice mix (another process, like effects) calls `open(callback)`, which returns a stream with
+`samplerate` (Hz), `start()` and `close()`, and optionally `latency` (seconds) and `active` (False once stopped).
+After `start()` the driver calls `callback(heard, out, frames, time, status)` for every block, the sound library's
+own shape: `heard` is numpy float32 `(frames, inputs)`, `out` is `(frames, outputs)` and is filled with the voices for
+the driver to play; `time` and `status` may be `None`. A layout from `opensing.sound_card` whose `match` is in `name`
+applies to it. Watched like a card: raising, or taking over five seconds to open, start or close, shows
+"<name> didn't start: <error>"; no block for two seconds, or `active` False, shows "The sound card stopped". Anything
+else wrong raises `opensing.Problem` at registration. `try <folder>` lists it but can't open it. Example:
+`addons/banana-mic`, a pretend microphone playing a tune through the usual speakers with `sounddevice.OutputStream`.
 
 ### `opensing.tv_look(css, logo=None)`: how the TV page looks
 

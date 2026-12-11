@@ -20,6 +20,10 @@ off for the rest of the run if it fails or is too slow for live sound. An add-on
 mix (opensing.mix_effect): the host picks one, with a slider, and it runs on all the voices together, after each
 microphone's own effects, watched the same way.
 
+An add-on may also open a sound device itself, one the sound library can't (opensing.driver): it is listed with the
+cards, and when it is chosen its stream is used in place of the sound library's, with the same callback. It is watched
+like a card (Driven): one that fails, hangs or stops calling back gets the same message a card would.
+
 Check the echo:  python voice.py --check
 """
 import json
@@ -55,6 +59,9 @@ added = []  # those effects for each microphone that is on: added[microphone] = 
 mixes, picked, whole = [], "", None  # add-ons' effects on the whole mix, the one the host picked, and it running
 picking, chosen = threading.Lock(), 0  # chosen counts the picks, so a slow create() for an older one is dropped
 layouts, layout = [], None  # what add-ons know about sound cards, and the plan for the card that is open
+drivers = {}  # sound devices add-ons open themselves, by name
+STALL = 2.0  # seconds without a block from a driver before it counts as stopped, as a card that stopped would
+OPENING = 5.0  # seconds a driver may take to open, start or close
 
 
 def plan(name, ins, outs, api):
@@ -78,11 +85,12 @@ def plan(name, ins, outs, api):
 
 def load_extras():
     """Add-ons' effects and presets. An add-on that can't be loaded here is left out; the voices carry on."""
-    global extras, added, layouts, mixes, broken
+    global extras, added, layouts, mixes, broken, drivers
     try:
         import addons
         addons.reload()
         layouts = addons.sound_cards()  # used the next time the microphones are turned on
+        drivers = addons.drivers()  # listed at the next look; one in use carries on until the microphones are turned off
         # Each effect comes with its load's own record of failures: one of the last load that fails late marks
         # that record, not the one loaded now.
         broken = {}
@@ -189,7 +197,80 @@ def cards():
         for i in usual["devices"]:
             if every[i]["max_input_channels"]:
                 found.setdefault(every[i]["name"], (i, usual["default_output_device"], usual["name"]))
-    return found
+    return found | {name: (None, None, "driver") for name in drivers}  # an add-on's device takes a card's name from it
+
+
+def waited(function, late=None):
+    """What function returns, from a thread of its own, so an add-on's driver that hangs can't hold the voice mix up.
+    After OPENING seconds it raises TimeoutError; late(answer) is called if it answers after that."""
+    got, lock, seconds = {}, threading.Lock(), OPENING
+
+    def work():
+        try:
+            answer = function()
+        except Exception as e:
+            answer, got["error"] = None, e
+        with lock:
+            given_up = got.get("gone")
+            got["value"] = answer
+        if given_up and late and "error" not in got:
+            try:
+                late(answer)
+            except Exception as e:
+                logging.warning("A driver that answered late couldn't be closed: %s", e)
+    t = threading.Thread(target=work, daemon=True)
+    t.start()
+    t.join(seconds)
+    with lock:
+        if "value" not in got:
+            got["gone"] = True
+            raise TimeoutError("it took too long to answer")
+    if "error" in got:
+        raise got["error"]
+    return got["value"]
+
+
+class Driven:
+    """An add-on's driver (addons.py: opensing.driver) in place of the sound library's stream: the same callback, and
+    what the voice mix reads from a stream. Opening, starting and closing it may take OPENING seconds each; once started it
+    must call back every STALL seconds, or it is no longer active and the voice mix says the card stopped."""
+
+    def __init__(self, driver, play):
+        self.name, self.last = driver["name"], None
+
+        def call(*block):
+            self.last = time.monotonic()
+            play(*block)
+        try:
+            self.own = waited(lambda: driver["open"](call), late=lambda own: own.close())
+            self.samplerate = float(self.own.samplerate)
+            latency = getattr(self.own, "latency", 0) or 0
+            self.latency = tuple(float(x) for x in latency) if isinstance(latency, (tuple, list)) else (float(latency),)
+        except Exception as e:
+            if hasattr(self, "own"):  # opened, but not as a stream: closed again
+                self.close()
+            raise RuntimeError(f"{self.name} didn't start: {e}") from e
+
+    def start(self):
+        self.last = time.monotonic()
+        try:
+            waited(self.own.start)
+        except Exception as e:  # the voice mix closes it, as it does a card that won't start
+            raise RuntimeError(f"{self.name} didn't start: {e}") from e
+
+    @property
+    def active(self):
+        try:
+            mine = bool(getattr(self.own, "active", True))
+        except Exception:
+            mine = False
+        return mine and self.last is not None and time.monotonic() - self.last < STALL
+
+    def close(self):
+        try:
+            waited(self.own.close)
+        except Exception as e:
+            logging.warning("%s didn't close: %s", self.name, e)
 
 
 class Hall:
@@ -290,7 +371,9 @@ def open_card(name, card):
     close()
     mic, speakers, api = card
     global count, added, layout
-    layout = plan(name, sd.query_devices(mic)["max_input_channels"], sd.query_devices(speakers)["max_output_channels"], api)
+    driver = drivers[name] if api == "driver" else None
+    layout = plan(name, driver["inputs"], driver["outputs"], api) if driver else \
+        plan(name, sd.query_devices(mic)["max_input_channels"], sd.query_devices(speakers)["max_output_channels"], api)
     ins, outs = layout["inputs"], layout["outputs"]
     count = len(ins)
     mics, hall, repeat, tones, radios = count, None, None, None, None
@@ -317,8 +400,10 @@ def open_card(name, card):
 
     tries = layout["tries"]
     # The rate the card says it uses, then the two usual ones: a virtual card (Voicemeeter) named one it refused.
-    rates = list(dict.fromkeys(layout["rates"] + [sd.query_devices(speakers)["default_samplerate"], 48000.0, 44100.0]))
+    rates = [] if driver else list(dict.fromkeys(layout["rates"] + [sd.query_devices(speakers)["default_samplerate"], 48000.0, 44100.0]))
     problem = None
+    if driver:  # the add-on opens it, at the rate it chooses
+        stream = Driven(driver, play)
     for rate, (latency, pieces) in [(r, t) for r in rates for t in tries]:
         try:
             stream = sd.Stream(device=(mic, speakers), samplerate=rate, channels=(max(ins) + 1, max(outs) + 1), dtype="float32",
@@ -328,7 +413,8 @@ def open_card(name, card):
         except sd.PortAudioError as e:
             problem = problem or e
     else:
-        raise problem
+        if problem:
+            raise problem
     hall, repeat = Hall(stream.samplerate), Repeat(stream.samplerate)
     tones = [(Tone(stream.samplerate, False), Tone(stream.samplerate, True)) for _ in range(mics)]
     radios = [Radio(stream.samplerate) for _ in range(mics)]
@@ -521,7 +607,7 @@ def demo():
             waiting.set()
             assert go.wait(5)
         return real(effect, rate)
-    sys.modules["addons"] = types.SimpleNamespace(reload=lambda: None, sound_cards=lambda: [], presets=lambda: {},
+    sys.modules["addons"] = types.SimpleNamespace(reload=lambda: None, sound_cards=lambda: [], presets=lambda: {}, drivers=lambda: {},
                                                   effects=lambda mix=False: list(offer) if mix else [])
     Extra, offer = paused, [{"id": "mix-late", "label": "Late", "tip": "", "create": old}]
     first = threading.Thread(target=load_extras, daemon=True)
@@ -538,6 +624,63 @@ def demo():
     pick()
     assert whole is None and picked == "", "an effect no add-on brings any more is Off"
     stream = None
+    # A driver: an add-on's own sound device. Here the marketplace's banana-mic, with a sound library that has no
+    # speakers and plays 40 blocks at once when started. Its device is listed, opened through it, and its tune is heard
+    # in the voices; when it stops calling back, the voice mix says the card stopped, as it does for a card.
+    global sd, drivers, STALL, OPENING
+    real_sd, real_stall, real_opening = sd, STALL, OPENING
+
+    class Speakers:
+        def __init__(self, samplerate, channels, dtype, callback, **more):
+            self.samplerate, self.latency, self.play, self.active, self.blocks = samplerate, 0.01, callback, False, []
+
+        def start(self):
+            self.active = True
+            for _ in range(40):
+                self.blocks.append(np.zeros((480, 2), np.float32))
+                self.play(self.blocks[-1], 480, None, None)
+
+        def close(self):
+            self.active = False
+    every = []
+    remember = lambda **kw: every.append(Speakers(**kw)) or every[-1]
+    sd = types.SimpleNamespace(query_hostapis=lambda: [{"name": "None", "default_output_device": -1, "devices": []}],
+                               query_devices=lambda *a, kind=None: {"default_samplerate": 48000.0} if kind else [],
+                               default=types.SimpleNamespace(hostapi=0), _terminate=lambda: None, _initialize=lambda: None,
+                               OutputStream=remember, PortAudioError=OSError)
+    sys.modules["sounddevice"], STALL, OPENING = sd, 0.3, 1.0
+    try:
+        addons.loaded.clear()
+        mic = addons.load_folder(Path(__file__).resolve().parent.parent / "addons" / "banana-mic")
+        drivers = addons.drivers()
+        addons.loaded.clear()
+        assert not mic.error and list(drivers) == ["Banana mic (pretend)"], (mic.error, drivers)
+        said = apply({"on": True})
+        assert said["devices"] == ["Banana mic (pretend)"] and said["on"] and said["device"] == "Banana mic (pretend)" and not said["error"], said
+        assert said["mics"] == 1 and said["peaks"][0] > 0.1 and said["ms"] == 10, "it heard the tune, through the driver's stream"
+        voices = np.concatenate(every[0].blocks)
+        assert np.abs(voices).max() > 0.1 and np.array_equal(voices[:, 0], voices[:, 1]), "the tune reached the voices, in both outputs"
+        time.sleep(0.4)
+        said = apply({})
+        assert said["error"] == "The sound card stopped. Turn the microphones on again." and not said["on"] and not every[0].active, said
+        # A driver that raises, or hangs, gets the message a card that won't start gets, and the voice mix carries on.
+        late = types.SimpleNamespace(closed=False, close=lambda: setattr(late, "closed", True))
+        drivers = {"Raises": {"name": "Raises", "open": lambda play: 1 / 0, "inputs": 1, "outputs": 2},
+                   "Hangs": {"name": "Hangs", "open": lambda play: (time.sleep(1.5), late)[1], "inputs": 1, "outputs": 2}}
+        said = apply({"on": True, "device": "Raises"})
+        assert said["error"] == "Raises didn't start: division by zero" and not said["on"], said
+        said = apply({"on": True, "device": "Hangs"})
+        assert said["error"] == "Hangs didn't start: it took too long to answer" and not said["on"], said
+        for _ in range(50):
+            time.sleep(0.1)
+            if late.closed:
+                break
+        assert late.closed, "one that opens after it was given up on is closed"
+        assert apply({})["devices"] == ["Raises", "Hangs"], "and the voice mix still answers"
+    finally:
+        sd, STALL, OPENING, drivers = real_sd, real_stall, real_opening, {}
+        sys.modules["sounddevice"] = real_sd
+        close()
     print("ok")
 
 

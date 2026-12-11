@@ -20,6 +20,7 @@ add-on as it starts and calls its setup(opensing) once. There the add-on says wh
     opensing.finish(function)                    a last step when a song is made, before it is saved
     opensing.maker(name, label, make)            somewhere else songs are made: another machine, or a service
     opensing.sound_card(match, inputs, outputs)  how a sound card is laid out: which inputs are microphones
+    opensing.driver(name, open, inputs, outputs) a sound device the add-on opens itself, for the voice mix
     opensing.tv_look(css, logo)                  how the TV page looks: everything but the join code
     opensing.guest_card(title, note, fields, actions)  something more for guests to do, on their phones
     opensing.request_fields(fields)              more to fill in when someone asks for a song: a note, a dedication
@@ -195,6 +196,7 @@ class Addon:
         self._makers, self._cards, self._looks, self._guest, self._request, self._colours, self._queue = [], [], [], None, [], [], None
         self._styles, self._timers, self._lists, self._left_out = [], {}, [], 0
         self._host_button, self._host_card, self._now = None, None, None
+        self._drivers = []
 
     def source(self, search, get, details=None):
         """Somewhere songs come from. search(text) returns a list of {"id", "title", "artist", "duration"}, or
@@ -262,6 +264,23 @@ class Addon:
             raise Problem("A sound card's rate must be in Hz, from 8000 to 384000")
         self._cards.append({"match": match.lower(), "inputs": [int(n) for n in inputs or []][:4], "outputs": [int(n) for n in outputs or []][:8],
                             "latency": latency, "blocksize": blocksize, "rate": rate, "from": self.title})
+
+    def driver(self, name, open, inputs=1, outputs=2):
+        """A sound device the add-on opens itself, for one the sound library can't: the Sound tab lists it by name
+        beside the sound cards, and when the host chooses it the voice mix calls open(callback) instead of the sound
+        library. callback(heard, out, frames, time, status) is the sound library's own: the driver calls it for each
+        block, with heard a numpy float32 array (frames, inputs) of what it heard and out one (frames, outputs) the voices
+        are written into, which the driver then plays. time and status may be None. open returns the stream, which has
+        samplerate (Hz), start() and close(), and may have latency (seconds) and active (False once it has stopped).
+        It runs in the voice mix, watched like a sound card: one that raises, takes over five seconds to open, start or
+        close, or stops calling back for two seconds, gets the message a card that won't start or stops gets."""
+        if not isinstance(name, str) or not name.strip() or len(name) > 60:
+            raise Problem("A driver's name must be text, 60 characters at most")
+        if not callable(open):
+            raise Problem("A driver's open must be a function")
+        if not all(isinstance(n, int) and not isinstance(n, bool) and 1 <= n <= 64 for n in (inputs, outputs)):
+            raise Problem("A driver's inputs and outputs must be whole numbers from 1 to 64")
+        self._drivers.append({"name": name.strip(), "open": open, "inputs": inputs, "outputs": outputs, "from": self.title})
 
     def guest_card(self, title, note="", fields=(), actions=()):
         """Something more for guests to do, on their phones: a vote, a dedication, a request to the bar. The guests'
@@ -626,6 +645,7 @@ def load_folder(folder, off=(), only=None):
         addon._makers, addon._cards, addon._looks, addon._guest, addon._request, addon._colours, addon._queue = [], [], [], None, [], [], None
         addon._styles, addon._lists = [], []
         addon._host_button, addon._host_card, addon._now = None, None, None
+        addon._drivers = []
         logging.warning("The %s add-on didn't load: %s", name, e)
     return addon
 
@@ -1008,6 +1028,15 @@ def sound_cards():
     return [c for a in loaded.values() for c in a._cards]
 
 
+def drivers():
+    """Every sound device add-ons open themselves, by name. The first add-on to use a name has it."""
+    found = {}
+    for a in loaded.values():
+        for d in a._drivers:
+            found.setdefault(d["name"], d)
+    return found
+
+
 def effects(mix=False):
     """Every effect add-ons offer, as {"id", "label", "tip", "create"}: on each microphone, or with mix=True on the whole
     mix. The first add-on to use a name has it."""
@@ -1092,7 +1121,7 @@ def adds(a):
         + [f"{f['name']} files ({', '.join(f['extensions'])})" for f in a._formats] + (["a place to find lyrics"] if a._lyrics else []) \
         + (["a last step when a song is made"] if a._finish else []) \
         + [f"{m['label']}, a place to make songs (choose it under Making songs, in Settings)" for m in a._makers] \
-        + [f"the layout of sound cards named {c['match']}" for c in a._cards] \
+        + [f"the layout of sound cards named {c['match']}" for c in a._cards]         + [f"{d['name']}, a sound device for the voice mix (choose it in the Sound tab)" for d in a._drivers] \
         + ["a look for the TV, worn while this add-on is on" for x in a._looks] + ["styles for the TV" for x in a._styles] \
         + ([f"{a._guest['title']}, on the guests' phones (under More)"] if a._guest else []) \
         + ([f"{', '.join(str(f.get('label') or f['name']) for f in a._request)}, to fill in when asking for a song"] if a._request else []) \
@@ -1969,12 +1998,23 @@ def check():
             "    return {'title': title, 'artist': artist, 'duration': 12, 'lyrics': 'aligned', 'stats': {}}\n"
             "def setup(o):\n"
             "    o.maker('far-away', 'Far away', make)\n"
-            "    o.sound_card('BIG Desk', inputs=[9, 10], outputs=[3, 4], latency='low', blocksize=64)\n")
+            "    o.sound_card('BIG Desk', inputs=[9, 10], outputs=[3, 4], latency='low', blocksize=64)\n"
+            "    o.driver(' Pretend ', lambda callback: None, inputs=2)\n")
         lines, ok = try_out(tmp / "addons" / "wide", "make", str(example / "hello-backing.m4a"))
         assert ok and "progress: Sending it away" in lines and "It wrote: backing.m4a, lead.m4a, lyrics.json" in lines, lines
         assert list(makers()) == ["far-away"] and sound_cards()[0] == {"match": "big desk", "inputs": [9, 10], "outputs": [3, 4], "latency": "low",
                                                                        "blocksize": 64, "rate": None, "from": "Wide"}
         assert "Far away, a place to make songs" in try_out(tmp / "addons" / "wide")[0][0]
+        # A driver: listed on its card, and given to the voice mix by name. One that isn't right stops its add-on loading.
+        assert "Pretend, a sound device for the voice mix" in try_out(tmp / "addons" / "wide")[0][0]
+        assert [(d["name"], d["inputs"], d["outputs"], d["from"]) for d in drivers().values()] == [("Pretend", 2, 2, "Wide")], drivers()
+        for bad in ({"name": "", "open": print}, {"name": "x", "open": "not a function"}, {"name": "x", "open": print, "inputs": 0},
+                    {"name": "x", "open": print, "outputs": True}):
+            try:
+                Addon(tmp, {"name": "bad"}).driver(**bad)
+                raise AssertionError(bad)
+            except Problem:
+                pass
         # Something for guests to do: the page gets a description, and a press runs in the helper.
         (tmp / "addons" / "vote").mkdir()
         (tmp / "addons" / "vote" / "addon.json").write_text('{"name": "vote", "title": "Vote", "api": 1}')
