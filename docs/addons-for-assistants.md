@@ -268,14 +268,18 @@ card: say so. It can't make a card work that the system's sound library can't op
 For a device the sound library can't open. `name` (text, 60 characters at most) is listed in the Sound tab with the
 sound cards, replacing a card of the same name; `inputs` and `outputs` are how many it has, 1 to 64. When the host
 chooses it, the voice mix (another process, like effects) calls `open(callback)`, which returns a stream with
-`samplerate` (Hz), `start()` and `close()`, and optionally `latency` (seconds) and `active` (False once stopped).
+`samplerate` (Hz, 8000 to 384000), `start()` and `close()`, and optionally `latency` (one number, seconds; without
+it the delay shows as not known). `samplerate` and `latency` are read once, at open; nothing else of the stream is.
 After `start()` the driver calls `callback(heard, out, frames, time, status)` for every block, the sound library's
 own shape: `heard` is numpy float32 `(frames, inputs)`, `out` is `(frames, outputs)` and is filled with the voices for
 the driver to play; `time` and `status` may be `None`. A layout from `opensing.sound_card` whose `match` is in `name`
-applies to it. Watched like a card: raising, or taking over five seconds to open, start or close, shows
-"<name> didn't start: <error>"; no block for two seconds, or `active` False, shows "The sound card stopped". Anything
-else wrong raises `opensing.Problem` at registration. `try <folder>` lists it but can't open it. Example:
-`addons/banana-mic`, a pretend microphone playing a tune through the usual speakers with `sounddevice.OutputStream`.
+only routes its channels: its `latency`, `blocksize` and `rate` don't apply to a driver. Watched like a card: open,
+start and close run in turn on a thread of the driver's own; raising, or taking over five seconds, shows
+"<name> didn't start: <error>", and one still busy is closed when it answers and can't be tried again until then.
+After that, `callback` mixes nothing and returns silence. A block that can't be mixed, or no block for two seconds,
+shows "The sound card stopped" with the reason; a failed `close` is reported too. Anything else wrong raises
+`opensing.Problem` at registration. `try <folder>` lists it but can't open it. Example: `addons/banana-mic`, a
+pretend microphone playing a tune through the usual speakers with `sounddevice.OutputStream`, mixed down for one.
 
 ### `opensing.tv_look(css, logo=None)`: how the TV page looks
 

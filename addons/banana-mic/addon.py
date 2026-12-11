@@ -24,15 +24,17 @@ def setup(opensing):
     def open(callback):  # in the voice mix, when the host chooses this device and turns the microphones on
         import numpy as np
         import sounddevice as sd
-        rate = sd.query_devices(kind="output")["default_samplerate"]
+        speakers = sd.query_devices(kind="output")
+        rate, channels = speakers["default_samplerate"], min(2, speakers["max_output_channels"])
         song, at = tune(rate), 0
 
         def play(outdata, frames, time, status):  # the speakers want a block: the tune's next one is what the mic "heard"
             nonlocal at
-            heard = song[(at + np.arange(frames)) % len(song)][:, None]
+            heard, voices = song[(at + np.arange(frames)) % len(song)][:, None], np.zeros((frames, 2), np.float32)
             at += frames
-            callback(heard, outdata, frames, time, status)  # the voice mix writes the voices into outdata
+            callback(heard, voices, frames, time, status)  # the voice mix writes the voices into both outputs
+            outdata[:] = voices if channels == 2 else voices.mean(axis=1, keepdims=True)  # one speaker: mixed down
 
-        return sd.OutputStream(samplerate=rate, channels=2, dtype="float32", callback=play)
+        return sd.OutputStream(samplerate=rate, channels=channels, dtype="float32", callback=play)
 
     opensing.driver("Banana mic (pretend)", open, inputs=1, outputs=2)

@@ -343,21 +343,26 @@ opensing.driver("Banana mic (pretend)", open, inputs=1, outputs=2)
 ```
 
 For a device the system's sound library can't open, the add-on opens it itself. The Sound tab lists it by its name
-with the sound cards (in place of a card with the same name), and when the host chooses it, the voice mix calls
-`open(callback)` instead of the sound library. `inputs` and `outputs` say how many the device has (1 to 64); a
-[layout](#a-sound-cards-layout) whose `match` is in its name is used for it as for a card.
+with the sound cards (in place of a card with the same name), even when the sound library finds none, and when the
+host chooses it, the voice mix calls `open(callback)` instead of the sound library. `inputs` and `outputs` say how
+many the device has (1 to 64). A [layout](#a-sound-cards-layout) whose `match` is in its name only says which of
+them are the microphones and where the voices go: its `latency`, `blocksize` and `rate` don't apply, as the driver
+opens the device its own way.
 
-- `open(callback)` opens the device and returns its stream: something with `samplerate` (Hz), `start()` and
-  `close()`, and, if it can say, `latency` (seconds, shown in the Sound tab) and `active` (False once it has stopped).
-  Nothing should play before `start()`.
+- `open(callback)` opens the device and returns its stream: something with `samplerate` (Hz, 8000 to 384000),
+  `start()` and `close()`, and, if it can say, `latency` (one number, seconds; without it the Sound tab says the
+  delay isn't known). Nothing should play before `start()`. The voice mix reads `samplerate` and `latency` once,
+  when it opens, and calls nothing else of the stream.
 - Once started, the driver calls `callback(heard, out, frames, time, status)` for each block, as the sound library
   would: `heard` is a numpy float32 array of `frames` rows and `inputs` columns, what the device heard; `out` is one
   of `outputs` columns that the voice mix fills with the voices, for the driver to play. `time` and `status` may be
   `None`.
-- It runs in the voice mix, like an effect, and is watched like a sound card. One that raises, or takes more than
-  five seconds to open, start or close, gets the message a card that won't start gets ("Banana mic (pretend) didn't
-  start: ..."); one that stops calling back for two seconds, or whose `active` turns False, gets "The sound card
-  stopped". The voice mix carries on either way.
+- It runs in the voice mix, like an effect, and is watched like a sound card. Its `open`, `start` and `close` take
+  turns on a thread of its own. One that raises, or takes more than five seconds, gets the message a card that won't
+  start gets ("Banana mic (pretend) didn't start: ..."); the voice mix carries on, and closes it once it answers. Until
+  then it can't be tried again. After the voice mix gives up on it or closes it, `callback` mixes nothing and gives
+  back silence. A block it can't mix (`heard` of the wrong shape, say), or no block for two seconds, and the Sound
+  tab says "The sound card stopped", with why when there is a reason. A `close` that fails is reported there too.
 
 `addons/banana-mic` is a pretend one: its microphone sings a tune made in code, and the voices go to the computer's
 usual speakers through the sound library's output stream, so `callback` is called whenever the speakers want a block.

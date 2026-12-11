@@ -2130,25 +2130,26 @@ const meters = (r) => {
   else if (r.peaks?.some((p) => p > 0.01)) $('wholeDoing').textContent = r.doing.whole > 0.02 ? ' working' : ' no change heard';
 };
 let micsAgain;
-async function voice(send = mics) {
+async function voice(send = mics, got = null) { // got: an answer already asked for
   if (send === mics) store.set('mics', JSON.stringify(mics));
   clearTimeout(micsAgain);
   let r;
   try {
-    r = await ask(send);
+    r = got ?? await ask(send);
   } catch { // the helper starts after admin opens
     micsAgain = setTimeout(voice, 3000, send);
     $('micsNote').textContent = mics.on ? 'Waiting for the helper…' : '';
     return;
   }
   addEffects(r.effects, r.presets, r.mixes);
-  if (send !== mics && !r.on && mics.on) return voice(); // it has restarted: turn the microphones back on
+  if (send !== mics && !r.on && mics.on && !r.error) return voice(); // it has restarted: turn the microphones back on
   if (r.on) Object.assign(mics, { on: true, device: r.device, whole_fx: r.whole_fx ?? mics.whole_fx }, Object.fromEntries([...KNOBS, ...MICS.map((k) => `mute${k}`)].map((id) => [id, r[id] ?? mics[id]])));
-  else if (r.error) mics.on = false;
+  else if (r.error && mics.on) { mics.on = false; store.set('mics', JSON.stringify(mics)); } // stopped or wouldn't start: off until the host turns them on
   $('micsOn').checked = mics.on;
-  $('micsDevice').hidden = $('micsMix').hidden = !mics.on;
+  $('micsMix').hidden = !mics.on;
+  $('micsDevice').hidden = !r.devices?.length; // also while off, to choose another before turning them on
   $('micsDevice').replaceChildren(...(r.devices || []).map((d) => new Option(d)));
-  $('micsDevice').value = r.device || '';
+  $('micsDevice').value = r.device || mics.device;
   $('wholeFx').value = mics.whole_fx;
   for (const k of MICS) {
     $(`micRow${k}`).hidden = k > r.mics;
@@ -2166,8 +2167,8 @@ async function voice(send = mics) {
   }
   meters(r);
   voiceAdvice();
-  $('micsNote').textContent = r.error ? `Couldn’t turn the microphones on: ${r.error}` : !r.on ? ''
-    : `${r.layout?.from ? `Inputs ${r.layout.inputs.join(', ')} of this card are the microphones and the voices go to outputs ${r.layout.outputs.join(', ')}, as the add-on ${r.layout.from} lays it out.` : r.mics === 1 ? 'This card has one input.' : `Inputs 1 to ${r.mics} of this card are one microphone each.`}${r.layout?.problem ? ` ${r.layout.problem}.` : ''} ` + (r.ms <= 25 ? `The voice comes out about ${r.ms} ms late, which feels instant.`
+  $('micsNote').textContent = r.error ? (send.on ? `Couldn’t turn the microphones on: ${r.error}` : r.error) : !r.on ? ''
+    : `${r.layout?.from ? `Inputs ${r.layout.inputs.join(', ')} of this card are the microphones and the voices go to outputs ${r.layout.outputs.join(', ')}, as the add-on ${r.layout.from} lays it out.` : r.mics === 1 ? 'This card has one input.' : `Inputs 1 to ${r.mics} of this card are one microphone each.`}${r.layout?.problem ? ` ${r.layout.problem}.` : ''} ` + (r.ms == null ? 'How late the voice comes out isn’t known.' : r.ms <= 25 ? `The voice comes out about ${r.ms} ms late, which feels instant.`
     : `The voice comes out about ${r.ms} ms late, which sounds like an echo. ${/ASIO/.test(r.device) ? 'Choose a smaller buffer size in the sound card’s own settings.' : navigator.platform.startsWith('Win') ? 'On Windows, only a sound card with an ASIO driver is quick enough.' : 'A USB sound card with the microphone and the speakers on it is much quicker.'}`);
 }
 if (!remote) {
@@ -2185,7 +2186,7 @@ if (!remote) {
   // The input levels, while the tab is being looked at. The voice mix starts again whenever the helper does (an
   // add-on was added, say): then it may have new effects to show, and the microphones are turned back on.
   setInterval(() => {
-    if (mics.on && !$('voicePanel').hidden && !document.hidden) ask({}).then((r) => { addEffects(r.effects, r.presets, r.mixes); return r.on ? meters(r) : voice(); }, () => {});
+    if (mics.on && !$('voicePanel').hidden && !document.hidden) ask({}).then((r) => { addEffects(r.effects, r.presets, r.mixes); return r.on ? meters(r) : voice({}, r); }, () => {}); // stopped: says why
   }, 300);
   // Opening the tab asks afresh, so effects from an add-on installed since the page loaded are there.
   $('tab-voice').addEventListener('click', () => voice(mics.on ? mics : {}));

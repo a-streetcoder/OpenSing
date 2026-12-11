@@ -266,21 +266,14 @@ class Addon:
                             "latency": latency, "blocksize": blocksize, "rate": rate, "from": self.title})
 
     def driver(self, name, open, inputs=1, outputs=2):
-        """A sound device the add-on opens itself, for one the sound library can't: the Sound tab lists it by name
-        beside the sound cards, and when the host chooses it the voice mix calls open(callback) instead of the sound
-        library. callback(heard, out, frames, time, status) is the sound library's own: the driver calls it for each
-        block, with heard a numpy float32 array (frames, inputs) of what it heard and out one (frames, outputs) the voices
-        are written into, which the driver then plays. time and status may be None. open returns the stream, which has
-        samplerate (Hz), start() and close(), and may have latency (seconds) and active (False once it has stopped).
-        It runs in the voice mix, watched like a sound card: one that raises, takes over five seconds to open, start or
-        close, or stops calling back for two seconds, gets the message a card that won't start or stops gets."""
+        """A sound device the voice mix opens through open(callback), for one the sound library can't: docs/addons.md."""
         if not isinstance(name, str) or not name.strip() or len(name) > 60:
             raise Problem("A driver's name must be text, 60 characters at most")
         if not callable(open):
             raise Problem("A driver's open must be a function")
         if not all(isinstance(n, int) and not isinstance(n, bool) and 1 <= n <= 64 for n in (inputs, outputs)):
             raise Problem("A driver's inputs and outputs must be whole numbers from 1 to 64")
-        self._drivers.append({"name": name.strip(), "open": open, "inputs": inputs, "outputs": outputs, "from": self.title})
+        self._drivers.append({"name": name.strip(), "open": open, "inputs": inputs, "outputs": outputs})
 
     def guest_card(self, title, note="", fields=(), actions=()):
         """Something more for guests to do, on their phones: a vote, a dedication, a request to the bar. The guests'
@@ -1121,7 +1114,8 @@ def adds(a):
         + [f"{f['name']} files ({', '.join(f['extensions'])})" for f in a._formats] + (["a place to find lyrics"] if a._lyrics else []) \
         + (["a last step when a song is made"] if a._finish else []) \
         + [f"{m['label']}, a place to make songs (choose it under Making songs, in Settings)" for m in a._makers] \
-        + [f"the layout of sound cards named {c['match']}" for c in a._cards]         + [f"{d['name']}, a sound device for the voice mix (choose it in the Sound tab)" for d in a._drivers] \
+        + [f"the layout of sound cards named {c['match']}" for c in a._cards] \
+        + [f"{d['name']}, a sound device for the voice mix (choose it in the Sound tab)" for d in a._drivers] \
         + ["a look for the TV, worn while this add-on is on" for x in a._looks] + ["styles for the TV" for x in a._styles] \
         + ([f"{a._guest['title']}, on the guests' phones (under More)"] if a._guest else []) \
         + ([f"{', '.join(str(f.get('label') or f['name']) for f in a._request)}, to fill in when asking for a song"] if a._request else []) \
@@ -2007,7 +2001,7 @@ def check():
         assert "Far away, a place to make songs" in try_out(tmp / "addons" / "wide")[0][0]
         # A driver: listed on its card, and given to the voice mix by name. One that isn't right stops its add-on loading.
         assert "Pretend, a sound device for the voice mix" in try_out(tmp / "addons" / "wide")[0][0]
-        assert [(d["name"], d["inputs"], d["outputs"], d["from"]) for d in drivers().values()] == [("Pretend", 2, 2, "Wide")], drivers()
+        assert [(d["name"], d["inputs"], d["outputs"]) for d in drivers().values()] == [("Pretend", 2, 2)], drivers()
         for bad in ({"name": "", "open": print}, {"name": "x", "open": "not a function"}, {"name": "x", "open": print, "inputs": 0},
                     {"name": "x", "open": print, "outputs": True}):
             try:
