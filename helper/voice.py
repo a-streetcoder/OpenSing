@@ -59,7 +59,7 @@ count, peaks = 0, [0.0] * MICS
 extras, broken = [], {}  # add-ons' effects, and why any of them was switched off since they were last loaded
 added = []  # those effects for each microphone that is on: added[microphone] = [Extra, ...]
 mixes, picked, whole = [], "", None  # add-ons' effects on the whole mix, the one the host picked, and it running
-heard_whole = False  # the whole-mix effect was heard in the last block
+heard_whole = False  # the whole-mix effect's amount in the last block, or False when it wasn't heard
 picking, chosen = threading.Lock(), 0  # chosen counts the picks, so a slow create() for an older one is dropped
 layouts, layout = [], None  # what add-ons know about sound cards, and the plan for the card that is open
 drivers = {}  # sound devices add-ons open themselves, by name
@@ -191,16 +191,16 @@ def mixed(voice):
     """All the voices together, through the whole-mix effect if one is picked and turned up. Watched like the others:
     one that fails or is too slow gives the voices back as they were."""
     global heard_whole
-    effect = whole  # once: a pick at this moment changes the next block, not half of this one
-    on = bool(effect and levels["whole"])
+    effect, amount = whole, levels["whole"]  # once: a change at this moment is for the next block, not half of this one
+    on = bool(effect and amount)
     if not on and not (heard_whole and effect):
         heard_whole = False
         return voice
-    out = effect(voice, levels["whole"])
+    out = effect(voice, amount or heard_whole)  # fading out: at the last amount it had, as 0 isn't one it takes
     if on != heard_whole and out is not voice:  # turned up from zero or down to it: faded across this block, as a jump would click
         fade = np.linspace(0, 1, len(voice), dtype=np.float32)
         out = voice + (out - voice) * (fade if on else 1 - fade)
-    heard_whole = on
+    heard_whole = amount if on else False
     return out
 
 
@@ -701,7 +701,10 @@ def demo():
     whole = Extra({"broken": broken, "id": "mix-half", "create": lambda rate: lambda x, amount: x * 0.5}, rate)
     assert abs(mixed(block)).max() < abs(block).max()
     levels["whole"] = 0.0
+    seen = []
+    whole = Extra({"broken": broken, "id": "mix-half", "create": lambda rate: lambda x, amount: (seen.append(amount), x * 0.5)[1]}, rate)
     gone = mixed(block)
+    assert seen == [0.5], "it fades out at the amount it had, never at 0"
     assert abs(gone[0] - block[0] * 0.5) < 1e-6 and abs(gone[-1] - block[-1]) < 1e-6, "turned down to zero, it fades out over a block"
     assert mixed(block) is block, "then it is skipped"
     levels["whole"] = 0.5
