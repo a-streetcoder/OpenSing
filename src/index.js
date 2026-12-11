@@ -735,15 +735,24 @@ export class Party extends DurableObject {
   pauseOnLaunch() {
     if (this.s.current && this.s.playing) {
       this.s.playing = false;
+      this.s.take++;
       this.commit();
     }
   }
 
-  savePos(pos) {
+  savePos(pos, { flush = false, trailing = false } = {}) {
     this.s.resumePos = Math.max(0, Number.isFinite(pos) ? pos : 0);
-    if (Date.now() - this.lastPosSave >= 5000) {
+    if (flush || Date.now() - this.lastPosSave >= 5000) {
+      clearTimeout(this.posTimer);
+      this.posTimer = null;
       this.lastPosSave = Date.now();
       this.ctx.storage.kv.put('state', this.s);
+    } else if (trailing && !this.posTimer) {
+      this.posTimer = setTimeout(() => {
+        this.posTimer = null;
+        this.lastPosSave = Date.now();
+        this.ctx.storage.kv.put('state', this.s);
+      }, 1000);
     }
   }
 
@@ -751,7 +760,7 @@ export class Party extends DurableObject {
     if (!this.s.current || m.qid !== this.s.current.qid) return;
     if (!m.on && this.s.playing) {
       const p = this.player();
-      if (p && p.take === this.s.take && Number.isFinite(p.pos)) this.s.resumePos = Math.max(0, p.pos);
+      if (p && p.take === this.s.take && (p.phase === 'playing' || p.phase === 'paused') && Number.isFinite(p.pos)) this.s.resumePos = Math.max(0, p.pos);
     }
     this.s.playing = !!m.on;
     if (m.on) this.s.rest = null;
@@ -779,7 +788,7 @@ export class Party extends DurableObject {
       // Just before a song starts, its position is a little below 0.
       const player = { phase: m.phase, take: m.take, pos: time(m.pos, -5), dur: time(m.dur), duet: m.duet === true, bvox: m.bvox === true, error: clean(m.error, 200), at: Date.now() };
       ws.serializeAttachment({ ...me, player });
-      if (this.s.current && m.take === this.s.take && m.phase === 'paused') this.savePos(player.pos);
+      if (this.s.current && m.take === this.s.take && m.phase === 'paused') this.savePos(player.pos, { flush: true });
       this.broadcast();
     } else if (m.type === 'pos' && this.s.current && m.take === this.s.take && Number.isFinite(m.pos)) {
       // Silent position heartbeat for mid-song restart recovery: don't broadcast or snap the TV clock.
@@ -851,7 +860,7 @@ export class Party extends DurableObject {
       this.commit();
     } else if (m.type === 'seek' && s.current && m.take === s.take && Number.isFinite(m.pos)) {
       const pos = Math.max(0, m.pos);
-      this.savePos(pos);
+      this.savePos(pos, { trailing: true });
       for (const x of this.byRole('tv')) this.send(x, { type: 'seek', take: s.take, pos });
     } else if (m.type === 'set') {
       const { auto, gap } = s.set;
@@ -1104,8 +1113,7 @@ export class Party extends DurableObject {
   webSocketClose(ws) {
     const me = this.who(ws);
     if (me?.role === 'tv' && me.player?.take === this.s.take && this.s.current && (me.player.phase === 'playing' || me.player.phase === 'paused')) {
-      const pos = me.player.phase === 'playing' ? me.player.pos + (Date.now() - me.player.at) / 1000 : me.player.pos;
-      this.savePos(pos);
+      this.savePos(this.s.resumePos || me.player.pos, { flush: true });
     }
     this.broadcast();
   }

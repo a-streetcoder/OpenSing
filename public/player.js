@@ -11,7 +11,7 @@ export function soundPlayer(key, changed) {
   let myTake = null; // the take this page has loaded
   let ended = false; // this take has finished, but the server may not know yet
   let fading = false; // true while ending early with a fade-out
-  let problem = '', reported = false, parts = [], duet = false, bvox = false, splitDuet = false, gap = null, posTimer = null;
+  let problem = '', reported = false, parts = [], duet = false, bvox = false, splitDuet = false, gap = null, posTimer = null, pendingOffset = null;
   const on = () => phase === 'playing' || phase === 'paused';
 
   // The time being heard. Chrome's audio clock moves in small jumps, so follow the smooth system clock
@@ -23,7 +23,7 @@ export function soundPlayer(key, changed) {
     else gap += (heard - now - gap) * 0.05;
     return now + gap;
   }
-  const position = () => (on() ? heardTime() - startAt : 0);
+  const position = () => (pendingOffset !== null ? pendingOffset : on() ? heardTime() - startAt : 0);
 
   // Admin and the TV pages see what's playing. Only changes are sent; the pages work out the time in between.
   function report() {
@@ -137,12 +137,13 @@ export function soundPlayer(key, changed) {
       length = backing.duration;
       bvox = !!backingVocals;
       loadedBuffers = { backing, lead, backingVocals, lead1, lead2 };
-      startSources(initialOffset);
       if (!state.playing) {
+        pendingOffset = Math.min(Math.max(0, initialOffset), Math.max(0, length - 0.15));
         await ac.suspend();
         if (mine !== loading) return;
         setPhase('paused');
       } else {
+        startSources(initialOffset);
         setPhase('playing');
       }
       follow(); // it may have been paused or resumed while loading
@@ -167,6 +168,7 @@ export function soundPlayer(key, changed) {
   function follow() {
     if (!ac || phase === 'moved' || !state) return;
     if (!state.current || state.take !== myTake) {
+      pendingOffset = null;
       silence();
       loading++; // drops a song that's still loading
       if (state.current && (state.playing || (state.resumePos ?? 0) > 0)) return playCurrent(state.resumePos || 0);
@@ -179,7 +181,10 @@ export function soundPlayer(key, changed) {
     } else if (ended) {
       tellEnded(); // the last message may have been lost
     } else if (on() && state.playing !== (phase === 'playing')) {
-      if (state.playing) ac.resume(); else ac.suspend();
+      if (state.playing) {
+        ac.resume();
+        if (pendingOffset !== null) startSources(pendingOffset);
+      } else ac.suspend();
       setPhase(state.playing ? 'playing' : 'paused');
     }
   }
@@ -187,7 +192,8 @@ export function soundPlayer(key, changed) {
   function receive(m) {
     if (m.type === 'fade' && m.take === myTake) return fadeOut();
     if (m.type === 'seek' && m.take === myTake && !fading && loadedBuffers && on() && Number.isFinite(m.pos)) {
-      startSources(m.pos);
+      if (phase === 'paused' && pendingOffset !== null) pendingOffset = Math.min(Math.max(0, m.pos), Math.max(0, length - 0.15));
+      else startSources(m.pos);
       report();
       return;
     }

@@ -838,20 +838,22 @@ try {
   tv2.ws.close();
   await until(() => admin.state.player === null, 'TV shown as closed');
 
-  // A song paused at 30 s comes back paused at 30 s after a restart, and an ordinary state message doesn't pause a playing song.
+  // A song playing at 30 s comes back paused at 30 s on a new take via pause-on-launch, and an ordinary state message doesn't pause a playing song.
   if (!admin.state.current) {
     admin.send({ type: 'add', id: B, name: 'Ann' });
     await until(() => admin.state.current, 'song ready for resume check');
   }
   admin.send({ type: 'play', qid: admin.state.current.qid, on: true });
-  await until(() => admin.state.playing, 'song playing before pause/restart');
+  await until(() => admin.state.playing, 'song playing before restart');
+  const savedQid = admin.state.current.qid;
+  const savedTake = admin.state.take;
   const tv3 = await client({ role: 'tv', key: KEY });
   await until(() => tv3.state, 'tv3 connected');
-  tv3.send({ type: 'pos', take: admin.state.take, pos: 30 });
-  admin.send({ type: 'play', qid: admin.state.current.qid, on: false });
-  await until(() => !admin.state.playing && admin.state.resumePos === 30, 'paused at 30 s');
-  const savedQid = admin.state.current.qid;
+  tv3.send({ type: 'player', phase: 'playing', take: savedTake, pos: 30, dur: 180 });
+  await until(() => admin.state.player?.pos >= 30, 'playing at 30 s');
+  tv3.send({ type: 'pos', take: savedTake, pos: 30 });
   tv3.ws.close();
+  await until(() => admin.state.player === null, 'tv3 closed and flushed 30 s');
   admin.ws.close();
   if (process.platform === 'win32') execFileSync('taskkill', ['/PID', String(dev.pid), '/T', '/F'], { stdio: 'ignore' });
   else dev.kill();
@@ -870,16 +872,18 @@ try {
     if (i > 200) assert.fail('restarted server did not answer');
     await sleep(100);
   }
-  await fetch(`${BASE}/api/pause-on-launch`, { method: 'POST', headers: auth });
+  const paused = await fetch(`${BASE}/api/pause-on-launch`, { method: 'POST', headers: auth });
+  assert.equal(paused.status, 200, 'pause-on-launch succeeds');
   const admin2 = await client({ role: 'admin', key: KEY });
   await until(() => admin2.state, 'admin reconnected after restart');
   assert.equal(admin2.state.current?.qid, savedQid, 'same song after restart');
-  assert.equal(admin2.state.playing, false, 'paused song comes back paused after restart');
-  assert.equal(admin2.state.resumePos, 30, 'paused song comes back at 30 s after restart');
+  assert.equal(admin2.state.playing, false, 'playing song comes back paused after pause-on-launch');
+  assert.equal(admin2.state.take, savedTake + 1, 'pause-on-launch bumps take so stale TV tabs ignore old take');
+  assert.ok(admin2.state.resumePos >= 30 && admin2.state.resumePos < 32, 'comes back at 30 s without wall-clock drift');
   admin2.send({ type: 'play', qid: admin2.state.current.qid, on: true });
   await until(() => admin2.state.playing, 'song playing after resume');
-  const h2 = await client({ role: 'helper', key: KEY, fresh: false });
-  await until(() => h2.state, 'non-fresh helper connected');
+  const h2 = await client({ role: 'helper', key: KEY });
+  await until(() => admin2.state.helper, 'helper connected');
   admin2.send({ type: 'set', gap: 60 });
   await until(() => admin2.state.set.gap === 60, 'ordinary state message processed');
   assert.equal(admin2.state.playing, true, 'an ordinary state message does not pause a playing song');

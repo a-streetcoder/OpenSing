@@ -86,17 +86,9 @@ const worker = spawn(process.execPath,
   { ...base, stdio: ['ignore', 'inherit', 'inherit'] });
 running.push(worker);
 worker.on('exit', (code) => { if (!stopping) { console.error('The Worker stopped.'); stop(code || 1); } });
-try {
-  await relay({ host: lan ? '0.0.0.0' : '127.0.0.1', port: PORT, inner: INNER });
-  await relay({ host: '127.0.0.1', port: DOOR, inner: INNER, as: 'outside' }).catch(() => {}); // without it, add-ons have no door
-} catch (e) {
-  console.error(`Couldn’t open port ${PORT}: ${e.message}`);
-  stop(1);
-}
-
 for (let i = 0; ; i++) {
   try {
-    if ((await fetch(`${local}/api/songs`, { headers: { Authorization: `Bearer ${key}` } })).ok) break;
+    if ((await fetch(`http://127.0.0.1:${INNER}/api/songs`, { headers: { Authorization: `Bearer ${key}` } })).ok) break;
   } catch {
     // still starting
   }
@@ -105,8 +97,26 @@ for (let i = 0; ; i++) {
 }
 
 if (process.argv.includes('--fresh') || !process.argv.includes('--no-open')) {
-  // Pause any song that was playing when OpenSing last quit, before admin/TV connects.
-  await fetch(`${local}/api/pause-on-launch`, { method: 'POST', headers: { Authorization: `Bearer ${key}` } }).catch(() => {});
+  // Pause any song that was playing when OpenSing last quit, before opening the relay so players can't reconnect first.
+  try {
+    const r = await fetch(`http://127.0.0.1:${INNER}/api/pause-on-launch`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${key}` },
+      signal: AbortSignal.timeout(5000),
+    });
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  } catch (e) {
+    console.error(`Couldn’t pause playback on launch: ${e.message}`);
+    stop(1);
+  }
+}
+
+try {
+  await relay({ host: lan ? '0.0.0.0' : '127.0.0.1', port: PORT, inner: INNER });
+  await relay({ host: '127.0.0.1', port: DOOR, inner: INNER, as: 'outside' }).catch(() => {}); // without it, add-ons have no door
+} catch (e) {
+  console.error(`Couldn’t open port ${PORT}: ${e.message}`);
+  stop(1);
 }
 
 // The server can stop answering without stopping: its runtime killed from outside (another program's clean-up, an
