@@ -83,11 +83,11 @@
       "name": "banana-words",
       "title": "Banana words",
       "description": "Songs with their words next to them: an audio file and a .txt file of the same name, one line of the song per line. OpenSing takes the singer out and times those words, instead of looking the words up.",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "path": "addons/banana-words",
       "files": {
-        "addon.json": "8d898dacbfbcb09daabc92d966bf0f2f30b5318405bcfdec15fc44f112b9535e",
-        "addon.py": "afc20ea4db2865d7d2ced92615352d6efeec2a8e68f44730aaa7c1611c9dba1d"
+        "addon.json": "d4412c60c8399e1740863771622826d553eff3abc55527c02f29c2da4cbeca55",
+        "addon.py": "e5458223d3d7a62615a046c826f1732dd3b15ce81dfbdc10ec80f87445f8fec1"
       }
     },
     {

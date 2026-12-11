@@ -274,7 +274,10 @@ opensing.format([".xyz"], read=read, name="XYZ karaoke", about=about)
 - `about(path)`, optional, returns `{"title", "artist", "duration"}` for the list in Add a song. Without it, or for
   any it leaves out, the file's name is used ("Artist - Title"). It returns `False` for a file that isn't a song
   (words with no music beside them, say): that file isn't listed, and is asked again when a file beside it is added,
-  removed or renamed. A file it listed is only asked again when it changes itself.
+  removed or renamed. A file it listed is only asked again when it changes itself. It may also return `"music"`, the
+  path of the audio file the file goes with (the one `read` uses): the list then shows the two as one song, under
+  the add-on's kind, with the music's title, artist and length where `about` gives none, as a `.cdg` beside its
+  music does. A karaoke disc or video of that name stays listed too. Since 0.2.6.
 - `name` is shown next to each such file in the list.
 
 Files with those extensions in the host's music folder are then listed, and adding one calls `read` instead of making

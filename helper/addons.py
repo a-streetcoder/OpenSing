@@ -284,7 +284,8 @@ class Addon:
         fetch. Or it returns {"audio": the path of an audio file, "words": [the song's lines, as text]}, and the song
         is made from them as a new one is, without looking its words up; lines may be timed ("[01:02.50] words").
         about(path), optional, returns {"title", "artist", "duration"} for the list; without it the file's name is
-        used. It returns False to leave the file out of the list."""
+        used. It returns False to leave the file out of the list. With "music", the audio file it goes with, the two
+        are listed as one song with the music's tags."""
         self._formats.append({"extensions": [str(e).lower() for e in extensions], "read": self._timed("read", read), "name": str(name)[:30], "about": about})
 
     def lyrics(self, find):

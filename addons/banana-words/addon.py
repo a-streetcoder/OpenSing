@@ -18,7 +18,8 @@ def setup(opensing):
         return min(found, key=lambda p: (kinds.index(p.suffix.lower()), p.name), default=None)
 
     def about(path):
-        return {} if music_for(path) else False  # False: not a song, so not in the list
+        music = music_for(path)  # one song with its music, under the music's name; False: not a song, not listed
+        return {"music": str(music)} if music else False
 
     def read(path, folder, progress):
         music = music_for(path)

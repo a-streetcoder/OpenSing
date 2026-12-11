@@ -2,6 +2,6 @@
   "name": "banana-words",
   "title": "Banana words",
   "description": "Songs with their words next to them: an audio file and a .txt file of the same name, one line of the song per line. OpenSing takes the singer out and times those words, instead of looking the words up.",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "api": 1
 }
