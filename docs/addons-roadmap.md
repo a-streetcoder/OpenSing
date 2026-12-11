@@ -151,7 +151,7 @@ Each stage ends with real add-ons using it, a documented API, and an example tha
 Next for stores, and it can come before the later stages: browsing one by letter, a page at a time, in the order
 asked for (suggested in #55).
 
-### Stage 2: the things we can't test ourselves
+### Stage 2: the things we can't test ourselves. Built, in 0.2.6
 
 The reason add-ons exist: support what we don't own and haven't seen.
 
