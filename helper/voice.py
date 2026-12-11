@@ -228,6 +228,10 @@ def cards(again=False):
     return found | {name: (None, None, "driver") for name in drivers}
 
 
+class LaneTimeout(Exception):
+    """A driver's lane didn't answer in time: the driver may still be at work there."""
+
+
 class Lane:
     """One driver's own thread, kept for the run. Its open, start and close take turns there, so a close waits for a start
     still under way, and a driver that hangs holds up only itself: the voice mix waits OPENING seconds, then carries on."""
@@ -265,7 +269,7 @@ class Lane:
                 if not done["ready"].is_set():
                     done["gone"] = True
                     if wait:
-                        raise TimeoutError("it took too long to answer")
+                        raise LaneTimeout("it took too long to answer")
                     return None
         if "error" in done:
             raise done["error"]
@@ -276,7 +280,7 @@ lanes = {}  # each driver's Lane, by its name
 
 
 class WontStart(RuntimeError):
-    """A card that refused every rate and buffer size tried, or a driver that raised (not one that took too long)."""
+    """A card that refused every rate and buffer size tried, or a driver that raised (not one whose lane didn't answer)."""
 
 
 class Driven:
@@ -302,7 +306,7 @@ class Driven:
                 raise ValueError("its latency must be seconds, from 0 to 1")
         except Exception as e:
             close = self.close()  # one that opens late is closed when it does
-            raise (RuntimeError if isinstance(e, TimeoutError) else WontStart)(f"{self.name} didn't start: {e}" + (f". {close}" if close else "")) from e
+            raise (RuntimeError if isinstance(e, LaneTimeout) else WontStart)(f"{self.name} didn't start: {e}" + (f". {close}" if close else "")) from e
 
     def block(self, heard, out, *rest):
         if not self.retired and not self.why:
@@ -320,7 +324,7 @@ class Driven:
         try:
             self.lane.call(lambda: self.own.start())
         except Exception as e:  # the voice mix closes it, as it does a card that won't start
-            raise (RuntimeError if isinstance(e, TimeoutError) else WontStart)(f"{self.name} didn't start: {e}") from e
+            raise (RuntimeError if isinstance(e, LaneTimeout) else WontStart)(f"{self.name} didn't start: {e}") from e
         self.last = time.monotonic()  # the wait for its first block starts now
 
     @property
@@ -479,8 +483,14 @@ def open_card(name, card, kept=None):
 
     if driver:  # the add-on opens it, at the rate it chooses
         stream = Driven(driver, play)
-        ready()
-        stream.start()
+        marked = set(broken)
+        try:
+            ready()
+            stream.start()
+        except Exception:
+            for fx in set(broken) - marked:  # as for a card: an effect that failed here may work on the next one opened
+                broken.pop(fx, None)
+            raise
     else:
         tries = layout["tries"]
         # The rate the card says it uses, then the two usual ones: a virtual card (Voicemeeter) named one it refused.
@@ -873,9 +883,23 @@ def demo():
         # From a driver that works, one that raises opening or starting (or answers wrongly) gives the microphones back
         # to it. One that takes too long doesn't: its lane is busy, so nothing opens until it is done.
         assert apply({"on": True, "device": "Fine"})["on"]
-        for device, why in (("Raises", "division by zero"), ("Odd", "its samplerate must be 8000 to 384000 Hz, not 5"), ("Throws", "no start")):
+        # Its own TimeoutError, raised at once, is a failure like any other. An effect that failed with the one that
+        # wouldn't start isn't switched off for the one the microphones go back to.
+        drivers["Own timeout"] = {"name": "Own timeout", "open": lambda play: (_ for _ in ()).throw(TimeoutError("no answer from the box")), "inputs": 1, "outputs": 2}
+        once = []
+
+        def first_fails(rate):  # made first for Throws, which then won't start
+            once.append(rate)
+            return 1 / 0 if len(once) == 1 else lambda x, amount: x * 0.5
+        extras[:] = [{"id": "fx-once", "label": "Once", "tip": "", "create": first_fails, "broken": broken}]
+        levels["fx-once1"] = 1.0
+        for device, why in (("Throws", "no start"), ("Raises", "division by zero"), ("Odd", "its samplerate must be 8000 to 384000 Hz, not 5"),
+                            ("Own timeout", "no answer from the box")):
             said = apply({"on": True, "device": device})
             assert said["on"] and said["device"] == "Fine" and said["error"] == f"{device} didn't start: {why}. The microphones are back on Fine.", said
+        assert "fx-once" not in broken and np.allclose(added[0][0](block, 1.0), block * 0.5), broken
+        extras[:] = []
+        del levels["fx-once1"]
         stuck = threading.Event()
         drivers["Stuck"] = {"name": "Stuck", "open": lambda play: (stuck.wait(5), late)[1], "inputs": 1, "outputs": 2}
         said = apply({"on": True, "device": "Stuck"})
