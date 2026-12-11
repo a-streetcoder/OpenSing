@@ -57,10 +57,12 @@ An add-on that fails is switched off for this run, with the reason on its card, 
 import contextlib
 import copy
 import functools
+import hashlib
 import importlib.util
 import inspect
 import json
 import logging
+import os
 import re
 import sys
 import tempfile
@@ -134,8 +136,16 @@ class Settings:
 class Secrets:
     """Passwords and passes, kept by the operating system (Windows Credential Manager, the Mac's Keychain)."""
     PART = 1000  # Windows keeps at most 1280 characters under one name, so a long value is kept in parts
+    PARTS = 10  # at most, so a pass is up to 10,000 characters, and deleting one tries each part it can have
     trying = None  # only under `try` on a Python without the keychain library: a plain file to keep them in
     used = False
+    # Each entry the host wouldn't let OpenSing read (a Mac's Deny) is not asked for again, and counts as not saved,
+    # until OpenSing starts again or it is saved again. The add-on's card says so. Kept for the app's session (its
+    # OPENSING_SESSION) in a file for each entry, as a card's button runs in a process of its own; without a session,
+    # or when its file can't be written, in memory.
+    refused = set()
+    REFUSED = "OpenSing wasn't allowed to read its saved pass. Allow it when the computer asks at the next start, or save the pass again."
+    reading, readers = threading.Lock(), {}  # one read at a time for each entry, so one question answers every caller
 
     def _file(self, change=None):
         Secrets.used = True
@@ -151,31 +161,82 @@ class Secrets:
     def __init__(self, name):
         self.service = f"OpenSing add-on: {name}"
 
+    @staticmethod
+    def refusals(add=None, drop=None):
+        """The (service, key) of each entry refused this session, after adding or dropping one."""
+        session, folder = os.environ.get("OPENSING_SESSION"), make.DATA / "refused-secrets"
+        file = lambda entry: folder / f"{session}-{hashlib.sha256(json.dumps(entry).encode()).hexdigest()[:32]}.json"
+        if add:
+            try:
+                if not session:
+                    raise OSError("no session")
+                folder.mkdir(parents=True, exist_ok=True)
+                for old in folder.iterdir():  # an earlier session's
+                    if not old.name.startswith(f"{session}-"):
+                        old.unlink(missing_ok=True)
+                part = file(add).with_suffix(f".{os.getpid()}.tmp")
+                part.write_text(json.dumps(add), encoding="utf-8")
+                os.replace(part, file(add))
+            except OSError as e:
+                if session:
+                    logging.warning("Couldn't keep that a keychain entry was refused: %s", e)
+                Secrets.refused.add(add)
+        if drop:
+            Secrets.refused.discard(drop)
+            if session:
+                file(drop).unlink(missing_ok=True)
+        mine = set(Secrets.refused)
+        if session and folder.is_dir():
+            for kept in folder.glob(f"{session}-*.json"):
+                with contextlib.suppress(OSError, ValueError, TypeError):
+                    mine.add(tuple(json.loads(kept.read_text(encoding="utf-8"))))
+        return mine
+
     def get(self, key):
         if Secrets.trying:
             return self._file().get(key, "")
-        import keyring
-        parts = []
-        while (part := keyring.get_password(self.service, f"{key}.{len(parts)}")):
-            parts.append(part)
-        return "".join(parts)
+        entry = (self.service, key)
+        with Secrets.reading:
+            lock = Secrets.readers.setdefault(entry, threading.Lock())
+        with lock:  # a read already under way for it is waited for, and its refusal counts for this one too
+            if entry in Secrets.refusals():
+                return ""
+            import keyring
+            parts = []
+            try:
+                while (part := keyring.get_password(self.service, f"{key}.{len(parts)}")):
+                    parts.append(part)
+            except keyring.errors.KeyringLocked as e:  # a Mac's Deny: asking again would bring the question straight back
+                logging.warning("%s: the keychain didn't let OpenSing read %s: %s", self.service, key, e)
+                Secrets.refusals(add=entry)
+                return ""
+            return "".join(parts)
 
     def set(self, key, value):
         if Secrets.trying:
             return self._file(lambda mine: mine.update({key: value}))
+        if len(value) > self.PART * self.PARTS:
+            raise Problem(f"A pass can have at most {self.PART * self.PARTS:,} characters.")
         import keyring
         self.delete(key)
         for i in range(0, len(value), self.PART):
             keyring.set_password(self.service, f"{key}.{i // self.PART}", value[i:i + self.PART])
+        Secrets.refusals(drop=(self.service, key))
 
     def delete(self, key):
+        """Deletes every part it can have, without reading them (on a Mac a read can ask the host): after a delete that
+        failed part way, a later part is still deleted. A part surely not there is fine; any other failure is raised,
+        as the pass may still be there."""
         if Secrets.trying:
             return self._file(lambda mine: mine.pop(key, None))
         import keyring
-        n = 0
-        while keyring.get_password(self.service, f"{key}.{n}"):
-            keyring.delete_password(self.service, f"{key}.{n}")
-            n += 1
+        for n in range(self.PARTS):
+            try:
+                keyring.delete_password(self.service, f"{key}.{n}")
+            except keyring.errors.PasswordDeleteError as e:
+                # Not there: Windows and Linux raise it with no cause, a Mac from errSecItemNotFound (-25300).
+                if e.__cause__ is not None and getattr(e.__cause__, "args", (None,))[:1] != (-25300,):
+                    raise
 
 
 class Addon:
@@ -1213,6 +1274,13 @@ def report():
             if big:
                 says["status"] = {**says["status"], "values": {k: v for k, v in shown.items() if k not in big}}
                 says["tooLong"] = big
+        if any(service == a.secrets.service for service, _ in Secrets.refusals()):  # after its status, which may have read one
+            try:  # whatever its status is, the card still says so, and the other cards are sent
+                status = says.get("status")
+                status = status if isinstance(status, dict) else {"text": str(status)} if status else {}
+                says["status"] = {**status, "text": Secrets.REFUSED + (f" {status['text']}" if status.get("text") else "")}
+            except Exception:
+                says["status"] = {"text": Secrets.REFUSED}
         if a.built and each >= 150:  # for its card's Advanced section, while it is being built
             took = newest([(str(k)[:40], v) for k, v in list(a._took.items())[-20:]], each // 4)
             says["took"], says["log"] = dict(took), newest(list(a._log), each - len(json.dumps(took)))
@@ -1742,6 +1810,115 @@ def check():
         assert said["title"] == "Hello" and said["fields"][0]["name"] == "greeting" and said["actions"][0] == {"name": "save", "label": "Save", "primary": True}
         assert said["status"]["text"].startswith("It says: Hello.") and "run" not in json.dumps(report())
         assert run("hello", "save", {"greeting": "Ciao"}) == "Saved." and report()["hello"]["status"]["values"] == {"greeting": "Ciao"}
+        # A keychain that refuses a read (a Mac's Deny, keyring's KeyringLocked): asked once, then not saved for the rest of
+        # the app's session, in every process of it (a card's button runs in its own), however many ask at once. The card
+        # says so, with its own words after. Saving it again writes it without reading first, and it is read again after.
+        class Locked(Exception):
+            pass
+
+        class DeleteError(Exception):
+            pass
+        asked, kept, answers, stuck, gate = [], {}, [], set(), threading.Event()
+        gate.set()
+
+        def read(service, name):
+            asked.append(name)
+            assert gate.wait(5)
+            got = answers.pop(0) if answers else kept.get(name)
+            if isinstance(got, Exception):
+                raise got
+            return got
+
+        def remove(service, name):
+            if name in stuck:
+                raise DeleteError("Can't delete password in keychain") from OSError(-25308, "Unknown Error")
+            if name not in kept:  # as a Mac says it
+                raise DeleteError("Can't delete password in keychain") from OSError(-25300, "Item not found")
+            del kept[name]
+        real_keyring, trying, session = sys.modules.get("keyring"), Secrets.trying, os.environ.get("OPENSING_SESSION")
+        sys.modules["keyring"], Secrets.trying = types.SimpleNamespace(get_password=read, set_password=lambda s, n, v: kept.update({n: v}),
+                                                                       delete_password=remove,
+                                                                       errors=types.SimpleNamespace(KeyringLocked=Locked, PasswordDeleteError=DeleteError)), None
+        os.environ["OPENSING_SESSION"] = "one"
+        try:
+            answers.append(Locked("Can't get password from keychain: (-128, 'Keychain Access Denied')"))
+            assert [hello.secrets.get("token") for _ in range(3)] == ["", "", ""] and asked == ["token.0"], asked
+            assert Secrets("hello").get("token") == "" and asked == ["token.0"], "another process of the session doesn't ask either"
+            os.environ["OPENSING_SESSION"] = "two"
+            assert hello.secrets.get("token") == "" and asked == ["token.0"] * 2, "OpenSing started again: asked again"
+            os.environ["OPENSING_SESSION"] = "one"
+            said = report()["hello"]["status"]
+            assert said["text"].startswith(Secrets.REFUSED + " It says: Ciao") and said["values"] == {"greeting": "Ciao"}, said
+            # A card whose status is only words, with a refused pass, next to a healthy one: both are sent.
+            odd = loaded["odd"] = Addon(tmp, {"name": "odd"})
+            odd.card(status=lambda: "only words")
+            Secrets.refusals(add=(odd.secrets.service, "token"))
+            cards = report()
+            del loaded["odd"]
+            assert cards["odd"]["status"] == {"text": f"{Secrets.REFUSED} only words"} and cards["hello"]["status"]["values"] == {"greeting": "Ciao"}, cards["odd"]
+            hello.secrets.set("token", "new")
+            assert kept == {"token.0": "new"} and len(asked) == 2 and report()["hello"]["status"]["text"].startswith("It says: Ciao")
+            assert hello.secrets.get("token") == "new" and len(asked) == 4, "saved again: read again"
+            # Two asking at once while the question is on the screen: one read, and the Deny answers both.
+            gate.clear()
+            answers.append(Locked("Keychain Access Denied"))
+            got = []
+            both = [threading.Thread(target=lambda: got.append(hello.secrets.get("other"))) for _ in range(2)]
+            for t in both:
+                t.start()
+            time.sleep(0.2)
+            gate.set()
+            for t in both:
+                t.join(5)
+            assert got == ["", ""] and asked.count("other.0") == 1, asked
+            # Any other failed read isn't a refusal: it fails as before, and the next read asks.
+            answers.append(OSError("the keychain is busy"))
+            try:
+                hello.secrets.get("later")
+                raise AssertionError("a failed read is raised")
+            except OSError:
+                pass
+            kept["later.0"] = "ok"
+            assert hello.secrets.get("later") == "ok"
+            # Forget tries every part a pass can have: one it can't delete is raised, and a retry deletes it. A part
+            # surely not there is fine. A pass too long for the parts isn't saved.
+            kept.update({"long.0": "a", "long.1": "b"})
+            stuck.add("long.1")
+            try:
+                hello.secrets.delete("long")
+                raise AssertionError("a part that wasn't deleted is raised")
+            except DeleteError:
+                pass
+            assert "long.0" not in kept and kept["long.1"] == "b"
+            stuck.clear()
+            hello.secrets.delete("long")
+            assert not any(k.startswith("long.") for k in kept)
+            try:
+                hello.secrets.set("long", "x" * (Secrets.PART * Secrets.PARTS + 1))
+                raise AssertionError("too long")
+            except Problem:
+                pass
+            # Two refusals are two files, so neither overwrites the other; one whose file can't be written is kept in memory.
+            Secrets.refusals(add=("a", "1"))
+            Secrets.refusals(add=("b", "2"))
+            data, make.DATA = make.DATA, tmp / "addons.json"  # a file: no folder can be made in it
+            try:
+                Secrets.refusals(add=("c", "3"))
+            finally:
+                make.DATA = data
+            assert {("a", "1"), ("b", "2"), ("c", "3")} <= Secrets.refusals() and len(list((tmp / "refused-secrets").glob("one-*.json"))) >= 2
+        finally:
+            Secrets.trying, Secrets.refused = trying, set()
+            for left in (tmp / "refused-secrets").glob("*"):
+                left.unlink()
+            if session is None:
+                os.environ.pop("OPENSING_SESSION", None)
+            else:
+                os.environ["OPENSING_SESSION"] = session
+            if real_keyring:
+                sys.modules["keyring"] = real_keyring
+            else:
+                del sys.modules["keyring"]
         assert hello.settings.get("greeting") == "Ciao" and Settings("hello").file.parent == tmp / "addon-settings"
         for bad in (("hello", "nothing"), ("broken", "save"), ("missing", "save")):
             try:

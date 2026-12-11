@@ -748,7 +748,9 @@ raise opensing.Problem("Words for the host.")     # shown as it is; anything els
 opensing.log("for the helper's log")       # and, while you build it, its card (under Advanced)
 ```
 
-Put passwords, tokens and passes in `secrets`, never in `settings`.
+Put passwords, tokens and passes in `secrets`, never in `settings`. Each can have up to 10,000 characters. When the keychain won't let OpenSing read one
+(the host chose Deny on a Mac), `get` returns `""`, as for one not saved, and doesn't ask again until OpenSing starts
+again or the add-on saves it again. Your card says so for you.
 
 ### The helper's own code
 
