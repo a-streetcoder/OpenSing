@@ -136,6 +136,10 @@ class Secrets:
     PART = 1000  # Windows keeps at most 1280 characters under one name, so a long value is kept in parts
     trying = None  # only under `try` on a Python without the keychain library: a plain file to keep them in
     used = False
+    # (service, key) of each one the keychain wouldn't let OpenSing read (a Mac's Deny, or any failed read): not
+    # asked for again, and not saved, until the helper starts again or it is saved again. The add-on's card says so.
+    refused = set()
+    REFUSED = "OpenSing wasn't allowed to read its saved pass. Allow it when the computer asks at the next start, or save the pass again."
 
     def _file(self, change=None):
         Secrets.used = True
@@ -154,10 +158,17 @@ class Secrets:
     def get(self, key):
         if Secrets.trying:
             return self._file().get(key, "")
+        if (self.service, key) in Secrets.refused:
+            return ""
         import keyring
         parts = []
-        while (part := keyring.get_password(self.service, f"{key}.{len(parts)}")):
-            parts.append(part)
+        try:
+            while (part := keyring.get_password(self.service, f"{key}.{len(parts)}")):
+                parts.append(part)
+        except Exception as e:  # on a Mac, Deny is keyring's KeyringLocked; asking again would bring the question straight back
+            logging.warning("%s: the keychain didn't let OpenSing read %s: %s", self.service, key, e)
+            Secrets.refused.add((self.service, key))
+            return ""
         return "".join(parts)
 
     def set(self, key, value):
@@ -167,12 +178,19 @@ class Secrets:
         self.delete(key)
         for i in range(0, len(value), self.PART):
             keyring.set_password(self.service, f"{key}.{i // self.PART}", value[i:i + self.PART])
+        Secrets.refused.discard((self.service, key))
 
     def delete(self, key):
         if Secrets.trying:
             return self._file(lambda mine: mine.pop(key, None))
         import keyring
         n = 0
+        if (self.service, key) in Secrets.refused:  # it can't be read: its parts are deleted without reading them first
+            with contextlib.suppress(Exception):  # the first that isn't there ends it
+                while True:
+                    keyring.delete_password(self.service, f"{key}.{n}")
+                    n += 1
+            return
         while keyring.get_password(self.service, f"{key}.{n}"):
             keyring.delete_password(self.service, f"{key}.{n}")
             n += 1
@@ -1213,6 +1231,9 @@ def report():
             if big:
                 says["status"] = {**says["status"], "values": {k: v for k, v in shown.items() if k not in big}}
                 says["tooLong"] = big
+        if any(service == a.secrets.service for service, _ in Secrets.refused):  # after its status, which may have read one
+            text = (says.get("status") or {}).get("text")
+            says["status"] = {**(says.get("status") or {}), "text": Secrets.REFUSED + (f" {text}" if text else "")}
         if a.built and each >= 150:  # for its card's Advanced section, while it is being built
             took = newest([(str(k)[:40], v) for k, v in list(a._took.items())[-20:]], each // 4)
             says["took"], says["log"] = dict(took), newest(list(a._log), each - len(json.dumps(took)))
@@ -1742,6 +1763,31 @@ def check():
         assert said["title"] == "Hello" and said["fields"][0]["name"] == "greeting" and said["actions"][0] == {"name": "save", "label": "Save", "primary": True}
         assert said["status"]["text"].startswith("It says: Hello.") and "run" not in json.dumps(report())
         assert run("hello", "save", {"greeting": "Ciao"}) == "Saved." and report()["hello"]["status"]["values"] == {"greeting": "Ciao"}
+        # A keychain that refuses every read (a Mac's Deny): asked once, then not saved until the helper starts again. The
+        # card says so, with its own words after. Saving it again writes it without reading first, and asks again after.
+        asked, kept = [], {}
+
+        def refuse(service, name):
+            asked.append(name)
+            raise RuntimeError("Can't get password from keychain: (-128, 'Keychain Access Denied')")
+        real_keyring, trying = sys.modules.get("keyring"), Secrets.trying
+        sys.modules["keyring"], Secrets.trying = types.SimpleNamespace(get_password=refuse, set_password=lambda s, n, v: kept.update({n: v}),
+                                                                       delete_password=lambda s, n: kept.pop(n)), None
+        try:
+            assert [hello.secrets.get("token") for _ in range(3)] == ["", "", ""] and asked == ["token.0"], asked
+            assert Secrets("hello").get("token") == "" and asked == ["token.0"], "the add-on loaded again doesn't ask either"
+            said = report()["hello"]["status"]
+            assert said["text"].startswith(Secrets.REFUSED + " It says: Ciao") and said["values"] == {"greeting": "Ciao"}, said
+            hello.secrets.set("token", "new")
+            assert kept == {"token.0": "new"} and asked == ["token.0"] and report()["hello"]["status"]["text"].startswith("It says: Ciao")
+            hello.secrets.get("token")
+            assert asked == ["token.0", "token.0"], "saved again: read again"
+        finally:
+            Secrets.trying, Secrets.refused = trying, set()
+            if real_keyring:
+                sys.modules["keyring"] = real_keyring
+            else:
+                del sys.modules["keyring"]
         assert hello.settings.get("greeting") == "Ciao" and Settings("hello").file.parent == tmp / "addon-settings"
         for bad in (("hello", "nothing"), ("broken", "save"), ("missing", "save")):
             try:
