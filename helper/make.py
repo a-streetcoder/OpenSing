@@ -344,14 +344,19 @@ def find_lyrics(title, channel, duration):
 OWN_LYRICS = None  # the helper sets this: a function that asks the add-ons for a song's words (addons.py)
 
 
+def own_entry(text, wanted, duration):
+    """Words this computer already has (an add-on's), timed the LRC way or not, in the shape of an LRCLIB entry."""
+    timed = bool(re.search(r"^\s*\[\d+:\d", text, re.M))
+    return {"own": True, "syncedLyrics": text if timed else None, "plainLyrics": text, "trackName": wanted[0], "artistName": wanted[1],
+            "duration": duration}
+
+
 def lyrics_for(info, wanted, duration, original=None):
     """(LRCLIB's entry or None, whether it's for exactly this recording, the artist named in every match)
     An add-on's words come first, in the shape of an LRCLIB entry, and count as being for exactly this recording."""
     own = OWN_LYRICS and OWN_LYRICS({"title": wanted[0], "artist": wanted[1], "duration": duration, "file": str(original) if original else None})
     if own:
-        timed = bool(re.search(r"^\s*\[\d+:\d", own, re.M))
-        return {"own": True, "syncedLyrics": own if timed else None, "plainLyrics": own, "trackName": wanted[0], "artistName": wanted[1],
-                "duration": duration}, True, []
+        return own_entry(own, wanted, duration), True, []
     exact = exact_lyrics(info) if info else None
     hit, artists = (exact, []) if exact else find_lyrics(*wanted, duration)
     return hit, bool(exact), artists
@@ -995,10 +1000,11 @@ def mark_duet(all_wav, lines, force=False):
 
 # ---------- everything together ----------
 
-def make(folder, progress, original, info=None, title="", artist="", duet=None):
+def make(folder, progress, original, info=None, title="", artist="", duet=None, words=None):
     """Makes one song in folder from the audio file original. info is the banana's details for it (banana.download), or
-    None for an uploaded file, named title and artist. Returns its details, or raises SongError. Never picks a banana itself;
-    the only internet it needs is LRCLIB."""
+    None for an uploaded file, named title and artist. words, if given, are its lines (timed the LRC way or not), and
+    then they aren't looked for. Returns its details, or raises SongError. Never picks a banana itself; the only internet
+    it needs is LRCLIB."""
     took, t0 = {}, time.perf_counter()
 
     def lap(name):
@@ -1025,8 +1031,11 @@ def make(folder, progress, original, info=None, title="", artist="", duet=None):
     duration = split(wav, folder, progress)
     lap("separate")
 
-    progress("Finding the lyrics")
-    hit, exact, artists = lyrics_for(info, wanted, duration, original)
+    if words:  # handed over with the audio, by an add-on's file type
+        hit, exact, artists = own_entry("\n".join(words), wanted, duration), True, []
+    else:
+        progress("Finding the lyrics")
+        hit, exact, artists = lyrics_for(info, wanted, duration, original)
     lap("lyrics")
 
     lines, timed, checks = [], "none", {}
@@ -1210,6 +1219,36 @@ def check():
     words = [{"words": [{"w": "a", "t": t, "e": t + 1}]} for t in (0.5, 4.0)]
     assert sung_together(noise, 16000, words) == [False, True]
     assert sung_together(noise * [[1], [0.1]], 16000, words) == [False, False]  # faint traces don't count
+    # Words handed over with the audio (a file type's read): they are timed, and none are looked for.
+    import shutil
+    import tempfile
+    real = {k: globals()[k] for k in ("split", "lyrics_for", "time_song")}
+    given = []
+
+    def stand_in_split(wav, folder, progress):  # no models: each track is the clip itself
+        for name in ("backing", "lead", "bvox", "voices"):
+            shutil.copyfile(wav, folder / f"{name}.wav")
+        return 1.0
+
+    def no_lookup(*a):
+        raise AssertionError("the words were looked for")
+
+    globals().update(split=stand_in_split, lyrics_for=no_lookup,
+                     time_song=lambda lead, mix, hit, exact, duration: (given.append((hit, exact)), ([], "check", {}))[1])
+    tmp = Path(tempfile.mkdtemp())
+    try:
+        ffmpeg("-f", "lavfi", "-i", "sine=frequency=440:duration=1", tmp / "clip.wav")  # a short clip, made here
+        steps = []
+        done = make(tmp / "song", steps.append, tmp / "clip.wav", title="Tune", artist="Me", words=["Sing a line", "and another one"])
+        assert given == [({"own": True, "syncedLyrics": None, "plainLyrics": "Sing a line\nand another one", "trackName": "Tune",
+                           "artistName": "Me", "duration": 1.0}, True)], given
+        assert "Finding the lyrics" not in steps and done["lyrics"] == "check" and (tmp / "song" / "lead.m4a").is_file(), (steps, done)
+        given.clear()
+        make(tmp / "timed", steps.append, tmp / "clip.wav", words=["[00:00.50]Sing a line"])
+        assert given[0][0]["syncedLyrics"] == "[00:00.50]Sing a line", given
+    finally:
+        globals().update(real)
+        shutil.rmtree(tmp, ignore_errors=True)
     print("All checks passed")
 
 

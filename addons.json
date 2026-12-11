@@ -69,6 +69,17 @@
       }
     },
     {
+      "name": "banana-words",
+      "title": "Banana words",
+      "description": "Songs with their words next to them: an audio file and a .txt file of the same name, one line of the song per line. OpenSing takes the singer out and times those words, instead of looking the words up.",
+      "version": "1.0.0",
+      "path": "addons/banana-words",
+      "files": {
+        "addon.json": "8d898dacbfbcb09daabc92d966bf0f2f30b5318405bcfdec15fc44f112b9535e",
+        "addon.py": "7e65748365cc85975e0f1f8405c3cc49228924ea2e47b41a957550dabd046e1a"
+      }
+    },
+    {
       "name": "fireworks",
       "title": "Fireworks",
       "description": "Applause on the TV when a song starts, and fireworks when it has been sung.",

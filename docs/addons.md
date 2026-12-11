@@ -38,6 +38,7 @@ Each of these is a complete add-on:
 | `addons/banana-pack` | [A pack](#a-pack-an-add-on-with-no-code): presets and a song list, with no code |
 | `addons/banana-desk` | A pack with a sound card's layout: a Focusrite Scarlett 2i2 |
 | `addons/banana-mic` | A driver: a pretend microphone that sings a tune, to try the voice mix without a microphone |
+| `addons/banana-words` | A file type that needs making: music with a `.txt` of its words next to it |
 
 Start with `hello`.
 
@@ -71,6 +72,7 @@ python helper/addons.py try examples/addons/hello card                  its card
 python helper/addons.py try examples/addons/hello save greeting=Ciao             one of its card's buttons
 python helper/addons.py try addons/tremolo effect                       a voice effect, timed on small blocks
 python helper/addons.py try addons/lrc-songs read "Artist - Song.lrc"   a file type
+python helper/addons.py try addons/banana-words read "Artist - Song.txt" a file type that needs making
 python helper/addons.py try addons/lrc-songs lyrics "Artist - Song.mp3" a place to find lyrics
 python helper/addons.py try my-addon guest vote for=Ann as=Bob                   a guests' card button, as the guest Bob
 python helper/addons.py try my-addon host go say=Hello                           a host card button
@@ -257,6 +259,13 @@ opensing.format([".xyz"], read=read, name="XYZ karaoke", about=about)
 
 - `read(path, folder, progress)` writes a finished song into `folder` and returns the same as a store's `fetch`
   ([A finished song](#a-finished-song)). Raise `opensing.Problem` if the file can't be used.
+- Or, for a file that needs making, `read` returns `{"audio": path, "words": [lines]}`: the path of an audio file
+  (in `folder`, or anywhere it can be read) and the song's words as a list of lines, plain or timed the `.lrc` way
+  (`"[00:12.40] Hello"`), at most 2,000 lines of 500 characters. OpenSing then makes the song as it makes a new one,
+  taking the singer out and timing the words, but uses these words instead of looking them up, as with
+  [a place to find lyrics](#a-place-to-find-lyrics). It is made on this computer even when a maker is chosen, and
+  [last steps](#a-last-step-when-a-song-is-made) run as for any song made here. If the shape is wrong, the song
+  fails with what is wrong, and `try ... read` says so. `addons/banana-words` does this. Since 0.2.6.
 - `about(path)`, optional, returns `{"title", "artist", "duration"}` for the list in Add a song. Without it, or for
   any it leaves out, the file's name is used ("Artist - Title").
 - `name` is shown next to each such file in the list.
@@ -288,7 +297,7 @@ def function(folder, song):   # song: {"id", "title", "artist", "duration", "lyr
 Called when a song has been made on this computer and before it is saved, with its finished files in `folder`
 (`backing.m4a`, `lead.m4a`, `lyrics.json`, and `bvox.m4a` if it has one). It may change those files in place: write
 the new file beside the old one and swap it in, so a failure leaves the song whole. Not called for songs that a
-store or a file type supplied.
+store or a file type supplied finished.
 
 ### Somewhere else to make songs
 
@@ -833,7 +842,7 @@ they check the shape of every answer. `python helper/addons.py --check` tests th
 
 OpenSing's own marketplace is the [`addons`](../addons) folder of its repo, and is in the Add-ons tab from the start:
 Modal as a place to make songs, a link for guests anywhere, live reactions, a banana party. Also fireworks on the TV, a tremolo for the
-microphones, a limiter for everyone, `.lrc` song files and a banana pack. They are built on the parts described here and nothing else, so each is also an
+microphones, a limiter for everyone, `.lrc` song files, songs with their words beside them and a banana pack. They are built on the parts described here and nothing else, so each is also an
 example to read; `examples/addons/hello` is the one that is only an example. `node addons/market.mjs` writes its list.
 
 A marketplace is a file called `addons.json` that lists add-ons and the fingerprint (SHA-256) of each of their files.

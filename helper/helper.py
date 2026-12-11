@@ -11,6 +11,7 @@ import sys
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 
 import requests
 import websockets
@@ -94,9 +95,16 @@ def run_job(job, progress):
         if job.get("keep") and not ready:  # asked for by an add-on, from its store: it is never made here instead
             raise make.SongError("No store has it")
         kind = local and library.FORMATS.get(local.suffix.lower())
-        if not ready and kind:  # a kind of file an add-on reads: it hands over a finished song
+        handed = None  # (audio, words) from a kind of file an add-on reads, to make the song from
+        if not ready and kind:  # a kind of file an add-on reads: it hands over a finished song, or music and words
             ready = kind["read"](local, folder, progress)
-            if addons.faults_in_song(ready, folder):
+            if isinstance(ready, dict) and "words" in ready:
+                faults = addons.faults_in_words(ready)
+                if faults:
+                    logging.warning("%s files: %s", kind["name"], "; ".join(faults))
+                    raise make.SongError(f"That {kind['name']} file couldn't be read: {faults[0]}")
+                handed, ready = (Path(ready["audio"]), ready["words"]), None
+            elif addons.faults_in_song(ready, folder):
                 logging.warning("%s files: %s", kind["name"], "; ".join(addons.faults_in_song(ready, folder)))
                 raise make.SongError(f"That {kind['name']} file couldn't be read")
         if ready:
@@ -111,6 +119,8 @@ def run_job(job, progress):
                 original = addons.original(song, folder)
                 if not original:
                     raise make.SongError("Its original recording isn't kept here, so it can't be made again") from None
+        elif handed:
+            original, info = handed[0], None
         elif local:  # a song from the music folder: made from the file itself, which is only read
             original, info = local, None
         elif job.get("upload"):
@@ -120,21 +130,21 @@ def run_job(job, progress):
         else:
             raise make.SongError(NO_SEARCH)
         names = {"title": job.get("title", ""), "artist": job.get("artist", "")}
-        disc = library.pair(local, folder) if local else None
+        disc = library.pair(local, folder) if local and not handed else None
         if local and local.suffix.lower() in library.VIDEO:
             done = karaoke_video(folder, progress, original, **names)
             put(song, "video.mp4", folder / "video.mp4")
         elif disc:
             done = karaoke_disc(folder, progress, *disc, **names)
             put(song, "graphics.cdg", disc[1])
-        elif job.get("where") in addons.makers():  # somewhere an add-on makes songs
+        elif job.get("where") in addons.makers() and not handed:  # somewhere an add-on makes songs; it can't be given words
             maker = addons.makers()[job["where"]]
             done = {"original": str(original), **maker["make"](folder, progress, original, info, **names)}
             if not all((folder / name).is_file() for name in PARTS):
                 raise make.SongError(f"{maker['label']} didn't hand back a whole song")
             done["stats"] = {**(done.get("stats") or {}), "maker": make.MAKER}
         else:
-            done = make.make(folder, progress, original, info, **names, duet=job.get("duet"))
+            done = make.make(folder, progress, original, info, **names, duet=job.get("duet"), words=handed and handed[1])
             done["stats"] = {**(done.get("stats") or {}), "maker": make.MAKER}  # which generation of making made it
         # Add-ons' last steps, on the finished files, before they are saved.
         addons.finish(folder, {"id": song, "file": str(local) if local else None, **{k: done.get(k) for k in ("title", "artist", "duration", "lyrics")}})

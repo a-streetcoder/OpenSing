@@ -198,12 +198,20 @@ About `find`:
 ```python
 opensing.format([".xyz"], read=read, name="XYZ karaoke", about=about)
 def read(path, folder, progress):   # path: pathlib.Path of the file; write a finished song into folder; -> same dict as a store's fetch
+                                    #   or, for a file that needs making: -> {"audio": path of an audio file, "words": [lines]}
 def about(path):                    # optional; -> {"title", "artist", "duration"} for the list; missing keys come from the file's name
 ```
 
 Files with those extensions in the host's music folder are listed in Add a song with `name` beside them, and adding
 one calls `read` instead of making the song. `read` may raise `opensing.Problem`. `about` is called once per file
 when the folder is scanned (results are cached), so it may open the file but should not be slow.
+
+Since 0.2.6 `read` may instead return `{"audio": path, "words": [lines]}`: an audio file that can be read (a `str` or
+`Path`, in `folder` or anywhere) and a non-empty list of the song's lines as text, plain or timed the `.lrc` way, at
+most 2,000 lines of 500 characters each. OpenSing then makes the song on this computer (even when a maker is chosen):
+it separates the voices and times those words, as for words from `opensing.lyrics`, and never looks the words up.
+Last steps run. A wrong shape fails the song with what is wrong (`try ... read` shows it as WRONG). Example:
+`addons/banana-words` (an audio file with a `.txt` of its words beside it).
 
 ### `opensing.lyrics(find)`: where a song's words come from when it is made
 
@@ -224,7 +232,7 @@ def function(folder, song):   # song: {"id", "title", "artist", "duration", "lyr
 
 Called after a song is made on this computer and before it is saved. `folder` holds `backing.m4a`, `lead.m4a`,
 `lyrics.json`, and `bvox.m4a` if the song has one. Change them in place if you want (write a new file, then replace
-the old one). Not called for songs a store or a file type supplied. An exception is logged and the song is saved as
+the old one). Not called for songs a store or a file type supplied finished. An exception is logged and the song is saved as
 it is.
 
 ### `opensing.maker(name, label, make, ready=None)`: somewhere else songs are made
@@ -644,8 +652,8 @@ the newest as fit in its share of about 12,000 characters, split among the add-o
 
 `examples/addons/hello` is the one to read first (a card, a setting, a store, an event). OpenSing's own add-ons,
 in the `addons` folder, are working examples of the rest:
-`fireworks` (events, bursts, and a scene of its own on the TV), `banana-welcome` (`singer_joined`, `queue_changed` and words on the TV), `tremolo` (an effect, a preset, a slider field), `banana-limiter` (an effect on the whole mix) and `lrc-songs` (a file type, lyrics, a last step and two switches in
-one add-on). A last step (`finish`) and `song_made` can't be run by `try`: they need a song being made in the app.
+`fireworks` (events, bursts, and a scene of its own on the TV), `banana-welcome` (`singer_joined`, `queue_changed` and words on the TV), `tremolo` (an effect, a preset, a slider field), `banana-limiter` (an effect on the whole mix), `lrc-songs` (a file type, lyrics, a last step and two switches in
+one add-on) and `banana-words` (a file type that hands over music and words to be made). A last step (`finish`) and `song_made` can't be run by `try`: they need a song being made in the app.
 Under `try`, a switch is given as `name=yes` or `name=no` and a slider as `name=7`.
 
 ## Common mistakes
