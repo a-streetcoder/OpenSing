@@ -79,8 +79,9 @@ def read_tags(path):
         for key in ("title", "artist", "duration"):
             if said and said.get(key):
                 tags[key] = round(float(said[key]), 1) if key == "duration" else str(said[key])
+        tags["own"] = [k for k in ("title", "artist", "duration") if said and said.get(k)]  # an older cache lacks it
         if said and said.get("music"):  # the audio file it goes with: songs() lists the two as one
-            tags.update(music=str(said["music"]), own=[k for k in ("title", "artist", "duration") if said.get(k)])
+            tags["music"] = str(said["music"])
         return tags
     if path.suffix.lower() == ".zip":  # the tags of the audio inside, under the zip's name
         with tempfile.TemporaryDirectory() as tmp:
@@ -163,8 +164,18 @@ def songs(folder):
             near.update({str(p): at for p, _, at in mine.values() if at})
         if len(gone) == len(dirs):  # none can be found: not the same as no songs
             raise FileNotFoundError(f"No such folder: {key}")
-        new = [p for p in files if cache.get(str(p), {}).get("stamp") != stamp[str(p)]
-               or (str(p) in near and cache[str(p)]["tags"] is None and cache[str(p)].get("near") != near[str(p)])]
+        def stale(p):
+            """Read again: the file changed; or an add-on's file was listed by an older OpenSing; or it was left out,
+            or goes with music, and a file beside it was added, removed or renamed since."""
+            was = cache.get(str(p), {})
+            if was.get("stamp") != stamp[str(p)]:
+                return True
+            if str(p) not in near:
+                return False
+            tags = was["tags"]
+            return (tags is not None and "own" not in tags) or (
+                (tags is None or "music" in tags) and was.get("near") != near[str(p)])
+        new = [p for p in files if stale(p)]
         with ThreadPoolExecutor(8) as pool:
             for p, tags in zip(new, pool.map(read_tags, new)):
                 cache[str(p)] = {"stamp": stamp[str(p)], "tags": tags, **({"near": near[str(p)]} if str(p) in near else {})}
@@ -286,6 +297,18 @@ def check():
             one = search(str(music), "metallica")
             assert [(s["kind"], s["title"], s["duration"]) for s in one] == [("words", "Enter Sandman", 2.0)], one
             assert path_of(str(music), hit["id"]) == tagged, "a queued song's music can still be opened"
+            # Listed by an older OpenSing, which kept no "own": asked again.
+            old = json.loads(CACHE.read_text(encoding="utf-8"))
+            old[str(music / "Some Folder" / "track1.txt")]["tags"] = {**named("track1", ""), "album": "", "duration": 0}
+            CACHE.write_text(json.dumps(old), encoding="utf-8")
+            _index["listed"] = 0
+            assert [s["kind"] for s in search(str(music), "metallica")] == ["words"], "an older cache is read again"
+            # Its music swapped for another kind: asked again, still one song.
+            FORMATS[".txt"]["about"] = lambda p: next(({"music": str(x)} for x in (p.with_suffix(".mp3"), p.with_suffix(".flac")) if x.is_file()), False)
+            time.sleep(0.05)
+            tagged.rename(tagged.with_suffix(".flac"))
+            _index["listed"] = 0
+            assert [s["kind"] for s in search(str(music), "metallica")] == ["words"], "the music's new file is found"
         finally:
             FORMATS = {}
         print("All library checks passed")
