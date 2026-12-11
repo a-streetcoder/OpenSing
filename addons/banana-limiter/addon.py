@@ -19,7 +19,7 @@ def setup(opensing):
             ceiling = 1 - 0.9 * amount
             peak = float(np.abs(samples).max())
             want = min(1.0, ceiling / peak) if peak else 1.0
-            if want < gain:  # louder: down to it across this block
+            if want <= gain:  # as loud or louder: down to it across this block, and the hold starts again
                 new, quiet = want, 0
             else:  # quieter: held for a tenth of a second (a block is shorter than a low note's wave, so its peak
                 # wobbles), then back up over about a third of a second
