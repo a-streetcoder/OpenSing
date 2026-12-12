@@ -1506,7 +1506,7 @@ function showAddons() {
     const l = a.off ? null : live[a.name], status = l?.status ?? {}, hide = status.hide ?? [];
     // A field is a text box, a password, a choice, a switch, a slider, a folder or a list. What the host changed and
     // hasn't saved stays (cardDrafts).
-    const inputs = (l?.fields ?? []).map((f) => {
+    const inputs = (l?.fields ?? []).filter((f) => !hide.includes(f.name)).map((f) => {
       const key = `${a.name}.${f.name}`, was = Object.hasOwn(cardDrafts, key) ? cardDrafts[key] : status.values?.[f.name];
       let box;
       if (f.kind === 'list' && l.tooLong?.includes(f.name)) { // too long to send here: shown as such, and not sent back
