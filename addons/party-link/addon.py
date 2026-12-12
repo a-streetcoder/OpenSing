@@ -239,7 +239,7 @@ def setup(opensing):
         try:
             return opensing.secrets.get("pass") or ""
         except Exception as e:   # no keychain to ask (seen under `try`): the same as no pass
-            opensing.log(f"Party link: the keychain didn't answer ({type(e).__name__}).")
+            opensing.log(f"The keychain didn't answer ({type(e).__name__}).")
             return ""
 
     def configured():
@@ -249,7 +249,7 @@ def setup(opensing):
         if text == live["text"]:
             return
         live["text"] = text
-        opensing.log(f"Party link: {text}")
+        opensing.log(text)   # the log puts the add-on's title in front itself
         try:
             opensing.show("host", text)
         except Exception:
@@ -348,7 +348,9 @@ def setup(opensing):
                             f"and press Save.{using}", "values": {"address": address}}
         if not (address and secret):
             return {"text": "Not set up: guests join on your Wi-Fi only.", "values": {"address": address}, "hide": ["forget"]}
-        return {"text": live["text"] or f"Set up for {address.split('//')[1]}.", "values": {"address": address}}
+        # Set up: only the address, the pass and Save are left; the ways to make a Worker go.
+        return {"text": live["text"] or f"Set up for {address.split('//')[1]}.", "values": {"address": address},
+                "hide": ["button", "deploy", "token", "account"]}
 
     opensing.card(
         note="Guests join from anywhere, not only on your Wi-Fi: anyone who has the address and the party's code can join "
