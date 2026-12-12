@@ -77,18 +77,26 @@ def singers_of(info):
         roles.setdefault(norm(people), []).append(role)
     names = []
     for a in artists_of(info):
-        # Some tracks put every singer in one name. One act can have commas too, such as "Earth, Wind & Fire".
-        names += [a] if re.search(r"&|\band\b|, the\b", a, re.I) else a.split(", ")
+        # Some tracks put every singer in one name. One act can have commas too, such as "Earth, Wind & Fire",
+        # and so can one person, such as "Ray Parker, Jr.".
+        names += [a] if re.search(r"&|\band\b|, the\b", a, re.I) else re.split(r", (?!(?:jr|sr|ii|iii)\.?(?:,|$))", a, flags=re.I)
+    keys = [norm(name) for name in names]
     singers = []
-    for name in names:
-        key = norm(name)
+    for key in keys:
         mine = roles.get(key, [])
-        studio = re.fullmatch(r"disney|.* cast", key)
+        studio = key == "disney" or re.search(r"\b(cast|chorus|choir|ensemble|company|orchestra|coro|cori|students|motion picture)\b", key)
         behind = singers and mine and all(re.fullmatch(r"(\w+ )?(producer|engineer)", r.strip(), re.I) for r in mine)
         again = any(f"{key} ".startswith(f"{s} ") or f"{s} ".startswith(f"{key} ") for s in singers)  # such as a short and a full name
-        if key and not (studio or behind or again):
+        if key and not (studio or behind or again or joined(key, keys)):
             singers.append(key)
     return singers
+
+
+def joined(key, keys):
+    """Whether a one-word name is other names in the same credit run together, such as "MinaCelentano" next to
+    "Adriano Celentano" and "Mina"."""
+    words = {w for k in keys if k != key for w in k.split()}
+    return " " not in key and bool(words) and bool(re.fullmatch(f"(?:{'|'.join(map(re.escape, words))}){{2,}}", key))
 
 
 def tagged(artist):
@@ -97,8 +105,9 @@ def tagged(artist):
 
 
 def is_duet(info):
-    """More than one credited singer. Known before the voices are separated, unlike who sings each line."""
-    return len(singers_of(info)) > 1
+    """Exactly two credited singers: three or more is a group number, and two colours can't be right for it. Known
+    before the voices are separated, unlike who sings each line."""
+    return len(singers_of(info)) == 2
 
 
 # ---------- audio ----------
@@ -1057,8 +1066,10 @@ def make(folder, progress, original, info=None, title="", artist="", duet=None, 
         raise SongError("Songs can be up to 10 minutes long")
     lap("audio")
 
-    force_duet = duet is True
-    duet = False if duet is False else (force_duet or is_duet(info or tagged(artist)))
+    force_duet, credited = duet is True, info or tagged(artist)
+    # Any song with more than one singer is timed on every voice. Only two singers are told apart.
+    every_voice = duet is not False and (force_duet or len(singers_of(credited)) > 1)
+    duet = duet is not False and (force_duet or is_duet(credited))
     duration = split(wav, folder, progress)
     lap("separate")
 
@@ -1072,8 +1083,8 @@ def make(folder, progress, original, info=None, title="", artist="", duet=None, 
     lines, timed, checks = [], "none", {}
     if hit:
         progress("Timing the words")
-        # A duet is timed on every voice, because the karaoke model may miss some of the second singer.
-        lines, timed, checks = time_song(folder / ("voices.wav" if duet else "lead.wav"), wav, hit, exact, duration)
+        # A duet or a group is timed on every voice, because the karaoke model may miss some of the other singers.
+        lines, timed, checks = time_song(folder / ("voices.wav" if every_voice else "lead.wav"), wav, hit, exact, duration)
         lap("timing")
         if duet:
             progress("Finding who sings each line")
@@ -1155,6 +1166,16 @@ def check():
     assert is_duet({"artists": ["Bradley Cooper", "Lady Gaga"], "description": "Producer, Composer Lyricist: Lady Gaga"})
     assert is_duet({"artists": ["Lea Salonga", "Brad Kane", "Disney"], "description": "Producer: Tim Rice"})
     assert is_duet({"artists": ["Kid Rock", "Sheryl Crow"], "description": "Producer: Sheryl Crow\nVocals: Sheryl Crow"})
+    # "Jr." belongs to the name before it, a chorus or cast isn't a singer, and three or more singers aren't a duet.
+    assert not is_duet({"artists": ["Ray Parker, Jr."]}) and is_duet({"artists": ["Ray Parker, Jr., Sheryl Crow"]})
+    for one in ["Cliff Edwards, Disney Studio Chorus", "Donny Osmond, Chorus - Mulan, Disney", "Ilene Woods, Cinderella's Mice Chorus",
+                "Jonathan Groff, Original Broadway Cast of Hamilton", "Ben Platt, Original Broadway Cast of Dear Evan Hansen",
+                "Daveed Diggs, Cast - The Little Mermaid, Disney", "Christina Aguilera, Lil' Kim, Mya, P!nk",
+                "2Pac, Roger Troutman, Dr. Dre", "Al Bano & Romina Power"]:
+        assert not is_duet({"artists": [one]}), one
+    assert len(singers_of({"artists": ["2Pac, Roger Troutman, Dr. Dre"]})) == 3, "a group is still timed on every voice"
+    for two in ["Lea Salonga, Brad Kane, Disney", "Mandy Moore, Zachary Levi, Disney", "Lady Gaga, Bradley Cooper"]:
+        assert is_duet({"artists": [two]}), two
     assert tidy("Adele - Someone Like You (Official Music Video)") == "Adele - Someone Like You"
     assert tidy("Eagles - Hotel California (Live) [Official Video]") == "Eagles - Hotel California (Live)"
     assert norm("Livin’ On A Prayer!") == "livin on a prayer"
