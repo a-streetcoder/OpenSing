@@ -775,17 +775,25 @@ def two_voices(prints, force=False):
 def who_sings(prints, together, force=False):
     """One voiceprint (or None if too short) and one "both at once" flag per line -> [0, 1 or 2 per line], or None.
 
-    A flagged line is 2, unless that leaves its singer with no line of their own: then it stays theirs, because one
-    singer's hook with their own harmonies is flagged too. A line too short to tell goes to whoever sang alone last."""
+    One singer's hook with their own harmonies is flagged too, so a flagged line is 2 only if it sounds like both
+    singers, and never if that leaves its singer with no line of their own. A flagged line too short to tell is 2.
+    Any other line too short to tell goes to whoever sang alone last."""
+    import numpy as np
     used = [i for i, p in enumerate(prints) if p is not None]
     groups = two_voices([prints[i] for i in used], force)
     if not groups:
         return None
-    who = [2 if both else None for both in together]
-    own = {g for i, g in zip(used, groups) if not together[i]}
-    for i, g in zip(used, groups):
-        if not together[i] or g not in own:
-            who[i] = g
+    e, g = np.stack([prints[i] for i in used]), np.array(groups)
+    c = np.stack([e[g == k].mean(0) for k in (0, 1)])
+    c /= np.linalg.norm(c, axis=1, keepdims=True)
+    # ponytail: chosen on 43 songs, where it kept 76% of the lines really sung together and gave back most one-singer
+    # lines the flag took. Lower keeps fewer shared lines, higher takes more one-singer lines.
+    both = [together[i] and m < 0.45 for i, m in zip(used, np.abs((e @ c.T) @ np.array([1, -1])))]
+    who = [2 if flagged else None for flagged in together]
+    own = {k for k, b in zip(groups, both) if not b}
+    for i, k, b in zip(used, groups, both):
+        if not b or k not in own:
+            who[i] = k
     if next(who[i] for i in used if who[i] != 2) == 1:  # voice 0 is still whoever sings first on their own
         who = [{0: 1, 1: 0}.get(w, w) for w in who]
     last = 0
@@ -1244,13 +1252,18 @@ def check():
     near = (0.8 * one + 0.6 * two)  # unlike groups, but too alike or too small to split unless the host asked
     for prints in ([one, near] * 5, [one] * 24 + [two]):
         assert two_voices(prints) is None and two_voices(prints, force=True) == [int(p is not one) for p in prints]
-    # Every line of the first singer is flagged as both at once (a hook with their own harmonies), so they stay theirs;
-    # the second singer has lines of their own, so their flagged line is both. The last line is too short to tell.
-    prints = [one, two, two, two, one, two, two, one, two, None]
+    # Every line of the first singer (forced, as their voice is near the second's) is flagged and sounds like both,
+    # but marking them both would leave that singer no line of their own, so they stay theirs. The second singer has
+    # lines of their own, so their flagged line, which sounds like both, is both. The last line is too short to tell.
+    toward = (0.4 * one + two) / np.linalg.norm(0.4 * one + two)
+    prints = [near, two, two, two, near, two, two, near, toward, None]
     together = [True, False, False, False, True, False, False, True, True, False]
-    assert who_sings(prints, together) == [0, 1, 1, 1, 0, 1, 1, 0, 2, 0]
-    # The first line is both at once, so voice 0 is whoever sings first on their own.
-    assert who_sings([one, two, two, one, one, two, one, two], [True] + [False] * 7) == [2, 0, 0, 1, 1, 0, 1, 0]
+    assert who_sings(prints, together, force=True) == [0, 1, 1, 1, 0, 1, 1, 0, 2, 0]
+    # The first line is flagged and sounds like both, so voice 0 is whoever sings first on their own.
+    mid = (one + two) / np.sqrt(2)
+    assert who_sings([mid, two, two, one, one, two, one, two], [True] + [False] * 7) == [2, 0, 0, 1, 1, 0, 1, 0]
+    # A flagged line that clearly sounds like one singer keeps that singer.
+    assert who_sings([one, two, two, one, one, two, one, two], [True] + [False] * 7) == [0, 1, 1, 0, 0, 1, 0, 1]
     # The first voice sings both lines, and the second only joins in on the second line.
     noise = np.random.default_rng(0).normal(0, 0.1, (2, 100000))
     noise[1, :50000] = 0
