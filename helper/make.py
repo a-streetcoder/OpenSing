@@ -736,9 +736,9 @@ def ward_two(e):
 
     The same groups as scipy's fcluster(linkage(e, "ward"), 2, "maxclust"), without needing scipy."""
     import numpy as np
+    e = np.asarray(e, dtype=np.float64)  # float32 prints lose the distance between nearly equal lines
     n = len(e)
-    sq = (e * e).sum(1)
-    d = np.maximum(sq[:, None] + sq[None] - 2 * e @ e.T, 0)  # squared distances, which Ward's update keeps exact
+    d = np.stack([((e - row) ** 2).sum(1) for row in e])  # squared distances, which Ward's update keeps exact
     np.fill_diagonal(d, np.inf)
     size, group = np.ones(n), np.arange(n)
     for _ in range(n - 2):  # ponytail: n³ steps, fine for a few hundred lines
@@ -760,6 +760,8 @@ def two_voices(prints, force=False):
     if len(prints) < 8:
         return None
     e = np.stack(prints)
+    if (e == e[0]).all():
+        return None  # all the same, so there are no two groups
     group = ward_two(e)
     who = (group != group[0]).astype(int)
     if not force:
@@ -1244,6 +1246,10 @@ def check():
     one, two = np.eye(8)[0], np.eye(8)[1]
     assert two_voices([two, two, two, one, one, one, two, one]) == [0, 0, 0, 1, 1, 1, 0, 1]
     assert two_voices([one] * 9) is None and two_voices([one, two]) is None and two_voices([one, two], force=True) is None
+    assert two_voices([one] * 9, force=True) is None  # all the same: no two groups, even when forced
+    close = np.array([[1, 0]] * 4 + [[1, 1e-4]] * 4, dtype=np.float32)  # nearly equal float32 prints stay apart
+    close /= np.linalg.norm(close, axis=1, keepdims=True)
+    assert two_voices(list(close), force=True) == [0, 0, 0, 0, 1, 1, 1, 1]
     guest = [one] * 9 + [two] + [one] * 8 + [two, one]  # a guest with 2 lines out of 20 is found
     assert two_voices(guest) == [int(p is two) for p in guest]
     rng = np.random.default_rng(1)
@@ -1262,6 +1268,10 @@ def check():
     # The first line is flagged and sounds like both, so voice 0 is whoever sings first on their own.
     mid = (one + two) / np.sqrt(2)
     assert who_sings([mid, two, two, one, one, two, one, two], [True] + [False] * 7) == [2, 0, 0, 1, 1, 0, 1, 0]
+    # Lines too short to tell: after singer 1 and a shared line, an unflagged one is singer 1's, and a flagged one is both.
+    prints = [mid, two, two, one, one, two, one, two, one, mid, None, None]
+    together = [True] + [False] * 8 + [True, False, True]
+    assert who_sings(prints, together) == [2, 0, 0, 1, 1, 0, 1, 0, 1, 2, 1, 2]
     # A flagged line that clearly sounds like one singer keeps that singer.
     assert who_sings([one, two, two, one, one, two, one, two], [True] + [False] * 7) == [0, 1, 1, 0, 0, 1, 0, 1]
     # The first voice sings both lines, and the second only joins in on the second line.
