@@ -459,6 +459,20 @@ function receive(m) {
   if (m.type === 'look') return wear(m);
   if (m.type === 'burst') return burst(m);
   if (m.type === 'scene') return scene(m);
+  if (m.type === 'lyricsUpdated' && m.id && m.id === state?.current?.song) {
+    fetch(`/api/files/${m.id}/lyrics.json`, { headers: { Authorization: `Bearer ${key}` }, cache: 'no-store' })
+      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(r.status))))
+      .then((words) => {
+        if (m.id !== state?.current?.song) return;
+        lines = words.lines;
+        duet = lines.some((l) => l.who !== undefined);
+        shown = -2;
+        $('lyrics').replaceChildren();
+        show();
+        if (on()) { cancelAnimationFrame(frame); draw(); }
+      }).catch(() => {});
+    return;
+  }
   if (m.type !== 'state') return;
   moreGels(m.gels);
   state = m;

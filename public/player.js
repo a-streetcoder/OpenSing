@@ -11,7 +11,7 @@ export function soundPlayer(key, changed) {
   let myTake = null; // the take this page has loaded
   let ended = false; // this take has finished, but the server may not know yet
   let fading = false; // true while ending early with a fade-out
-  let problem = '', reported = false, parts = [], duet = false, bvox = false, splitDuet = false, gap = null;
+  let problem = '', reported = false, parts = [], duet = false, bvox = false, splitDuet = false, gap = null, lyricsVer = 0;
   const on = () => phase === 'playing' || phase === 'paused';
 
   // The time being heard. Chrome's audio clock moves in small jumps, so follow the smooth system clock
@@ -109,7 +109,7 @@ export function soundPlayer(key, changed) {
   }
 
   async function playCurrent() {
-    const cur = state.current, mine = ++loading;
+    const cur = state.current, mine = ++loading, hadLyrics = lyricsVer;
     myTake = state.take;
     ended = false;
     fading = false;
@@ -131,8 +131,10 @@ export function soundPlayer(key, changed) {
         new Promise((r) => setTimeout(r, 2500)), // time for the singer to get ready
       ]);
       if (mine !== loading) return; // another song was started while this one loaded
-      duet = words.lines.some((l) => l.who !== undefined);
-      parts = duet ? voices(words.lines) : [];
+      if (lyricsVer === hadLyrics) {
+        duet = words.lines.some((l) => l.who !== undefined);
+        parts = duet ? voices(words.lines) : [];
+      }
       splitDuet = duet && !!(lead1 && lead2);
       length = backing.duration;
       bvox = !!backingVocals;
@@ -183,6 +185,20 @@ export function soundPlayer(key, changed) {
     if (m.type === 'seek' && m.take === myTake && !fading && loadedBuffers && on() && Number.isFinite(m.pos)) {
       startSources(m.pos);
       report();
+      return;
+    }
+    if (m.type === 'lyricsUpdated' && m.id && m.id === state?.current?.song) {
+      lyricsVer++;
+      fetch(`/api/files/${m.id}/lyrics.json`, { headers: { Authorization: `Bearer ${key}` }, cache: 'no-store' })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((words) => {
+          if (!words || m.id !== state?.current?.song) return;
+          duet = words.lines.some((l) => l.who !== undefined);
+          parts = duet ? voices(words.lines) : [];
+          splitDuet = duet && !!(loadedBuffers?.lead1 && loadedBuffers?.lead2);
+          mix();
+        })
+        .catch(() => {});
       return;
     }
     if (m.type !== 'state') return;
