@@ -103,6 +103,13 @@ export default {
       return env.PARTY.getByName('main').fetch(request);
     }
 
+    if (url.pathname === '/api/pause-on-launch' && request.method === 'POST') {
+      const key = request.headers.get('Authorization')?.replace(/^Bearer /, '');
+      if (!fromHere(request) || !(await isHost(env, key))) return new Response('Unauthorized', { status: 401 });
+      await env.PARTY.getByName('main').pauseOnLaunch();
+      return Response.json({ ok: true });
+    }
+
     if (url.pathname === '/api/songs' && request.method === 'GET') {
       // For the host, and for guests with this session's code.
       const key = request.headers.get('Authorization')?.replace(/^Bearer /, '');
@@ -173,9 +180,10 @@ export class Party extends DurableObject {
     // take goes up each time a song should start from the beginning, so the TV knows when to load it.
     // rest: the current song hasn't started yet. It starts at { until }, or when the host says if that's null.
     this.s = {
-      seq: 0, current: null, queue: [], singers: {}, jobs: {}, pending: [], wishes: [], playing: false, take: 0, rest: null,
+      seq: 0, current: null, queue: [], singers: {}, jobs: {}, pending: [], wishes: [], playing: false, take: 0, rest: null, resumePos: 0,
       ...ctx.storage.kv.get('state'),
     };
+    this.lastPosSave = 0;
     this.s.set = { ...DEFAULTS, ...this.s.set };
     this.s.history ??= [];
     // The session guests join with its code. When requests are closed, only guests who have already joined get back in.
@@ -309,7 +317,7 @@ export class Party extends DurableObject {
         msg.queueButtons = (helper && this.who(this.helper()).machine?.queue) || []; // a button on each song in the queue
         msg.news = Object.values(this.s.shown?.guests ?? {}); // a line from each add-on that has something to tell everyone
         msg.requestFields = (helper && this.who(this.helper()).machine?.request) || []; // more to fill in with a request
-      } else Object.assign(msg, { set, playing, take, session: this.s.session, lookStamp: this.s.lookStamp ?? 0, join: this.s.join?.url ?? '', joinShown: this.s.join?.shown ?? '', tvBox: Object.values(this.s.shown?.tv ?? {}) });
+      } else Object.assign(msg, { set, playing, take, resumePos: this.s.resumePos ?? 0, session: this.s.session, lookStamp: this.s.lookStamp ?? 0, join: this.s.join?.url ?? '', joinShown: this.s.join?.shown ?? '', tvBox: Object.values(this.s.shown?.tv ?? {}) });
       if (role === 'admin') {
         msg.pending = pending.map((q) => this.view(q));
         msg.wishes = wishes.map((w) => ({ ...w, job: jobView(jobs[w.song]) }));
@@ -732,6 +740,7 @@ export class Party extends DurableObject {
     this.s.playing = !!pick && start;
     this.s.take++;
     this.s.rest = null;
+    this.s.resumePos = 0;
     if (pick && !start) this.rest();
     this.commit();
   }
@@ -750,8 +759,36 @@ export class Party extends DurableObject {
     else this.play({ qid: this.s.current.qid, on: true });
   }
 
+  pauseOnLaunch() {
+    if (this.s.current && this.s.playing) {
+      this.s.playing = false;
+      this.s.take++;
+      this.commit();
+    }
+  }
+
+  savePos(pos, { flush = false, trailing = false } = {}) {
+    this.s.resumePos = Math.max(0, Number.isFinite(pos) ? pos : 0);
+    if (flush || Date.now() - this.lastPosSave >= 5000) {
+      clearTimeout(this.posTimer);
+      this.posTimer = null;
+      this.lastPosSave = Date.now();
+      this.ctx.storage.kv.put('state', this.s);
+    } else if (trailing && !this.posTimer) {
+      this.posTimer = setTimeout(() => {
+        this.posTimer = null;
+        this.lastPosSave = Date.now();
+        this.ctx.storage.kv.put('state', this.s);
+      }, 1000);
+    }
+  }
+
   play(m) {
     if (!this.s.current || m.qid !== this.s.current.qid) return;
+    if (!m.on && this.s.playing) {
+      const p = this.player();
+      if (p && p.take === this.s.take && (p.phase === 'playing' || p.phase === 'paused') && Number.isFinite(p.pos)) this.s.resumePos = Math.max(0, p.pos);
+    }
     this.s.playing = !!m.on;
     if (m.on) this.s.rest = null;
     this.commit();
@@ -778,7 +815,11 @@ export class Party extends DurableObject {
       // Just before a song starts, its position is a little below 0.
       const player = { phase: m.phase, take: m.take, pos: time(m.pos, -5), dur: time(m.dur), duet: m.duet === true, bvox: m.bvox === true, error: clean(m.error, 200), at: Date.now() };
       ws.serializeAttachment({ ...me, player });
+      if (this.s.current && m.take === this.s.take && m.phase === 'paused') this.savePos(player.pos, { flush: true });
       this.broadcast();
+    } else if (m.type === 'pos' && this.s.current && m.take === this.s.take && Number.isFinite(m.pos)) {
+      // Silent position heartbeat for mid-song restart recovery: don't broadcast or snap the TV clock.
+      this.savePos(m.pos);
     } else if (m.type === 'ended') {
       // The take stops a repeated message from skipping the next song.
       if (this.s.current && m.take === this.s.take) this.advance(false);
@@ -827,7 +868,7 @@ export class Party extends DurableObject {
       if (!CODE.test(code)) return;
       // Closed requests would keep everyone out of the new session, so they open again.
       if (s.set.requests === 'closed') s.set.requests = 'open';
-      Object.assign(s, { session: { code, started: Date.now() }, current: null, queue: [], pending: [], singers: {}, history: [], playing: false, rest: null,
+      Object.assign(s, { session: { code, started: Date.now() }, current: null, queue: [], pending: [], singers: {}, history: [], playing: false, rest: null, resumePos: 0,
         labels: {}, shown: {}, started: null }); // what add-ons were showing belonged to the last party
       this.tell('party_started', {}); // so add-ons can start afresh too: scores, votes
       s.take++;
@@ -841,10 +882,12 @@ export class Party extends DurableObject {
       if (!s.current || m.qid !== s.current.qid) return;
       s.playing = true;
       s.rest = null;
+      s.resumePos = 0;
       s.take++;
       this.commit();
     } else if (m.type === 'seek' && s.current && m.take === s.take && Number.isFinite(m.pos)) {
       const pos = Math.max(0, m.pos);
+      this.savePos(pos, { trailing: true });
       for (const x of this.byRole('tv')) this.send(x, { type: 'seek', take: s.take, pos });
     } else if (m.type === 'set') {
       const { auto, gap } = s.set;
@@ -1112,7 +1155,11 @@ export class Party extends DurableObject {
     this.commit();
   }
 
-  webSocketClose() {
+  webSocketClose(ws) {
+    const me = this.who(ws);
+    if (me?.role === 'tv' && me.player?.take === this.s.take && this.s.current && (me.player.phase === 'playing' || me.player.phase === 'paused')) {
+      this.savePos(this.s.resumePos ?? me.player.pos, { flush: true });
+    }
     this.broadcast();
   }
 
