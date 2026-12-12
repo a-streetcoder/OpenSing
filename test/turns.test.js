@@ -21,6 +21,7 @@ test('songs being made are passed over but keep their place', () => {
     { qid: 2, round: 1, song: 'ready' },
   ];
   assert.equal(nextReady(q, { making: {} }).song, 'ready');
+  assert.equal(nextReady(q, { making: { remake: true } }).song, 'making');
   assert.equal(nextReady(q, {}).song, 'making');
   assert.equal(nextReady([q[0]], { making: {} }), undefined);
 });
