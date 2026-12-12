@@ -1040,8 +1040,10 @@ def make(folder, progress, original, info=None, title="", artist="", duet=None, 
         raise SongError("Songs can be up to 10 minutes long")
     lap("audio")
 
-    force_duet = duet is True
-    duet = False if duet is False else (force_duet or is_duet(info or tagged(artist)))
+    force_duet, credited = duet is True, info or tagged(artist)
+    # Any song with more than one singer is timed on every voice. Only two singers are told apart.
+    every_voice = duet is not False and (force_duet or len(singers_of(credited)) > 1)
+    duet = duet is not False and (force_duet or is_duet(credited))
     duration = split(wav, folder, progress)
     lap("separate")
 
@@ -1055,8 +1057,8 @@ def make(folder, progress, original, info=None, title="", artist="", duet=None, 
     lines, timed, checks = [], "none", {}
     if hit:
         progress("Timing the words")
-        # A duet is timed on every voice, because the karaoke model may miss some of the second singer.
-        lines, timed, checks = time_song(folder / ("voices.wav" if duet else "lead.wav"), wav, hit, exact, duration)
+        # A duet or a group is timed on every voice, because the karaoke model may miss some of the other singers.
+        lines, timed, checks = time_song(folder / ("voices.wav" if every_voice else "lead.wav"), wav, hit, exact, duration)
         lap("timing")
         if duet:
             progress("Finding who sings each line")
@@ -1145,6 +1147,7 @@ def check():
                 "Daveed Diggs, Cast - The Little Mermaid, Disney", "Christina Aguilera, Lil' Kim, Mya, P!nk",
                 "2Pac, Roger Troutman, Dr. Dre", "Al Bano & Romina Power"]:
         assert not is_duet({"artists": [one]}), one
+    assert len(singers_of({"artists": ["2Pac, Roger Troutman, Dr. Dre"]})) == 3, "a group is still timed on every voice"
     for two in ["Lea Salonga, Brad Kane, Disney", "Mandy Moore, Zachary Levi, Disney", "Lady Gaga, Bradley Cooper"]:
         assert is_duet({"artists": [two]}), two
     assert tidy("Adele - Someone Like You (Official Music Video)") == "Adele - Someone Like You"
