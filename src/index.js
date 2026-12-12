@@ -933,10 +933,15 @@ export class Party extends DurableObject {
       if (!(await this.forget(m.id, true))) this.send(ws, { type: 'note', text: 'That song is in the queue. Take it out first.' });
     } else if (m.type === 'remake' && typeof m.id === 'string' && ID.test(m.id) && !s.jobs[m.id]) {
       // Made again from its original recording, with what this OpenSing makes songs with now. It stays playable meanwhile.
-      const row = await this.env.DB.prepare('SELECT title, artist FROM songs WHERE id = ?').bind(m.id).first();
+      const row = await this.env.DB.prepare('SELECT title, artist, stats FROM songs WHERE id = ?').bind(m.id).first();
       if (!row) return;
+      let was = {};
+      try { was = JSON.parse(row.stats || '{}'); } catch { /* none */ }
+      // What the host chose last time, duet or single singer, holds until they choose again. A duet this computer
+      // found by itself isn't a choice: it is looked for again.
+      const duet = typeof m.duet === 'boolean' ? m.duet : was.forced_duet;
       s.wishes = [...s.wishes.filter((w) => w.song !== m.id), { song: m.id, title: row.title, artist: row.artist }];
-      s.jobs[m.id] = { stage: 'waiting', remake: true, ...(typeof m.duet === 'boolean' && { duet: m.duet }) };
+      s.jobs[m.id] = { stage: 'waiting', remake: true, ...(typeof duet === 'boolean' && { duet }) };
       this.commit();
     } else if (m.type === 'retry' && Object.hasOwn(s.jobs, m.id) && s.jobs[m.id].stage === 'failed') {
       // maker: Try again, somewhere an add-on makes songs. A Make again is tried again as one, from what was saved,
@@ -1093,14 +1098,23 @@ export class Party extends DurableObject {
       const artist = clean(m.artist, 100);
       // One that a store brought says when it was made; one made here was made now.
       const made = typeof m.made_at === 'string' && /^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d$/.test(m.made_at) ? m.made_at : null;
+      // The host's choice is kept with the song, for the next Make again (true: a duet, false: one singer). A duet that
+      // couldn't be split isn't kept, so the next Make again looks again. An update with no job (a timing recheck, a
+      // store) keeps what was chosen before.
+      let chose = job?.duet === false || (job?.duet === true && m.stats?.duet === true) ? job.duet : undefined;
+      if (!job) {
+        const old = await this.env.DB.prepare('SELECT stats FROM songs WHERE id = ?').bind(m.id).first();
+        try { chose = JSON.parse(old?.stats || '{}').forced_duet; } catch { /* none */ }
+      }
+      const savedStats = { ...(m.stats ?? {}), forced_duet: typeof chose === 'boolean' ? chose : undefined }; // undefined isn't saved
       await this.env.DB.prepare(
         `INSERT OR REPLACE INTO songs (id, title, artist, duration, lyrics, stats, made_at) VALUES (?, ?, ?, ?, ?, ?, ${made ? '?' : 'CURRENT_TIMESTAMP'})`,
       )
-        .bind(...[m.id, title, artist, Number(m.duration) || 0, clean(m.lyrics, 20) || 'none', JSON.stringify(m.stats ?? {})], ...(made ? [made] : []))
+        .bind(...[m.id, title, artist, Number(m.duration) || 0, clean(m.lyrics, 20) || 'none', JSON.stringify(savedStats)], ...(made ? [made] : []))
         .run();
       await this.matchPacks();
       // The host asked for a duet, this computer tried (credited_duet), but couldn't tell the singers apart.
-      if (job?.duet === true && m.stats?.credited_duet && m.stats.duet !== true) {
+      if (job?.duet === true && savedStats.credited_duet && savedStats.duet !== true) {
         for (const w of this.byRole('admin')) this.send(w, { type: 'note', text: `${title}: couldn't tell the two singers apart, so it stays a single-singer song.` });
       }
       delete this.s.jobs[m.id];
