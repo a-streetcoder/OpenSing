@@ -731,40 +731,80 @@ def time_song(lead_wav, mix_wav, hit, exact, duration):
 
 # ---------- duets ----------
 
-def two_voices(prints, max_sim=0.4):
-    """prints: one voiceprint per line -> [0 or 1], or None unless there are clearly two voices.
+def ward_two(e):
+    """Rows of e -> [group of each row]: joins the two closest groups (Ward linkage) until two groups are left.
 
-    Voice 0 is whoever sings first."""
+    The same groups as scipy's fcluster(linkage(e, "ward"), 2, "maxclust"), without needing scipy."""
+    import numpy as np
+    e = np.asarray(e, dtype=np.float64)  # float32 prints lose the distance between nearly equal lines
+    n = len(e)
+    d = np.stack([((e - row) ** 2).sum(1) for row in e])  # squared distances, which Ward's update keeps exact
+    np.fill_diagonal(d, np.inf)
+    size, group = np.ones(n), np.arange(n)
+    for _ in range(n - 2):  # ponytail: n³ steps, fine for a few hundred lines
+        i, j = np.unravel_index(d.argmin(), d.shape)
+        ni, nj = size[i], size[j]
+        d[i] = d[:, i] = ((ni + size) * d[i] + (nj + size) * d[j] - size * d[i, j]) / (ni + nj + size)
+        d[i, i] = np.inf
+        d[j] = d[:, j] = np.inf
+        size[i] += nj
+        group[group == j] = i
+    return group
+
+
+def two_voices(prints, force=False):
+    """prints: one voiceprint per line -> [0 or 1], or None unless there are two voices.
+
+    force: the host chose "Make as duet", so it's split whenever there are enough lines. Voice 0 is whoever sings first."""
     import numpy as np
     if len(prints) < 8:
         return None
     e = np.stack(prints)
-    best = None
-    for i in range(len(e)):  # start from every pair of lines and keep the best result, so one odd line can't mislead it
-        for j in range(i):
-            centre = e[[j, i]]
-            for _ in range(20):
-                who = (e @ centre.T).argmax(1)
-                if who.min() == who.max():
-                    break
-                moved = np.stack([e[who == k].mean(0) for k in (0, 1)])
-                moved /= np.linalg.norm(moved, axis=1, keepdims=True)
-                if np.allclose(moved, centre):
-                    break
-                centre = moved
-            fit = float((e @ centre.T).max(1).sum())
-            if who.min() != who.max() and (best is None or fit > best[0]):
-                best = fit, centre
-    if not best:
+    if (e == e[0]).all():
+        return None  # all the same, so there are no two groups
+    group = ward_two(e)
+    who = (group != group[0]).astype(int)
+    if not force:
+        centre = np.stack([e[who == k].mean(0) for k in (0, 1)])
+        centre /= np.linalg.norm(centre, axis=1, keepdims=True)
+        # ponytail: both limits come from 43 songs. A guest with one verse is about 5% of the lines; one singer's
+        # loud and soft lines can make two groups, but their centres stay more alike than two singers'.
+        if np.bincount(who).min() < 0.05 * len(e) or float(centre[0] @ centre[1]) > 0.6:
+            return None
+    return [int(w) for w in who]
+
+
+def who_sings(prints, together, force=False):
+    """One voiceprint (or None if too short) and one "both at once" flag per line -> [0, 1 or 2 per line], or None.
+
+    One singer's hook with their own harmonies is flagged too, so a flagged line is 2 only if it sounds like both
+    singers, and never if that leaves its singer with no line of their own. A flagged line too short to tell is 2.
+    Any other line too short to tell goes to whoever sang alone last."""
+    import numpy as np
+    used = [i for i, p in enumerate(prints) if p is not None]
+    groups = two_voices([prints[i] for i in used], force)
+    if not groups:
         return None
-    centre = best[1]
-    alike = e @ centre.T
-    who = alike.argmax(1)
-    # ponytail: limits chosen from a few songs. Loud, high singing can look like the other voice: Shallow scores 0.44 and
-    # gets its chorus wrong, so it isn't split. Sony's singer-identity model got it right, so try that if this isn't enough.
-    if np.bincount(who, minlength=2).min() < 0.2 * len(e) or float(centre[0] @ centre[1]) > max_sim:
-        return None
-    return [int(w != who[0]) for w in who]
+    e, g = np.stack([prints[i] for i in used]), np.array(groups)
+    c = np.stack([e[g == k].mean(0) for k in (0, 1)])
+    c /= np.linalg.norm(c, axis=1, keepdims=True)
+    # ponytail: chosen on 43 songs, where it kept 76% of the lines really sung together and gave back most one-singer
+    # lines the flag took. Lower keeps fewer shared lines, higher takes more one-singer lines.
+    both = [together[i] and m < 0.45 for i, m in zip(used, np.abs((e @ c.T) @ np.array([1, -1])))]
+    who = [2 if flagged else None for flagged in together]
+    own = {k for k, b in zip(groups, both) if not b}
+    for i, k, b in zip(used, groups, both):
+        if not b or k not in own:
+            who[i] = k
+    if next(who[i] for i in used if who[i] != 2) == 1:  # voice 0 is still whoever sings first on their own
+        who = [{0: 1, 1: 0}.get(w, w) for w in who]
+    last = 0
+    for i, w in enumerate(who):
+        if w is None:
+            who[i] = last
+        elif w != 2:
+            last = w
+    return who
 
 
 def fetch(url, sha256, path):
@@ -926,29 +966,15 @@ def mark_duet(all_wav, lines, force=False):
         v = net.run(None, {net.get_inputs()[0].name: (f - f.mean(0, keepdim=True))[None].numpy()})[0][0]
         return v / np.linalg.norm(v)
 
-    used, prints = [], []
-    for line, both in zip(lines, together):
-        if both:
-            continue  # two voices at once would blur the difference between the singers
+    prints = []
+    for line in lines:  # "both at once" lines too: one singer's harmonies are flagged as well, and the grouping sorts it out
         pieces = [mono[int(w["t"] * 16000):int(w["e"] * 16000)] for w in line["words"] if not w.get("bg")]
-        sound = torch.cat(pieces) if pieces else mono[:0]
-        vp = voiceprint(sound)
-        if vp is None:
-            continue  # too short to tell
-        used.append(line)
-        prints.append(vp)
-    who = two_voices(prints, max_sim=0.55 if force else 0.4)
+        prints.append(voiceprint(torch.cat(pieces) if pieces else mono[:0]))
+    who = who_sings(prints, together, force)
     if not who:
         return False
-    for line, both in zip(lines, together):
-        if both:
-            line["who"] = 2
-    for line, w in zip(used, who):
+    for line, w in zip(lines, who):
         line["who"] = w
-    last = 0
-    for line in lines:  # a line too short to tell goes to whoever sang alone last
-        if line.setdefault("who", last) != 2:
-            last = line["who"]
     # Align UNMIXX's two separated channels to singer 0 and singer 1, and save them for overlapping (who == 2) lines.
     if any(line.get("who") == 2 for line in lines):
         def energy(ch, who_val):
@@ -963,8 +989,8 @@ def mark_duet(all_wav, lines, force=False):
         if energy(0, 0) + energy(1, 1) < energy(1, 0) + energy(0, 1):
             unmix = unmix[[1, 0]]
         # UNMIXX can swap channels across silent/instrumental breaks, so align each overlapping (who == 2) block by voiceprint.
-        c0 = np.mean([p for p, w in zip(prints, who) if w == 0], axis=0)
-        c1 = np.mean([p for p, w in zip(prints, who) if w == 1], axis=0)
+        c0 = np.mean([p for p, w in zip(prints, who) if p is not None and w == 0], axis=0)
+        c1 = np.mean([p for p, w in zip(prints, who) if p is not None and w == 1], axis=0)
         c0 /= np.linalg.norm(c0)
         c1 /= np.linalg.norm(c1)
         idx = 0
@@ -1219,7 +1245,35 @@ def check():
     import numpy as np
     one, two = np.eye(8)[0], np.eye(8)[1]
     assert two_voices([two, two, two, one, one, one, two, one]) == [0, 0, 0, 1, 1, 1, 0, 1]
-    assert two_voices([one] * 9) is None and two_voices([one] * 11 + [two]) is None and two_voices([one, two]) is None
+    assert two_voices([one] * 9) is None and two_voices([one, two]) is None and two_voices([one, two], force=True) is None
+    assert two_voices([one] * 9, force=True) is None  # all the same: no two groups, even when forced
+    close = np.array([[1, 0]] * 4 + [[1, 1e-4]] * 4, dtype=np.float32)  # nearly equal float32 prints stay apart
+    close /= np.linalg.norm(close, axis=1, keepdims=True)
+    assert two_voices(list(close), force=True) == [0, 0, 0, 0, 1, 1, 1, 1]
+    guest = [one] * 9 + [two] + [one] * 8 + [two, one]  # a guest with 2 lines out of 20 is found
+    assert two_voices(guest) == [int(p is two) for p in guest]
+    rng = np.random.default_rng(1)
+    solo = [v / np.linalg.norm(v) for v in rng.normal(0, 0.15, (20, 8)) + one]  # one singer, louder and softer lines
+    assert two_voices(solo) is None and len(set(two_voices(solo, force=True))) == 2
+    near = (0.8 * one + 0.6 * two)  # unlike groups, but too alike or too small to split unless the host asked
+    for prints in ([one, near] * 5, [one] * 24 + [two]):
+        assert two_voices(prints) is None and two_voices(prints, force=True) == [int(p is not one) for p in prints]
+    # Every line of the first singer (forced, as their voice is near the second's) is flagged and sounds like both,
+    # but marking them both would leave that singer no line of their own, so they stay theirs. The second singer has
+    # lines of their own, so their flagged line, which sounds like both, is both. The last line is too short to tell.
+    toward = (0.4 * one + two) / np.linalg.norm(0.4 * one + two)
+    prints = [near, two, two, two, near, two, two, near, toward, None]
+    together = [True, False, False, False, True, False, False, True, True, False]
+    assert who_sings(prints, together, force=True) == [0, 1, 1, 1, 0, 1, 1, 0, 2, 0]
+    # The first line is flagged and sounds like both, so voice 0 is whoever sings first on their own.
+    mid = (one + two) / np.sqrt(2)
+    assert who_sings([mid, two, two, one, one, two, one, two], [True] + [False] * 7) == [2, 0, 0, 1, 1, 0, 1, 0]
+    # Lines too short to tell: after singer 1 and a shared line, an unflagged one is singer 1's, and a flagged one is both.
+    prints = [mid, two, two, one, one, two, one, two, one, mid, None, None]
+    together = [True] + [False] * 8 + [True, False, True]
+    assert who_sings(prints, together) == [2, 0, 0, 1, 1, 0, 1, 0, 1, 2, 1, 2]
+    # A flagged line that clearly sounds like one singer keeps that singer.
+    assert who_sings([one, two, two, one, one, two, one, two], [True] + [False] * 7) == [0, 1, 1, 0, 0, 1, 0, 1]
     # The first voice sings both lines, and the second only joins in on the second line.
     noise = np.random.default_rng(0).normal(0, 0.1, (2, 100000))
     noise[1, :50000] = 0
