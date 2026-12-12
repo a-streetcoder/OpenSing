@@ -362,9 +362,24 @@ try {
   admin.send({ type: 'remove', qid: admin.state.queue.find((q) => q.song === KEEP).qid });
   await until(() => !admin.state.queue.some((q) => q.song === KEEP), 'taken out once more');
   assert.equal(admin.state.wishes.find((w) => w.song === KEEP).job.duet, true, 'and the host asked for it as a duet, which is kept');
-  newer.send({ type: 'done', id: KEEP, title: 'Kept', artist: 'Store', duration: 10, lyrics: 'aligned', stats: { models: ['new.ckpt'] } });
+  newer.send({ type: 'done', id: KEEP, title: 'Kept', artist: 'Store', duration: 10, lyrics: 'aligned', stats: { models: ['new.ckpt'], duet: true } });
   await until(async () => (await songsNow()).find((x) => x.id === KEEP)?.stats.models[0] === 'new.ckpt', 'and the new one replaces it');
   assert.notEqual((await songsNow()).find((x) => x.id === KEEP).made_at, '2026-01-02 03:04:05', 'made now');
+  const chosen = async () => (await songsNow()).find((x) => x.id === KEEP).stats.forced_duet;
+  assert.equal(await chosen(), true, 'the host’s duet choice is kept with the song');
+  await until(() => !admin.state.wishes.some((w) => w.song === KEEP && w.job), 'no longer being made');
+  // An update with no job (a timing recheck) keeps the choice.
+  newer.send({ type: 'done', id: KEEP, title: 'Kept', artist: 'Store', duration: 10, lyrics: 'aligned', stats: { models: ['re.ckpt'], duet: true } });
+  await until(async () => (await songsNow()).find((x) => x.id === KEEP)?.stats.models[0] === 're.ckpt', 'rechecked');
+  assert.equal(await chosen(), true, 'a recheck keeps the host’s choice');
+  // A plain Make again remembers it, rather than looking for two singers afresh.
+  admin.send({ type: 'remake', id: KEEP });
+  await until(() => admin.state.wishes.find((w) => w.song === KEEP)?.job, 'made again once more');
+  assert.equal(admin.state.wishes.find((w) => w.song === KEEP).job.duet, true, 'still as a duet');
+  // This time the two singers can't be told apart: the choice isn't kept, so the next Make again looks afresh.
+  newer.send({ type: 'done', id: KEEP, title: 'Kept', artist: 'Store', duration: 10, lyrics: 'aligned', stats: { models: ['new.ckpt'], credited_duet: true } });
+  await until(() => !admin.state.wishes.some((w) => w.song === KEEP && w.job), 'done again');
+  assert.equal(await chosen(), undefined, 'a duet that couldn’t be split isn’t kept as the choice');
   admin.send({ type: 'deleteSong', id: KEEP });
   await until(() => newer.log.some((m) => m.type === 'event' && m.name === 'song_removed' && m.data.id === KEEP), 'add-ons are told a song was deleted');
   assert.ok(!(await songsNow()).some((x) => x.id === KEEP), 'and it is gone from the library');
