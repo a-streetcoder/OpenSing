@@ -935,9 +935,11 @@ export class Party extends DurableObject {
       // Made again from its original recording, with what this OpenSing makes songs with now. It stays playable meanwhile.
       const row = await this.env.DB.prepare('SELECT title, artist, stats FROM songs WHERE id = ?').bind(m.id).first();
       if (!row) return;
-      let prevStats = {};
-      try { prevStats = JSON.parse(row.stats || '{}'); } catch { /* none */ }
-      const duet = typeof m.duet === 'boolean' ? m.duet : (prevStats.forced_duet === true || prevStats.duet === true ? true : undefined);
+      let was = {};
+      try { was = JSON.parse(row.stats || '{}'); } catch { /* none */ }
+      // What the host chose last time, duet or single singer, holds until they choose again. A duet this computer
+      // found by itself isn't a choice: it is looked for again.
+      const duet = typeof m.duet === 'boolean' ? m.duet : was.forced_duet;
       s.wishes = [...s.wishes.filter((w) => w.song !== m.id), { song: m.id, title: row.title, artist: row.artist }];
       s.jobs[m.id] = { stage: 'waiting', remake: true, ...(typeof duet === 'boolean' && { duet }) };
       this.commit();
@@ -1096,8 +1098,15 @@ export class Party extends DurableObject {
       const artist = clean(m.artist, 100);
       // One that a store brought says when it was made; one made here was made now.
       const made = typeof m.made_at === 'string' && /^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d$/.test(m.made_at) ? m.made_at : null;
-      const savedStats = { ...(m.stats ?? {}), ...(job?.duet === true && { forced_duet: true }) };
-      if (job?.duet === false) delete savedStats.forced_duet;
+      // The host's choice is kept with the song, for the next Make again (true: a duet, false: one singer). A duet that
+      // couldn't be split isn't kept, so the next Make again looks again. An update with no job (a timing recheck, a
+      // store) keeps what was chosen before.
+      let chose = job?.duet === false || (job?.duet === true && m.stats?.duet === true) ? job.duet : undefined;
+      if (!job) {
+        const old = await this.env.DB.prepare('SELECT stats FROM songs WHERE id = ?').bind(m.id).first();
+        try { chose = JSON.parse(old?.stats || '{}').forced_duet; } catch { /* none */ }
+      }
+      const savedStats = { ...(m.stats ?? {}), forced_duet: typeof chose === 'boolean' ? chose : undefined }; // undefined isn't saved
       await this.env.DB.prepare(
         `INSERT OR REPLACE INTO songs (id, title, artist, duration, lyrics, stats, made_at) VALUES (?, ?, ?, ?, ?, ?, ${made ? '?' : 'CURRENT_TIMESTAMP'})`,
       )
