@@ -159,8 +159,9 @@ def has_kernels(capability, archs):
         return True
     for arch in archs:
         kind, _, digits = arch.partition("_")
-        only = digits[-1:].isalpha()  # sm_90a, sm_100f: made for that exact card, nothing else
-        digits = digits[:-1] if only else digits
+        suffix = digits[-1:] if digits[-1:].isalpha() else ""
+        only = suffix == "a"  # sm_90a: made for that exact card; sm_100f: for its family, like a plain sm_100
+        digits = digits[:-1] if suffix else digits
         if len(digits) < 2 or not digits.isdigit():  # sm_52, sm_120, compute_52, or it's not one of them
             continue
         built = int(digits[:-1]), int(digits[-1])  # the last digit is the small version: sm_120 is 12.0
@@ -168,7 +169,7 @@ def has_kernels(capability, archs):
             if built == capability:
                 return True
             continue
-        if kind == "sm" and built <= capability and built[0] == capability[0]:
+        if (kind == "sm" or suffix == "f") and built <= capability and built[0] == capability[0]:
             return True
         if kind == "compute" and built <= capability:
             return True
@@ -183,14 +184,14 @@ def gpu():
     import torch
     if torch.cuda.is_available():
         capability, archs = torch.cuda.get_device_capability(), torch.cuda.get_arch_list()
-        if has_kernels(capability, archs):
+        if torch.version.hip or has_kernels(capability, archs):  # an AMD build lists gfx targets: trust it, as before
             return "cuda"
         card = "sm_%d%d" % capability
         if card not in _told:
             _told.add(card)
             logging.warning("%s needs %s kernels and this build of torch has %s, so songs are made on the processor: "
                             "hours for each of them. A torch build with %s kernels takes minutes.",
-                            torch.cuda.get_device_name(0), card, ", ".join(archs) or "none", card)
+                            torch.cuda.get_device_name(), card, ", ".join(archs) or "none", card)
     return "mps" if torch.backends.mps.is_available() else "cpu"
 
 
@@ -1228,6 +1229,7 @@ def check():
     assert has_kernels((12, 0), ["sm_75", "sm_80", "sm_90", "sm_100", "sm_120"]), "three digits: sm_120 is 12.0"
     assert has_kernels((10, 0), ["sm_100"]) and has_kernels((9, 0), ["sm_90a"])
     assert not has_kernels((12, 0), ["sm_90a", "compute_90a"]) and not has_kernels((10, 3), ["sm_100a"]), "exact card only"
+    assert has_kernels((10, 3), ["sm_100f"]) and not has_kernels((12, 0), ["sm_100f"]), "a family runs on its own family"
     assert not has_kernels((12, 0), ["sm_61", "sm_70", "sm_75", "sm_80", "sm_86", "sm_90"]), "12.6 on a 50 series"
     assert tidy("Adele - Someone Like You (Official Music Video)") == "Adele - Someone Like You"
     assert tidy("Eagles - Hotel California (Live) [Official Video]") == "Eagles - Hotel California (Live)"
