@@ -151,16 +151,18 @@ def separate(wav, model, folder):
 
 def has_kernels(capability, archs):
     """Whether a build of torch that lists these kernels can run this card at all. torch.cuda.is_available() says yes
-    for cards it has none for: the CUDA 12.x builds dropped Maxwell and Pascal (sm_52, sm_61), and there the first
-    tensor fails with "CUDA error: no kernel image is available for execution on the device". Kernels of a lower small
-    version of their own major version run too (sm_50 on a sm_52 card), and PTX runs on anything not older than it."""
+    for cards it has none for: the CUDA 12.6 build we ship starts at Pascal (sm_61) and stops at Hopper (sm_90), so
+    Maxwell (sm_52) and Blackwell (sm_100, sm_120) cards fail the first tensor with "CUDA error: no kernel image is
+    available for execution on the device". Kernels of a lower small version of their own major version run too
+    (sm_50 on a sm_52 card), and PTX runs on anything not older than it."""
     if not archs:  # a build that doesn't say what it has: nothing to go by, so trust it, as before
         return True
     for arch in archs:
         kind, _, digits = arch.partition("_")
-        if len(digits) != 2 or not digits.isdigit():  # sm_52, compute_52: two digits, or it's not one of them
+        digits = digits.rstrip("abcdefghijklmnopqrstuvwxyz")  # sm_90a: kernels for that card only, still a 9.0
+        if len(digits) < 2 or not digits.isdigit():  # sm_52, sm_120, compute_52, or it's not one of them
             continue
-        built = int(digits[0]), int(digits[1])
+        built = int(digits[:-1]), int(digits[-1])  # the last digit is the small version: sm_120 is 12.0
         if kind == "sm" and built <= capability and built[0] == capability[0]:
             return True
         if kind == "compute" and built <= capability:
@@ -1218,6 +1220,9 @@ def check():
     assert not has_kernels((7, 5), ["sm_80", "sm_90"]), "a newer major version doesn't run backwards"
     assert not has_kernels((5, 2), ["compute_70"]), "PTX is compiled for its own version or newer"
     assert has_kernels((7, 5), ["compute_70"]) and has_kernels((9, 0), []), "a build that doesn't say what it has"
+    assert has_kernels((12, 0), ["sm_75", "sm_80", "sm_90", "sm_100", "sm_120"]), "three digits: sm_120 is 12.0"
+    assert has_kernels((10, 0), ["sm_100"]) and has_kernels((9, 0), ["sm_90a"])
+    assert not has_kernels((12, 0), ["sm_61", "sm_70", "sm_75", "sm_80", "sm_86", "sm_90"]), "12.6 on a 50 series"
     assert tidy("Adele - Someone Like You (Official Music Video)") == "Adele - Someone Like You"
     assert tidy("Eagles - Hotel California (Live) [Official Video]") == "Eagles - Hotel California (Live)"
     assert norm("Livin’ On A Prayer!") == "livin on a prayer"
