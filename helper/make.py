@@ -159,10 +159,15 @@ def has_kernels(capability, archs):
         return True
     for arch in archs:
         kind, _, digits = arch.partition("_")
-        digits = digits.rstrip("abcdefghijklmnopqrstuvwxyz")  # sm_90a: kernels for that card only, still a 9.0
+        only = digits[-1:].isalpha()  # sm_90a, sm_100f: made for that exact card, nothing else
+        digits = digits[:-1] if only else digits
         if len(digits) < 2 or not digits.isdigit():  # sm_52, sm_120, compute_52, or it's not one of them
             continue
         built = int(digits[:-1]), int(digits[-1])  # the last digit is the small version: sm_120 is 12.0
+        if only:
+            if built == capability:
+                return True
+            continue
         if kind == "sm" and built <= capability and built[0] == capability[0]:
             return True
         if kind == "compute" and built <= capability:
@@ -1222,6 +1227,7 @@ def check():
     assert has_kernels((7, 5), ["compute_70"]) and has_kernels((9, 0), []), "a build that doesn't say what it has"
     assert has_kernels((12, 0), ["sm_75", "sm_80", "sm_90", "sm_100", "sm_120"]), "three digits: sm_120 is 12.0"
     assert has_kernels((10, 0), ["sm_100"]) and has_kernels((9, 0), ["sm_90a"])
+    assert not has_kernels((12, 0), ["sm_90a", "compute_90a"]) and not has_kernels((10, 3), ["sm_100a"]), "exact card only"
     assert not has_kernels((12, 0), ["sm_61", "sm_70", "sm_75", "sm_80", "sm_86", "sm_90"]), "12.6 on a 50 series"
     assert tidy("Adele - Someone Like You (Official Music Video)") == "Adele - Someone Like You"
     assert tidy("Eagles - Hotel California (Live) [Official Video]") == "Eagles - Hotel California (Live)"
