@@ -125,6 +125,7 @@ _separator = {"name": None, "sep": None}
 
 def separate(wav, model, folder):
     """Writes vocals.wav in folder. The model stays loaded for the next song."""
+    import torch
     from audio_separator.separator import Separator
     if _separator["name"] != model:
         _separator.update(name=None, sep=None)
@@ -135,6 +136,10 @@ def separate(wav, model, folder):
                         use_autocast=True,
                         mdxc_params={"segment_size": 256, "override_model_segment_size": False, "batch_size": 1,
                                      "overlap": OVERLAP, "pitch_shift": 0})
+        if gpu() != "cuda" and sep.torch_device.type == "cuda":
+            # audio_separator goes by torch.cuda.is_available() alone, so on a card this torch has no kernels for it
+            # would fail the first split. It takes the device from this, so put it where the rest of the helper goes.
+            sep.torch_device = torch.device("cpu")
         sep.load_model(model_filename=model)
         _separator.update(name=model, sep=sep)
     sep = _separator["sep"]
@@ -144,11 +149,41 @@ def separate(wav, model, folder):
     sep.separate(str(wav), custom_output_names={"Vocals": "vocals", "vocals": "vocals"})
 
 
+def has_kernels(capability, archs):
+    """Whether a build of torch that lists these kernels can run this card at all. torch.cuda.is_available() says yes
+    for cards it has none for: the CUDA 12.x builds dropped Maxwell and Pascal (sm_52, sm_61), and there the first
+    tensor fails with "CUDA error: no kernel image is available for execution on the device". Kernels of a lower small
+    version of their own major version run too (sm_50 on a sm_52 card), and PTX runs on anything not older than it."""
+    if not archs:  # a build that doesn't say what it has: nothing to go by, so trust it, as before
+        return True
+    for arch in archs:
+        kind, _, digits = arch.partition("_")
+        if len(digits) != 2 or not digits.isdigit():  # sm_52, compute_52: two digits, or it's not one of them
+            continue
+        built = int(digits[0]), int(digits[1])
+        if kind == "sm" and built <= capability and built[0] == capability[0]:
+            return True
+        if kind == "compute" and built <= capability:
+            return True
+    return False
+
+
+_told = set()  # the cards the log has already complained about, so it complains once a run
+
+
 def gpu():
     """NVIDIA first, then Apple's GPU (Metal), then the processor."""
     import torch
     if torch.cuda.is_available():
-        return "cuda"
+        capability, archs = torch.cuda.get_device_capability(), torch.cuda.get_arch_list()
+        if has_kernels(capability, archs):
+            return "cuda"
+        card = "sm_%d%d" % capability
+        if card not in _told:
+            _told.add(card)
+            logging.warning("%s needs %s kernels and this build of torch has %s, so songs are made on the processor: "
+                            "hours for each of them. A torch build with %s kernels takes minutes.",
+                            torch.cuda.get_device_name(0), card, ", ".join(archs) or "none", card)
     return "mps" if torch.backends.mps.is_available() else "cpu"
 
 
@@ -1176,6 +1211,13 @@ def check():
     assert len(singers_of({"artists": ["2Pac, Roger Troutman, Dr. Dre"]})) == 3, "a group is still timed on every voice"
     for two in ["Lea Salonga, Brad Kane, Disney", "Mandy Moore, Zachary Levi, Disney", "Lady Gaga, Bradley Cooper"]:
         assert is_duet({"artists": [two]}), two
+    # A card this build of torch has no kernels for must not be used, whatever torch.cuda.is_available() says.
+    assert not has_kernels((5, 2), ["sm_61", "sm_70", "sm_75", "sm_80", "sm_86", "sm_90"])  # the CUDA 12.6 builds
+    assert has_kernels((5, 2), ["sm_37", "sm_50", "sm_60", "sm_61", "sm_70", "sm_90", "compute_37"])  # CUDA 11.8
+    assert has_kernels((6, 1), ["sm_60", "sm_70"]) and has_kernels((8, 9), ["sm_80", "sm_86"])
+    assert not has_kernels((7, 5), ["sm_80", "sm_90"]), "a newer major version doesn't run backwards"
+    assert not has_kernels((5, 2), ["compute_70"]), "PTX is compiled for its own version or newer"
+    assert has_kernels((7, 5), ["compute_70"]) and has_kernels((9, 0), []), "a build that doesn't say what it has"
     assert tidy("Adele - Someone Like You (Official Music Video)") == "Adele - Someone Like You"
     assert tidy("Eagles - Hotel California (Live) [Official Video]") == "Eagles - Hotel California (Live)"
     assert norm("Livin’ On A Prayer!") == "livin on a prayer"
