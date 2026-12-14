@@ -11,7 +11,7 @@
 <p align="center"><b><a href="https://opensing.app">opensing.app</a></b></p>
 
 <p align="center">
-  <a href="https://opensing.app"><img src="site/poster.jpg" width="820" alt="Two friends singing a duet at a party. Watch the 60-second video on opensing.app."></a>
+  <a href="https://opensing.app"><img src="docs/images/opensing-banner.png" width="820" alt="OpenSing. Open source. Open mic. Priya and Dave sing into bananas while Milo and Bea use microphones. Banana’s sold separately."></a>
   <br><a href="https://opensing.app">▶ Watch the 60-second video</a>
 </p>
 
