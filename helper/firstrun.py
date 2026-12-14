@@ -148,7 +148,7 @@ def needs_cuda_upgrade():
             cwd=HERE, capture_output=True, text=True, timeout=30,
             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
         )
-        return r.returncode == 0 and r.stdout.strip() == "upgrade"
+        return r.returncode != 0 or r.stdout.strip() == "upgrade"
     except (OSError, subprocess.SubprocessError):
         return False
 
@@ -164,7 +164,7 @@ def requirements_file(platform=sys.platform, caps=None):
     return HERE / "requirements.txt"
 
 
-def install_packages():
+def install_packages(upgrading=False):
     """pip, with progress. Mac, Blackwell NVIDIA, and older cards need different PyTorch builds."""
     mac = sys.platform == "darwin"
     runs = [["-r", requirements_file()]]
@@ -181,7 +181,8 @@ def install_packages():
             elif m := re.match(r"Progress (\d+) of (\d+)", line):
                 say(stage="packages", text=f"Downloading {name}", done=int(m[1]), total=int(m[2]))
             elif line.startswith("Installing collected packages"):
-                say(stage="packages", text="Installing the packages. This takes a few minutes")
+                say(stage="packages", text="Updating PyTorch for your graphics card. This takes a few minutes" if upgrading
+                    else "Installing the packages. This takes a few minutes")
         if p.wait():
             raise RuntimeError("Installing the packages failed:\n" + "\n".join(tail))
 
@@ -316,13 +317,17 @@ if __name__ == "__main__":
     if "--check" in sys.argv:
         check()
     elif "--status" in sys.argv:
-        say(ready=not missing_packages() and not missing_files() and not old_files(), packages=missing_packages(),
+        missing = missing_packages()
+        say(ready=not missing and not missing_files() and not old_files(), packages=missing,
             files=[f[0] for f in missing_files()])
     else:
         try:
-            if missing_packages():
-                say(stage="packages", text="Getting ready to install the packages")
-                install_packages()
+            missing = missing_packages()
+            if missing:
+                upgrading = importlib.util.find_spec("torch") is not None and "torch" in missing
+                say(stage="packages", text="Updating PyTorch for your graphics card" if upgrading
+                    else "Getting ready to install the packages")
+                install_packages(upgrading=upgrading)
             download_models()
             say(ready=True)
         except Exception as e:  # shown on the setup screen, with Try again
