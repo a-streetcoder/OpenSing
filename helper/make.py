@@ -120,28 +120,29 @@ def ffmpeg(*args):
         raise SongError("Couldn't read that audio file")
 
 
-_separator = {"name": None, "sep": None}
+_separator = {"name": None, "overlap": None, "sep": None}
 
 
-def separate(wav, model, folder):
+def separate(wav, model, folder, overlap=None):
     """Writes vocals.wav in folder. The model stays loaded for the next song."""
     import torch
     from audio_separator.separator import Separator
-    if _separator["name"] != model:
-        _separator.update(name=None, sep=None)
+    ov = overlap if isinstance(overlap, int) and overlap in (2, 4) else OVERLAP
+    if _separator["name"] != model or _separator["overlap"] != ov:
+        _separator.update(name=None, overlap=None, sep=None)
         free_gpu()
         # normalization 1.0: don't change the stem's volume, because we subtract it from the song.
         sep = Separator(log_level=logging.WARNING, model_file_dir=str(MODELS), output_dir=str(folder),
                         output_format="WAV", output_single_stem="Vocals", normalization_threshold=1.0,
                         use_autocast=True,
                         mdxc_params={"segment_size": 256, "override_model_segment_size": False, "batch_size": 1,
-                                     "overlap": OVERLAP, "pitch_shift": 0})
+                                     "overlap": ov, "pitch_shift": 0})
         if gpu() != "cuda" and sep.torch_device.type == "cuda":
             # audio_separator goes by torch.cuda.is_available() alone, so on a card this torch has no kernels for it
             # would fail the first split. It takes the device from this, so put it where the rest of the helper goes.
             sep.torch_device = torch.device("cpu")
         sep.load_model(model_filename=model)
-        _separator.update(name=model, sep=sep)
+        _separator.update(name=model, overlap=ov, sep=sep)
     sep = _separator["sep"]
     sep.output_dir = str(folder)
     if sep.model_instance:
@@ -205,7 +206,7 @@ def free_gpu():
         torch.mps.empty_cache()
 
 
-def split(wav, folder, progress):
+def split(wav, folder, progress, overlap=None, two_pass=False):
     """Writes backing.wav (only music), lead.wav (the lead singer) and bvox.wav (backing vocals: the other voices),
     which together add up to the original, and voices.wav (every voice) for timing a duet and telling its singers apart.
 
@@ -214,9 +215,9 @@ def split(wav, folder, progress):
     import soundfile as sf
     mix, rate = sf.read(wav, dtype="float32", always_2d=True)
 
-    def stem(model, message):
+    def stem(model, message, source=wav):
         progress(message)
-        separate(wav, model, folder)
+        separate(source, model, folder, overlap=overlap)
         out, out_rate = sf.read(folder / "vocals.wav", dtype="float32", always_2d=True)
         if out_rate != rate:
             raise SongError("The vocal track came back at the wrong sample rate")
@@ -225,11 +226,23 @@ def split(wav, folder, progress):
         return out
 
     voices = stem(VOCALS, "Separating all the voices")
+    n = min(len(mix), len(voices))
+    backing = mix[:n] - voices[:n]
+    if two_pass:
+        pass1 = folder / "backing_pass1.wav"
+        try:
+            sf.write(pass1, backing, rate, subtype="FLOAT")
+            residual = stem(VOCALS, "Removing residual vocals", source=pass1)
+        finally:
+            (folder / "vocals.wav").unlink(missing_ok=True)
+            pass1.unlink(missing_ok=True)
+        n = min(n, len(residual))
+        backing = backing[:n] - residual[:n]
     lead = stem(KARAOKE, "Separating the lead vocal")
     (folder / "vocals.wav").unlink()
-    n = min(len(mix), len(voices), len(lead))
-    mix, voices, lead = mix[:n], voices[:n], lead[:n]
-    tracks = {"backing": mix - voices, "lead": lead, "bvox": voices - lead, "voices": voices}
+    n = min(n, len(lead))
+    backing, voices, lead = backing[:n], voices[:n], lead[:n]
+    tracks = {"backing": backing, "lead": lead, "bvox": voices - lead, "voices": voices}
     # One shared gain keeps the tracks in balance and stops clipping.
     gain = 0.98 / max(0.98, *(float(np.abs(t).max()) for t in tracks.values()))
     for name, t in tracks.items():
@@ -1083,7 +1096,7 @@ def mark_duet(all_wav, lines, force=False):
 
 # ---------- everything together ----------
 
-def make(folder, progress, original, info=None, title="", artist="", duet=None, words=None):
+def make(folder, progress, original, info=None, title="", artist="", overlap=None, two_pass=False, duet=None, words=None):
     """Makes one song in folder from the audio file original. info is the banana's details for it (banana.download), or
     None for an uploaded file, named title and artist. words, if given, are its lines (timed the LRC way or not), and
     then they aren't looked for. Returns its details, or raises SongError. Never picks a banana itself; the only internet
@@ -1113,7 +1126,7 @@ def make(folder, progress, original, info=None, title="", artist="", duet=None, 
     # Any song with more than one singer is timed on every voice. Only two singers are told apart.
     every_voice = duet is not False and (force_duet or len(singers_of(credited)) > 1)
     duet = duet is not False and (force_duet or is_duet(credited))
-    duration = split(wav, folder, progress)
+    duration = split(wav, folder, progress, overlap=overlap, two_pass=two_pass)
     lap("separate")
 
     if words:  # handed over with the audio, by an add-on's file type
@@ -1219,6 +1232,24 @@ def check():
     assert len(singers_of({"artists": ["2Pac, Roger Troutman, Dr. Dre"]})) == 3, "a group is still timed on every voice"
     for two in ["Lea Salonga, Brad Kane, Disney", "Mandy Moore, Zachary Levi, Disney", "Lady Gaga, Bradley Cooper"]:
         assert is_duet({"artists": [two]}), two
+    # split(..., two_pass=True) runs residual VOCALS before KARAOKE, forwards overlap, and cleans up temp files.
+    import soundfile as sf, tempfile
+    calls, real_sep = [], globals()["separate"]
+    try:
+        def fake_sep(wav, model, folder, overlap=None):
+            calls.append((model, overlap))
+            data, sr = sf.read(wav, dtype="float32", always_2d=True)
+            sf.write(folder / "vocals.wav", data * 0.5, sr, subtype="FLOAT")
+        globals()["separate"] = fake_sep
+        with tempfile.TemporaryDirectory() as td:
+            td = Path(td)
+            sf.write(td / "mix.wav", np.full((1000, 2), 0.4, "float32"), 44100, subtype="FLOAT")
+            globals()["split"](td / "mix.wav", td, lambda msg: None, overlap=4, two_pass=True)
+            assert calls == [(VOCALS, 4), (VOCALS, 4), (KARAOKE, 4)]
+            assert not (td / "backing_pass1.wav").exists() and not (td / "vocals.wav").exists()
+            assert float(np.abs(sf.read(td / "backing.wav", dtype="float32")[0]).max()) < 0.11
+    finally:
+        globals()["separate"] = real_sep
     # A card this build of torch has no kernels for must not be used, whatever torch.cuda.is_available() says.
     assert not has_kernels((5, 2), ["sm_61", "sm_70", "sm_75", "sm_80", "sm_86", "sm_90"])  # the CUDA 12.6 builds
     assert has_kernels((5, 2), ["sm_37", "sm_50", "sm_60", "sm_61", "sm_70", "sm_90", "compute_37"])  # CUDA 11.8
@@ -1375,7 +1406,7 @@ def check():
         Path(path).write_bytes(saved[song, name])
         return Path(path)
 
-    def split(wav, folder, progress):  # no models: each track is the clip itself
+    def split(wav, folder, progress, overlap=None, two_pass=False):  # no models: each track is the clip itself
         for name in ("backing", "lead", "bvox", "voices"):
             shutil.copyfile(wav, folder / f"{name}.wav")
         return 1.0
