@@ -615,7 +615,7 @@ class Addon:
         steps: how to set it up, a line each, shown as a numbered list under "How to set it up", closed until opened.
         Keep note to a sentence or two on what the add-on does. (What a newer OpenSing's card takes and this one
         doesn't know is left out, so an add-on written for the newer one still loads.)
-        status() returns {"text": a line, "values": {field: text}, "hide": [action names], "labels": {action: label},
+        status() returns {"text": a line, "values": {field: text}, "hide": [action or field names], "labels": {action: label},
         "attention": {"text": ..., "action": name}}, all optional. attention is shown when OpenSing opens."""
         fields = list(fields)  # once: a generator would be used up by the check below
         for f in fields:  # its values are checked by name, so a folder or a list without one is the add-on's mistake

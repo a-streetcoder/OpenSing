@@ -139,11 +139,11 @@
       "name": "party-link",
       "title": "Party link",
       "description": "Lets guests join from anywhere, not only your Wi-Fi, through a Cloudflare Worker on your own account.",
-      "version": "0.5.0",
+      "version": "0.5.1",
       "path": "addons/party-link",
       "files": {
-        "addon.json": "92f6e0a3774da01523846927727715c78cd6c567fa8a644cbbcccb71d9854c0d",
-        "addon.py": "eff1fd18755f7b793ae1e6bc1311376fad03de4776d60a7d2fb1f6b38cbe3c98",
+        "addon.json": "c97c15e3248d2117f3c5514a83d628657bcddc0ad16f45d131da627d42529535",
+        "addon.py": "6a73824a200be25b009c2d2c29afaaba117ee1161b0d877adfbd6e641d9f9de7",
         "worker.js": "200b7e831a447bd31fbe89cac47f64d90f1d944ac17d09cea890e5b5e655d8cd"
       }
     },

@@ -735,7 +735,7 @@ under the card which field and why, your action isn't run, and what they typed s
 |---|---|
 | `text` | The line under the note. |
 | `values` | `{field: text}` to fill the fields with. |
-| `hide` | Names of actions to leave out for now. |
+| `hide` | Names of actions, or of fields, to leave out for now. (Fields since 0.2.7; an older app hides only actions.) |
 | `labels` | `{action: label}` to rename a button for now. |
 | `attention` | `{"text": ..., "action": name}`: shown in a box when OpenSing opens, with that action's button. For "you need to sign in again". |
 

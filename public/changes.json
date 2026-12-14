@@ -12,11 +12,13 @@
       "Updating on Windows works on computers where it said the download wasn’t signed.",
       "Duets: where both sing together, each singer now has their own part, and their own slider. Make a duet again to give it these parts.",
       "Make again can treat a song as a duet or as one singer.",
+      "Songs from your music folder tagged with two singers, like “A feat. B”, are made as duets.",
       "Karaoke discs (CD+G) play smoothly on the TV and when casting.",
       "The lead vocal slider is hidden for songs that have no separate vocal.",
       "Sliders on a phone don’t move when you scroll past them.",
       "Settings explain each control when you hover over it.",
       "A sound card that won’t start says so, and the microphones go back to the one that worked.",
+      "While a song is sung, add-on messages on the TV sit in one line below the words, never over them.",
       "Add-ons can now bring sound cards, microphones, an effect for all the voices together, and new kinds of song file."
     ],
     "thanks": [

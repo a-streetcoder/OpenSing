@@ -77,18 +77,26 @@ def singers_of(info):
         roles.setdefault(norm(people), []).append(role)
     names = []
     for a in artists_of(info):
-        # Some tracks put every singer in one name. One act can have commas too, such as "Earth, Wind & Fire".
-        names += [a] if re.search(r"&|\band\b|, the\b", a, re.I) else a.split(", ")
+        # Some tracks put every singer in one name. One act can have commas too, such as "Earth, Wind & Fire",
+        # and so can one person, such as "Ray Parker, Jr.".
+        names += [a] if re.search(r"&|\band\b|, the\b", a, re.I) else re.split(r", (?!(?:jr|sr|ii|iii)\.?(?:,|$))", a, flags=re.I)
+    keys = [norm(name) for name in names]
     singers = []
-    for name in names:
-        key = norm(name)
+    for key in keys:
         mine = roles.get(key, [])
-        studio = re.fullmatch(r"disney|.* cast", key)
+        studio = key == "disney" or re.search(r"\b(cast|chorus|choir|ensemble|company|orchestra|coro|cori|students|motion picture)\b", key)
         behind = singers and mine and all(re.fullmatch(r"(\w+ )?(producer|engineer)", r.strip(), re.I) for r in mine)
         again = any(f"{key} ".startswith(f"{s} ") or f"{s} ".startswith(f"{key} ") for s in singers)  # such as a short and a full name
-        if key and not (studio or behind or again):
+        if key and not (studio or behind or again or joined(key, keys)):
             singers.append(key)
     return singers
+
+
+def joined(key, keys):
+    """Whether a one-word name is other names in the same credit run together, such as "MinaCelentano" next to
+    "Adriano Celentano" and "Mina"."""
+    words = {w for k in keys if k != key for w in k.split()}
+    return " " not in key and bool(words) and bool(re.fullmatch(f"(?:{'|'.join(map(re.escape, words))}){{2,}}", key))
 
 
 def tagged(artist):
@@ -97,8 +105,9 @@ def tagged(artist):
 
 
 def is_duet(info):
-    """More than one credited singer. Known before the voices are separated, unlike who sings each line."""
-    return len(singers_of(info)) > 1
+    """Exactly two credited singers: three or more is a group number, and two colours can't be right for it. Known
+    before the voices are separated, unlike who sings each line."""
+    return len(singers_of(info)) == 2
 
 
 # ---------- audio ----------
@@ -116,6 +125,7 @@ _separator = {"name": None, "sep": None}
 
 def separate(wav, model, folder):
     """Writes vocals.wav in folder. The model stays loaded for the next song."""
+    import torch
     from audio_separator.separator import Separator
     if _separator["name"] != model:
         _separator.update(name=None, sep=None)
@@ -126,6 +136,10 @@ def separate(wav, model, folder):
                         use_autocast=True,
                         mdxc_params={"segment_size": 256, "override_model_segment_size": False, "batch_size": 1,
                                      "overlap": OVERLAP, "pitch_shift": 0})
+        if gpu() != "cuda" and sep.torch_device.type == "cuda":
+            # audio_separator goes by torch.cuda.is_available() alone, so on a card this torch has no kernels for it
+            # would fail the first split. It takes the device from this, so put it where the rest of the helper goes.
+            sep.torch_device = torch.device("cpu")
         sep.load_model(model_filename=model)
         _separator.update(name=model, sep=sep)
     sep = _separator["sep"]
@@ -135,11 +149,49 @@ def separate(wav, model, folder):
     sep.separate(str(wav), custom_output_names={"Vocals": "vocals", "vocals": "vocals"})
 
 
+def has_kernels(capability, archs):
+    """Whether a build of torch that lists these kernels can run this card at all. torch.cuda.is_available() says yes
+    for cards it has none for: the CUDA 12.6 build we ship starts at Pascal (sm_61) and stops at Hopper (sm_90), so
+    Maxwell (sm_52) and Blackwell (sm_100, sm_120) cards fail the first tensor with "CUDA error: no kernel image is
+    available for execution on the device". Kernels of a lower small version of their own major version run too
+    (sm_50 on a sm_52 card), and PTX runs on anything not older than it."""
+    if not archs:  # a build that doesn't say what it has: nothing to go by, so trust it, as before
+        return True
+    for arch in archs:
+        kind, _, digits = arch.partition("_")
+        suffix = digits[-1:] if digits[-1:].isalpha() else ""
+        only = suffix == "a"  # sm_90a: made for that exact card; sm_100f: for its family, like a plain sm_100
+        digits = digits[:-1] if suffix else digits
+        if len(digits) < 2 or not digits.isdigit():  # sm_52, sm_120, compute_52, or it's not one of them
+            continue
+        built = int(digits[:-1]), int(digits[-1])  # the last digit is the small version: sm_120 is 12.0
+        if only:
+            if built == capability:
+                return True
+            continue
+        if (kind == "sm" or suffix == "f") and built <= capability and built[0] == capability[0]:
+            return True
+        if kind == "compute" and built <= capability:
+            return True
+    return False
+
+
+_told = set()  # the cards the log has already complained about, so it complains once a run
+
+
 def gpu():
     """NVIDIA first, then Apple's GPU (Metal), then the processor."""
     import torch
     if torch.cuda.is_available():
-        return "cuda"
+        capability, archs = torch.cuda.get_device_capability(), torch.cuda.get_arch_list()
+        if torch.version.hip or has_kernels(capability, archs):  # an AMD build lists gfx targets: trust it, as before
+            return "cuda"
+        card = "sm_%d%d" % capability
+        if card not in _told:
+            _told.add(card)
+            logging.warning("%s needs %s kernels and this build of torch has %s, so songs are made on the processor: "
+                            "hours for each of them. A torch build with %s kernels takes minutes.",
+                            torch.cuda.get_device_name(), card, ", ".join(archs) or "none", card)
     return "mps" if torch.backends.mps.is_available() else "cpu"
 
 
@@ -731,40 +783,80 @@ def time_song(lead_wav, mix_wav, hit, exact, duration):
 
 # ---------- duets ----------
 
-def two_voices(prints, max_sim=0.4):
-    """prints: one voiceprint per line -> [0 or 1], or None unless there are clearly two voices.
+def ward_two(e):
+    """Rows of e -> [group of each row]: joins the two closest groups (Ward linkage) until two groups are left.
 
-    Voice 0 is whoever sings first."""
+    The same groups as scipy's fcluster(linkage(e, "ward"), 2, "maxclust"), without needing scipy."""
+    import numpy as np
+    e = np.asarray(e, dtype=np.float64)  # float32 prints lose the distance between nearly equal lines
+    n = len(e)
+    d = np.stack([((e - row) ** 2).sum(1) for row in e])  # squared distances, which Ward's update keeps exact
+    np.fill_diagonal(d, np.inf)
+    size, group = np.ones(n), np.arange(n)
+    for _ in range(n - 2):  # ponytail: n³ steps, fine for a few hundred lines
+        i, j = np.unravel_index(d.argmin(), d.shape)
+        ni, nj = size[i], size[j]
+        d[i] = d[:, i] = ((ni + size) * d[i] + (nj + size) * d[j] - size * d[i, j]) / (ni + nj + size)
+        d[i, i] = np.inf
+        d[j] = d[:, j] = np.inf
+        size[i] += nj
+        group[group == j] = i
+    return group
+
+
+def two_voices(prints, force=False):
+    """prints: one voiceprint per line -> [0 or 1], or None unless there are two voices.
+
+    force: the host chose "Make as duet", so it's split whenever there are enough lines. Voice 0 is whoever sings first."""
     import numpy as np
     if len(prints) < 8:
         return None
     e = np.stack(prints)
-    best = None
-    for i in range(len(e)):  # start from every pair of lines and keep the best result, so one odd line can't mislead it
-        for j in range(i):
-            centre = e[[j, i]]
-            for _ in range(20):
-                who = (e @ centre.T).argmax(1)
-                if who.min() == who.max():
-                    break
-                moved = np.stack([e[who == k].mean(0) for k in (0, 1)])
-                moved /= np.linalg.norm(moved, axis=1, keepdims=True)
-                if np.allclose(moved, centre):
-                    break
-                centre = moved
-            fit = float((e @ centre.T).max(1).sum())
-            if who.min() != who.max() and (best is None or fit > best[0]):
-                best = fit, centre
-    if not best:
+    if (e == e[0]).all():
+        return None  # all the same, so there are no two groups
+    group = ward_two(e)
+    who = (group != group[0]).astype(int)
+    if not force:
+        centre = np.stack([e[who == k].mean(0) for k in (0, 1)])
+        centre /= np.linalg.norm(centre, axis=1, keepdims=True)
+        # ponytail: both limits come from 43 songs. A guest with one verse is about 5% of the lines; one singer's
+        # loud and soft lines can make two groups, but their centres stay more alike than two singers'.
+        if np.bincount(who).min() < 0.05 * len(e) or float(centre[0] @ centre[1]) > 0.6:
+            return None
+    return [int(w) for w in who]
+
+
+def who_sings(prints, together, force=False):
+    """One voiceprint (or None if too short) and one "both at once" flag per line -> [0, 1 or 2 per line], or None.
+
+    One singer's hook with their own harmonies is flagged too, so a flagged line is 2 only if it sounds like both
+    singers, and never if that leaves its singer with no line of their own. A flagged line too short to tell is 2.
+    Any other line too short to tell goes to whoever sang alone last."""
+    import numpy as np
+    used = [i for i, p in enumerate(prints) if p is not None]
+    groups = two_voices([prints[i] for i in used], force)
+    if not groups:
         return None
-    centre = best[1]
-    alike = e @ centre.T
-    who = alike.argmax(1)
-    # ponytail: limits chosen from a few songs. Loud, high singing can look like the other voice: Shallow scores 0.44 and
-    # gets its chorus wrong, so it isn't split. Sony's singer-identity model got it right, so try that if this isn't enough.
-    if np.bincount(who, minlength=2).min() < 0.2 * len(e) or float(centre[0] @ centre[1]) > max_sim:
-        return None
-    return [int(w != who[0]) for w in who]
+    e, g = np.stack([prints[i] for i in used]), np.array(groups)
+    c = np.stack([e[g == k].mean(0) for k in (0, 1)])
+    c /= np.linalg.norm(c, axis=1, keepdims=True)
+    # ponytail: chosen on 43 songs, where it kept 76% of the lines really sung together and gave back most one-singer
+    # lines the flag took. Lower keeps fewer shared lines, higher takes more one-singer lines.
+    both = [together[i] and m < 0.45 for i, m in zip(used, np.abs((e @ c.T) @ np.array([1, -1])))]
+    who = [2 if flagged else None for flagged in together]
+    own = {k for k, b in zip(groups, both) if not b}
+    for i, k, b in zip(used, groups, both):
+        if not b or k not in own:
+            who[i] = k
+    if next(who[i] for i in used if who[i] != 2) == 1:  # voice 0 is still whoever sings first on their own
+        who = [{0: 1, 1: 0}.get(w, w) for w in who]
+    last = 0
+    for i, w in enumerate(who):
+        if w is None:
+            who[i] = last
+        elif w != 2:
+            last = w
+    return who
 
 
 def fetch(url, sha256, path):
@@ -926,29 +1018,15 @@ def mark_duet(all_wav, lines, force=False):
         v = net.run(None, {net.get_inputs()[0].name: (f - f.mean(0, keepdim=True))[None].numpy()})[0][0]
         return v / np.linalg.norm(v)
 
-    used, prints = [], []
-    for line, both in zip(lines, together):
-        if both:
-            continue  # two voices at once would blur the difference between the singers
+    prints = []
+    for line in lines:  # "both at once" lines too: one singer's harmonies are flagged as well, and the grouping sorts it out
         pieces = [mono[int(w["t"] * 16000):int(w["e"] * 16000)] for w in line["words"] if not w.get("bg")]
-        sound = torch.cat(pieces) if pieces else mono[:0]
-        vp = voiceprint(sound)
-        if vp is None:
-            continue  # too short to tell
-        used.append(line)
-        prints.append(vp)
-    who = two_voices(prints, max_sim=0.55 if force else 0.4)
+        prints.append(voiceprint(torch.cat(pieces) if pieces else mono[:0]))
+    who = who_sings(prints, together, force)
     if not who:
         return False
-    for line, both in zip(lines, together):
-        if both:
-            line["who"] = 2
-    for line, w in zip(used, who):
+    for line, w in zip(lines, who):
         line["who"] = w
-    last = 0
-    for line in lines:  # a line too short to tell goes to whoever sang alone last
-        if line.setdefault("who", last) != 2:
-            last = line["who"]
     # Align UNMIXX's two separated channels to singer 0 and singer 1, and save them for overlapping (who == 2) lines.
     if any(line.get("who") == 2 for line in lines):
         def energy(ch, who_val):
@@ -963,8 +1041,8 @@ def mark_duet(all_wav, lines, force=False):
         if energy(0, 0) + energy(1, 1) < energy(1, 0) + energy(0, 1):
             unmix = unmix[[1, 0]]
         # UNMIXX can swap channels across silent/instrumental breaks, so align each overlapping (who == 2) block by voiceprint.
-        c0 = np.mean([p for p, w in zip(prints, who) if w == 0], axis=0)
-        c1 = np.mean([p for p, w in zip(prints, who) if w == 1], axis=0)
+        c0 = np.mean([p for p, w in zip(prints, who) if p is not None and w == 0], axis=0)
+        c1 = np.mean([p for p, w in zip(prints, who) if p is not None and w == 1], axis=0)
         c0 /= np.linalg.norm(c0)
         c1 /= np.linalg.norm(c1)
         idx = 0
@@ -1031,8 +1109,10 @@ def make(folder, progress, original, info=None, title="", artist="", duet=None, 
         raise SongError("Songs can be up to 10 minutes long")
     lap("audio")
 
-    force_duet = duet is True
-    duet = False if duet is False else (force_duet or is_duet(info or tagged(artist)))
+    force_duet, credited = duet is True, info or tagged(artist)
+    # Any song with more than one singer is timed on every voice. Only two singers are told apart.
+    every_voice = duet is not False and (force_duet or len(singers_of(credited)) > 1)
+    duet = duet is not False and (force_duet or is_duet(credited))
     duration = split(wav, folder, progress)
     lap("separate")
 
@@ -1046,8 +1126,8 @@ def make(folder, progress, original, info=None, title="", artist="", duet=None, 
     lines, timed, checks = [], "none", {}
     if hit:
         progress("Timing the words")
-        # A duet is timed on every voice, because the karaoke model may miss some of the second singer.
-        lines, timed, checks = time_song(folder / ("voices.wav" if duet else "lead.wav"), wav, hit, exact, duration)
+        # A duet or a group is timed on every voice, because the karaoke model may miss some of the other singers.
+        lines, timed, checks = time_song(folder / ("voices.wav" if every_voice else "lead.wav"), wav, hit, exact, duration)
         lap("timing")
         if duet:
             progress("Finding who sings each line")
@@ -1129,6 +1209,28 @@ def check():
     assert is_duet({"artists": ["Bradley Cooper", "Lady Gaga"], "description": "Producer, Composer Lyricist: Lady Gaga"})
     assert is_duet({"artists": ["Lea Salonga", "Brad Kane", "Disney"], "description": "Producer: Tim Rice"})
     assert is_duet({"artists": ["Kid Rock", "Sheryl Crow"], "description": "Producer: Sheryl Crow\nVocals: Sheryl Crow"})
+    # "Jr." belongs to the name before it, a chorus or cast isn't a singer, and three or more singers aren't a duet.
+    assert not is_duet({"artists": ["Ray Parker, Jr."]}) and is_duet({"artists": ["Ray Parker, Jr., Sheryl Crow"]})
+    for one in ["Cliff Edwards, Disney Studio Chorus", "Donny Osmond, Chorus - Mulan, Disney", "Ilene Woods, Cinderella's Mice Chorus",
+                "Jonathan Groff, Original Broadway Cast of Hamilton", "Ben Platt, Original Broadway Cast of Dear Evan Hansen",
+                "Daveed Diggs, Cast - The Little Mermaid, Disney", "Christina Aguilera, Lil' Kim, Mya, P!nk",
+                "2Pac, Roger Troutman, Dr. Dre", "Al Bano & Romina Power"]:
+        assert not is_duet({"artists": [one]}), one
+    assert len(singers_of({"artists": ["2Pac, Roger Troutman, Dr. Dre"]})) == 3, "a group is still timed on every voice"
+    for two in ["Lea Salonga, Brad Kane, Disney", "Mandy Moore, Zachary Levi, Disney", "Lady Gaga, Bradley Cooper"]:
+        assert is_duet({"artists": [two]}), two
+    # A card this build of torch has no kernels for must not be used, whatever torch.cuda.is_available() says.
+    assert not has_kernels((5, 2), ["sm_61", "sm_70", "sm_75", "sm_80", "sm_86", "sm_90"])  # the CUDA 12.6 builds
+    assert has_kernels((5, 2), ["sm_37", "sm_50", "sm_60", "sm_61", "sm_70", "sm_90", "compute_37"])  # CUDA 11.8
+    assert has_kernels((6, 1), ["sm_60", "sm_70"]) and has_kernels((8, 9), ["sm_80", "sm_86"])
+    assert not has_kernels((7, 5), ["sm_80", "sm_90"]), "a newer major version doesn't run backwards"
+    assert not has_kernels((5, 2), ["compute_70"]), "PTX is compiled for its own version or newer"
+    assert has_kernels((7, 5), ["compute_70"]) and has_kernels((9, 0), []), "a build that doesn't say what it has"
+    assert has_kernels((12, 0), ["sm_75", "sm_80", "sm_90", "sm_100", "sm_120"]), "three digits: sm_120 is 12.0"
+    assert has_kernels((10, 0), ["sm_100"]) and has_kernels((9, 0), ["sm_90a"])
+    assert not has_kernels((12, 0), ["sm_90a", "compute_90a"]) and not has_kernels((10, 3), ["sm_100a"]), "exact card only"
+    assert has_kernels((10, 3), ["sm_100f"]) and not has_kernels((12, 0), ["sm_100f"]), "a family runs on its own family"
+    assert not has_kernels((12, 0), ["sm_61", "sm_70", "sm_75", "sm_80", "sm_86", "sm_90"]), "12.6 on a 50 series"
     assert tidy("Adele - Someone Like You (Official Music Video)") == "Adele - Someone Like You"
     assert tidy("Eagles - Hotel California (Live) [Official Video]") == "Eagles - Hotel California (Live)"
     assert norm("Livin’ On A Prayer!") == "livin on a prayer"
@@ -1219,7 +1321,35 @@ def check():
     import numpy as np
     one, two = np.eye(8)[0], np.eye(8)[1]
     assert two_voices([two, two, two, one, one, one, two, one]) == [0, 0, 0, 1, 1, 1, 0, 1]
-    assert two_voices([one] * 9) is None and two_voices([one] * 11 + [two]) is None and two_voices([one, two]) is None
+    assert two_voices([one] * 9) is None and two_voices([one, two]) is None and two_voices([one, two], force=True) is None
+    assert two_voices([one] * 9, force=True) is None  # all the same: no two groups, even when forced
+    close = np.array([[1, 0]] * 4 + [[1, 1e-4]] * 4, dtype=np.float32)  # nearly equal float32 prints stay apart
+    close /= np.linalg.norm(close, axis=1, keepdims=True)
+    assert two_voices(list(close), force=True) == [0, 0, 0, 0, 1, 1, 1, 1]
+    guest = [one] * 9 + [two] + [one] * 8 + [two, one]  # a guest with 2 lines out of 20 is found
+    assert two_voices(guest) == [int(p is two) for p in guest]
+    rng = np.random.default_rng(1)
+    solo = [v / np.linalg.norm(v) for v in rng.normal(0, 0.15, (20, 8)) + one]  # one singer, louder and softer lines
+    assert two_voices(solo) is None and len(set(two_voices(solo, force=True))) == 2
+    near = (0.8 * one + 0.6 * two)  # unlike groups, but too alike or too small to split unless the host asked
+    for prints in ([one, near] * 5, [one] * 24 + [two]):
+        assert two_voices(prints) is None and two_voices(prints, force=True) == [int(p is not one) for p in prints]
+    # Every line of the first singer (forced, as their voice is near the second's) is flagged and sounds like both,
+    # but marking them both would leave that singer no line of their own, so they stay theirs. The second singer has
+    # lines of their own, so their flagged line, which sounds like both, is both. The last line is too short to tell.
+    toward = (0.4 * one + two) / np.linalg.norm(0.4 * one + two)
+    prints = [near, two, two, two, near, two, two, near, toward, None]
+    together = [True, False, False, False, True, False, False, True, True, False]
+    assert who_sings(prints, together, force=True) == [0, 1, 1, 1, 0, 1, 1, 0, 2, 0]
+    # The first line is flagged and sounds like both, so voice 0 is whoever sings first on their own.
+    mid = (one + two) / np.sqrt(2)
+    assert who_sings([mid, two, two, one, one, two, one, two], [True] + [False] * 7) == [2, 0, 0, 1, 1, 0, 1, 0]
+    # Lines too short to tell: after singer 1 and a shared line, an unflagged one is singer 1's, and a flagged one is both.
+    prints = [mid, two, two, one, one, two, one, two, one, mid, None, None]
+    together = [True] + [False] * 8 + [True, False, True]
+    assert who_sings(prints, together) == [2, 0, 0, 1, 1, 0, 1, 0, 1, 2, 1, 2]
+    # A flagged line that clearly sounds like one singer keeps that singer.
+    assert who_sings([one, two, two, one, one, two, one, two], [True] + [False] * 7) == [0, 1, 1, 0, 0, 1, 0, 1]
     # The first voice sings both lines, and the second only joins in on the second line.
     noise = np.random.default_rng(0).normal(0, 0.1, (2, 100000))
     noise[1, :50000] = 0
