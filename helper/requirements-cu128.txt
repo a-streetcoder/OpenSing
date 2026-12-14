@@ -1,0 +1,5 @@
+# torch 2.11 for CUDA 12.8 adds Blackwell (RTX 50 series, sm_120) and drops Pascal (sm_61).
+--extra-index-url https://download.pytorch.org/whl/cu128
+torch==2.11.0+cu128
+torchaudio==2.11.0+cu128
+-r requirements-common.txt

@@ -10,6 +10,7 @@ it stopped: a model that was half downloaded continues from there.
 import hashlib
 import importlib.util
 import json
+import os
 import re
 import subprocess
 import sys
@@ -83,13 +84,90 @@ def sha256_of(path):
 
 def missing_packages():
     importlib.invalidate_caches()
-    return [p for p in PACKAGES if importlib.util.find_spec(p) is None]
+    missing = [p for p in PACKAGES if importlib.util.find_spec(p) is None]
+    if "torch" not in missing and needs_cuda_upgrade():
+        missing.append("torch")
+    return missing
 
 
-def install_packages():
-    """pip, with progress. Mac and Windows need different PyTorch builds (requirements-mac.txt says why)."""
+def _nvidia_smi():
+    import shutil
+    found = shutil.which("nvidia-smi")
+    if found:
+        return found
+    if sys.platform == "win32":
+        for p in (
+            Path(os.environ.get("SystemRoot", r"C:\Windows")) / "System32" / "nvidia-smi.exe",
+            Path(os.environ.get("ProgramFiles", r"C:\Program Files")) / "NVIDIA Corporation" / "NVSMI" / "nvidia-smi.exe",
+        ):
+            if p.is_file():
+                return str(p)
+    return None
+
+
+def cuda_capabilities():
+    """Returns NVIDIA compute capabilities on this machine as [(major, minor), ...], or [] if unavailable."""
+    exe = _nvidia_smi()
+    if not exe:
+        return []
+    try:
+        r = subprocess.run(
+            [exe, "--query-gpu=compute_cap", "--format=csv,noheader"],
+            capture_output=True, text=True, timeout=15,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        )
+        if r.returncode != 0:
+            print(f"nvidia-smi exited with {r.returncode}: {r.stderr.strip()}", file=sys.stderr)
+            return []
+    except (OSError, subprocess.SubprocessError) as e:
+        print(f"nvidia-smi failed: {e}", file=sys.stderr)
+        return []
+    caps = []
+    for line in r.stdout.splitlines():
+        parts = line.strip().split(".")
+        if len(parts) == 2 and parts[0].isdigit() and parts[1].isdigit():
+            caps.append((int(parts[0]), int(parts[1])))
+        elif line.strip():
+            print(f"nvidia-smi unexpected compute_cap: {line.strip()!r}", file=sys.stderr)
+    return caps
+
+
+def needs_cuda_upgrade():
+    """True when the machine has a Blackwell+ GPU (cu128) and the installed torch build lacks kernels for it."""
+    if sys.platform == "darwin":
+        return False
+    caps = cuda_capabilities()
+    if not caps or max(caps) < (10, 0):
+        return False
+    # Check in a short-lived subprocess so torch DLLs are never locked in this process before pip runs.
+    try:
+        r = subprocess.run(
+            [sys.executable, "-c",
+             "import torch, make; print('cu128' if '+cu128' in torch.__version__ "
+             "else 'upgrade' if torch.cuda.is_available() and make.cuda_device() is None else 'ok')"],
+            cwd=HERE, capture_output=True, text=True, timeout=30,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        )
+        return r.returncode != 0 or r.stdout.strip() == "upgrade"
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
+def requirements_file(platform=sys.platform, caps=None):
+    """Picks the pip requirements file for this machine. Blackwell (sm_100+) needs cu128; Pascal–Hopper keep cu126."""
+    if platform == "darwin":
+        return HERE / "requirements-mac.txt"
+    if caps is None:
+        caps = cuda_capabilities()
+    if caps and max(caps) >= (10, 0):
+        return HERE / "requirements-cu128.txt"
+    return HERE / "requirements.txt"
+
+
+def install_packages(upgrading=False):
+    """pip, with progress. Mac, Blackwell NVIDIA, and older cards need different PyTorch builds."""
     mac = sys.platform == "darwin"
-    runs = [["-r", HERE / ("requirements-mac.txt" if mac else "requirements.txt")]]
+    runs = [["-r", requirements_file()]]
     if mac:
         runs.append(["--no-deps", "audio-separator==0.49.0"])
     for args in runs:
@@ -103,7 +181,8 @@ def install_packages():
             elif m := re.match(r"Progress (\d+) of (\d+)", line):
                 say(stage="packages", text=f"Downloading {name}", done=int(m[1]), total=int(m[2]))
             elif line.startswith("Installing collected packages"):
-                say(stage="packages", text="Installing the packages. This takes a few minutes")
+                say(stage="packages", text="Updating PyTorch for your graphics card. This takes a few minutes" if upgrading
+                    else "Installing the packages. This takes a few minutes")
         if p.wait():
             raise RuntimeError("Installing the packages failed:\n" + "\n".join(tail))
 
@@ -220,6 +299,13 @@ def check():
         finally:
             FILES = real
         assert not missing_packages(), "this computer has the packages"
+        assert requirements_file("darwin", []).name == "requirements-mac.txt"
+        assert requirements_file("win32", [(12, 0)]).name == "requirements-cu128.txt"
+        assert requirements_file("win32", [(10, 0)]).name == "requirements-cu128.txt"
+        assert requirements_file("win32", [(6, 1)]).name == "requirements.txt"
+        assert requirements_file("win32", [(8, 9)]).name == "requirements.txt"
+        assert requirements_file("win32", []).name == "requirements.txt"
+        assert requirements_file("linux", [(12, 0)]).name == "requirements-cu128.txt"
         print("All setup checks passed")
     finally:
         import shutil
@@ -231,13 +317,17 @@ if __name__ == "__main__":
     if "--check" in sys.argv:
         check()
     elif "--status" in sys.argv:
-        say(ready=not missing_packages() and not missing_files() and not old_files(), packages=missing_packages(),
+        missing = missing_packages()
+        say(ready=not missing and not missing_files() and not old_files(), packages=missing,
             files=[f[0] for f in missing_files()])
     else:
         try:
-            if missing_packages():
-                say(stage="packages", text="Getting ready to install the packages")
-                install_packages()
+            missing = missing_packages()
+            if missing:
+                upgrading = missing == ["torch"] and importlib.util.find_spec("torch") is not None
+                say(stage="packages", text="Updating PyTorch for your graphics card. This takes a few minutes" if upgrading
+                    else "Getting ready to install the packages")
+                install_packages(upgrading=upgrading)
             download_models()
             say(ready=True)
         except Exception as e:  # shown on the setup screen, with Try again

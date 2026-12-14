@@ -136,10 +136,14 @@ def separate(wav, model, folder):
                         use_autocast=True,
                         mdxc_params={"segment_size": 256, "override_model_segment_size": False, "batch_size": 1,
                                      "overlap": OVERLAP, "pitch_shift": 0})
-        if gpu() != "cuda" and sep.torch_device.type == "cuda":
+        dev = cuda_device()
+        if dev is None and sep.torch_device.type == "cuda":
             # audio_separator goes by torch.cuda.is_available() alone, so on a card this torch has no kernels for it
             # would fail the first split. It takes the device from this, so put it where the rest of the helper goes.
             sep.torch_device = torch.device("cpu")
+        elif dev is not None and sep.torch_device.type == "cuda" and sep.torch_device.index != dev:
+            torch.cuda.set_device(dev)
+            sep.torch_device = torch.device(f"cuda:{dev}")
         sep.load_model(model_filename=model)
         _separator.update(name=model, sep=sep)
     sep = _separator["sep"]
@@ -171,7 +175,7 @@ def has_kernels(capability, archs):
             continue
         if (kind == "sm" or suffix == "f") and built <= capability and built[0] == capability[0]:
             return True
-        if kind == "compute" and built <= capability:
+        if kind == "compute" and suffix != "f" and built <= capability:
             return True
     return False
 
@@ -179,19 +183,32 @@ def has_kernels(capability, archs):
 _told = set()  # the cards the log has already complained about, so it complains once a run
 
 
+def cuda_device():
+    """Index of the first CUDA device this torch build has kernels for, or None."""
+    import torch
+    if not torch.cuda.is_available():
+        return None
+    archs = torch.cuda.get_arch_list()
+    for i in range(torch.cuda.device_count()):
+        if torch.version.hip or has_kernels(torch.cuda.get_device_capability(i), archs):
+            return i
+    return None
+
+
 def gpu():
     """NVIDIA first, then Apple's GPU (Metal), then the processor."""
     import torch
     if torch.cuda.is_available():
-        capability, archs = torch.cuda.get_device_capability(), torch.cuda.get_arch_list()
-        if torch.version.hip or has_kernels(capability, archs):  # an AMD build lists gfx targets: trust it, as before
-            return "cuda"
+        if (dev := cuda_device()) is not None:
+            torch.cuda.set_device(dev)
+            return f"cuda:{dev}" if dev else "cuda"
+        capability, archs = torch.cuda.get_device_capability(0), torch.cuda.get_arch_list()
         card = "sm_%d%d" % capability
         if card not in _told:
             _told.add(card)
             logging.warning("%s needs %s kernels and this build of torch has %s, so songs are made on the processor: "
                             "hours for each of them. A torch build with %s kernels takes minutes.",
-                            torch.cuda.get_device_name(), card, ", ".join(archs) or "none", card)
+                            torch.cuda.get_device_name(0), card, ", ".join(archs) or "none", card)
     return "mps" if torch.backends.mps.is_available() else "cpu"
 
 
@@ -1229,7 +1246,7 @@ def check():
     assert has_kernels((12, 0), ["sm_75", "sm_80", "sm_90", "sm_100", "sm_120"]), "three digits: sm_120 is 12.0"
     assert has_kernels((10, 0), ["sm_100"]) and has_kernels((9, 0), ["sm_90a"])
     assert not has_kernels((12, 0), ["sm_90a", "compute_90a"]) and not has_kernels((10, 3), ["sm_100a"]), "exact card only"
-    assert has_kernels((10, 3), ["sm_100f"]) and not has_kernels((12, 0), ["sm_100f"]), "a family runs on its own family"
+    assert has_kernels((10, 3), ["sm_100f"]) and not has_kernels((12, 0), ["sm_100f", "compute_100f"]), "a family runs on its own family"
     assert not has_kernels((12, 0), ["sm_61", "sm_70", "sm_75", "sm_80", "sm_86", "sm_90"]), "12.6 on a 50 series"
     assert tidy("Adele - Someone Like You (Official Music Video)") == "Adele - Someone Like You"
     assert tidy("Eagles - Hotel California (Live) [Official Video]") == "Eagles - Hotel California (Live)"

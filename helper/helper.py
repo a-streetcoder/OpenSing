@@ -26,7 +26,10 @@ NO_SEARCH = "There's nowhere else to search. Add songs from audio files instead"
 def graphics_card():
     import torch
     if torch.cuda.is_available():
-        return torch.cuda.get_device_name(0)
+        dev = make.cuda_device()
+        if dev is not None:
+            return torch.cuda.get_device_name(dev)
+        return f"{torch.cuda.get_device_name(0)} (unsupported by this PyTorch build — using CPU, songs will be slow)"
     if torch.backends.mps.is_available():  # a Mac with Apple silicon: its chip's own GPU
         chip = subprocess.run(["sysctl", "-n", "machdep.cpu.brand_string"], capture_output=True, text=True).stdout.strip()
         return f"{chip or 'Apple'} GPU"
@@ -523,12 +526,12 @@ class Helper:
 
 if __name__ == "__main__":
     sys.stdout.reconfigure(encoding="utf-8")
+    logging.basicConfig(level=logging.WARNING)
     GPU = graphics_card()
     # The voice mix is its own program, so making a song can't make a voice stutter. It stops when its pipe closes.
     VOICE = subprocess.Popen([sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), "voice.py")],
                              stdin=subprocess.PIPE, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     print(f"Graphics card: {GPU}.", flush=True)
-    logging.basicConfig(level=logging.WARNING)
     addons.load()  # optional extras (addons.py); OpenSing ships none
     make.OWN_LYRICS, library.FORMATS = addons.lyrics, addons.formats()
     addons.ready(SERVER, AUTH)
