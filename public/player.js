@@ -11,7 +11,7 @@ export function soundPlayer(key, changed) {
   let myTake = null; // the take this page has loaded
   let ended = false; // this take has finished, but the server may not know yet
   let fading = false; // true while ending early with a fade-out
-  let problem = '', reported = false, parts = [], duet = false, bvox = false, splitDuet = false, gap = null, lyricsVer = 0;
+  let problem = '', reported = false, parts = [], duet = false, bvox = false, splitDuet = false, gap = null, seenLyricsRev = null, loadingLyricsRev = null, failedLyricsRev = null, appliedLyricsRev = -1;
   const on = () => phase === 'playing' || phase === 'paused';
 
   // The time being heard. Chrome's audio clock moves in small jumps, so follow the smooth system clock
@@ -74,8 +74,8 @@ export function soundPlayer(key, changed) {
   }
 
   // optional: null if the song doesn't have this file.
-  async function getFile(song, name, optional = false) {
-    const r = await fetch(`/api/files/${song}/${name}`, { headers: { Authorization: `Bearer ${key}` } });
+  async function getFile(song, name, optional = false, noStore = false) {
+    const r = await fetch(`/api/files/${song}/${name}`, { headers: { Authorization: `Bearer ${key}` }, ...(noStore && { cache: 'no-store' }) });
     if (optional && r.status === 404) return null;
     if (!r.ok) throw new Error(`${name} (${r.status})`);
     return r;
@@ -109,8 +109,12 @@ export function soundPlayer(key, changed) {
   }
 
   async function playCurrent() {
-    const cur = state.current, mine = ++loading, hadLyrics = lyricsVer;
-    myTake = state.take;
+    const cur = state.current, mine = ++loading, wantTake = state.take, wantRev = state.lyricsRev ?? 0;
+    myTake = wantTake;
+    seenLyricsRev = null;
+    failedLyricsRev = null;
+    loadingLyricsRev = wantRev;
+    appliedLyricsRev = -1;
     ended = false;
     fading = false;
     loadedBuffers = null;
@@ -124,16 +128,19 @@ export function soundPlayer(key, changed) {
       const [backing, lead, words, backingVocals, lead1, lead2] = await Promise.all([
         sound('backing.m4a'),
         sound('lead.m4a'),
-        getFile(cur.song, 'lyrics.json').then((r) => r.json()),
+        getFile(cur.song, 'lyrics.json', false, true).then((r) => r.json()),
         sound('bvox.m4a', true),
         sound('lead1.m4a', true),
         sound('lead2.m4a', true),
         new Promise((r) => setTimeout(r, 2500)), // time for the singer to get ready
       ]);
       if (mine !== loading) return; // another song was started while this one loaded
-      if (lyricsVer === hadLyrics) {
+      if (wantTake === state?.take && loadingLyricsRev === wantRev) loadingLyricsRev = null;
+      if (wantTake === state?.take && wantRev === (state?.lyricsRev ?? 0)) seenLyricsRev = wantRev;
+      if (appliedLyricsRev < wantRev) {
         duet = words.lines.some((l) => l.who !== undefined);
         parts = duet ? voices(words.lines) : [];
+        appliedLyricsRev = wantRev;
       }
       splitDuet = duet && !!(lead1 && lead2);
       length = backing.duration;
@@ -143,6 +150,7 @@ export function soundPlayer(key, changed) {
       setPhase('playing');
       follow(); // it may have been paused while loading
     } catch (e) {
+      if (wantTake === state?.take && loadingLyricsRev === wantRev) loadingLyricsRev = null;
       if (mine === loading) setPhase('error', `Couldn’t play this song: ${e.message}`);
     }
   }
@@ -167,6 +175,10 @@ export function soundPlayer(key, changed) {
       loading++; // drops a song that's still loading
       if (state.current && state.playing) return playCurrent();
       myTake = null;
+      seenLyricsRev = null;
+      loadingLyricsRev = null;
+      failedLyricsRev = null;
+      appliedLyricsRev = -1;
       loadedBuffers = null;
       ended = false;
       fading = false;
@@ -187,24 +199,36 @@ export function soundPlayer(key, changed) {
       report();
       return;
     }
-    if (m.type === 'lyricsUpdated' && m.id && m.id === state?.current?.song) {
-      lyricsVer++;
-      fetch(`/api/files/${m.id}/lyrics.json`, { headers: { Authorization: `Bearer ${key}` }, cache: 'no-store' })
-        .then((r) => (r.ok ? r.json() : null))
-        .then((words) => {
-          if (!words || m.id !== state?.current?.song) return;
-          duet = words.lines.some((l) => l.who !== undefined);
-          parts = duet ? voices(words.lines) : [];
-          splitDuet = duet && !!(loadedBuffers?.lead1 && loadedBuffers?.lead2);
-          mix();
-        })
-        .catch(() => {});
-      return;
-    }
     if (m.type !== 'state') return;
     state = m;
     mix();
     follow();
+    if (state.current && state.take === myTake && (state.lyricsRev ?? 0) !== seenLyricsRev && (state.lyricsRev ?? 0) !== loadingLyricsRev) {
+      const wantTake = state.take, wantRev = state.lyricsRev ?? 0;
+      loadingLyricsRev = wantRev;
+      getFile(state.current.song, 'lyrics.json', false, true)
+        .then((r) => r.json())
+        .then((words) => {
+          if (wantTake !== state?.take) return;
+          if (loadingLyricsRev === wantRev) loadingLyricsRev = null;
+          if (!words || wantRev !== (state?.lyricsRev ?? 0)) return;
+          seenLyricsRev = wantRev;
+          failedLyricsRev = null;
+          const wasDuet = duet;
+          duet = words.lines.some((l) => l.who !== undefined);
+          parts = duet ? voices(words.lines) : [];
+          appliedLyricsRev = wantRev;
+          splitDuet = duet && !!(loadedBuffers?.lead1 && loadedBuffers?.lead2);
+          mix();
+          if (duet !== wasDuet) report();
+        })
+        .catch(() => {
+          if (wantTake !== state?.take) return;
+          if (loadingLyricsRev === wantRev) loadingLyricsRev = null;
+          if (failedLyricsRev === wantRev) seenLyricsRev = wantRev;
+          else failedLyricsRev = wantRev;
+        });
+    }
     if (!reported) report();
   }
 
@@ -214,6 +238,10 @@ export function soundPlayer(key, changed) {
     silence();
     loading++;
     myTake = null;
+    seenLyricsRev = null;
+    loadingLyricsRev = null;
+    failedLyricsRev = null;
+    appliedLyricsRev = -1;
     phase = 'moved';
     changed();
   }
@@ -256,6 +284,10 @@ export function soundPlayer(key, changed) {
     silence();
     loading++;
     myTake = null;
+    seenLyricsRev = null;
+    loadingLyricsRev = null;
+    failedLyricsRev = null;
+    appliedLyricsRev = -1;
     ended = false;
     party?.close();
     party = null;

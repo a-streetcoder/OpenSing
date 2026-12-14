@@ -153,7 +153,11 @@ export default {
         const object = await env.AUDIO.get(path);
         if (!object) return new Response('Not found', { status: 404 });
         return new Response(object.body, {
-          headers: { 'Content-Type': FILES[name], 'Cache-Control': 'private, no-store' },
+          headers: {
+            'Content-Type': FILES[name],
+            'Cache-Control': 'private, no-store',
+            ...(object.httpEtag && { ETag: object.httpEtag }),
+          },
         });
       }
       return new Response('Method not allowed', { status: 405 });
@@ -173,7 +177,7 @@ export class Party extends DurableObject {
     // take goes up each time a song should start from the beginning, so the TV knows when to load it.
     // rest: the current song hasn't started yet. It starts at { until }, or when the host says if that's null.
     this.s = {
-      seq: 0, current: null, queue: [], singers: {}, jobs: {}, pending: [], wishes: [], playing: false, take: 0, rest: null,
+      seq: 0, current: null, queue: [], singers: {}, jobs: {}, pending: [], wishes: [], playing: false, take: 0, lyricsRev: 0, rest: null,
       ...ctx.storage.kv.get('state'),
     };
     this.s.set = { ...DEFAULTS, ...this.s.set };
@@ -309,7 +313,7 @@ export class Party extends DurableObject {
         msg.queueButtons = (helper && this.who(this.helper()).machine?.queue) || []; // a button on each song in the queue
         msg.news = Object.values(this.s.shown?.guests ?? {}); // a line from each add-on that has something to tell everyone
         msg.requestFields = (helper && this.who(this.helper()).machine?.request) || []; // more to fill in with a request
-      } else Object.assign(msg, { set, playing, take, session: this.s.session, lookStamp: this.s.lookStamp ?? 0, join: this.s.join?.url ?? '', joinShown: this.s.join?.shown ?? '', tvBox: Object.values(this.s.shown?.tv ?? {}) });
+      } else Object.assign(msg, { set, playing, take, lyricsRev: this.s.lyricsRev ?? 0, session: this.s.session, lookStamp: this.s.lookStamp ?? 0, join: this.s.join?.url ?? '', joinShown: this.s.join?.shown ?? '', tvBox: Object.values(this.s.shown?.tv ?? {}) });
       if (role === 'admin') {
         msg.pending = pending.map((q) => this.view(q));
         msg.wishes = wishes.map((w) => ({ ...w, job: jobView(jobs[w.song]) }));
@@ -943,19 +947,34 @@ export class Party extends DurableObject {
       s.wishes = [...s.wishes.filter((w) => w.song !== m.id), { song: m.id, title: row.title, artist: row.artist }];
       s.jobs[m.id] = { stage: 'waiting', remake: true, ...(typeof duet === 'boolean' && { duet }) };
       this.commit();
-    } else if (m.type === 'setLineVoices' && typeof m.id === 'string' && ID.test(m.id) && Array.isArray(m.who)) {
-      const obj = await this.env.AUDIO.get(`songs/${m.id}/lyrics.json`);
-      if (!obj) return;
-      let data;
-      try { data = JSON.parse(await obj.text()); } catch { return; }
-      if (!Array.isArray(data?.lines) || m.who.length !== data.lines.length) return;
-      if (!m.who.every((w) => w === 0 || w === 1 || w === 2)) return;
-      data.lines = data.lines.map((l, i) => ({ ...l, who: m.who[i] }));
-      await this.env.AUDIO.put(`songs/${m.id}/lyrics.json`, JSON.stringify(data), { httpMetadata: { contentType: 'application/json' } });
-      if (s.current?.song === m.id) {
-        for (const w of [...this.byRole('tv'), ...this.byRole('screen'), ...this.byRole('admin')]) this.send(w, { type: 'lyricsUpdated', id: m.id });
+    } else if (m.type === 'setLineVoices' && typeof m.id === 'string' && ID.test(m.id)) {
+      const refuse = (error) => this.send(ws, { type: 'lineVoicesSaved', id: m.id, ok: false, error, ...(Number.isInteger(m.seq) && { seq: m.seq }) });
+      if (s.jobs[m.id] && s.jobs[m.id].stage !== 'failed') return refuse('This song is being made again.');
+      if (typeof m.etag !== 'string' || !m.etag) return refuse('Missing lyrics version. Reopen and try again.');
+      if (!Array.isArray(m.changes) || m.changes.some((c) => !Number.isInteger(c?.i) || c.i < 0 || (c.who !== 0 && c.who !== 1 && c.who !== 2))) {
+        return refuse('Invalid line voice selection.');
       }
-      this.send(ws, { type: 'lineVoicesSaved', id: m.id });
+      if (!m.changes.length) return this.send(ws, { type: 'lineVoicesSaved', id: m.id, ok: true, ...(Number.isInteger(m.seq) && { seq: m.seq }) });
+      const obj = await this.env.AUDIO.get(`songs/${m.id}/lyrics.json`);
+      if (!obj) return refuse('Lyrics file not found.');
+      if (obj.httpEtag !== m.etag && obj.etag !== m.etag) return refuse('Lyrics changed. Reopen and try again.');
+      let data;
+      try { data = JSON.parse(await obj.text()); } catch { return refuse('Lyrics file could not be read.'); }
+      if (!Array.isArray(data?.lines)) return refuse('Lyrics file has no lines.');
+      if (m.changes.some((c) => c.i >= data.lines.length)) return refuse('Lyrics changed. Reopen and try again.');
+      const lines = data.lines.map((l) => ({ ...l }));
+      for (const { i, who } of m.changes) lines[i].who = who;
+      data.lines = lines;
+      const saved = await this.env.AUDIO.put(`songs/${m.id}/lyrics.json`, JSON.stringify(data), {
+        onlyIf: { etagMatches: obj.etag },
+        httpMetadata: { contentType: 'application/json' },
+      });
+      if (!saved) return refuse('Lyrics changed while saving. Reopen and try again.');
+      if (s.current?.song === m.id) {
+        s.lyricsRev = (s.lyricsRev ?? 0) + 1;
+        this.commit();
+      }
+      this.send(ws, { type: 'lineVoicesSaved', id: m.id, ok: true, ...(Number.isInteger(m.seq) && { seq: m.seq }) });
     } else if (m.type === 'retry' && Object.hasOwn(s.jobs, m.id) && s.jobs[m.id].stage === 'failed') {
       // maker: Try again, somewhere an add-on makes songs. A Make again is tried again as one, from what was saved,
       // unless the host uploads its audio instead.
@@ -1133,6 +1152,7 @@ export class Party extends DurableObject {
       delete this.s.jobs[m.id];
       this.s.wishes = this.s.wishes.filter((w) => w.song !== m.id);
       for (const q of [...this.s.queue, this.s.current]) if (q?.song === m.id) Object.assign(q, { title, artist });
+      if (this.s.current?.song === m.id) this.s.lyricsRev = (this.s.lyricsRev ?? 0) + 1;
       for (const w of [...this.byRole('guest'), ...this.byRole('admin')]) this.send(w, { type: 'catalogue' });
       this.resume();
     } else return;

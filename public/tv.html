@@ -178,7 +178,7 @@ let disc = null, discBg = ''; // a karaoke disc's lyric pictures, for a song tha
 const discCtx = $('disc').getContext('2d'), discImg = discCtx.createImageData(300, 216);
 let film = false; // or a karaoke video, shown in time with the sound
 let phase = 'idle'; // idle, loading, playing, paused or error: what the player in admin is doing
-let myTake = null; // the take whose words this page has loaded
+let myTake = null, myLyricsRev = null, loadingLyricsRev = null, failedLyricsRev = null; // the take and lyrics revision this page has loaded
 let link = '';
 const on = () => phase === 'playing' || phase === 'paused';
 const say = () => { $('status').textContent = link; };
@@ -186,8 +186,8 @@ const say = () => { $('status').textContent = link; };
 // When this TV plays the sound too, picture and sound are late together.
 const position = () => (on() ? playerTime() + (preview || state.set.out === 'tv' ? 0 : state.set.screenDelay / 1000) : 0);
 
-async function getFile(song, name) {
-  const r = await fetch(`/api/files/${song}/${name}`, { headers: { Authorization: `Bearer ${key}` } });
+async function getFile(song, name, noStore = false) {
+  const r = await fetch(`/api/files/${song}/${name}`, { headers: { Authorization: `Bearer ${key}` }, ...(noStore && { cache: 'no-store' }) });
   if (!r.ok) throw new Error(`${name} (${r.status})`);
   return r;
 }
@@ -210,6 +210,9 @@ function follow() {
   if (!cur || p?.take !== state.take || !['loading', 'playing', 'paused'].includes(p.phase)) {
     loading++;
     myTake = null;
+    myLyricsRev = null;
+    loadingLyricsRev = null;
+    failedLyricsRev = null;
     lines = [];
     length = 0;
     heard = null;
@@ -225,14 +228,20 @@ function follow() {
   length = p.dur;
   if (myTake !== state.take) {
     myTake = state.take;
+    myLyricsRev = null;
+    failedLyricsRev = null;
+    loadingLyricsRev = state.lyricsRev ?? 0;
     lines = [];
     duet = false;
     shown = -2;
     stopMedia();
     message(cur.singer, [cur.title, cur.artist].filter(Boolean).join(', '));
-    const mine = ++loading;
-    getFile(cur.song, 'lyrics.json').then((r) => r.json()).then((words) => {
-      if (mine !== loading) return;
+    const mine = ++loading, wantTake = state.take, wantRev = loadingLyricsRev;
+    getFile(cur.song, 'lyrics.json', true).then((r) => r.json()).then((words) => {
+      if (mine !== loading || wantTake !== state?.take || wantRev !== (state?.lyricsRev ?? 0)) return;
+      loadingLyricsRev = null;
+      myLyricsRev = wantRev;
+      failedLyricsRev = null;
       lines = words.lines;
       duet = lines.some((l) => l.who !== undefined);
       shown = -2;
@@ -247,7 +256,31 @@ function follow() {
         });
       }
       if (!lines.length) message('No lyrics found', cur.title);
-    }).catch(() => {});
+    }).catch(() => {
+      if (wantTake !== state?.take) return;
+      if (loadingLyricsRev === wantRev) loadingLyricsRev = null;
+      if (wantRev === (state?.lyricsRev ?? 0)) myLyricsRev = wantRev;
+    });
+  } else if (myLyricsRev !== (state.lyricsRev ?? 0) && loadingLyricsRev !== (state.lyricsRev ?? 0)) {
+    const wantTake = state.take, wantRev = state.lyricsRev ?? 0;
+    loadingLyricsRev = wantRev;
+    getFile(cur.song, 'lyrics.json', true).then((r) => r.json()).then((words) => {
+      if (wantTake !== state?.take || wantRev !== (state?.lyricsRev ?? 0)) return;
+      loadingLyricsRev = null;
+      myLyricsRev = wantRev;
+      failedLyricsRev = null;
+      lines = words.lines;
+      duet = lines.some((l) => l.who !== undefined);
+      shown = -2;
+      $('lyrics').replaceChildren();
+      show();
+      if (on()) { cancelAnimationFrame(frame); draw(); }
+    }).catch(() => {
+      if (wantTake !== state?.take) return;
+      if (loadingLyricsRev === wantRev) loadingLyricsRev = null;
+      if (failedLyricsRev === wantRev) myLyricsRev = wantRev;
+      else failedLyricsRev = wantRev;
+    });
   }
   const was = on();
   phase = p.phase;
@@ -459,20 +492,6 @@ function receive(m) {
   if (m.type === 'look') return wear(m);
   if (m.type === 'burst') return burst(m);
   if (m.type === 'scene') return scene(m);
-  if (m.type === 'lyricsUpdated' && m.id && m.id === state?.current?.song) {
-    fetch(`/api/files/${m.id}/lyrics.json`, { headers: { Authorization: `Bearer ${key}` }, cache: 'no-store' })
-      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(r.status))))
-      .then((words) => {
-        if (m.id !== state?.current?.song) return;
-        lines = words.lines;
-        duet = lines.some((l) => l.who !== undefined);
-        shown = -2;
-        $('lyrics').replaceChildren();
-        show();
-        if (on()) { cancelAnimationFrame(frame); draw(); }
-      }).catch(() => {});
-    return;
-  }
   if (m.type !== 'state') return;
   moreGels(m.gels);
   state = m;
