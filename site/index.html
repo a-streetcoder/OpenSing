@@ -272,12 +272,15 @@
   // Counts what visitors do, once each per visit: no cookies and nothing that tells visitors apart (worker.js).
   const told = new Set(), tell = (what) => { if (!told.has(what)) { told.add(what); navigator.sendBeacon?.('/e', what); } };
   promo.addEventListener('volumechange', () => { if (!promo.muted && promo.volume > 0) tell('sound'); });
+  // How much was watched counts only time played with the sound on (the autoplay is muted), across loops.
+  let heard = 0, last = 0;
   promo.addEventListener('timeupdate', () => {
-    const part = promo.currentTime / promo.duration;
-    for (const q of [25, 50, 75]) if (part >= q / 100) tell(`watched-${q}`);
+    const step = promo.currentTime - last;
+    last = promo.currentTime;
+    if (promo.muted || promo.volume === 0 || step <= 0 || step > 1) return; // a seek or a loop, not playing
+    heard += step;
+    for (const q of [25, 50, 75, 100]) if (heard >= promo.duration * Math.min(q, 98) / 100) tell(`watched-${q}`);
   });
-  promo.addEventListener('seeked', () => { if (promo.currentTime < 1 && told.has('watched-75')) tell('watched-100'); }); // a loop starts it again
-  promo.addEventListener('ended', () => tell('watched-100'));
   for (const [id, what] of [['win', 'download-windows'], ['mac', 'download-mac']]) document.getElementById(id).addEventListener('click', () => tell(what));
   document.querySelector('a[href="https://github.com/a-streetcoder/OpenSing"]')?.addEventListener('click', () => tell('github'));
   document.querySelector('a[href="/cast/"]')?.addEventListener('click', () => tell('cast'));
