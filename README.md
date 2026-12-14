@@ -5,7 +5,7 @@
   <a href="https://github.com/a-streetcoder/OpenSing/releases"><img alt="Downloads" src="https://img.shields.io/github/downloads/a-streetcoder/OpenSing/total?color=f5b82e&label=downloads"></a>
   <a href="LICENSE"><img alt="MIT licence" src="https://img.shields.io/github/license/a-streetcoder/OpenSing?color=f5b82e"></a>
   <img alt="Windows and macOS" src="https://img.shields.io/badge/platform-Windows%20%7C%20macOS-142520">
-  <a href="https://github.com/a-streetcoder/OpenSing/stargazers"><img alt="Stars" src="https://img.shields.io/github/stars/a-streetcoder/OpenSing?color=f5b82e"></a>
+  <a href="https://github.com/a-streetcoder/OpenSing/stargazers"><img alt="Bananas" src="https://img.shields.io/github/stars/a-streetcoder/OpenSing?color=f5b82e&label=bananas"></a>
 </p>
 
 <p align="center"><b><a href="https://opensing.app">opensing.app</a></b></p>
