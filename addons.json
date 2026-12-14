@@ -2,6 +2,61 @@
   "name": "OpenSing",
   "addons": [
     {
+      "name": "banana-desk",
+      "title": "Banana desk",
+      "description": "Needs OpenSing 0.2.6. No code: the layout of a Focusrite Scarlett 2i2, for the voice mix. Its two front inputs are the microphones, the voices go out of outputs 1 and 2, and it opens with a low delay at 48 kHz. It knows the card by the name Scarlett 2i2, as a Mac shows it; on Windows the card is called Focusrite USB, so the usual settings are used there instead. On a Mac, make the Scarlett the system's sound output: the voices go to that device.",
+      "version": "1.0.0",
+      "pack": true,
+      "path": "addons/banana-desk",
+      "files": {
+        "addon.json": "852a4d48bc993ca96e1b2b3813229da486b7e3672a3a07f509135d0cf6e8d3f0"
+      }
+    },
+    {
+      "name": "banana-folders",
+      "title": "Banana folders",
+      "description": "Needs OpenSing 0.2.6. A folder and a list on one card. Pick a folder and list a few words; on Save its card counts the bananas in the folder (the music files) and says which of your words are in their names.",
+      "version": "1.0.0",
+      "path": "addons/banana-folders",
+      "files": {
+        "addon.json": "66575d7b95fa4a0f9baf7f760b39e2ae64911cb97d527910465e37a210c32656",
+        "addon.py": "e92d63556166a360864194f399e2f1e5f644bbf85df6def6cdd3da413f5fa0b4"
+      }
+    },
+    {
+      "name": "banana-limiter",
+      "title": "Banana limiter",
+      "description": "Needs OpenSing 0.2.6. A limiter for everyone: when the whole bunch sings at once, the loudest moments are held under a ceiling, so the speakers don't crackle.",
+      "version": "1.0.1",
+      "path": "addons/banana-limiter",
+      "files": {
+        "addon.json": "315ac2f985d9a24b4684fd67261e947461db1611715c2bed855583f2b37dd411",
+        "addon.py": "780ab7c78322a926d61257b789f945f773183a142316058656f57a7f0c02922a"
+      }
+    },
+    {
+      "name": "banana-mic",
+      "title": "Banana mic",
+      "description": "Needs OpenSing 0.2.6. A pretend microphone that sings a short tune, for trying the voice mix and its effects without a microphone. Choose Banana mic (pretend) in the Sound tab and turn the microphones on: the tune plays through this computer's usual speakers, with the effects you set.",
+      "version": "1.0.0",
+      "path": "addons/banana-mic",
+      "files": {
+        "addon.json": "f7b231a7904537ff3b2fb29a0785d33907b7bcdac7f48e6c3ce56406fdbd5cd3",
+        "addon.py": "5c4f900488b109c67f3fc642559d7360021eda99635db2011aa1f4d905cc869b"
+      }
+    },
+    {
+      "name": "banana-pack",
+      "title": "Banana pack",
+      "description": "No code, only bananas: three banana presets for the microphones, and a banana song list that fills itself from the songs you already have.",
+      "version": "1.0.0",
+      "pack": true,
+      "path": "addons/banana-pack",
+      "files": {
+        "addon.json": "7b2b1ed01aecf3c34a6a7d0bda9e217ae055623e359c4e63d07c454886fe8764"
+      }
+    },
+    {
       "name": "banana-party",
       "title": "Banana party",
       "description": "A banana look for the TV, banana notes on requests, and guests rate singers from 1 to 5 bananas.",
@@ -22,6 +77,17 @@
       "files": {
         "addon.json": "261cc0ec3659f82092cbb1fdea29d10f89b00ff887acab08ee306a904ffc9549",
         "addon.py": "5b6a39a438003090d9b1c8e2fa36f6e84dc8f2978230ac4fa69fe5f8446d4b25"
+      }
+    },
+    {
+      "name": "banana-words",
+      "title": "Banana words",
+      "description": "Needs OpenSing 0.2.6. Songs with their words next to them: an audio file and a .txt file of the same name, one line of the song per line. OpenSing takes the singer out and times those words, instead of looking the words up.",
+      "version": "1.0.1",
+      "path": "addons/banana-words",
+      "files": {
+        "addon.json": "b8ce9d7c90555f1e01fae3a1adc298d76b06576fd256b19ca7a8af1301cd2c93",
+        "addon.py": "e5458223d3d7a62615a046c826f1732dd3b15ce81dfbdc10ec80f87445f8fec1"
       }
     },
     {
@@ -73,11 +139,11 @@
       "name": "party-link",
       "title": "Party link",
       "description": "Lets guests join from anywhere, not only your Wi-Fi, through a Cloudflare Worker on your own account.",
-      "version": "0.5.0",
+      "version": "0.5.1",
       "path": "addons/party-link",
       "files": {
-        "addon.json": "92f6e0a3774da01523846927727715c78cd6c567fa8a644cbbcccb71d9854c0d",
-        "addon.py": "eff1fd18755f7b793ae1e6bc1311376fad03de4776d60a7d2fb1f6b38cbe3c98",
+        "addon.json": "c97c15e3248d2117f3c5514a83d628657bcddc0ad16f45d131da627d42529535",
+        "addon.py": "6a73824a200be25b009c2d2c29afaaba117ee1161b0d877adfbd6e641d9f9de7",
         "worker.js": "200b7e831a447bd31fbe89cac47f64d90f1d944ac17d09cea890e5b5e655d8cd"
       }
     },

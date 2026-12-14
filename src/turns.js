@@ -3,7 +3,7 @@ export const roundFor = (nowRound, lastRound = 0) => Math.max(nowRound, lastRoun
 // Within a round, songs keep the queue's own order, so the host can change it.
 export const ordered = (queue) => [...queue].sort((a, b) => a.round - b.round);
 // Songs still being made keep their place; the first ready one plays.
-export const nextReady = (queue, jobs) => ordered(queue).find((q) => !jobs[q.song]);
+export const nextReady = (queue, jobs) => ordered(queue).find((q) => !jobs[q.song] || jobs[q.song].remake);
 
 // The host moves a song. It joins the round it lands in, so new requests still get fair turns around it.
 export function move(queue, qid, to) {

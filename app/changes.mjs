@@ -9,12 +9,25 @@ export const newer = (a, b) => {
   return false;
 };
 
-// changes is { version: [lines] }, current this version, seen the last one the host said Got it to. Newest first;
-// none is [].
+// changes is { version: { lines: [...], thanks: [...] } } (the shape RELEASING.md and test/changes.check.mjs keep),
+// current this version, seen the last one the host said Got it to. Newest first; none is [].
 export const unseen = (changes, current, seen) => Object.keys(changes)
   .filter((v) => !newer(v, current) && newer(v, seen))
   .sort((a, b) => (newer(a, b) ? -1 : 1))
-  .map((version) => ({ version, lines: changes[version] }));
+  .map((version) => ({ version, lines: changes[version].lines, thanks: changes[version].thanks ?? [] }));
+
+// What is wrong with the notes' shape, as lines; [] when it is right. Each version (0.2.6) has lines, a list of short
+// sentences for a host, and may have thanks, a list of "name, for what they did" for the release's contributors.
+export const problems = (changes) => Object.entries(changes).flatMap(([v, n]) => {
+  const list = (x) => Array.isArray(x) && x.length > 0 && x.every((l) => typeof l === 'string' && l.trim() && l.length <= 200);
+  return [
+    ...(/^\d+\.\d+\.\d+$/.test(v) ? [] : [`"${v}" is not a version like 0.2.6`]),
+    ...(n && typeof n === 'object' && !Array.isArray(n) ? [] : [`${v}: must be { "lines": [...], "thanks": [...] }`]),
+    ...(n && list(n.lines) ? [] : [`${v}: "lines" must be a list of sentences, each up to 200 characters`]),
+    ...(!n || n.thanks === undefined || list(n.thanks) ? [] : [`${v}: "thanks", when there, must be a list of "name, for what they did"`]),
+    ...Object.keys(n || {}).filter((k) => !['lines', 'thanks'].includes(k)).map((k) => `${v}: "${k}" is not part of the notes`),
+  ];
+});
 
 // The record of the last version the host said Got it to: a file with the version in it. null when there's none.
 export const readSeen = (file) => { try { return readFileSync(file, 'utf8').trim() || null; } catch { return null; } };

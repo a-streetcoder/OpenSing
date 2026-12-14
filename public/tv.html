@@ -71,11 +71,11 @@
   body:has(.singing) #logo { position: static; grid-row: 1 / span 2; align-self: end; border-width: max(2px, .2vw); box-shadow: .3vw .3vw 0 var(--pale); font-size: max(14px, 1.3vw); }
   #singer, #song { grid-column: 2; }
   /* The countdown and Paused: one box, which empties until the next line. */
-  #count { position: absolute; top: 2.2vw; left: 50%; translate: -50% 0; box-sizing: border-box; width: 22vw; overflow: hidden; text-align: center; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  #count { position: absolute; z-index: 7; top: 2.2vw; left: 50%; translate: -50% 0; box-sizing: border-box; width: 22vw; overflow: hidden; text-align: center; white-space: nowrap; font-variant-numeric: tabular-nums; }
   #count i { position: absolute; inset: 0; background: var(--c); transform-origin: left; }
   #countText { position: relative; }
   /* Which colour is whose, for the whole duet. */
-  #guide { display: none; position: absolute; top: 2.2vw; left: 3vw; gap: 1vw; }
+  #guide { display: none; position: absolute; z-index: 7; top: 2.2vw; left: 3vw; gap: 1vw; }
   body:has(.singing.duet) #guide { display: flex; }
   #guide .box, #count { margin: 0; background: var(--c); border-width: max(2px, .2vw); box-shadow: .3vw .3vw 0 var(--pale); font-size: max(14px, 1.5vw); }
   #count { background: var(--pale); }
@@ -101,11 +101,16 @@
   /* One add-on has six lines; when several share the box, each has three, so one can't push the others out. */
   #extra div { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 6; overflow: hidden; }
   #extra:has(div + div) div { -webkit-line-clamp: 3; }
-  /* While a song plays the words fill the left, so the box moves to the right, under the join code's corner. */
-  body:has(.singing) #extra { position: absolute; left: auto; right: 3vw; bottom: auto; top: 34vh; margin: 0; max-width: 24vw; }
+  /* While a song is sung nothing covers the words: the box is one short line under everything, at the right, and
+     each add-on's part is cut to that line. */
+  body:has(.singing) #extra { justify-self: end; margin: .3vw 3vw .8vw; max-width: 70vw; padding: .15em .6em; border-width: max(2px, .2vw); box-shadow: .3vw .3vw 0 var(--gel); font-size: max(13px, 1.1vw); white-space: normal; display: flex; gap: 1em; }
+  body:has(.singing) #extra div { -webkit-line-clamp: 1; min-width: 0; }
+  body:has(.singing) #extra div + div { padding: 0 0 0 1em; border-top: 0; border-left: max(2px, .2vw) solid #000; }
+  /* The words are above anything an add-on floats or lays over the TV. */
+  #lyrics, #disc, #film { position: relative; z-index: 6; }
   /* What add-ons float up the screen (opensing.burst): each rises from the bottom and fades, in a strip on the right
      that is clear of the lyrics, under the join code's corner. A look can restyle them as .burst. */
-  .burst { position: absolute; bottom: 12vh; z-index: 6; display: grid; justify-items: center; font-size: max(34px, 4.2vw); line-height: 1; pointer-events: none; animation: burst-rise 3.2s ease-out forwards; }
+  .burst { position: absolute; bottom: 12vh; z-index: 5; display: grid; justify-items: center; font-size: max(34px, 4.2vw); line-height: 1; pointer-events: none; animation: burst-rise 3.2s ease-out forwards; }
   .burst small { font: 700 max(12px, 1.1vw)/1.2 "Anybody", "Arial Narrow", sans-serif; color: var(--pale); text-shadow: 0 0 .4em #000; }
   /* An add-on's scene (opensing.scene): an empty layer over the page for a few seconds, drawn and moved by that add-on's
      styles. The join code stays on top. */
@@ -118,12 +123,12 @@
   @keyframes burst-fade { from, 70% { opacity: 1; } to { opacity: 0; } }
   @media (prefers-reduced-motion: reduce) { .burst { animation-name: burst-fade; } }
   #bar { height: 6px; background: var(--gel); transform: scaleX(0); transform-origin: left; }
-  #status { position: fixed; top: 0; left: 50%; translate: -50% 0; padding: 8px 16px; background: #0d1714; color: #eef5f2; font-weight: 600; max-width: 90vw; }
+  #status { position: fixed; z-index: 8; top: 0; left: 50%; translate: -50% 0; padding: 8px 16px; background: #0d1714; color: #eef5f2; font-weight: 600; max-width: 90vw; }
   #status:empty { display: none; }
-  #full { position: fixed; right: 3vw; bottom: 9vw; background: #0d1714; color: #eef5f2; }
+  #full { position: fixed; z-index: 8; right: 3vw; bottom: 9vw; background: #0d1714; color: #eef5f2; }
   #full:hover { background: #eef5f2; color: #101b17; }
   body.idle #full, :fullscreen #full { display: none; }
-  #unlock { position: fixed; inset: 0; z-index: 2; background: #142520; display: grid; place-content: center; gap: 12px; padding: 24px; }
+  #unlock { position: fixed; inset: 0; z-index: 9; background: #142520; display: grid; place-content: center; gap: 12px; padding: 24px; }
   #unlock input { min-height: 46px; padding: 8px 12px; border: 1px solid; border-radius: 4px; background: #fff; color: #142520; }
   @media (prefers-reduced-motion: reduce) { body { transition: none; } }
   /* Admin's preview can't be clicked. */
@@ -551,6 +556,34 @@ function joinShows() {
   layer?.style.removeProperty('pointer-events');
   return { shows: clear, size: Math.min(r.width, r.height) };
 }
+// The words being sung must show too: the lyrics' words (or a karaoke disc's or video's picture) not hidden, faded,
+// filtered or covered, and not shrunk by more than a third. With nothing being sung, there is nothing to judge.
+function wordsShow() {
+  const picture = [$('disc'), $('film')].find((e) => !e.hidden && $('stage').classList.contains('singing'));
+  const area = picture || $('lyrics');
+  // The line being sung first, every word of it; then the others, up to 24 words in all.
+  const now = [...document.querySelectorAll('#stage.singing #lyrics > .current .w')];
+  const words = picture ? [picture] : [...now, ...[...document.querySelectorAll('#stage.singing #lyrics > :not(.current) .w')].slice(0, Math.max(0, 24 - now.length))];
+  if (!words.length) return { shows: true, size: 0 };
+  if (!area.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })) return { shows: false, size: 0 };
+  let clear = true;
+  // The line being sung, from its words up: the other lines are dimmed on purpose.
+  for (let e = now[0] || area; e && e !== document.documentElement; e = e.parentElement) {
+    const c = getComputedStyle(e);
+    if (+c.opacity < 0.95 || c.filter !== 'none' || c.mixBlendMode !== 'normal' || c.clipPath !== 'none') clear = false;
+  }
+  const layer = document.querySelector('.scene');
+  layer?.style.setProperty('pointer-events', 'auto', 'important');
+  for (const w of words) {
+    const r = w.getBoundingClientRect();
+    if (!r.width) continue;
+    const hit = document.elementFromPoint((r.left + r.right) / 2, (r.top + r.bottom) / 2);
+    if (!hit || !area.contains(hit)) clear = false; // off the screen, or something is on top of it
+  }
+  layer?.style.removeProperty('pointer-events');
+  const r = (picture || words[0]).getBoundingClientRect(); // as drawn, so a transform that shrinks it counts
+  return { shows: clear, size: Math.min(r.width, r.height) || r.height };
+}
 function wear({ id, css, logo }) {
   const sheet = $('look');
   sheet.textContent = id ? css : '';
@@ -562,16 +595,19 @@ function wear({ id, css, logo }) {
   if (id) setTimeout(checkLook, 1500); // once it has settled: fonts, pictures, a transition
 }
 function checkLook() {
-  if (!look.id || $('join').hidden || preview) return; // admin's small preview wears the look; the real screens judge it
+  if (!look.id || preview) return; // admin's small preview wears the look; the real screens judge it
   const sheet = $('look');
   sheet.disabled = true;
-  const plain = joinShows();
+  const plain = { join: joinShows(), words: wordsShow() };
   sheet.disabled = false;
-  const worn = joinShows();
-  if (!plain.shows || (worn.shows && worn.size >= plain.size * 0.66)) return;
+  const worn = { join: joinShows(), words: wordsShow() };
+  const lost = (k) => plain[k].shows && !(worn[k].shows && worn[k].size >= plain[k].size * 0.66);
+  const why = !$('join').hidden && lost('join') ? (worn.join.shows ? 'that one made the join code too small to scan' : 'that one hid the join code')
+    : lost('words') ? (worn.words.shows ? 'that one made the words too small to read' : 'that one covered the words') : '';
+  if (!why) return;
   const id = look.id;
   wear({ id: '', css: '', logo: '' });
-  party.send({ type: 'lookRefused', id, why: worn.shows ? 'that one made the join code too small to scan' : 'that one hid the join code' });
+  party.send({ type: 'lookRefused', id, why });
 }
 setInterval(checkLook, 5000); // a song starting moves the join code to its corner: it must show there too
 

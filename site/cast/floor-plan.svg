@@ -1,0 +1,86 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-36 -36 1000 1080" role="img" aria-label="OpenSing floor plan, north up. Enter from bottom centre of open space, kitchen left, living room ahead. Private rooms on right.">
+<style>
+text{font-family:Instrument,Arial,sans-serif;font-size:25px;font-weight:700;text-anchor:middle;fill:#142520;stroke:none}
+.pin text{fill:white;font-size:31px}
+.wall{fill:none;stroke:#142520;stroke-width:12;stroke-linejoin:round}
+.furniture{stroke:#142520;stroke-width:4;stroke-linejoin:round;fill:#f5b82e}
+.room{font-family:Anybody,Arial,sans-serif;font-weight:800;font-size:31px}
+</style>
+<path fill="#fff3dc" d="M0 0H500V380H920V900H0Z"/>
+<path fill="#d8f7fa" d="M620 675H920V900H620Z"/>
+<path fill="#ffe0f0" d="M620 380H920V675H620Z"/>
+<path fill="#e2f8d8" d="M500 380H620V900H500Z"/>
+<path fill="#e2ebff" d="M0 900H920V1035H0Z"/>
+<g class="furniture">
+<path fill="#8fb4ff" d="M140 85H360V308H140Z"/><path stroke="#38c7d4" fill="none" stroke-width="9" d="M148 93H352V300H148Z"/>
+<rect x="196" y="165" width="108" height="94" fill="#dfa056"/><text x="250" y="220">Table</text>
+<rect x="12" y="15" width="95" height="49" fill="#d08956"/><path d="M25 20v37m15 0V20m17 0v37m14 0V20m13 0v37" />
+<rect x="12" y="86" width="106" height="231" rx="15"/><path d="M36 89v224M39 163h77M39 241h77"/>
+<rect x="432" y="106" width="59" height="202" fill="#eda863"/><rect x="466" y="124" width="15" height="168" fill="#142520"/>
+<circle cx="53" cy="360" r="27"/><circle cx="53" cy="360" r="10" fill="#fff3dc"/>
+<rect x="8" y="437" width="82" height="333" fill="#38c7d4"/><rect x="8" y="437" width="82" height="98" fill="#fff"/>
+<circle cx="32" cy="462" r="12"/><circle cx="66" cy="462" r="12"/><circle cx="32" cy="507" r="12"/><circle cx="66" cy="507" r="12"/>
+<rect x="19" y="613" width="60" height="99" fill="#d8f7fa" rx="9"/>
+<rect x="8" y="770" width="105" height="108" rx="15" fill="#ff8463"/>
+<rect x="126" y="570" width="62" height="167" fill="#f1b872"/>
+<circle cx="157" cy="660" r="27" fill="#38c7d4"/><path d="M140 647Q145 679 177 661Q147 699 140 647Z" fill="#ffd12f"/>
+<path fill="#f5b82e" d="M721 443H907V616H721Z"/><path fill="#38c7d4" d="M721 443H807V616H721Z"/>
+<rect x="830" y="455" width="65" height="64" rx="8" fill="#ff8463"/><rect x="830" y="537" width="65" height="64" rx="8" fill="#38c7d4"/>
+<path fill="#fff" d="M637 694H797V754H637Z"/><rect x="840" y="747" width="69" height="69" fill="#7bcb5b"/><circle cx="875" cy="782" r="22" fill="white"/><ellipse cx="873" cy="858" rx="30" ry="22" fill="#fff"/>
+</g>
+<path class="wall" d="M190 900H0V0H500V380H920V900H310M500 380V615M500 755V900M620 380V475M620 580V739M620 835V900M620 675H920"/>
+<path d="M159 0H341M693 380h126" stroke="#38c7d4" stroke-width="14"/>
+<path d="M190 900V780A120 120 0 0 1 310 900" fill="none" stroke="#142520" stroke-width="4"/>
+<path d="M250 760V550M234 570L250 548L266 570" fill="none" stroke="#11836f" stroke-width="6" stroke-dasharray="12 6"/>
+<text x="250" y="45">Window</text>
+<text transform="translate(68 201) rotate(-90)">Sofa</text>
+<text transform="translate(456 208) rotate(-90)">TV</text>
+<text x="250" y="366" class="room">Living room</text>
+<text x="50" y="674" font-size="20">Sink</text>
+<text x="60" y="831">Fridge</text>
+<text x="247" y="510" class="room">Kitchen</text>
+<text x="321" y="937" class="room">Entrance</text><text x="372" y="993">Landing</text>
+<text transform="translate(566 515) rotate(-90)">Passage</text>
+<text x="773" y="419" class="room">Bedroom</text><text x="742" y="861" class="room">Bathroom</text>
+<g transform="translate(724 94)"><path d="M0 -48L-24 18L0 0L24 18Z" fill="#142520"/><text y="53">NORTH</text><text y="110" class="room">Jo &amp; Priya’s flat</text><text y="153">Camera positions</text><text y="190">Schematic plan</text></g>
+<g class="pin" id="pin-entry" data-room="entry" transform="translate(250 850)" tabindex="0" role="button" aria-label="Camera 1 • From the front door">
+<path transform="rotate(0)" d="M-17 -24 L0 -48 L17 -24Z" fill="#142520"/>
+<circle r="28" fill="#142520" stroke="#142520" stroke-width="3"/>
+<text y="10">1</text></g>
+<g class="pin" id="pin-kitchen" data-room="kitchen" transform="translate(344 670)" tabindex="0" role="button" aria-label="Camera 2 • The kitchen">
+<path transform="rotate(270)" d="M-17 -24 L0 -48 L17 -24Z" fill="#142520"/>
+<circle r="28" fill="#142520" stroke="#142520" stroke-width="3"/>
+<text y="10">2</text></g>
+<g class="pin" id="pin-lounge" data-room="lounge" transform="translate(250 457)" tabindex="0" role="button" aria-label="Camera 3 • The living room">
+<path transform="rotate(0)" d="M-17 -24 L0 -48 L17 -24Z" fill="#142520"/>
+<circle r="28" fill="#142520" stroke="#142520" stroke-width="3"/>
+<text y="10">3</text></g>
+<g class="pin" id="pin-sofa" data-room="sofa" transform="translate(392 208)" tabindex="0" role="button" aria-label="Camera 4 • The sofa">
+<path transform="rotate(270)" d="M-17 -24 L0 -48 L17 -24Z" fill="#142520"/>
+<circle r="28" fill="#142520" stroke="#142520" stroke-width="3"/>
+<text y="10">4</text></g>
+<g class="pin" id="pin-tv" data-room="tv" transform="translate(106 208)" tabindex="0" role="button" aria-label="Camera 5 • The TV wall">
+<path transform="rotate(90)" d="M-17 -24 L0 -48 L17 -24Z" fill="#142520"/>
+<circle r="28" fill="#142520" stroke="#142520" stroke-width="3"/>
+<text y="10">5</text></g>
+<g class="pin" id="pin-south" data-room="south" transform="translate(250 123)" tabindex="0" role="button" aria-label="Camera 6 • Back to the door">
+<path transform="rotate(180)" d="M-17 -24 L0 -48 L17 -24Z" fill="#142520"/>
+<circle r="28" fill="#142520" stroke="#142520" stroke-width="3"/>
+<text y="10">6</text></g>
+<g class="pin" id="pin-passage" data-room="passage" transform="translate(454 690)" tabindex="0" role="button" aria-label="Camera 7 • The passage">
+<path transform="rotate(90)" d="M-17 -24 L0 -48 L17 -24Z" fill="#142520"/>
+<circle r="28" fill="#142520" stroke="#142520" stroke-width="3"/>
+<text y="10">7</text></g>
+<g class="pin" id="pin-bedroom" data-room="bedroom" transform="translate(655 530)" tabindex="0" role="button" aria-label="Camera 8 • Jo & Priya’s room">
+<path transform="rotate(90)" d="M-17 -24 L0 -48 L17 -24Z" fill="#142520"/>
+<circle r="28" fill="#142520" stroke="#142520" stroke-width="3"/>
+<text y="10">8</text></g>
+<g class="pin" id="pin-bath" data-room="bath" transform="translate(655 787)" tabindex="0" role="button" aria-label="Camera 9 • The bathroom">
+<path transform="rotate(90)" d="M-17 -24 L0 -48 L17 -24Z" fill="#142520"/>
+<circle r="28" fill="#142520" stroke="#142520" stroke-width="3"/>
+<text y="10">9</text></g>
+<g class="pin" id="pin-landing" data-room="landing" transform="translate(250 986)" tabindex="0" role="button" aria-label="Camera 10 • Across the landing">
+<path transform="rotate(0)" d="M-17 -24 L0 -48 L17 -24Z" fill="#142520"/>
+<circle r="28" fill="#142520" stroke="#142520" stroke-width="3"/>
+<text y="10">10</text></g>
+</svg>

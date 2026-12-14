@@ -12,7 +12,7 @@ contextBridge.exposeInMainWorld('opensing', {
   onClose: (ask) => ipcRenderer.on('ask-close', () => ask()),
   // A question from the app, shown in admin's style; ask answers true for yes.
   onConfirm: (ask) => ipcRenderer.on('confirm', async (e, q) => ipcRenderer.send('confirm-answer', q.id, !!(await ask(q)))),
-  chooseFolder: () => ipcRenderer.invoke('choose-folder'),
+  chooseFolder: (title) => ipcRenderer.invoke('choose-folder', title), // title: for an add-on's folder field
   // After an update: { version, notes: [{ version, lines }] } for what's new since the last Got it, or null.
   whatsNew: () => ipcRenderer.invoke('whats-new'),
   dismissWhatsNew: () => ipcRenderer.invoke('whats-new-dismiss'),

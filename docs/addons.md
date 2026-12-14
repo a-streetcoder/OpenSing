@@ -10,7 +10,7 @@ Building one with an AI assistant? Give it [this page](addons-for-assistants.md)
 
 ## Before you start: what an add-on is allowed to do
 
-Everything. An add-on is Python code that runs inside OpenSing's helper, on the host's computer, with the same access
+Everything, unless it is [a pack](#a-pack-an-add-on-with-no-code), which is data and runs nothing. An add-on is Python code that runs inside OpenSing's helper, on the host's computer, with the same access
 as OpenSing itself: files, the internet, the keychain. There is no sandbox. That is why OpenSing installs none by itself, asks before installing one, and checks every downloaded file against a fingerprint. Tell your users what
 yours does, and keep it readable.
 
@@ -33,7 +33,13 @@ Each of these is a complete add-on:
 | `addons/fireworks` | Applause when a song starts and fireworks when it ends: events, bursts, an animation of its own on the TV |
 | `addons/banana-welcome` | A banana for every new singer and a count of the songs waiting: `singer_joined`, `queue_changed`, words on the TV |
 | `addons/tremolo` | A voice effect, a preset that uses it, a slider on its card |
+| `addons/banana-limiter` | An effect on the whole mix: a limiter for everyone |
 | `addons/lrc-songs` | Several parts in one: a file type, a place to find lyrics, a last step, two switches |
+| `addons/banana-pack` | [A pack](#a-pack-an-add-on-with-no-code): presets and a song list, with no code |
+| `addons/banana-desk` | A pack with a sound card's layout: a Focusrite Scarlett 2i2 |
+| `addons/banana-mic` | A driver: a pretend microphone that sings a tune, to try the voice mix without a microphone |
+| `addons/banana-words` | A file type that needs making: music with a `.txt` of its words next to it |
+| `addons/banana-folders` | A card with a folder and a list: it counts the bananas in the folder and looks for your words |
 
 Start with `hello`.
 
@@ -67,6 +73,7 @@ python helper/addons.py try examples/addons/hello card                  its card
 python helper/addons.py try examples/addons/hello save greeting=Ciao             one of its card's buttons
 python helper/addons.py try addons/tremolo effect                       a voice effect, timed on small blocks
 python helper/addons.py try addons/lrc-songs read "Artist - Song.lrc"   a file type
+python helper/addons.py try addons/banana-words read "Artist - Song.txt" a file type that needs making
 python helper/addons.py try addons/lrc-songs lyrics "Artist - Song.mp3" a place to find lyrics
 python helper/addons.py try my-addon guest vote for=Ann as=Bob                   a guests' card button, as the guest Bob
 python helper/addons.py try my-addon host go say=Hello                           a host card button
@@ -130,8 +137,9 @@ my-addon/
 | `version` | Any text. A marketplace offers an update when its version differs from the installed one. |
 | `api` | `1`. OpenSing refuses an add-on written for another number, and says so on its card. |
 | `needs` | Optional. Python packages to install with pip: a name, with extras and a version if you want. |
+| `opensing` | Optional. The oldest OpenSing it works with, as three numbers such as `"0.2.6"`, for an add-on that uses parts added then. From 0.2.6 on, an older OpenSing won't install or load it, and says it needs a newer OpenSing, instead of failing on what it lacks; 0.2.5 and earlier don't read this field. |
 
-`addon.py` has one function, which OpenSing calls once when the helper starts:
+`addon.py` (every add-on but a pack has one) has one function, which OpenSing calls once when the helper starts:
 
 ```python
 def setup(opensing):
@@ -140,6 +148,39 @@ def setup(opensing):
 
 Inside it you tell OpenSing what the add-on offers. You can keep more code in other files next to `addon.py` and
 import them as usual.
+
+## A pack: an add-on with no code
+
+A pack is a folder with only `addon.json`. It carries data instead of code, so it can't run anything, and the host
+installs it with no warning. Its presets and song lists appear exactly like the built-in ones, and its sound-card
+layouts are used like a code add-on's.
+
+```json
+{
+  "name": "banana-pack",
+  "title": "Banana pack",
+  "description": "Three banana presets, and a banana song list.",
+  "version": "1.0.0",
+  "api": 1,
+  "pack": true,
+  "presets": {
+    "Ripe": {"rev": 35, "echo": 15, "bass": 60}
+  },
+  "lists": [
+    {"name": "Bananas", "songs": [{"title": "Banana Pancakes", "artist": "Jack Johnson"}, {"title": "Yes! We Have No Bananas"}]}
+  ]
+}
+```
+
+| Field | What it is |
+|---|---|
+| `pack` | `true`. Without it, OpenSing looks for `addon.py`. |
+| `presets` | Optional. Up to 20 ready-made mixes for the Sound tab, by name, as for [a preset](#a-preset). |
+| `lists` | Optional. Up to 20 song lists, shown under Songs after the host's own. A song is named by its `title` and, if you want, its `artist`, so the list works with anyone's library: it holds the songs this computer has with that title and artist (letters and digits compared, case and punctuation ignored), and fills as more are added. The host can hide one from guests, nothing more; switching the pack off takes it away. Mind the size: all packs' lists travel to the party in one message of about 28,000 characters, which is roughly 500 songs with short names (fewer with long ones). Lists that don't fit are left out whole, from the last pack first, and that pack's card says so. |
+| `sound_cards` | Optional. Up to 20 [sound card layouts](#a-sound-cards-layout), each with the same fields: `match` (required), `inputs`, `outputs`, `latency`, `blocksize`, `rate`, and nothing else. For example `{"match": "Scarlett 2i2", "inputs": [1, 2], "outputs": [1, 2], "latency": "low", "rate": 48000}`. A layout doesn't choose the card's driver type: the voice mix does. |
+
+`addons/banana-pack` and `addons/banana-desk` are packs. `python helper/addons.py try <folder>` checks a pack too. An OpenSing older than 0.2.6
+doesn't know packs: it doesn't list them in a marketplace, and won't load one from a folder.
 
 ## What an add-on can offer
 
@@ -156,10 +197,12 @@ all around one idea. Its card says what it adds.
 | [A last step](#a-last-step-when-a-song-is-made) | How a song is made |
 | [A maker](#somewhere-else-to-make-songs) | Where songs are made |
 | [A sound card's layout](#a-sound-cards-layout) | Which inputs are microphones |
+| [A sound device of your own](#a-sound-device-of-your-own) | A device the sound library can't open |
 | [A look for the TV](#a-look-for-the-tv) | Everything on the TV but the join code |
 | [Another way in](#another-way-in-for-guests) | Where guests join, and what the TV writes for it |
 | [More to fill in with a request](#more-to-fill-in-with-a-request), [more colours](#more-colours), [a button](#a-button-on-each-song-in-the-queue) and [a label](#a-label-on-a-song-in-the-queue) in the queue, [a card](#something-more-for-guests-to-do) | The guests' page, in its own places |
 | [A voice effect](#a-voice-effect) and [a preset](#a-preset) | The microphones |
+| [An effect on the whole mix](#an-effect-on-the-whole-mix) | All the voices together |
 | [Events](#events) | Things that happen at the party |
 | [A card](#a-card) | Its own settings |
 
@@ -217,8 +260,24 @@ opensing.format([".xyz"], read=read, name="XYZ karaoke", about=about)
 
 - `read(path, folder, progress)` writes a finished song into `folder` and returns the same as a store's `fetch`
   ([A finished song](#a-finished-song)). Raise `opensing.Problem` if the file can't be used.
+- Or, for a file that needs making, `read` returns `{"audio": path, "words": [lines]}`: the path of an audio file
+  (in `folder`, or anywhere it can be read) and the song's words as a list of lines, plain or timed the `.lrc` way
+  (`"[00:12.40] Hello"`), at most 2,000 lines of 500 characters; an item with line breaks counts as that many lines.
+  Either every line has a whole time (`[mm:ss]` or `[mm:ss.xx]`) or none has: `.lrc` tags such as `[ar:...]` don't
+  count, and timed lines with no words, which mark where a line ends, are fine among the others. OpenSing then makes the song
+  as it makes a new one, taking the singer out and timing the words, but uses these words instead of looking them
+  up, as with [a place to find lyrics](#a-place-to-find-lyrics). The words are saved with the song, so Make again,
+  and audio the host uploads for it, use them too. It is made on this computer even when a maker is chosen, and
+  [last steps](#a-last-step-when-a-song-is-made) run as for any song made here. If the shape is wrong, the song
+  fails with what is wrong, and `try ... read` says so. `opensing.audio_types` lists the kinds of audio file the
+  music folder takes (`".mp3"`, ...), the preferred first, for finding the music beside a file. `addons/banana-words` does this. Since 0.2.6.
 - `about(path)`, optional, returns `{"title", "artist", "duration"}` for the list in Add a song. Without it, or for
-  any it leaves out, the file's name is used ("Artist - Title").
+  any it leaves out, the file's name is used ("Artist - Title"). It returns `False` for a file that isn't a song
+  (words with no music beside them, say): that file isn't listed, and is asked again when a file beside it is added,
+  removed or renamed. A file it listed is only asked again when it changes itself. It may also return `"music"`, the
+  path of the audio file the file goes with (the one `read` uses): the list then shows the two as one song, under
+  the add-on's kind, with the music's title, artist and length where `about` gives none, as a `.cdg` beside its
+  music does. A karaoke disc or video of that name stays listed too. Since 0.2.6.
 - `name` is shown next to each such file in the list.
 
 Files with those extensions in the host's music folder are then listed, and adding one calls `read` instead of making
@@ -248,7 +307,7 @@ def function(folder, song):   # song: {"id", "title", "artist", "duration", "lyr
 Called when a song has been made on this computer and before it is saved, with its finished files in `folder`
 (`backing.m4a`, `lead.m4a`, `lyrics.json`, and `bvox.m4a` if it has one). It may change those files in place: write
 the new file beside the old one and swap it in, so a failure leaves the song whole. Not called for songs that a
-store or a file type supplied.
+store or a file type supplied finished.
 
 ### Somewhere else to make songs
 
@@ -289,11 +348,44 @@ is wired, for anyone who has that card:
 - `inputs`: the input numbers that are microphones, counted from 1 as printed on the card, four at most.
 - `outputs`: the output numbers the voices go to.
 - `latency`, `blocksize`, `rate`, optional: what the card needs to open with a low delay, when the usual tries
-  don't manage it.
+  don't manage it. `latency` is `"low"`, `"high"` or seconds (up to 1), `blocksize` whole samples up to 8192 (0: the
+  card's own choice), `rate` Hz from 8000 to 384000. A layout outside these stops the add-on loading, with the reason.
 
 The Sound tab says when a layout is in use and which add-on it came from. One that names an input or output the card
-doesn't have is left unused. A card that the system's sound library can't open at all needs more than a layout: that
-is on the [roadmap](addons-roadmap.md).
+doesn't have is left unused. A card that the system's sound library can't open at all needs more than a layout:
+[a sound device of your own](#a-sound-device-of-your-own).
+
+### A sound device of your own
+
+```python
+opensing.driver("Banana mic (pretend)", open, inputs=1, outputs=2)
+```
+
+For a device the system's sound library can't open, the add-on opens it itself. The Sound tab lists it by its name
+with the sound cards (in place of a card with the same name), even when the sound library finds none, and when the
+host chooses it, the voice mix calls `open(callback)` instead of the sound library. `inputs` and `outputs` say how
+many the device has (1 to 64). A [layout](#a-sound-cards-layout) whose `match` is in its name only says which of
+them are the microphones and where the voices go: its `latency`, `blocksize` and `rate` don't apply, as the driver
+opens the device its own way.
+
+- `open(callback)` opens the device and returns its stream: something with `samplerate` (Hz, 8000 to 384000),
+  `start()` and `close()`, and, if it can say, `latency` (one number, seconds, up to 1; without it the Sound tab says the
+  delay isn't known). Nothing should play before `start()`. The voice mix reads `samplerate` and `latency` once,
+  when it opens, and calls nothing else of the stream.
+- Once started, the driver calls `callback(heard, out, frames, time, status)` for each block, as the sound library
+  would: `heard` is a numpy float32 array of `frames` rows and `inputs` columns, what the device heard; `out` is one
+  of `outputs` columns that the voice mix fills with the voices, for the driver to play. `time` and `status` may be
+  `None`.
+- It runs in the voice mix, like an effect, and is watched like a sound card. Its `open`, `start` and `close` take
+  turns on a thread of its own. One that raises, or takes more than five seconds, gets the message a card that won't
+  start gets ("Banana mic (pretend) didn't start: ..."); the voice mix carries on, and closes it once it answers. Until
+  then no device is opened, this one or any other: the Sound tab says it is still busy, to try again in a moment. After the voice mix gives up on it or closes it, `callback` mixes nothing and gives
+  back silence. A block it can't mix (`heard` of the wrong shape, say), or no block for two seconds, and the Sound
+  tab says "The sound card stopped", with why when there is a reason. A `close` that fails is reported there too.
+
+`addons/banana-mic` is a pretend one: its microphone sings a tune made in code, and the voices go to the computer's
+usual speakers through the sound library's output stream, so `callback` is called whenever the speakers want a block.
+`try <folder>` shows that the driver is registered; only choosing it in the Sound tab opens it.
 
 ### A look for the TV
 
@@ -313,9 +405,11 @@ first is worn, and the others' rows say so.
 The admin page and the guests' page can't be restyled: those keep OpenSing's own look. To use a picture from the add-on's folder, put `opensing.image("logo.png")` into the CSS:
 `f'#logo {{ background: url("{opensing.image("logo.png")}") }}'`.
 
-**The join code is the one thing that stays.** The QR code is drawn where a look's CSS can't reach. If, with the look
-on, it is hidden, off the screen, faded, filtered, covered, or much smaller than it would otherwise be, the TV goes
-back to its own look and the add-on's row in the Add-ons tab says why. It is tried again once the add-on changes.
+**The join code and the words being sung stay.** The QR code is drawn where a look's CSS can't reach. If, with the
+look on, it is hidden, off the screen, faded, filtered, covered, or much smaller than it would otherwise be, the TV
+goes back to its own look and the add-on's row in the Add-ons tab says why. The same goes for the words while a song
+is sung: the lyrics, or a karaoke disc's or video's picture, must not be hidden, faded, filtered, covered or shrunk by
+more than a third. It is tried again once the add-on changes. Since 0.2.6 for the words.
 
 The page's parts:
 
@@ -448,9 +542,9 @@ the text in a `<b>` and forty empty `<i>` elements. Your styles turn those into 
 move them with CSS animations. Nothing of the add-on's runs on the TV but CSS, and the join code stays on top: a
 scene that covers it takes the add-on's styles off. With `solid=True` the scene is a screen of its own for those
 seconds, covering what the page was showing: the way to say something when a song ends, before the page says who
-is next. `addons/fireworks` shows the whole thing.
+is next. While a song is sung, its words stay on top of any scene. `addons/fireworks` shows the whole thing.
 
-`burst` is for what happens in the moment: a reaction, a cheer. OpenSing draws and moves it, clear of the lyrics,
+`burst` is for what happens in the moment: a reaction, a cheer. OpenSing draws and moves it, behind the lyrics,
 and drops the extra ones when too many come at once, so the screen stays readable.
 
 Other add-ons may be showing things too. OpenSing lays out every shared place, gives each add-on a part of its own
@@ -459,8 +553,9 @@ ever sits on top of anything else. Put what matters first.
 
 `show` is how an add-on tells everyone something that stays: a score, a tally, the question of a quiz. OpenSing draws it, and it stays
 until the add-on changes it or is switched off. Call it from anywhere in the helper: an event, a press, a maker at
-work, a thread of your own. On the TV the box sits clear of the lyrics and the join code, and a
-[look](#a-look-for-the-tv) can restyle it as `#extra`.
+work, a thread of your own. On the TV the box sits clear of the join code; while a song is sung it is one short line
+under the lyrics, each add-on's part cut to fit, so keep the first words the ones that matter. A
+[look](#a-look-for-the-tv) can restyle it as `#extra`, but not over the words.
 
 ### Something more for guests to do
 
@@ -540,6 +635,22 @@ helper. So:
   "no change heard" if what it returns is the same as what it was given.
 - It shares nothing with the add-on's code in the helper except `settings` and `secrets`.
 
+### An effect on the whole mix
+
+```python
+opensing.mix_effect("limiter", label="Limiter", create=create, tip="Keeps the whole room under a ceiling.")
+```
+
+Written like [a voice effect](#a-voice-effect), with the same `create` and `process`, but it runs once, on all the
+voices together: after each microphone's own effects and the shared reverb and echo, just before the voices reach
+the speakers. A limiter, a reverb for everyone. `create` is called once, not for each microphone.
+
+In the Sound tab, under the microphones, a Whole mix list appears when an add-on brings one: the host picks one (or
+Off) and sets its amount with a slider. It is watched the same way as a voice effect: one that raises, returns the wrong
+number of samples, or is too slow is switched off, its name in the list says so, and the voices carry on without it.
+`try <folder> effect` tries it like a voice effect. The song itself doesn't go through it: the song plays on the
+page, not through the voice mix.
+
 ### A preset
 
 ```python
@@ -552,7 +663,8 @@ A ready-made mix in the Sound tab's preset list: amounts from 0 to 100 for the b
 ### Events
 
 ```python
-opensing.on("ready", lambda: ...)            # the helper has started; opensing.server and opensing.auth are set
+opensing.on("ready", lambda: ...)            # the helper has started; opensing.server and opensing.auth are set; once for each time it is loaded,
+                                             # and before any other event (one sent earlier waits until then)
 opensing.on("party_started", lambda: ...)        # the host began a new party: clear scores and votes
 opensing.on("song_started", lambda entry: ...)   # a song has begun: {"qid", "song", "title", "artist", "singer", "singer_id"}
 opensing.on("song_ended", lambda entry: ...)     # it is over; entry also has "how": "sung" or "skipped"
@@ -580,7 +692,9 @@ opensing.card(
             {"name": "password", "label": "Password", "kind": "secret"},
             {"name": "quality", "label": "Quality", "kind": "choice", "options": ["small", {"value": "big", "label": "Big files"}]},
             {"name": "backup", "label": "Back up new songs", "kind": "switch"},
-            {"name": "keep", "label": "Days to keep", "kind": "slider", "min": 1, "max": 30, "step": 1}],
+            {"name": "keep", "label": "Days to keep", "kind": "slider", "min": 1, "max": 30, "step": 1},
+            {"name": "folder", "label": "Folder", "kind": "folder"},
+            {"name": "skip", "label": "Names to skip", "kind": "list", "placeholder": "A name"}],
     actions=[{"name": "save", "label": "Save", "run": save, "primary": True}],
     status=status,
 )
@@ -588,8 +702,22 @@ opensing.card(
 
 OpenSing draws the card; none of your code runs in the page, and everything you return is shown as plain text.
 
-A field's `kind` is `text` (the usual), `secret`, `choice`, `switch` or `slider`. An action gets text for the first
-three, `True` or `False` for a switch, and a number for a slider.
+A field's `kind` is `text` (the usual), `secret`, `choice`, `switch`, `slider`, `folder` or `list`. An action gets
+text for the first three, `True` or `False` for a switch, a number for a slider, a path for a folder and a list of
+text for a list.
+
+A folder and a list are checked before any of the card's buttons runs your action. If one is wrong, the host is told
+under the card which field and why, your action isn't run, and what they typed stays on the card.
+
+- A **folder** is a path. In the app the host picks it with **Choose…**, the way they pick the music folder, or types
+  it. Your action gets `""` (none) or a folder that is there. A folder can go later (an unplugged drive), so check it
+  again when you use it. Keep `status()` quick: count or look through a folder in the action, and save what you
+  found. Since 0.2.6.
+- A **list** is text items the host adds (with **Add** or Enter) and removes; the same item can be there twice. Your
+  action gets a list of text, blank items left out: at most 100 items of up to 100 characters each, and no more than
+  6,000 characters for the whole list as OpenSing sends it (a letter outside English can take 6 of those). In
+  `status()`, `values` gives the list to show. A longer one there isn't sent: the card says the list is too long to
+  show, and its buttons leave that field out of `values`, so keep what you have when it's missing. Since 0.2.6.
 
 - An action's `run(values)` gets the fields as a dict and returns a line to show. It runs in a process of its own, so
   it may take minutes (waiting for someone to sign in, say), and it shares nothing with the helper except
@@ -607,7 +735,7 @@ three, `True` or `False` for a switch, and a number for a slider.
 |---|---|
 | `text` | The line under the note. |
 | `values` | `{field: text}` to fill the fields with. |
-| `hide` | Names of actions to leave out for now. |
+| `hide` | Names of actions, or of fields, to leave out for now. (Fields since 0.2.7; an older app hides only actions.) |
 | `labels` | `{action: label}` to rename a button for now. |
 | `attention` | `{"text": ..., "action": name}`: shown in a box when OpenSing opens, with that action's button. For "you need to sign in again". |
 
@@ -626,7 +754,9 @@ raise opensing.Problem("Words for the host.")     # shown as it is; anything els
 opensing.log("for the helper's log")       # and, while you build it, its card (under Advanced)
 ```
 
-Put passwords, tokens and passes in `secrets`, never in `settings`.
+Put passwords, tokens and passes in `secrets`, never in `settings`. Each can have up to 10,000 characters. When the keychain won't let OpenSing read one
+(the host chose Deny on a Mac), `get` returns `""`, as for one not saved, and doesn't ask again until OpenSing starts
+again or the add-on saves it again. Your card says so for you.
 
 ### The helper's own code
 
@@ -653,6 +783,7 @@ add-on uses whichever it needs. OpenSing draws what goes there, in its own look 
 | | The Add-ons tab | [The add-on's own card](#a-card) | Built |
 | | Settings, Making songs | [A maker](#somewhere-else-to-make-songs) as one more choice | Built |
 | | The Sound tab, each microphone | [An effect](#a-voice-effect)'s slider, [a preset](#a-preset) | Built |
+| | The Sound tab, the whole mix | [An effect on the whole mix](#an-effect-on-the-whole-mix), picked from a list | Built |
 | | Each song in the queue | [A button for the host](#a-button-for-the-host-on-each-song) | Built |
 | | The Live tab, and admin on a phone | [A card for the host](#a-card-for-the-host-on-the-live-tab) to use during the party | Built |
 | | Each song in Songs | A button | Later |
@@ -742,7 +873,7 @@ they check the shape of every answer. `python helper/addons.py --check` tests th
 
 OpenSing's own marketplace is the [`addons`](../addons) folder of its repo, and is in the Add-ons tab from the start:
 Modal as a place to make songs, a link for guests anywhere, live reactions, a banana party. Also fireworks on the TV, a tremolo for the
-microphones and `.lrc` song files. They are built on the parts described here and nothing else, so each is also an
+microphones, a limiter for everyone, `.lrc` song files, songs with their words beside them and a banana pack. They are built on the parts described here and nothing else, so each is also an
 example to read; `examples/addons/hello` is the one that is only an example. `node addons/market.mjs` writes its list.
 
 A marketplace is a file called `addons.json` that lists add-ons and the fingerprint (SHA-256) of each of their files.
@@ -769,7 +900,9 @@ works too.
 ```
 
 - `path` is the add-on's folder, relative to `addons.json`. Files are plain names in that folder, up to 30 of them.
-- `files` must list `addon.json` and `addon.py`, and any other file the add-on needs.
+- `files` must list `addon.json` and `addon.py`, and any other file the add-on needs. A pack lists `addon.json`
+  alone and has `"pack": true` beside `files` (`node addons/market.mjs` does that for OpenSing's own), which an older
+  OpenSing skips.
 - The fingerprint is of the file exactly as it is downloaded. Git on Windows may change line endings, which changes
   the fingerprint: add a `.gitattributes` file with the line `* -text` to the repo, and compute fingerprints with
   `sha256sum` (or `Get-FileHash` in PowerShell) on the files you commit.

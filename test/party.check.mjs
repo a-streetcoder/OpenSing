@@ -77,6 +77,11 @@ try {
   assert.equal((await fetch(`${BASE}/api/files/${A}/other.txt`, { headers: auth })).status, 404);
   assert.equal((await fetch(`${BASE}/api/files/${A}/lead1.m4a`, { headers: auth })).status, 404);
   assert.equal((await fetch(`${BASE}/api/files/${A}/lead2.m4a`, { headers: auth })).status, 404);
+  // A song's saved words have a size limit.
+  const words = `${BASE}/api/files/${A}/words.txt`;
+  assert.equal((await fetch(words, { method: 'PUT', body: 'Sing a line', headers: auth })).status, 204);
+  assert.equal((await fetch(words, { method: 'PUT', body: 'x'.repeat(2000 * 2001 + 1), headers: auth })).status, 413);
+  assert.equal(await (await fetch(words, { headers: auth })).text(), 'Sing a line');
 
   // Other sites can't connect, nor can a TV with the wrong key.
   const evil = await fetch(`${BASE}/api/party`, { headers: { Upgrade: 'websocket', Origin: 'https://evil.example' } }).catch(() => null);
@@ -335,7 +340,7 @@ try {
   assert.equal((await songsNow()).find((x) => x.id === 'ooooooooooo').old, true, 'and add-ons are told the same');
   for (const id of ['nnnnnnnnnnn', 'ccccccccccc', 'ooooooooooo']) newer.send({ type: 'removeSong', id });
   await until(async () => !(await plain()).some((x) => x.id === 'ccccccccccc'), 'tidied');
-  admin.send({ type: 'remake', id: KEEP });
+  admin.send({ type: 'remake', id: KEEP, duet: true });
   await until(() => admin.state.wishes.some((w) => w.song === KEEP && w.job), 'Make again puts the song in line to be made');
   // Added to the queue meanwhile, it is ready to sing as it is: being made again doesn't hold its turn.
   admin.send({ type: 'add', id: KEEP, name: 'Ann' });
@@ -346,9 +351,35 @@ try {
   // It is handed to the helper in its turn, marked as one to make again (when nothing else is being made).
   const turn = newer.log.findLast((m) => m.type === 'job' && m.id === KEEP);
   if (turn) assert.equal(turn.remake, true);
-  newer.send({ type: 'done', id: KEEP, title: 'Kept', artist: 'Store', duration: 10, lyrics: 'aligned', stats: { models: ['new.ckpt'] } });
+  // One that fails is tried again as a Make again, so it is still ready to sing meanwhile, with the host's duet choice.
+  newer.send({ type: 'failed', id: KEEP, error: 'Down' });
+  await until(() => admin.state.wishes.find((w) => w.song === KEEP)?.job?.stage === 'failed', 'a Make again failed');
+  admin.send({ type: 'retry', id: KEEP });
+  await until(() => admin.state.wishes.find((w) => w.song === KEEP)?.job?.stage !== 'failed', 'tried again');
+  admin.send({ type: 'add', id: KEEP, name: 'Ann' });
+  await until(() => admin.state.queue.some((q) => q.song === KEEP), 'queued again');
+  assert.equal(admin.state.queue.find((q) => q.song === KEEP).job, undefined, 'Try again keeps it a Make again');
+  admin.send({ type: 'remove', qid: admin.state.queue.find((q) => q.song === KEEP).qid });
+  await until(() => !admin.state.queue.some((q) => q.song === KEEP), 'taken out once more');
+  assert.equal(admin.state.wishes.find((w) => w.song === KEEP).job.duet, true, 'and the host asked for it as a duet, which is kept');
+  newer.send({ type: 'done', id: KEEP, title: 'Kept', artist: 'Store', duration: 10, lyrics: 'aligned', stats: { models: ['new.ckpt'], duet: true } });
   await until(async () => (await songsNow()).find((x) => x.id === KEEP)?.stats.models[0] === 'new.ckpt', 'and the new one replaces it');
   assert.notEqual((await songsNow()).find((x) => x.id === KEEP).made_at, '2026-01-02 03:04:05', 'made now');
+  const chosen = async () => (await songsNow()).find((x) => x.id === KEEP).stats.forced_duet;
+  assert.equal(await chosen(), true, 'the host’s duet choice is kept with the song');
+  await until(() => !admin.state.wishes.some((w) => w.song === KEEP && w.job), 'no longer being made');
+  // An update with no job (a timing recheck) keeps the choice.
+  newer.send({ type: 'done', id: KEEP, title: 'Kept', artist: 'Store', duration: 10, lyrics: 'aligned', stats: { models: ['re.ckpt'], duet: true } });
+  await until(async () => (await songsNow()).find((x) => x.id === KEEP)?.stats.models[0] === 're.ckpt', 'rechecked');
+  assert.equal(await chosen(), true, 'a recheck keeps the host’s choice');
+  // A plain Make again remembers it, rather than looking for two singers afresh.
+  admin.send({ type: 'remake', id: KEEP });
+  await until(() => admin.state.wishes.find((w) => w.song === KEEP)?.job, 'made again once more');
+  assert.equal(admin.state.wishes.find((w) => w.song === KEEP).job.duet, true, 'still as a duet');
+  // This time the two singers can't be told apart: the choice isn't kept, so the next Make again looks afresh.
+  newer.send({ type: 'done', id: KEEP, title: 'Kept', artist: 'Store', duration: 10, lyrics: 'aligned', stats: { models: ['new.ckpt'], credited_duet: true } });
+  await until(() => !admin.state.wishes.some((w) => w.song === KEEP && w.job), 'done again');
+  assert.equal(await chosen(), undefined, 'a duet that couldn’t be split isn’t kept as the choice');
   admin.send({ type: 'deleteSong', id: KEEP });
   await until(() => newer.log.some((m) => m.type === 'event' && m.name === 'song_removed' && m.data.id === KEEP), 'add-ons are told a song was deleted');
   assert.ok(!(await songsNow()).some((x) => x.id === KEEP), 'and it is gone from the library');
@@ -830,6 +861,35 @@ try {
   await until(() => toFresh().length === 2, 'a change at its end is told');
   assert.deepEqual(toFresh()[1], toFresh()[0].filter((q) => q.qid !== end));
   fresh.ws.close();
+
+  // A pack's song lists come after the helper's hello, in a message of their own. They name songs by title and
+  // artist, so they match whatever this library holds, after the host's own lists, for admin and guests alike. They
+  // follow the library, keep their ids as other packs come and go, and the host may only hide one from guests.
+  const packed = await client({ role: 'helper', key: KEY, busy: null });
+  const fruit = { pack: 'fruit', name: 'Bananas', songs: [{ title: 'two', artist: 'y' }, { title: 'Three' }, { title: 'Ripe', artist: 'Q' }, { title: 'Two!', artist: 'Nobody' }] };
+  const spare = { pack: 'other', name: 'Spare', songs: [{ title: 'Three', artist: 'Z' }] };
+  const odd = [1, 2].map((n) => ({ pack: 'constructor', name: `Odd ${n}`, songs: [{ title: 'Three' }] })); // a name every object has
+  packed.send({ type: 'packLists', lists: [fruit, spare, ...odd, { pack: 'Bad Name', name: 'x', songs: [{ title: 'Three' }] }] });
+  const packList = (c, id) => c.state.lists?.find((l) => l.id === id);
+  const pat = await client({ role: 'guest', gid: 'pat-pat-pat-pat-1', name: 'Pat', code: admin.state.session.code });
+  await until(() => packList(admin, 'pack-fruit-0')?.songs.length === 3 && pat.state && packList(pat, 'pack-fruit-0'), 'the pack’s list is shown');
+  assert.deepEqual([packList(admin, 'pack-fruit-0').songs, packList(admin, 'pack-other-0').songs, admin.state.lists.slice(-4).map((l) => l.id)],
+    [[B, C, late3], [late3], ['pack-fruit-0', 'pack-other-0', 'pack-constructor-0', 'pack-constructor-1']], 'matched by title and artist, last, and only from a pack with a real name');
+  packed.send({ type: 'done', id: 'rrrrrrrrrrr', title: 'Ripe', artist: 'Q', duration: 10, lyrics: 'aligned', stats: {} });
+  await until(() => packList(admin, 'pack-fruit-0').songs.includes('rrrrrrrrrrr'), 'a new song that matches joins it');
+  admin.send({ type: 'list', op: 'rename', id: 'pack-fruit-0', name: 'Mine now' });
+  admin.send({ type: 'list', op: 'delete', id: 'pack-fruit-0' });
+  admin.send({ type: 'list', op: 'hide', id: 'pack-fruit-0', hidden: true });
+  await until(() => packList(admin, 'pack-fruit-0').hidden && !packList(pat, 'pack-fruit-0'), 'hidden from guests');
+  assert.equal(packList(admin, 'pack-fruit-0').name, 'Bananas', 'but not renamed or deleted');
+  admin.send({ type: 'list', op: 'hide', id: 'pack-fruit-0', hidden: false });
+  await until(() => packList(pat, 'pack-fruit-0'), 'shown again');
+  packed.send({ type: 'packLists', lists: [spare] });
+  await until(() => !packList(admin, 'pack-fruit-0') && packList(admin, 'pack-other-0'), 'a pack switched off takes its lists, and the others keep their ids');
+  packed.send({ type: 'packLists', lists: [] });
+  await until(() => !admin.state.lists.some((l) => l.id.startsWith('pack-')), 'gone with its pack');
+  packed.ws.close();
+  pat.ws.close();
 
   // A newer TV page takes over from the old one.
   const tv2 = await client({ role: 'tv', key: KEY });

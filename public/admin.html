@@ -164,7 +164,7 @@
   #now { padding: 14px 18px; background: var(--gel); color: #000; border: 3px solid #000; box-shadow: 6px 6px 0 var(--pale); overflow-wrap: anywhere; transition: background-color .3s; }
   #now b { display: block; font: 850 clamp(1.6rem, 2.6vw, 2.4rem)/1.05 var(--display); font-stretch: 90%; }
   #now span { display: block; margin-top: 4px; font-weight: 600; }
-  .bar { height: 10px; background: var(--line); overflow: hidden; }
+  .bar { height: 10px; background: var(--line); overflow: hidden; touch-action: pan-y; }
   #bar { height: 14px; cursor: pointer; touch-action: none; }
   .bar i { display: block; height: 100%; background: var(--gel); transform-origin: left; transform: scaleX(0); }
   #time { display: flex; justify-content: space-between; gap: 12px; margin-top: 6px; font-weight: 600; font-variant-numeric: tabular-nums; }
@@ -392,6 +392,10 @@
   details.addon pre.log { max-height: 16em; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font-size: .85rem; }
   details.addon form select { min-height: 44px; padding: 6px 10px; font: inherit; }
   details.addon form output { font-weight: 800; }
+  /* A folder's path with its Choose button, and a list's new item with Add, on one line while they fit. */
+  details.addon form .row > input { flex: 1 1 12em; width: auto; min-width: 0; }
+  details.addon form .list { display: grid; gap: 6px; }
+  details.addon form .list li b { overflow-wrap: anywhere; }
   details.addon .manage { padding-top: 10px; border-top: 2px solid #000; }
   .offer { display: flex; gap: 12px; align-items: center; border-style: dashed; }
   .offer > span { flex: 1; min-width: 0; }
@@ -792,6 +796,7 @@ function tab(name, focus) {
   }
   if (focus) $(`tab-${name}`).focus();
   store.set('adminTab', name);
+  if (name === 'addons' && typeof party !== 'undefined' && party) loadAddons();
 }
 function wire(t) {
   $(`tab-${t}`).onclick = () => tab(t);
@@ -870,7 +875,8 @@ function fixes(q) {
   return [
     button('Try again', () => send({ type: 'retry', id: q.song }), `Try again: ${q.title}`),
     // and anywhere an add-on makes songs, when it's ready and isn't where songs are made already
-    ...(state.machine?.makers ?? []).filter((x) => x.ready && x.id !== state.set.maker).map((x) => button(`Try again on ${x.label}`, () => send({ type: 'retry', id: q.song, maker: x.id }), `Try again on ${x.label}: ${q.title}`)),
+    // not for a song only this computer makes (a file an add-on reads)
+    ...(q.job.here ? [] : state.machine?.makers ?? []).filter((x) => x.ready && x.id !== state.set.maker).map((x) => button(`Try again on ${x.label}`, () => send({ type: 'retry', id: q.song, maker: x.id }), `Try again on ${x.label}: ${q.title}`)),
     button('Upload audio', () => chooseFile(q.song), `Upload audio: ${q.title}`),
   ];
 }
@@ -1052,6 +1058,7 @@ $('askCancel').onclick = () => $('ask').close();
 
 /* ---- Songs: the catalogue, and the lists as ways of looking at it ---- */
 const lists = () => state?.lists ?? [];
+const own = () => lists().filter((l) => !l.id.startsWith('pack-')); // a pack's lists are its own: here only hidden from guests
 const edit = (op, id, more) => send({ type: 'list', op, id, ...more });
 const about = (s) => `${s.artist}, ${mins(s.duration)}${s.lyrics === 'check' ? ', check the timing' : s.lyrics === 'none' ? ', no lyrics' : s.lyrics === 'cdg' ? ', karaoke file (CD+G)' : s.lyrics === 'video' ? ', karaoke video' : ''}`;
 // A button that is a picture, with its name as a tooltip and for screen readers.
@@ -1073,7 +1080,7 @@ const songRow = (s, more = true) => {
   const go = button('Add', () => add(s), `Add: ${full(s)}`);
   go.className = 'primary';
   const acts = [go];
-  const l = more && lists().find((x) => x.id === saved.chosen);
+  const l = more && own().find((x) => x.id === saved.chosen);
   const icons = el('div', null, 'icons');
   if (more) {
     // Made again from its original recording, with what OpenSing makes songs with now; and deleted for good, which asks twice.
@@ -1111,14 +1118,16 @@ async function loadSongs() {
 
 // The chosen list's name and settings, above its songs.
 function showListBar() {
-  const l = lists().find((x) => x.id === saved.chosen), n = lists().indexOf(l);
+  const l = lists().find((x) => x.id === saved.chosen), n = own().indexOf(l), pack = !!l && n < 0;
   if (saved.chosen && !l && saved.chosen !== 'old') saved.choose(''); // it was deleted
   $('listBar').hidden = !l || !!$('filter').value.trim();
   if (!l) return;
   if (document.activeElement !== $('listName')) $('listName').value = l.name;
+  $('listName').disabled = pack;
+  for (const b of ['listLeft', 'listRight', 'listDelete']) $(b).hidden = pack;
   $('listHidden').checked = l.hidden;
   $('listLeft').disabled = n === 0;
-  $('listRight').disabled = n === lists().length - 1;
+  $('listRight').disabled = n === own().length - 1;
   const ready = l.songs.filter((id) => saved.songs.some((s) => s.id === id)).length;
   $('listInfo').textContent = !l.songs.length ? 'Empty, so guests don’t see it' : ready === l.songs.length ? `${ready} songs` : `${ready} of ${l.songs.length} songs ready`;
 }
@@ -1168,7 +1177,7 @@ function pick(song) {
   $('pick').showModal();
 }
 function showPick() {
-  fill('pickLists', lists().map((l) => ({ id: l.id, name: l.name, on: l.songs.includes(picking.id) })), (l) => {
+  fill('pickLists', own().map((l) => ({ id: l.id, name: l.name, on: l.songs.includes(picking.id) })), (l) => {
     const li = el('li'), label = el('label', null, 'check'), box = el('input');
     box.type = 'checkbox';
     box.checked = l.on;
@@ -1438,6 +1447,10 @@ $('folderClear').onclick = () => send({ type: 'set', folder: '' });
 const SECRET_MARKET = 'almoretti/robinsing-builds'; // only shown once the version has given up its secret
 let addonList = { here: [], markets: [] }, addonDrawn = '', addonAsked = false, updatesTold = false;
 const addonNotes = {};
+// What the host changed on a card and hasn't saved, by "add-on.field" (and "add-on.field typing" for a list's new item
+// not added yet): kept through redraws until one of the card's buttons works.
+const cardDrafts = {};
+const forgetDrafts = (name) => { for (const k of Object.keys(cardDrafts)) if (k.startsWith(`${name}.`)) delete cardDrafts[k]; };
 async function loadAddons() {
   if (!inApp) return;
   addonList = (await window.opensing.addons.list()) ?? addonList;
@@ -1447,6 +1460,8 @@ async function loadAddons() {
   showAddons();
 }
 const part = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
+// A card's list field: its items from the add-on (a list) or from its hidden box (JSON). Anything else is no items.
+const listOf = (v) => { try { const got = Array.isArray(v) ? v : JSON.parse(v || '[]'); return Array.isArray(got) ? got.map(String) : []; } catch { return []; } };
 const addonTask = (name, buttons, waiting, run, say) => appTask(`addonNote-${name}`, buttons, waiting, run, say)
   .finally(() => { addonNotes[name] = $(`addonNote-${name}`)?.textContent ?? ''; loadAddons(); });
 function showAddons() {
@@ -1484,16 +1499,52 @@ function showAddons() {
   const drawn = JSON.stringify([here, markets, live, secret, !!state.machine, state.look, state.cardWords]);
   if (drawn === addonDrawn) return;
   addonDrawn = drawn;
-  const typed = Object.fromEntries([...$('addonList').querySelectorAll('[data-key]')].filter((i) => i.dataset.dirty).map((i) => [i.dataset.key, i.type === 'checkbox' ? i.checked : i.value]));
   const open = new Set([...$('addonList').querySelectorAll('details.addon[open]')].map((d) => d.dataset.name));
   const openMore = new Set([...$('addonList').querySelectorAll('details.more[open]')].map((d) => d.dataset.more));
   const rows = {};
   for (const a of here) {
     const l = a.off ? null : live[a.name], status = l?.status ?? {}, hide = status.hide ?? [];
-    // A field is a text box, a password, a choice, a switch or a slider. What the host typed and hasn't saved stays.
-    const inputs = (l?.fields ?? []).map((f) => {
-      const key = `${a.name}.${f.name}`, was = typed[key] ?? status.values?.[f.name];
+    // A field is a text box, a password, a choice, a switch, a slider, a folder or a list. What the host changed and
+    // hasn't saved stays (cardDrafts).
+    const inputs = (l?.fields ?? []).filter((f) => !hide.includes(f.name)).map((f) => {
+      const key = `${a.name}.${f.name}`, was = Object.hasOwn(cardDrafts, key) ? cardDrafts[key] : status.values?.[f.name];
       let box;
+      if (f.kind === 'list' && l.tooLong?.includes(f.name)) { // too long to send here: shown as such, and not sent back
+        const field = part('div', { className: 'list' }, part('strong', { textContent: f.label ?? f.name }), part('p', { className: 'note', textContent: 'This list is too long to show here.' }));
+        field.dataset.advanced = f.advanced ? '1' : '';
+        return field;
+      }
+      if (f.kind === 'list') {
+        // Its items are kept as JSON in a hidden box, so they are kept and sent like any other field's value.
+        box = part('input', { type: 'hidden', name: f.name });
+        box.dataset.key = key;
+        box.dataset.kind = 'list';
+        let items = listOf(was);
+        const typing = `${key} typing`;
+        const ul = part('ul'), add = part('input', { type: 'text', maxLength: 100, spellcheck: false, autocomplete: 'off', placeholder: f.placeholder ?? '', value: cardDrafts[typing] ?? '' });
+        const plus = part('button', { type: 'button', textContent: 'Add' });
+        const show = () => {
+          box.value = JSON.stringify(items);
+          ul.replaceChildren(...items.map((t, i) => line({ title: t, acts: [button('Remove', () => { items = items.filter((_, j) => j !== i); cardDrafts[key] = items; show(); }, `Remove ${t}`)] })));
+        };
+        const say = (text) => { addonNotes[a.name] = text; const n = $(`addonNote-${a.name}`); if (n) n.textContent = text; };
+        add.oninput = () => { cardDrafts[typing] = add.value; };
+        plus.onclick = () => {
+          const t = add.value.trim();
+          if (!t) return add.focus();
+          if (items.length >= 100) { say(`${f.label ?? f.name} can have at most 100 items. Remove one first.`); return add.focus(); } // what was typed stays
+          items = [...items, t];
+          cardDrafts[key] = items;
+          show();
+          add.value = cardDrafts[typing] = '';
+          add.focus();
+        };
+        add.onkeydown = (e) => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); plus.click(); } }; // adds, not saves; not while composing a letter
+        show();
+        const field = part('div', { className: 'list' }, part('label', {}, `${f.label ?? f.name} `, part('div', { className: 'row' }, add, plus)), ul, box);
+        field.dataset.advanced = f.advanced ? '1' : '';
+        return field;
+      }
       if (f.kind === 'choice') {
         box = part('select', {}, ...(f.options ?? []).map((o) => new Option(o.label ?? o.value ?? o, o.value ?? o)));
         if (was !== undefined && was !== '') box.value = was;
@@ -1505,15 +1556,27 @@ function showAddons() {
       box.dataset.kind = f.kind ?? 'text';
       const shown = f.kind === 'slider' ? part('output', { textContent: box.value }) : '';
       if (shown) box.oninput = () => { shown.textContent = box.value; };
-      const input = f.kind === 'switch' ? part('label', { className: 'check' }, box, ` ${f.label ?? f.name}`) : part('label', {}, `${f.label ?? f.name} `, shown, box);
+      // A folder is its path: typed, or picked in the app the way the music folder is.
+      const pick = f.kind === 'folder' && window.opensing?.chooseFolder ? part('button', { type: 'button', textContent: 'Choose…' }) : null;
+      if (pick) pick.onclick = async () => {
+        const got = await window.opensing.chooseFolder(`${a.title}: ${f.label ?? f.name}`);
+        if (!got) return;
+        cardDrafts[key] = got; // into the field as it is now: the card may have been drawn again while the dialog was open
+        const now = $('addonList').querySelector(`[data-key="${CSS.escape(key)}"]`);
+        if (now) now.value = got;
+      };
+      const input = f.kind === 'switch' ? part('label', { className: 'check' }, box, ` ${f.label ?? f.name}`)
+        : part('label', {}, `${f.label ?? f.name} `, shown, pick ? part('div', { className: 'row' }, box, pick) : box);
       input.dataset.advanced = f.advanced ? '1' : '';
       return input;
     });
-    const boxes = inputs.map((i) => i.querySelector('[data-key]'));
-    const values = () => Object.fromEntries(boxes.map((b) => [b.name, b.dataset.kind === 'switch' ? b.checked : b.dataset.kind === 'slider' ? +b.value : b.value]));
+    const boxes = inputs.map((i) => i.querySelector('[data-key]')).filter(Boolean);
+    const values = () => Object.fromEntries(boxes.map((b) => [b.name, b.dataset.kind === 'switch' ? b.checked : b.dataset.kind === 'slider' ? +b.value : b.dataset.kind === 'list' ? listOf(b.value) : b.value]));
     const buttons = (l?.actions ?? []).filter((x) => !hide.includes(x.name)).map((x) => { const b = part('button', { type: 'button', className: x.primary ? 'primary' : '', textContent: status.labels?.[x.name] ?? x.label ?? x.name }); b.dataset.advanced = x.advanced ? '1' : ''; return b; });
     (l?.actions ?? []).filter((x) => !hide.includes(x.name)).forEach((x, i) => {
-      buttons[i].onclick = () => addonTask(a.name, buttons, 'Working on it…', () => window.opensing.addons.run(a.name, x.name, values()), true);
+      // While it runs nothing on the card can change, as what was sent becomes the add-on's own values when it works.
+      buttons[i].onclick = () => addonTask(a.name, [...form.querySelectorAll('input, select, button')], 'Working on it…', () => window.opensing.addons.run(a.name, x.name, values()), true)
+        .then((ok) => { if (ok) forgetDrafts(a.name); });
     });
     const says = a.off ? 'Switched off.' : !state.machine ? 'The helper is off, so this can’t be checked.' : !l ? 'It starts the next time the helper does.'
       : l.error ? `It didn’t start: ${l.error}` : status.text ?? '';
@@ -1524,7 +1587,7 @@ function showAddons() {
     const fresh = update && part('button', { type: 'button', textContent: `Update to ${update.version}` });
     if (fresh) fresh.onclick = () => addonTask(a.name, [fresh], 'Updating…', () => window.opensing.addons.install(a.source, a.name));
     const gone = part('button', { type: 'button', textContent: a.folder ? 'Forget it' : 'Remove' });
-    gone.onclick = () => addonTask(a.name, [gone], 'Removing…', () => window.opensing.addons.remove(a.name));
+    gone.onclick = () => addonTask(a.name, [gone], 'Removing…', () => window.opensing.addons.remove(a.name)).then((ok) => { if (ok) forgetDrafts(a.name); });
     // What the add-on marked advanced (the manual way, the rarely needed) waits under a heading of its own, closed
     // until the host opens it, with the add-on's instructions as a link. OpenSing draws it, as it does the rest.
     const plain = (x) => !x.dataset.advanced, deep = (x) => !!x.dataset.advanced;
@@ -1542,7 +1605,7 @@ function showAddons() {
     if (steps) steps.dataset.more = `${a.name} steps`;
     const form = part('form', { hidden: !inApp || (!inputs.length && !buttons.length && !trace.length) }, ...inputs.filter(plain), part('div', { className: 'row' }, ...buttons.filter(plain)),
       ...(more ? [more] : guide ? [part('p', { className: 'note' }, guide)] : []));
-    form.oninput = (e) => { if (e.target.dataset.key) e.target.dataset.dirty = '1'; };
+    form.oninput = (e) => { const b = e.target; if (b.dataset.key) cardDrafts[b.dataset.key] = b.type === 'checkbox' ? b.checked : b.value; };
     form.onsubmit = (e) => { e.preventDefault(); buttons.find((b) => b.className === 'primary')?.click(); };
     // One row, closed until it's clicked: its name and how it is. Open, its own settings and the ways to manage it.
     const row = rows[a.name] = part('details', { className: 'addon', open: open.has(a.name) },
@@ -1691,10 +1754,12 @@ function show() {
   $('upNext').textContent = ready ? `Next: ${ready.singer}, ${ready.title}` : 'Nobody is ready to sing next.';
   showTime();
   // Known once the song has loaded on the TV.
-  $('duet').hidden = !p?.duet;
-  $('solo').hidden = !!p?.duet;
-  $('bvoxBox').hidden = !p?.bvox;
-  $('songMix').hidden = !['playing', 'paused'].includes(p?.phase); // duet and bvox are known once it plays
+  const curSong = cur && saved.songs.find((s) => s.id === cur.song);
+  const hasLead = !['cdg', 'video'].includes(curSong?.lyrics);
+  $('duet').hidden = !hasLead || !p?.duet;
+  $('solo').hidden = !hasLead || !!p?.duet;
+  $('bvoxBox').hidden = !hasLead || !p?.bvox;
+  $('songMix').hidden = !hasLead || !['playing', 'paused'].includes(p?.phase); // duet and bvox are known once it plays
   if (cur) [gel.c, second(cur.colour)].forEach((c, n) => {
     $('duet').querySelectorAll('i')[n].style.setProperty('--c', c);
     $(`lead${n + 1}`).style.setProperty('--fill', c);
@@ -1749,7 +1814,7 @@ function show() {
   if ($('ask').open) showSingers();
   saved.setLists(withOld());
   if (made) {
-    const l = lists().findLast((x) => x.name === made);
+    const l = own().findLast((x) => x.name === made);
     if (l) { made = null; saved.choose(l.id); }
   }
   showListBar();
@@ -1800,6 +1865,16 @@ $('gapUp').onclick = () => setGap(30);
   };
   $('bar').onpointerdown = (e) => {
     if (e.button !== 0 || !state?.player?.dur) return;
+    if (e.pointerType === 'touch') {
+      const rect = $('bar').getBoundingClientRect();
+      const dur = state.player.dur;
+      const cur = state.player.phase === 'playing' ? state.player.pos + (performance.now() - heard) / 1000 : state.player.pos;
+      const thumbX = rect.left + Math.max(0, Math.min(1, cur / dur)) * rect.width;
+      if (Math.abs(e.clientX - thumbX) > 32) return;
+      seeking = true;
+      $('bar').setPointerCapture(e.pointerId);
+      return;
+    }
     seeking = true;
     $('bar').setPointerCapture(e.pointerId);
     sendSeek(e.clientX, true);
@@ -1818,10 +1893,36 @@ $('gapUp').onclick = () => setGap(30);
     send({ type: 'seek', take: state.take, pos: Math.max(0, Math.min(state.player.dur - 0.5, curPos + step)) });
   };
 }
+// Ignore accidental touch taps away from the slider thumb (e.g. while scrolling on mobile).
+const lockOffThumb = (el, clientX) => {
+  if (!(el instanceof HTMLInputElement) || el.type !== 'range') return false;
+  const min = Number(el.min || 0), max = Number(el.max || 100), val = Number(el.value || 0);
+  const rect = el.getBoundingClientRect();
+  const thumbX = rect.left + ((val - min) / Math.max(1e-9, max - min)) * rect.width;
+  if (Math.abs(clientX - thumbX) > 24) {
+    el.dataset.lock = el.value;
+    return true;
+  }
+  delete el.dataset.lock;
+  return false;
+};
+document.addEventListener('touchstart', (e) => {
+  if (e.touches.length === 1) lockOffThumb(e.target, e.touches[0].clientX);
+}, { passive: true, capture: true });
+document.addEventListener('pointerdown', (e) => {
+  if (e.pointerType === 'touch' && lockOffThumb(e.target, e.clientX)) e.preventDefault();
+}, true);
+for (const ev of ['touchend', 'touchcancel', 'pointerup', 'pointercancel']) {
+  document.addEventListener(ev, (e) => {
+    if (e.target instanceof HTMLInputElement && e.target.type === 'range') delete e.target.dataset.lock;
+  }, true);
+}
 for (const id of Object.keys(UNITS)) {
   $(id).oninput = () => {
+    const el = $(id);
+    if (el.dataset.lock !== undefined) { el.value = el.dataset.lock; return; }
     moved[id] = performance.now();
-    mixing[id] = +$(id).value;
+    mixing[id] = +el.value;
     showMix();
     mixTimer ??= setTimeout(() => {
       send({ type: 'set', ...mixing });
@@ -1958,7 +2059,9 @@ window.opensing?.whatsNew().then((w) => {
   $('whatsNewList').replaceChildren(...w.notes.flatMap((n) => {
     const list = el('ul');
     list.append(...n.lines.map((line) => el('li', line)));
-    return w.notes.length > 1 ? [el('h3', n.version), list] : [list];
+    // Thanks to the release's contributors, under its notes (public/changes.json "thanks").
+    const thanks = n.thanks?.length ? [el('h3', w.notes.length > 1 ? `Thanks, ${n.version}` : 'Thanks'), ...n.thanks.map((t) => el('p', t))] : [];
+    return [...(w.notes.length > 1 ? [el('h3', n.version)] : []), list, ...thanks];
   }));
   $('whatsNew').hidden = false;
 });
@@ -2028,12 +2131,18 @@ const EFFECTS = {
   bass: ['Bass', 'The low, warm part of the voice. Turn it down for a boomy voice, up for a thin one.'],
   treble: ['Treble', 'The bright, crisp part of the voice. Turn it down if the voice is harsh or hisses.'],
 };
-const KNOBS = MICS.flatMap((k) => Object.keys(STRIP).map((id) => id + k)), tone = (id) => /^(bass|treble)/.test(id), flat = (id) => (tone(id) ? 50 : 0);
-const mics = { on: false, device: '', ...Object.fromEntries(MICS.flatMap((k) => [...Object.entries(STRIP).map(([id, v]) => [id + k, v]), [`mute${k}`, 0]])), ...JSON.parse(store.get('mics') || '{}') };
+const KNOBS = [...MICS.flatMap((k) => Object.keys(STRIP).map((id) => id + k)), 'whole'], tone = (id) => /^(bass|treble)/.test(id), flat = (id) => (tone(id) ? 50 : 0);
+const mics = { on: false, device: '', whole_fx: '', whole: 50, ...Object.fromEntries(MICS.flatMap((k) => [...Object.entries(STRIP).map(([id, v]) => [id + k, v]), [`mute${k}`, 0]])), ...JSON.parse(store.get('mics') || '{}') };
 // Ready-made mixes of the effects, in their order above. Moving a slider afterwards makes it "My own mix".
 // An effect a preset doesn't name is flat. Add-ons bring more effects and presets (addEffects).
-const PRESETS = { Dry: {}, Karaoke: { rev: 25, echo: 30 }, 'Big hall': { rev: 60, echo: 10 }, 'Long echo': { rev: 5, echo: 55 }, 'Warm voice': { rev: 20, echo: 10, bass: 65, treble: 45 }, 'Retro radio': { rev: 15, echo: 20, retro: 80 } };
+const PRESETS = Object.assign(Object.create(null), { Dry: {}, Karaoke: { rev: 25, echo: 30 }, 'Big hall': { rev: 60, echo: 10 }, 'Long echo': { rev: 5, echo: 55 }, 'Warm voice': { rev: 20, echo: 10, bass: 65, treble: 45 }, 'Retro radio': { rev: 15, echo: 20, retro: 80 } }); // no prototype: an add-on's preset may have any name
+const BUILT_IN = new Set(Object.keys(PRESETS));
 const preset = (k) => Object.keys(PRESETS).find((name) => Object.keys(EFFECTS).every((id) => mics[id + k] === (PRESETS[name][id] ?? flat(id)))) || '';
+// The preset a microphone's sliders make, and the closed list saying it, or which effects this microphone has.
+function showPreset(k) {
+  $(`preset${k}`).value = preset(k);
+  $(`fx${k}`).textContent = preset(k) || Object.entries(EFFECTS).filter(([id]) => mics[id + k] !== flat(id)).map(([, [name]]) => name).join(', ') || 'none';
+}
 // A row for each microphone: its volume, its effects (a list that opens, to mix any of them), and a bar showing how
 // loud its input is, which also tells the host which input a microphone is on.
 const knob = (id, k, name, tip) => `<label for="${id}${k}" title="${tip}">${name} <output id="${id}${k}Out"></output></label><input id="${id}${k}" type="range" min="0" max="100" title="${tip}">`;
@@ -2041,7 +2150,10 @@ $('micsMix').innerHTML = MICS.map((k) => `<div class="mixrow" id="micRow${k}">
   <div class="mix">${knob('mic', k, `Mic ${k}`, 'How loud this microphone is with the song.')}<button type="button" class="mini" id="mute${k}" title="Silence this microphone and keep its settings.">Mute</button></div>
   <div class="mix"><details><summary title="Open to mix this microphone’s effects.">Effects <span id="fx${k}"></span></summary><select id="preset${k}" aria-label="Preset for microphone ${k}" title="A ready-made mix of the effects below. Move any slider to make your own."><option value="">My own mix</option>${Object.keys(PRESETS).map((name) => `<option>${name}</option>`).join('')}</select>${Object.entries(EFFECTS).map(([id, [name, tip]]) => knob(id, k, name, tip)).join('')}<span id="fxMore${k}" class="mix" style="display: contents"></span></details></div>
   <div class="mix"><span class="name" title="How loud this input is right now. Speak into a microphone to see which input it is on.">Input ${k} hears</span><div class="meter" role="img" aria-label="How loud input ${k} is"><i id="meter${k}"></i></div></div>
-</div>`).join('');
+</div>`).join('') + `<div class="mixrow" id="wholeRow" hidden>
+  <div class="mix"><label for="wholeFx">Whole mix <small id="wholeDoing" class="doing"></small></label><select id="wholeFx" title="An effect on all the voices together, after each microphone’s own effects."><option value="">Off</option></select></div>
+  <div class="mix">${knob('whole', '', 'Amount', 'How much of the whole-mix effect.')}</div>
+</div>`;
 // What to expect from the way the party is set up now, and what would make it better.
 function voiceAdvice() {
   if (!state) return;
@@ -2055,7 +2167,18 @@ function voiceAdvice() {
 }
 // Effects and presets that add-ons bring: the voice mix names them, and each effect gets a slider on every
 // microphone, after the built-in ones. One the voice mix switched off says why.
-function addEffects(list = [], presets = {}) {
+function addEffects(list = [], presets, catalogue) {
+  // Effects on the whole mix: a list to pick one from, shown when an add-on brings any. Without a list (the voice
+  // mix couldn't say), the pick is left as it is.
+  const mixes = catalogue || [];
+  $('wholeRow').hidden = !mixes.length;
+  if (catalogue && mics.whole_fx && !mixes.some((e) => e.id === mics.whole_fx)) { mics.whole_fx = ''; store.set('mics', JSON.stringify(mics)); } // its add-on is gone: Off, remembered
+  if ($('wholeFx').dataset.list !== JSON.stringify(mixes)) {
+    $('wholeFx').dataset.list = JSON.stringify(mixes);
+    $('wholeFx').replaceChildren(new Option('Off', ''), ...mixes.map((e) => Object.assign(new Option(e.error ? `${e.label} (switched off)` : e.label, e.id),
+      { disabled: !!e.error, title: e.error ? `Switched off: ${e.error}. It comes back when OpenSing starts again.` : e.tip })));
+    $('wholeFx').value = mics.whole_fx;
+  }
   for (const e of list) {
     if (!EFFECTS[e.id]) {
       EFFECTS[e.id] = [e.label, e.tip];
@@ -2080,10 +2203,14 @@ function addEffects(list = [], presets = {}) {
       $(e.id + k).title = e.error ? `Switched off: ${e.error}. It comes back when OpenSing starts again.` : e.tip;
     }
   }
-  for (const [name, amounts] of Object.entries(presets)) {
-    if (PRESETS[name]) continue;
-    PRESETS[name] = amounts;
-    for (const k of MICS) $(`preset${k}`).add(new Option(name));
+  // Add-ons' presets as the voice mix has them now: changed ones take their new amounts, and those gone go.
+  if (!presets) return;
+  for (const name of Object.keys(PRESETS)) if (!BUILT_IN.has(name)) delete PRESETS[name];
+  for (const [name, amounts] of Object.entries(presets)) if (!BUILT_IN.has(name)) PRESETS[name] = amounts;
+  for (const k of MICS) {
+    const pick = $(`preset${k}`);
+    if (JSON.stringify([...pick.options].slice(1).map((o) => o.value)) !== JSON.stringify(Object.keys(PRESETS))) pick.replaceChildren(new Option('My own mix', ''), ...Object.keys(PRESETS).map((name) => new Option(name)));
+    showPreset(k); // the same names can have new amounts
   }
 }
 const ask = (send) => fetch(VOICE, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(send) }).then((r) => r.json());
@@ -2096,35 +2223,54 @@ const meters = (r) => {
     if (!mics[id] || did === undefined) $(`${id}Doing`).textContent = '';
     else if (heard) $(`${id}Doing`).textContent = did > 0.02 ? ' working' : ' no change heard';
   }
+  if (!mics.whole_fx || !mics.whole || r.doing?.whole === undefined) $('wholeDoing').textContent = '';
+  else if (r.peaks?.some((p) => p > 0.01)) $('wholeDoing').textContent = r.doing.whole > 0.02 ? ' working' : ' no change heard';
 };
-let micsAgain;
-async function voice(send = mics) {
+let micsAgain, micsTurn = 0, polling = false, micsProblem = '', micsBoot = store.get('micsBoot'); // micsTurn counts the requests, so an answer a newer one has overtaken is dropped
+// Whether an answer comes from a helper that started again (an add-on was added, say), which has the microphones off:
+// a new boot id, after a known one, that neither this tab nor another (the stored one, read now) has seen. Records it.
+// Never by "off" alone. The id is kept in memory too, for when the browser can't store it.
+function newBoot(r) {
+  const boot = typeof r.boot === 'string' && r.boot ? r.boot : null, stored = store.get('micsBoot');
+  const fresh = !!boot && !!(micsBoot || stored) && boot !== micsBoot && boot !== stored;
+  if (boot) { micsBoot = boot; store.set('micsBoot', boot); }
+  return fresh;
+}
+async function voice(send = mics, got = null) { // got: an answer already asked for
   if (send === mics) store.set('mics', JSON.stringify(mics));
   clearTimeout(micsAgain);
+  const turn = ++micsTurn;
   let r;
   try {
-    r = await ask(send);
+    r = got ?? await ask(send);
+    if (turn !== micsTurn) return;
   } catch { // the helper starts after admin opens
+    if (turn !== micsTurn) return;
     micsAgain = setTimeout(voice, 3000, send);
     $('micsNote').textContent = mics.on ? 'Waiting for the helper…' : '';
     return;
   }
-  addEffects(r.effects, r.presets);
-  if (send !== mics && !r.on && mics.on) return voice(); // it has restarted: turn the microphones back on
-  if (r.on) Object.assign(mics, { on: true, device: r.device }, Object.fromEntries([...KNOBS, ...MICS.map((k) => `mute${k}`)].map((id) => [id, r[id] ?? mics[id]])));
-  else if (r.error) mics.on = false;
+  addEffects(r.effects, r.presets, r.mixes);
+  if (newBoot(r) && send !== mics && !r.on && mics.on) return voice(); // so they are turned back on
+  if (r.on) { // as the helper has them, kept: a card it went back to (another wouldn't start) is the one a fresh page asks for
+    Object.assign(mics, { on: true, device: r.device, whole_fx: r.whole_fx ?? mics.whole_fx }, Object.fromEntries([...KNOBS, ...MICS.map((k) => `mute${k}`)].map((id) => [id, r[id] ?? mics[id]])));
+    store.set('mics', JSON.stringify(mics));
+  } else if (mics.on) { mics.on = false; store.set('mics', JSON.stringify(mics)); } // stopped or wouldn't start: off until the host turns them on
+  if (send === mics) micsProblem = ''; // the host acted: an older problem is done with
+  const line = r.error && (send.on && !r.on ? `Couldn’t turn the microphones on: ${r.error}` : r.error);
+  if (line && !micsProblem.includes(line)) micsProblem = micsProblem ? `${micsProblem} ${line}` : line; // kept until the host acts
   $('micsOn').checked = mics.on;
-  $('micsDevice').hidden = $('micsMix').hidden = !mics.on;
+  $('micsMix').hidden = !mics.on;
+  $('micsDevice').hidden = !r.devices?.length; // also while off, to choose another before turning them on
   $('micsDevice').replaceChildren(...(r.devices || []).map((d) => new Option(d)));
-  $('micsDevice').value = r.device || '';
+  $('micsDevice').value = r.device || mics.device;
+  $('wholeFx').value = mics.whole_fx;
   for (const k of MICS) {
     $(`micRow${k}`).hidden = k > r.mics;
     $(`micRow${k}`).classList.toggle('muted', !!mics[`mute${k}`]);
     $(`mute${k}`).setAttribute('aria-pressed', !!mics[`mute${k}`]);
     $(`mute${k}`).textContent = mics[`mute${k}`] ? 'Muted' : 'Mute';
-    $(`preset${k}`).value = preset(k);
-    // The closed list says the preset, or which effects this microphone has.
-    $(`fx${k}`).textContent = preset(k) || Object.entries(EFFECTS).filter(([id]) => mics[id + k] !== flat(id)).map(([, [name]]) => name).join(', ') || 'none';
+    showPreset(k);
   }
   for (const id of KNOBS) {
     const v = mics[id], db = Math.round((v - 50) / 50 * 12);
@@ -2135,13 +2281,13 @@ async function voice(send = mics) {
   }
   meters(r);
   voiceAdvice();
-  $('micsNote').textContent = r.error ? `Couldn’t turn the microphones on: ${r.error}` : !r.on ? ''
-    : `${r.layout?.from ? `Inputs ${r.layout.inputs.join(', ')} of this card are the microphones and the voices go to outputs ${r.layout.outputs.join(', ')}, as the add-on ${r.layout.from} lays it out.` : r.mics === 1 ? 'This card has one input.' : `Inputs 1 to ${r.mics} of this card are one microphone each.`}${r.layout?.problem ? ` ${r.layout.problem}.` : ''} ` + (r.ms <= 25 ? `The voice comes out about ${r.ms} ms late, which feels instant.`
+  $('micsNote').textContent = !r.on ? micsProblem : `${micsProblem ? `${micsProblem} ` : ''}${r.layout?.from ? `Inputs ${r.layout.inputs.join(', ')} of this card are the microphones and the voices go to outputs ${r.layout.outputs.join(', ')}, as the add-on ${r.layout.from} lays it out.` : r.mics === 1 ? 'This card has one input.' : `Inputs 1 to ${r.mics} of this card are one microphone each.`}${r.layout?.problem ? ` ${r.layout.problem}.` : ''} ` + (r.ms == null ? 'How late the voice comes out isn’t known.' : r.ms <= 25 ? `The voice comes out about ${r.ms} ms late, which feels instant.`
     : `The voice comes out about ${r.ms} ms late, which sounds like an echo. ${/ASIO/.test(r.device) ? 'Choose a smaller buffer size in the sound card’s own settings.' : navigator.platform.startsWith('Win') ? 'On Windows, only a sound card with an ASIO driver is quick enough.' : 'A USB sound card with the microphone and the speakers on it is much quicker.'}`);
 }
 if (!remote) {
   $('micsOn').onchange = () => { mics.on = $('micsOn').checked; voice(); };
   $('micsDevice').onchange = () => { mics.device = $('micsDevice').value; voice(); };
+  $('wholeFx').onchange = () => { mics.whole_fx = $('wholeFx').value; voice(); };
   for (const id of KNOBS) $(id).oninput = () => { mics[id] = +$(id).value; voice(); };
   for (const k of MICS) $(`preset${k}`).onchange = () => {
     const chosen = PRESETS[$(`preset${k}`).value];
@@ -2153,10 +2299,19 @@ if (!remote) {
   // The input levels, while the tab is being looked at. The voice mix starts again whenever the helper does (an
   // add-on was added, say): then it may have new effects to show, and the microphones are turned back on.
   setInterval(() => {
-    if (mics.on && !$('voicePanel').hidden && !document.hidden) ask({}).then((r) => { addEffects(r.effects, r.presets); return r.on ? meters(r) : voice(); }, () => {});
+    if (polling || !mics.on || $('voicePanel').hidden || document.hidden) return; // one look at a time
+    polling = true;
+    const turn = micsTurn;
+    ask({}).then((r) => {
+      if (turn !== micsTurn || !mics.on) return; // the host changed something meanwhile: its own answer counts
+      addEffects(r.effects, r.presets, r.mixes);
+      if (!r.on || r.error) return voice({}, r); // stopped, or a problem to tell: says so (and records its boot id)
+      newBoot(r);
+      meters(r);
+    }, () => {}).finally(() => { polling = false; });
   }, 300);
   // Opening the tab asks afresh, so effects from an add-on installed since the page loaded are there.
-  $('tab-voice').addEventListener('click', () => voice(mics.on ? mics : {}));
+  $('tab-voice').addEventListener('click', () => voice({})); // only asks: a helper that restarted turns them back on (voice)
 }
 
 // An optional add-on script for this computer's admin. Nothing ships one.
@@ -2167,7 +2322,7 @@ refused = unlock($('unlock'), key, () => {
   if (!remote) startPreview(); // the TV page, like the sound, only opens on this computer
   party = connect(() => ({ role: 'admin', key }), receive, (up) => {
     say(up ? '' : 'Reconnecting…', true);
-    if (up) loadSongs(); else endSearch();
+    if (up) { loadSongs(); loadAddons(); } else endSearch();
     // Stuck on Reconnecting: the app starts its server again by itself, but the host gets the button too. (While the
     // server is away this page can't learn that the helper is off, which is what shows the button otherwise.)
     clearTimeout(downTimer);

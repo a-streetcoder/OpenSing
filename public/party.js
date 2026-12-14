@@ -123,7 +123,8 @@ export function songList({ input, chips, list, row, failed, auth }) {
       b.setAttribute('aria-pressed', l.id === (picked?.id ?? ''));
       return b;
     }));
-    const none = picked && !text ? (picked.songs.length ? 'None of this list’s songs are ready yet.' : 'This list is empty. Choose Lists on any song to add it.')
+    const none = picked && !text ? (picked.songs.length ? 'None of this list’s songs are ready yet.'
+      : picked.id.startsWith('pack-') ? 'None of this pack’s songs are here yet. They appear in it when they are added to your songs.' : 'This list is empty. Choose Lists on any song to add it.')
       : all.songs.length ? 'No saved songs match. Search externally to make a new one.' : 'No saved songs yet. Search externally to make the first one.';
     list.replaceChildren(...(hits.length ? hits.map(row) : [el('li', none, 'note')]));
   }
@@ -133,6 +134,7 @@ export function songList({ input, chips, list, row, failed, auth }) {
     if (next === sig) return;
     sig = next;
     all.lists = lists;
+    if (!lists.some((l) => l.id === all.chosen)) all.chosen = ''; // the list chosen is gone
     show();
   }
   async function load() {

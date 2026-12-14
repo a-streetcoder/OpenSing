@@ -6,6 +6,9 @@ An add-on is a folder with two files:
     addon.json   {"name": "hello", "title": "Hello", "description": "...", "version": "1.0.0", "api": 1}
     addon.py     def setup(opensing): ...
 
+A pack is an add-on with only addon.json: "pack": true, and data instead of code (presets, song lists, sound cards), so nothing of
+it runs. "opensing": "0.2.6" in addon.json says the oldest OpenSing it works with; an older one says so on its card.
+
 The app installs add-ons into the data folder (helper/addons/<name>) and keeps helper/addons.json, which says which
 are switched off and which folders are loaded straight from disk while someone builds one. The helper loads each
 add-on as it starts and calls its setup(opensing) once. There the add-on says what it offers:
@@ -17,6 +20,7 @@ add-on as it starts and calls its setup(opensing) once. There the add-on says wh
     opensing.finish(function)                    a last step when a song is made, before it is saved
     opensing.maker(name, label, make)            somewhere else songs are made: another machine, or a service
     opensing.sound_card(match, inputs, outputs)  how a sound card is laid out: which inputs are microphones
+    opensing.driver(name, open, inputs, outputs) a sound device the add-on opens itself, for the voice mix
     opensing.tv_look(css, logo)                  how the TV page looks: everything but the join code
     opensing.guest_card(title, note, fields, actions)  something more for guests to do, on their phones
     opensing.request_fields(fields)              more to fill in when someone asks for a song: a note, a dedication
@@ -29,6 +33,7 @@ add-on as it starts and calls its setup(opensing) once. There the add-on says wh
     opensing.burst(text, by)                     something that floats up the TV and fades: a reaction
     opensing.join_address(url), opensing.door    another way in for guests than this Wi-Fi, which the add-on brings
     opensing.effect(name, label, create, tip)    an effect on the microphones, with a slider of its own
+    opensing.mix_effect(name, label, create, tip)  an effect on all the voices together: a limiter, a reverb for everyone
     opensing.preset(name, amounts)               a ready-made mix of effects
     opensing.on(event, function)                 ready, song_made, song_requested, song_started, song_ended, singer_joined, queue_changed
     opensing.now_buttons(labels, run, title)     a few choices on the song being sung, on the guests' phones: a rating
@@ -49,26 +54,36 @@ An add-on that fails is switched off for this run, with the reason on its card, 
                                                  several steps in one go with --then between them
     python addons.py run <name> <action>         what the app runs for a card's button (the card's values on stdin)
 """
+import contextlib
 import copy
 import functools
+import hashlib
 import importlib.util
 import inspect
 import json
 import logging
+import os
+import re
 import sys
 import tempfile
+import threading
 import time
 from collections import deque
 from pathlib import Path
 
+import library
 import make
 
 API = 1  # goes up when an add-on written for this file would no longer work
+VERSION = json.loads((Path(__file__).resolve().parent.parent / "package.json").read_text(encoding="utf-8"))["version"]
 ROOT = make.DATA / "addons"
 STATE = make.DATA / "addons.json"
 NAME = __import__("re").compile(r"[a-z0-9][a-z0-9-]{0,39}")
 Problem = make.SongError  # its text is shown to the host or the guest as it is
 loaded = {}
+loading = threading.RLock()  # held while the add-ons load, so an event sent then waits and reaches them all
+busy, held = 0, []  # how deep the loading thread is in load(), and the events add-ons sent from it meanwhile
+where = (None, None)  # opensing.server and opensing.auth, once ready(): each add-on loaded after has them at once
 outbox = None  # the helper sets this: a function that sends the party a message, for opensing.label
 kept = {}  # for each add-on being built, by name: its recent log lines and how long each part last took. Kept when it
            # is loaded again, so its card still shows what happened before the change
@@ -121,8 +136,16 @@ class Settings:
 class Secrets:
     """Passwords and passes, kept by the operating system (Windows Credential Manager, the Mac's Keychain)."""
     PART = 1000  # Windows keeps at most 1280 characters under one name, so a long value is kept in parts
+    PARTS = 10  # at most, so a pass is up to 10,000 characters, and deleting one tries each part it can have
     trying = None  # only under `try` on a Python without the keychain library: a plain file to keep them in
     used = False
+    # Each entry the host wouldn't let OpenSing read (a Mac's Deny) is not asked for again, and counts as not saved,
+    # until OpenSing starts again or it is saved again. The add-on's card says so. Kept for the app's session (its
+    # OPENSING_SESSION) in a file for each entry, as a card's button runs in a process of its own; without a session,
+    # or when its file can't be written, in memory.
+    refused = set()
+    REFUSED = "OpenSing wasn't allowed to read its saved pass. Allow it when the computer asks at the next start, or save the pass again."
+    reading, readers = threading.Lock(), {}  # one read at a time for each entry, so one question answers every caller
 
     def _file(self, change=None):
         Secrets.used = True
@@ -138,31 +161,82 @@ class Secrets:
     def __init__(self, name):
         self.service = f"OpenSing add-on: {name}"
 
+    @staticmethod
+    def refusals(add=None, drop=None):
+        """The (service, key) of each entry refused this session, after adding or dropping one."""
+        session, folder = os.environ.get("OPENSING_SESSION"), make.DATA / "refused-secrets"
+        file = lambda entry: folder / f"{session}-{hashlib.sha256(json.dumps(entry).encode()).hexdigest()[:32]}.json"
+        if add:
+            try:
+                if not session:
+                    raise OSError("no session")
+                folder.mkdir(parents=True, exist_ok=True)
+                for old in folder.iterdir():  # an earlier session's
+                    if not old.name.startswith(f"{session}-"):
+                        old.unlink(missing_ok=True)
+                part = file(add).with_suffix(f".{os.getpid()}.tmp")
+                part.write_text(json.dumps(add), encoding="utf-8")
+                os.replace(part, file(add))
+            except OSError as e:
+                if session:
+                    logging.warning("Couldn't keep that a keychain entry was refused: %s", e)
+                Secrets.refused.add(add)
+        if drop:
+            Secrets.refused.discard(drop)
+            if session:
+                file(drop).unlink(missing_ok=True)
+        mine = set(Secrets.refused)
+        if session and folder.is_dir():
+            for kept in folder.glob(f"{session}-*.json"):
+                with contextlib.suppress(OSError, ValueError, TypeError):
+                    mine.add(tuple(json.loads(kept.read_text(encoding="utf-8"))))
+        return mine
+
     def get(self, key):
         if Secrets.trying:
             return self._file().get(key, "")
-        import keyring
-        parts = []
-        while (part := keyring.get_password(self.service, f"{key}.{len(parts)}")):
-            parts.append(part)
-        return "".join(parts)
+        entry = (self.service, key)
+        with Secrets.reading:
+            lock = Secrets.readers.setdefault(entry, threading.Lock())
+        with lock:  # a read already under way for it is waited for, and its refusal counts for this one too
+            if entry in Secrets.refusals():
+                return ""
+            import keyring
+            parts = []
+            try:
+                while (part := keyring.get_password(self.service, f"{key}.{len(parts)}")):
+                    parts.append(part)
+            except keyring.errors.KeyringLocked as e:  # a Mac's Deny: asking again would bring the question straight back
+                logging.warning("%s: the keychain didn't let OpenSing read %s: %s", self.service, key, e)
+                Secrets.refusals(add=entry)
+                return ""
+            return "".join(parts)
 
     def set(self, key, value):
         if Secrets.trying:
             return self._file(lambda mine: mine.update({key: value}))
+        if len(value) > self.PART * self.PARTS:
+            raise Problem(f"A pass can have at most {self.PART * self.PARTS:,} characters.")
         import keyring
         self.delete(key)
         for i in range(0, len(value), self.PART):
             keyring.set_password(self.service, f"{key}.{i // self.PART}", value[i:i + self.PART])
+        Secrets.refusals(drop=(self.service, key))
 
     def delete(self, key):
+        """Deletes every part it can have, without reading them (on a Mac a read can ask the host): after a delete that
+        failed part way, a later part is still deleted. A part surely not there is fine; any other failure is raised,
+        as the pass may still be there."""
         if Secrets.trying:
             return self._file(lambda mine: mine.pop(key, None))
         import keyring
-        n = 0
-        while keyring.get_password(self.service, f"{key}.{n}"):
-            keyring.delete_password(self.service, f"{key}.{n}")
-            n += 1
+        for n in range(self.PARTS):
+            try:
+                keyring.delete_password(self.service, f"{key}.{n}")
+            except keyring.errors.PasswordDeleteError as e:
+                # Not there: Windows and Linux raise it with no cause, a Mac from errSecItemNotFound (-25300).
+                if e.__cause__ is not None and getattr(e.__cause__, "args", (None,))[:1] != (-25300,):
+                    raise
 
 
 class Addon:
@@ -176,14 +250,17 @@ class Addon:
         self._log, self._took = kept.setdefault(self.name, (deque(maxlen=20), {})) if built else (None, None)
         self.title, self.version = str(about.get("title") or self.name)[:60], str(about.get("version") or "")[:20]
         self.settings, self.secrets = Settings(self.name), Secrets(self.name)
-        self.server, self.auth = None, None
+        self.server, self.auth = where
         self.error = ""
         self.closed = False  # True once this add-on has been loaded again: a thread it started should then stop
+        self._ready, self._waiting = False, []  # told "ready" yet (False, "sending", True), and events kept until then
         self._source, self._store, self._handlers, self._card = None, None, {}, None
         self._formats, self._lyrics, self._finish, self._effects, self._presets = [], [], [], [], {}
         self._makers, self._cards, self._looks, self._guest, self._request, self._colours, self._queue = [], [], [], None, [], [], None
-        self._styles, self._timers = [], {}
+        self._styles, self._timers, self._lists, self._left_out = [], {}, [], 0
         self._host_button, self._host_card, self._now = None, None, None
+        self._drivers = []
+        self.audio_types = library.AUDIO  # the audio files the music folder takes, as .mp3, the preferred first
 
     def source(self, search, get, details=None):
         """Somewhere songs come from. search(text) returns a list of {"id", "title", "artist", "duration"}, or
@@ -204,8 +281,11 @@ class Addon:
     def format(self, extensions, read, name, about=None):
         """A kind of file in the host's music folder. extensions: [".xyz"]. name: what to call it in the list.
         read(path, folder, progress) writes a finished song's files into folder and returns the same as a store's
-        fetch. about(path), optional, returns {"title", "artist", "duration"} for the list; without it the file's
-        name is used."""
+        fetch. Or it returns {"audio": the path of an audio file, "words": [the song's lines, as text]}, and the song
+        is made from them as a new one is, without looking its words up; lines may be timed ("[01:02.50] words").
+        about(path), optional, returns {"title", "artist", "duration"} for the list; without it the file's name is
+        used. It returns False to leave the file out of the list. With "music", the audio file it goes with, the two
+        are listed as one song with the music's tags."""
         self._formats.append({"extensions": [str(e).lower() for e in extensions], "read": self._timed("read", read), "name": str(name)[:30], "about": about})
 
     def lyrics(self, find):
@@ -238,9 +318,29 @@ class Addon:
         inputs: the card's input numbers that are microphones, counted from 1 as printed on it, four at most
         (without this, its first four). outputs: the output numbers the voices are sent to (without this, 1 and 2).
         latency, blocksize, rate: what the card needs to open with a low delay, if the usual tries don't work:
-        latency is "low", "high" or seconds; blocksize is samples, 0 for the card's own choice; rate is in Hz."""
-        self._cards.append({"match": str(match).lower(), "inputs": [int(n) for n in inputs or []][:4], "outputs": [int(n) for n in outputs or []][:8],
+        latency is "low", "high" or seconds; blocksize is samples, 0 for the card's own choice; rate is in Hz.
+        One that isn't right raises Problem, so the add-on (or pack) doesn't load and none of its layouts is used."""
+        number = lambda x: isinstance(x, (int, float)) and not isinstance(x, bool)
+        if not isinstance(match, str) or not match.strip():
+            raise Problem("A sound card's match must be text in the card's name")
+        if latency is not None and latency not in ("low", "high") and not (number(latency) and 0 < latency <= 1):
+            raise Problem("A sound card's latency must be \"low\", \"high\" or seconds, up to 1")
+        if blocksize is not None and not (isinstance(blocksize, int) and not isinstance(blocksize, bool) and 0 <= blocksize <= 8192):
+            raise Problem("A sound card's blocksize must be a whole number of samples, up to 8192 (0: the card's own choice)")
+        if rate is not None and not (number(rate) and 8000 <= rate <= 384000):
+            raise Problem("A sound card's rate must be in Hz, from 8000 to 384000")
+        self._cards.append({"match": match.lower(), "inputs": [int(n) for n in inputs or []][:4], "outputs": [int(n) for n in outputs or []][:8],
                             "latency": latency, "blocksize": blocksize, "rate": rate, "from": self.title})
+
+    def driver(self, name, open, inputs=1, outputs=2):
+        """A sound device the voice mix opens through open(callback), for one the sound library can't: docs/addons.md."""
+        if not isinstance(name, str) or not name.strip() or len(name) > 60:
+            raise Problem("A driver's name must be text, 60 characters at most")
+        if not callable(open):
+            raise Problem("A driver's open must be a function")
+        if not all(isinstance(n, int) and not isinstance(n, bool) and 1 <= n <= 64 for n in (inputs, outputs)):
+            raise Problem("A driver's inputs and outputs must be whole numbers from 1 to 64")
+        self._drivers.append({"name": name.strip(), "open": open, "inputs": inputs, "outputs": outputs})
 
     def guest_card(self, title, note="", fields=(), actions=()):
         """Something more for guests to do, on their phones: a vote, a dedication, a request to the bar. The guests'
@@ -458,7 +558,7 @@ class Addon:
             raise Problem(f"{file} isn't a picture OpenSing can use (png, jpg, svg, webp or gif)")
         return f"data:{kind};base64,{base64.b64encode(path.read_bytes()).decode()}"
 
-    def effect(self, name, label, create, tip=""):
+    def effect(self, name, label, create, tip="", _mix=False):
         """An effect on the microphones. It gets a slider on every microphone, under Effects in the Sound tab.
         name: lower-case letters, digits and hyphens. create(rate) is called once for each microphone and returns
         process(samples, amount): samples is a numpy float32 array, one small block of that microphone's sound,
@@ -466,7 +566,14 @@ class Addon:
         second while people sing, so it must be quick: one that fails or is too slow is switched off."""
         if not NAME.fullmatch(str(name)):
             raise Problem("An effect's name must be lower-case letters, digits and hyphens")
-        self._effects.append({"name": name, "label": str(label)[:30], "tip": str(tip)[:200], "create": create})
+        self._effects.append({"name": name, "label": str(label)[:30], "tip": str(tip)[:200], "create": create, "mix": _mix})
+
+    def mix_effect(self, name, label, create, tip=""):
+        """An effect on all the voices together, after each microphone's own effects: a limiter, a reverb for everyone.
+        The host picks one in the Sound tab, under Whole mix, with a slider. create(rate) is called once, and process
+        is as for effect(), with the voices mixed into one block. Watched the same way: one that fails or is too slow
+        is switched off, and the voices go on without it."""
+        self.effect(name, label, create, tip, _mix=True)
 
     def preset(self, name, amounts):
         """A ready-made mix for the Sound tab's preset list. amounts: {effect: 0 to 100}, with the built-in effects
@@ -498,6 +605,9 @@ class Addon:
         fields: [{"name", "label", "kind"}], kind being "text" (the usual; with "placeholder"), "secret" (a password),
         "choice" (with "options": ["a", "b"] or [{"value", "label"}]), "switch" (on or off), or "slider" (with
         "min", "max", "step"). run(values) gets text for the first three, True or False, or a number.
+        Since 0.2.6 also "folder" (a path, picked in the app: run gets "" or a folder that is there) and "list" (text
+        items the host adds and removes: run gets a list of up to LIST_MOST items of up to ITEM_MOST characters, and
+        LIST_ROOM characters as the helper sends it). A wrong value is refused under the card before run is called.
         actions: [{"name", "label", "run": function, "primary": True for the main one}]. run(values) gets the
         fields as a dict and returns a line to show, or raises opensing.Problem.
         A field or an action with "advanced": True is kept under an Advanced heading that is closed until the host
@@ -505,9 +615,13 @@ class Addon:
         steps: how to set it up, a line each, shown as a numbered list under "How to set it up", closed until opened.
         Keep note to a sentence or two on what the add-on does. (What a newer OpenSing's card takes and this one
         doesn't know is left out, so an add-on written for the newer one still loads.)
-        status() returns {"text": a line, "values": {field: text}, "hide": [action names], "labels": {action: label},
+        status() returns {"text": a line, "values": {field: text}, "hide": [action or field names], "labels": {action: label},
         "attention": {"text": ..., "action": name}}, all optional. attention is shown when OpenSing opens."""
-        self._card = {"note": str(note), "fields": list(fields), "actions": list(actions), "status": status, "guide": str(guide or ""), "steps": [str(x) for x in steps]}
+        fields = list(fields)  # once: a generator would be used up by the check below
+        for f in fields:  # its values are checked by name, so a folder or a list without one is the add-on's mistake
+            if isinstance(f, dict) and f.get("kind") in ("folder", "list") and not (isinstance(f.get("name"), str) and f["name"]):
+                raise Problem(f'A "{f["kind"]}" field needs a "name"')
+        self._card = {"note": str(note), "fields": fields, "actions": list(actions), "status": status, "guide": str(guide or ""), "steps": [str(x) for x in steps]}
 
     def log(self, text):
         logging.warning("%s: %s", self.title, text)
@@ -558,7 +672,8 @@ def folders():
         state = json.loads(STATE.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         state = {}
-    found = [p for p in sorted(ROOT.glob("*")) if p.is_dir()] + [Path(p) for p in state.get("local", [])]
+    found = [p for p in sorted(ROOT.glob("*")) if p.is_dir() and not p.name.startswith(".")] + [  # not one being installed (.name.new)
+        Path(p) for p in state.get("local", [])]
     return [p for p in found if (p / "addon.json").is_file()], set(state.get("off", []))
 
 
@@ -576,8 +691,14 @@ def load_folder(folder, off=(), only=None):
         return None
     addon = loaded[name] = Addon(folder, about, built=folder.parent != ROOT)  # not installed: loaded from where it is built
     try:
+        if needs_newer(about):
+            raise Problem(needs_newer(about))
         if about.get("api") != API:
             raise Problem(f"It was made for another version of OpenSing (add-on API {about.get('api')}, this is {API})")
+        if about.get("pack") is True:
+            return pack(addon, about)
+        if not (folder / "addon.py").is_file():
+            raise Problem('It needs an addon.py, or "pack": true in addon.json')
         spec = importlib.util.spec_from_file_location(f"opensing_addon_{name.replace('-', '_')}", folder / "addon.py")
         module = importlib.util.module_from_spec(spec)
         sys.path.append(str(folder))  # so the add-on can keep code in files of its own next to addon.py
@@ -589,24 +710,91 @@ def load_folder(folder, off=(), only=None):
         addon._source = addon._store = addon._card = None
         addon._handlers, addon._formats, addon._lyrics, addon._finish, addon._effects, addon._presets = {}, [], [], [], [], {}
         addon._makers, addon._cards, addon._looks, addon._guest, addon._request, addon._colours, addon._queue = [], [], [], None, [], [], None
-        addon._styles = []
+        addon._styles, addon._lists = [], []
         addon._host_button, addon._host_card, addon._now = None, None, None
+        addon._drivers = []
         logging.warning("The %s add-on didn't load: %s", name, e)
     return addon
+
+
+def needs_newer(about):
+    """Why this OpenSing can't load it, if addon.json asks for a newer one ("opensing": "0.2.6"), or "".
+    The app checks it the same way when it installs one (app/addons.mjs, needsNewer)."""
+    if "opensing" not in about:
+        return ""
+    v = about["opensing"]
+    if not isinstance(v, str) or not __import__("re").fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", v):
+        return 'Its "opensing" must be a version like 0.2.6.'
+    number = lambda x: tuple(int(n) for n in x.split("."))
+    return f"It needs OpenSing {v} or newer. Update OpenSing to use it." if number(v) > number(VERSION) else ""
+
+
+def pack(addon, about):
+    """A pack's data, taken as an add-on's code would give it. One that isn't right isn't loaded, with the reason."""
+    for name, amounts in list(dict(about.get("presets") or {}).items())[:20]:
+        addon.preset(name, amounts)
+    for x in list(about.get("lists") or [])[:20]:
+        songs = [{"title": str(s["title"])[:150], "artist": str(s.get("artist") or "")[:100]} for s in list(x.get("songs") or [])[:500]
+                 if isinstance(s, dict) and str(s.get("title") or "").strip()]
+        if not str(x.get("name") or "").strip() or not songs:
+            raise Problem('A song list needs a "name", and "songs" of {"title", "artist"}')
+        addon._lists.append({"pack": addon.name, "name": str(x["name"])[:40], "songs": songs})
+    for card in list(about.get("sound_cards") or [])[:20]:  # the same as opensing.sound_card; the driver stays the voice mix's choice
+        if not isinstance(card, dict) or "match" not in card or set(card) - {"match", "inputs", "outputs", "latency", "blocksize", "rate"}:
+            raise Problem('A sound card needs a "match", and nothing but "inputs", "outputs", "latency", "blocksize" and "rate" besides')
+        addon.sound_card(**card)
+    return addon
+
+
+PACK_ROOM = 28_000  # characters of the message with packs' song lists, inside the server's 32,000
+
+
+def pack_lists():
+    """The message with the song lists packs bring, sent after hello. They name songs by title and artist, so the
+    party matches them to whatever this computer has (src/index.js). What doesn't fit is left out, whole lists from
+    the last pack first, and those packs' cards say so."""
+    lists, room = [x for a in loaded.values() for x in a._lists], PACK_ROOM - len(json.dumps({"type": "packLists", "lists": []}))
+    kept = 0
+    while kept < len(lists) and room >= len(json.dumps(lists[kept])) + (2 if kept else 0):  # json.dumps puts ", " between
+        room -= len(json.dumps(lists[kept])) + (2 if kept else 0)
+        kept += 1
+    for a in loaded.values():
+        a._left_out = sum(x["pack"] == a.name for x in lists[kept:])
+    return {"type": "packLists", "lists": lists[:kept]}
+
+
+@contextlib.contextmanager
+def loading_all():
+    """Holds the add-ons still while they load. Events an add-on sends from its setup are sent once the outermost
+    load has finished, to every add-on, outside the lock. The add-ons to tell "ready" are chosen before the lock
+    is let go, so a reload straight after can't take them, and what they keep, away."""
+    global busy
+    with loading:
+        busy += 1
+        try:
+            yield
+        finally:
+            busy -= 1
+            todo, fresh = ([], []) if busy else (held[:], claim())
+            del held[:len(todo)]
+    for event, args in todo:
+        emit(event, *args)
+    make_ready(fresh)
 
 
 def load(only=None):
     """Loads the add-ons that aren't loaded yet. Returns them all, by name."""
     found, off = folders()
-    for folder in found:
-        load_folder(folder, off, only)
+    with loading_all():
+        for folder in found:
+            load_folder(folder, off, only)
     return loaded
 
 
 def signature(settings=False):
     """Changes whenever a file of any add-on does (and, if asked, any add-on's saved settings): the helper and the
     voice mix look at it every second, and load the add-ons again when it has changed."""
-    found, _ = folders()
+    found, off = folders()
     files = [p for folder in found for p in folder.iterdir() if p.is_file()]
     if settings:
         files += list((make.DATA / "addon-settings").glob("*.json"))
@@ -616,21 +804,23 @@ def signature(settings=False):
             seen.append((str(p), p.stat().st_mtime_ns, p.stat().st_size))
         except OSError:  # being written at this moment: the next look sees it
             pass
-    return sorted(seen)
+    return sorted(seen) + sorted(off)  # and which are switched off, so switching one is seen even while a song is made
 
 
 def reload():
     """Loads every add-on afresh, from its files as they are now. What the old ones registered is dropped. A thread
     an old one started carries on, so it should watch opensing.closed and stop when that is True."""
     found, _ = folders()
-    for a in loaded.values():
-        a.closed = True
-    for name, module in list(sys.modules.items()):  # the add-ons' own code, so it is read again
-        file = getattr(module, "__file__", None)
-        if name.startswith("opensing_addon_") or (file and any(Path(file).parent == folder for folder in found)):
-            del sys.modules[name]
-    loaded.clear()
-    return load()
+    with loading_all():
+        for a in loaded.values():
+            a.closed = True
+        for name, module in list(sys.modules.items()):  # the add-ons' own code, so it is read again
+            file = getattr(module, "__file__", None)
+            if name.startswith("opensing_addon_") or (file and any(Path(file).parent == folder for folder in found)):
+                del sys.modules[name]
+        loaded.clear()
+        load()
+    return loaded
 
 
 def sources():
@@ -849,13 +1039,11 @@ def colours():
 def requested(request):
     """A guest asked for a song. Each add-on is told, with only what was filled in for its own fields."""
     notes = request.get("notes") or {}
-    for name, a in loaded.items():
-        mine = {k.split(".", 1)[1]: v for k, v in notes.items() if k.startswith(f"{name}.")}
-        for function in a._handlers.get("song_requested", []):
-            try:
-                function({**request, "notes": mine})
-            except Exception as e:
-                logging.warning("%s: song_requested failed: %s", a.title, e)
+    with loading:  # not while the add-ons are loading again; the handlers run after
+        now = [(a, ({**request, "notes": {k.split(".", 1)[1]: v for k, v in notes.items() if k.startswith(f"{name}.")}},)) for name, a in loaded.items()]
+        now = [(a, args) for a, args in now if not hold_back(a, "song_requested", args)]
+    for a, args in now:
+        tell(a, "song_requested", args)
 
 
 def guest_cards():
@@ -907,12 +1095,23 @@ def sound_cards():
     return [c for a in loaded.values() for c in a._cards]
 
 
-def effects():
-    """Every effect add-ons offer, as {"id", "label", "tip", "create"}. The first add-on to use a name has it."""
+def drivers():
+    """Every sound device add-ons open themselves, by name. The first add-on to use a name has it."""
+    found = {}
+    for a in loaded.values():
+        for d in a._drivers:
+            found.setdefault(d["name"], d)
+    return found
+
+
+def effects(mix=False):
+    """Every effect add-ons offer, as {"id", "label", "tip", "create"}: on each microphone, or with mix=True on the whole
+    mix. The first add-on to use a name has it."""
     found = {}
     for a in loaded.values():
         for e in a._effects:
-            found.setdefault(e["name"], {"id": f"fx-{e['name']}", "label": e["label"], "tip": e["tip"], "create": e["create"]})
+            if e["mix"] == mix:
+                found.setdefault(e["name"], {"id": f"{'mix' if mix else 'fx'}-{e['name']}", "label": e["label"], "tip": e["tip"], "create": e["create"]})
     return list(found.values())
 
 
@@ -928,19 +1127,59 @@ def presets():
 lists_now = []  # the host's own lists, as the party last said them (opensing.lists())
 
 
+def tell(a, event, args):
+    for function in a._handlers.get(event, []):
+        try:
+            function(*copy.deepcopy(args))  # a copy each, so one add-on changing what it was given can't change it for the next
+        except Exception as e:
+            logging.warning("%s: %s failed: %s", a.title, event, e)
+
+
+def hold_back(a, event, args):
+    """Under the lock: an add-on not told "ready" yet keeps a copy of the event until it has been (make_ready)."""
+    if a._ready is not True:
+        a._waiting.append((event, copy.deepcopy(args)))
+    return a._ready is not True
+
+
 def emit(event, *args):
-    for a in loaded.values():
-        for function in a._handlers.get(event, []):
-            try:
-                function(*copy.deepcopy(args))  # a copy each, so one add-on changing what it was given can't change it for the next
-            except Exception as e:
-                logging.warning("%s: %s failed: %s", a.title, event, e)
+    with loading:  # not while the add-ons are loading again; the handlers run after, so a slow one holds nothing up
+        if busy:  # sent from an add-on's setup: kept until every add-on has loaded (loading_all)
+            held.append((event, copy.deepcopy(args)))
+            return
+        now = [a for a in loaded.values() if not hold_back(a, event, args)]
+    for a in now:
+        tell(a, event, args)
+
+
+def claim():
+    """Under the lock: once OpenSing is ready, the add-ons not yet told so, each now being told (by make_ready)."""
+    fresh = [a for a in loaded.values() if a._ready is False] if where[0] is not None else []
+    for a in fresh:
+        a._ready, a.server, a.auth = "sending", *where
+    return fresh
+
+
+def make_ready(fresh):
+    """Tells each add-on claimed that OpenSing is ready, once, before anything else, then hands it what it kept
+    meanwhile, in order. At start, after a reload, and for one added while a song is made."""
+    for a in fresh:
+        tell(a, "ready", ())
+        while True:
+            with loading:
+                if not a._waiting:
+                    a._ready = True
+                    break
+                event, args = a._waiting.pop(0)
+            tell(a, event, args)
 
 
 def ready(server, auth):
-    for a in loaded.values():
-        a.server, a.auth = server, auth
-    emit("ready")
+    global where
+    with loading:
+        where = (server, auth)
+        fresh = claim()
+    make_ready(fresh)
 
 
 def adds(a):
@@ -950,6 +1189,7 @@ def adds(a):
         + (["a last step when a song is made"] if a._finish else []) \
         + [f"{m['label']}, a place to make songs (choose it under Making songs, in Settings)" for m in a._makers] \
         + [f"the layout of sound cards named {c['match']}" for c in a._cards] \
+        + [f"{d['name']}, a sound device for the voice mix (choose it in the Sound tab)" for d in a._drivers] \
         + ["a look for the TV, worn while this add-on is on" for x in a._looks] + ["styles for the TV" for x in a._styles] \
         + ([f"{a._guest['title']}, on the guests' phones (under More)"] if a._guest else []) \
         + ([f"{', '.join(str(f.get('label') or f['name']) for f in a._request)}, to fill in when asking for a song"] if a._request else []) \
@@ -957,8 +1197,11 @@ def adds(a):
         + ([f"a {a._queue['label']} button on each song in the queue, on the guests' phones"] if a._queue else []) \
         + ([f"a {a._host_button['label']} button for you on each song in the queue"] if a._host_button else []) \
         + ([f"{a._now['title'] or 'buttons'} on the song being sung, on the guests' phones ({', '.join(a._now['labels'])})"] if a._now else []) \
-        + ([f"{a._host_card['title']}, a card for you on the Live tab"] if a._host_card else []) + [f"the effect {e['label']} (in the Sound tab, under each microphone's Effects)" for e in a._effects] \
-        + [f"the preset {name} (in the Sound tab's preset list)" for name in a._presets]
+        + ([f"{a._host_card['title']}, a card for you on the Live tab"] if a._host_card else []) + [f"the effect {e['label']} (in the Sound tab, " + ("under Whole mix)" if e["mix"] else "under each microphone's Effects)") for e in a._effects] \
+        + ([f"the preset{'s' if len(a._presets) > 1 else ''} {', '.join(a._presets)} (in the Sound tab's preset list)" if len(a._presets) <= 3
+            else f"{len(a._presets)} presets (in the Sound tab's preset list)"] if a._presets else []) \
+        + ([f"{len(a._lists)} song list{'s' if len(a._lists) > 1 else ''} (under Songs)"] if a._lists else []) \
+        + ([f"{a._left_out} song list{'s' if a._left_out > 1 else ''} {LEFT_OUT}"] if a._left_out else [])
 
 
 def newest(items, limit):
@@ -971,9 +1214,40 @@ def newest(items, limit):
     return items
 
 
+HELLO_ROOM = 31_000  # characters of the helper's hello for its add-ons, leaving room for its own few inside 32,000
+LEFT_OUT = "left out: too long to send"  # on a pack's card, kept however short the hello must be
+
+
+def hello_parts():
+    """What the helper's hello says about the add-ons (helper.py adds the rest). If it is too long to send: first the
+    longest lists of what an add-on adds are left off its card (but not how many of a pack's lists were left out),
+    then every card's title, note and error are cut short, and last whole cards are left out from the end, with one
+    entry ("-left-out", never an add-on's name) saying how many."""
+    said = {"search": "on" if sources() else "", "stores": stores(), "makers": maker_list(), "now": now_buttons(),
+            "guest": guest_cards(), "queue": queue_buttons(), "hostButtons": host_buttons(), "host": host_cards(),
+            "request": request_fields(), "colours": colours(), "addons": report()}
+    cards, fits = said["addons"], lambda: len(json.dumps(said)) <= HELLO_ROOM
+    total = len(cards)
+    # ponytail: measures the whole hello once per card changed; fine for the hundreds of add-ons the check tries
+    for card in sorted(cards.values(), key=lambda c: -len(json.dumps(c.get("adds", [])))):
+        if fits():
+            break
+        card["adds"] = [x for x in card.get("adds", []) if x.endswith(LEFT_OUT)]
+    if not fits():
+        for card in cards.values():
+            card.update({k: card[k][:n] for k, n in (("title", 40), ("note", 80), ("error", 80)) if isinstance(card.get(k), str)})
+    names = list(cards)
+    while not fits() and names:
+        del cards[names.pop()]
+        cards["-left-out"] = {"title": f"{total - len(names)} more add-ons", "version": "", "adds": [],
+                              "error": "Left out of this list: too much to send", "look": False}
+    return said
+
+
 def report():
     """For admin: each add-on's card and what it says now. Only text, numbers and yes or no leave here."""
     out = {}
+    pack_lists()  # which packs' lists don't fit, for their cards
     # The built add-ons' logs and timings share about 12,000 characters, so even many of them leave the hello room.
     # With so many that a share is too small to say anything, none of them shows a log.
     each = 12_000 // max(1, sum(a.built for a in loaded.values()))
@@ -993,6 +1267,21 @@ def report():
                 says["status"] = (answered(c["status"]) if c["status"] else None) or {}
             except Exception as e:
                 says["status"] = {"text": f"It couldn't say how it is: {e}"[:200]}
+            # A list too long for the hello (saved before the limit, or set by the add-on itself) isn't sent: the card
+            # says so and keeps that field read-only, so a Save can't replace the list with an empty one.
+            shown = says["status"].get("values") if isinstance(says["status"], dict) else None
+            big = [f["name"] for f in c["fields"] if isinstance(shown, dict) and isinstance(f, dict) and f.get("kind") == "list"
+                   and isinstance(shown.get(f.get("name")), list) and len(json.dumps(shown[f["name"]])) > LIST_ROOM]
+            if big:
+                says["status"] = {**says["status"], "values": {k: v for k, v in shown.items() if k not in big}}
+                says["tooLong"] = big
+        if any(service == a.secrets.service for service, _ in Secrets.refusals()):  # after its status, which may have read one
+            try:  # whatever its status is, the card still says so, and the other cards are sent
+                status = says.get("status")
+                status = status if isinstance(status, dict) else {"text": str(status)} if status else {}
+                says["status"] = {**status, "text": Secrets.REFUSED + (f" {status['text']}" if status.get("text") else "")}
+            except Exception:
+                says["status"] = {"text": Secrets.REFUSED}
         if a.built and each >= 150:  # for its card's Advanced section, while it is being built
             took = newest([(str(k)[:40], v) for k, v in list(a._took.items())[-20:]], each // 4)
             says["took"], says["log"] = dict(took), newest(list(a._log), each - len(json.dumps(took)))
@@ -1000,10 +1289,47 @@ def report():
     return out
 
 
+# A card's list field: items, characters each, and characters of the whole list as the helper sends it (JSON, where a
+# letter outside English takes 6 characters, or 12), so a saved list never pushes cards out of the hello (HELLO_ROOM).
+LIST_MOST, ITEM_MOST, LIST_ROOM = 100, 100, 6000
+
+
+def card_values(addon, values):
+    """A card's values, checked before its add-on gets them: a folder is "" or a folder that is there, a list is
+    text items (blank ones dropped). What's wrong is said under the card."""
+    if not isinstance(values, dict):
+        raise Problem("The card's values must be a dict")
+    values = dict(values)
+    for f in (addon._card or {}).get("fields", []):
+        name, kind = f.get("name"), f.get("kind")
+        if name not in values or kind not in ("folder", "list"):
+            continue
+        label = f.get("label") or name
+        if kind == "folder":
+            if not isinstance(values[name], str):
+                raise Problem(f"{label}: a folder is written as its path")
+            path = values[name]
+            if path and not Path(path).is_dir():  # the path as given; trimmed only when that isn't a folder (typed padding)
+                path = path.strip()
+                if path and not Path(path).is_dir():
+                    raise Problem(f"{label}: there is no folder at {path[:200]}")
+            values[name] = path
+        else:
+            if not isinstance(values[name], list) or not all(isinstance(x, str) for x in values[name]):
+                raise Problem(f"{label}: a list is items of text")
+            items = values[name] = [x.strip() for x in values[name] if x.strip()]
+            if len(items) > LIST_MOST or any(len(x) > ITEM_MOST for x in items):
+                raise Problem(f"{label}: at most {LIST_MOST} items, of up to {ITEM_MOST} characters each")
+            if len(json.dumps(items)) > LIST_ROOM:  # as the helper sends it
+                raise Problem(f"{label}: the list is too long to keep. Take some items out, or make them shorter")
+    return values
+
+
 def run_action(addon, action, values, progress=None):
     todo = next((x["run"] for x in (addon._card or {}).get("actions", []) if x["name"] == action), None)
     if not todo:
         raise Problem("That add-on can't do that")
+    values = card_values(addon, values)
     # One that takes two things is given a way to say how far it has got, for work that takes minutes.
     return todo(values, progress or (lambda *a, **k: None)) if len(inspect.signature(todo).parameters) >= 2 else todo(values)
 
@@ -1041,6 +1367,46 @@ def faults_in_songs(items, kinds=False):
         if kinds and x.get("kind") not in ("audio", "cdg", "video"):
             faults.append(f"result {n}: \"kind\" must be audio, cdg or video")
     return faults
+
+
+AUDIO_FAULT = "\"audio\" must be the path of an audio file that can be read"
+
+
+def words_from(got):
+    """(the song's lines, what's wrong) from the audio and words a file type's read handed over. An item with line
+    breaks is that many lines. Untimed words lose their .lrc tags ([ar:...]); timed ones keep them, for [offset:].
+    Times are read as make.parse_lrc reads them."""
+    faults, lines = [], []
+    audio = got.get("audio")
+    try:
+        if not isinstance(audio, (str, Path)) or not Path(audio).is_file():
+            raise OSError
+        open(audio, "rb").close()
+    except OSError:
+        faults.append(AUDIO_FAULT)  # no path: this text can reach the guests
+    words, too_many = got.get("words"), "\"words\" can have up to 2000 lines of up to 500 characters"
+    if not isinstance(words, list) or len(words) > 2000 or not all(isinstance(w, str) for w in words):
+        return [], faults + ["\"words\" must be a list of up to 2000 lines, as text"]
+    if sum(map(len, words)) > 2000 * 501:  # before splitting: no more text than the most lines could hold
+        return [], faults + [too_many]
+    for w in words:
+        for line in w.splitlines() or [""]:
+            if len(lines) == 2000 or len(line) > 500:
+                return [], faults + [too_many]
+            lines.append(line)
+    sung = [line for line in lines if line.strip() and not LRC_TAG.fullmatch(line.strip())]
+    timed = [bool(STAMP.match(line)) for line in sung]
+    if any(re.match(r"\s*\[\d+:\d", line) and not STAMP.match(line) for line in sung):
+        faults.append("a line's time isn't whole: it must be like [01:02.50]")
+    elif any(timed) and not all(timed):
+        faults.append("some lines have times and some don't")
+    elif not (any(text for _, text in make.parse_lrc("\n".join(sung))) if any(timed) else sung):
+        faults.append("\"words\" has no words in it")  # timed lines with no words only mark where lines end
+    return (lines if any(timed) else sung), faults
+
+
+STAMP = re.compile(r"\s*\[\d+:\d+(?:\.\d+)?\]")  # a line's time, as make.parse_lrc finds it
+LRC_TAG = re.compile(r"\[[a-zA-Z#]+:[^\]]*\]")
 
 
 def faults_in_song(ready, folder):
@@ -1156,7 +1522,7 @@ def try_out(folder, what=None, arg=None, again=False, out=None):
     into, so what was printed before a failure can still be shown."""
     folder = Path(folder).resolve()
     sys.dont_write_bytecode = True  # no __pycache__ left in the add-on's folder
-    if not (folder / "addon.json").is_file() or not (folder / "addon.py").is_file():
+    if not (folder / "addon.json").is_file():
         return [f"{folder} isn't an add-on: it needs addon.json and addon.py"], False
     if not again:
         loaded.clear()
@@ -1166,6 +1532,7 @@ def try_out(folder, what=None, arg=None, again=False, out=None):
         return ["addon.json can't be used: it needs a \"name\" of lower-case letters, digits and hyphens"], False
     if addon.error:
         return [f"It didn't load: {addon.error}"], False
+    addon._ready = True  # tried alone: events reach it as they are sent, and "ready" only when asked for
     text = arg if isinstance(arg, str) else " ".join(arg or [])  # what was typed after search, find, get or fetch
     out, faults = [] if out is None else out, []
     if importlib.util.find_spec("keyring") is None:  # OpenSing has it; a plain Python may not
@@ -1191,7 +1558,7 @@ def try_out(folder, what=None, arg=None, again=False, out=None):
         if "qid" in found:
             found["qid"] = int(found["qid"])
         return found
-    show = lambda value: out.append(json.dumps(value, indent=2, ensure_ascii=False))
+    show = lambda value: out.append(json.dumps(value, indent=2, ensure_ascii=False, default=repr))
     actions = [x["name"] for x in (addon._card or {}).get("actions", [])]
     if not what:
         out.append(f"{addon.title} {addon.version} loaded. It offers: " + (", ".join(
@@ -1242,9 +1609,16 @@ def try_out(folder, what=None, arg=None, again=False, out=None):
                 got = kind["read"](path, tmp, lambda step: out.append(f"progress: {step}"))
             except Problem as e:
                 return out + [f"It refused, in its own words: {e}", "That has the right shape."], True
-            show(got)
-            faults = faults_in_song(got, tmp)
-            out.append("It wrote: " + ", ".join(sorted(f"{p.name} ({p.stat().st_size} bytes)" for p in tmp.iterdir())))
+            if isinstance(got, dict) and "words" in got:
+                faults = words_from(got)[1]
+                if faults:
+                    return out + [f"WRONG: {fault}" for fault in faults], False
+                show(got)
+                out.append("It handed over music and words: OpenSing would make the song from them, without looking its words up")
+            else:
+                show(got)
+                faults = faults_in_song(got, tmp)
+                out.append("It wrote: " + ", ".join(sorted(f"{p.name} ({p.stat().st_size} bytes)" for p in tmp.iterdir())))
     elif what in ("now", "queue", "host-button"):  # a press on a song: singer=Bob changes whose song it is
         part, runner = {"now": (addon._now, lambda: now_run(addon.name, entry, who, words[0] if words else "")),
                         "queue": (addon._queue, lambda: queue_run(addon.name, entry, who)),
@@ -1378,11 +1752,13 @@ def try_out(folder, what=None, arg=None, again=False, out=None):
     elif what in actions:
         try:
             values = values_from(arg)
-            for f in addon._card["fields"]:  # typed here as text; the app sends a switch as yes or no and a slider as a number
+            for f in addon._card["fields"]:  # typed here as text; the app sends a switch as yes or no, a slider as a number, a list as a list
                 if f["name"] in values and f.get("kind") == "switch":
                     values[f["name"]] = str(values[f["name"]]).lower() in ("1", "true", "yes", "on")
                 elif f["name"] in values and f.get("kind") == "slider":
                     values[f["name"]] = float(values[f["name"]])
+                elif f["name"] in values and f.get("kind") == "list" and isinstance(values[f["name"]], str):
+                    values[f["name"]] = values[f["name"]].split(",")  # words=Ann,Bob
             said = lambda words, done=None, total=None: out.append(f"progress: {words}" + (f" ({done} of {total})" if total else ""))
             out.append(str(run_action(addon, what, values, said)))
         except Problem as e:
@@ -1401,13 +1777,14 @@ def try_out(folder, what=None, arg=None, again=False, out=None):
 
 
 def check():
-    global ROOT, STATE
+    global ROOT, STATE, VERSION
     import types
     example = Path(__file__).resolve().parent.parent / "examples" / "addons" / "hello"
     with tempfile.TemporaryDirectory() as tmp:
         tmp = Path(tmp)
         for name, about, code in [
             ("broken", '{"name": "broken", "api": 1}', "def setup(opensing):\n    raise RuntimeError('no')\n"),
+            ("nameless", '{"name": "nameless", "api": 1}', "def setup(opensing):\n    opensing.card(fields=[{'kind': 'list'}])\n"),
             ("newer", '{"name": "newer", "api": 99}', "def setup(opensing):\n    pass\n"),
             ("off", '{"name": "off", "api": 1}', "def setup(opensing):\n    pass\n"),
             ("Bad Name", '{"name": "Bad Name", "api": 1}', "def setup(opensing):\n    pass\n"),
@@ -1421,7 +1798,8 @@ def check():
         make.DATA = tmp
         loaded.clear()
         logging.disable(logging.WARNING)
-        assert sorted(load()) == ["broken", "hello", "newer"], sorted(loaded)
+        assert sorted(load()) == ["broken", "hello", "nameless", "newer"], sorted(loaded)
+        assert loaded["nameless"].error == 'A "list" field needs a "name"' and report()["nameless"]["error"], "a list without a name: only its own card says so"
         assert loaded["broken"].error == "no" and "another version" in loaded["newer"].error and not loaded["hello"].error
         hello = loaded["hello"]
         assert [s["title"] for s in find("say hello")] == ["Hello"] and find("zzz") == [] and sources() == []
@@ -1433,6 +1811,115 @@ def check():
         assert said["title"] == "Hello" and said["fields"][0]["name"] == "greeting" and said["actions"][0] == {"name": "save", "label": "Save", "primary": True}
         assert said["status"]["text"].startswith("It says: Hello.") and "run" not in json.dumps(report())
         assert run("hello", "save", {"greeting": "Ciao"}) == "Saved." and report()["hello"]["status"]["values"] == {"greeting": "Ciao"}
+        # A keychain that refuses a read (a Mac's Deny, keyring's KeyringLocked): asked once, then not saved for the rest of
+        # the app's session, in every process of it (a card's button runs in its own), however many ask at once. The card
+        # says so, with its own words after. Saving it again writes it without reading first, and it is read again after.
+        class Locked(Exception):
+            pass
+
+        class DeleteError(Exception):
+            pass
+        asked, kept, answers, stuck, gate = [], {}, [], set(), threading.Event()
+        gate.set()
+
+        def read(service, name):
+            asked.append(name)
+            assert gate.wait(5)
+            got = answers.pop(0) if answers else kept.get(name)
+            if isinstance(got, Exception):
+                raise got
+            return got
+
+        def remove(service, name):
+            if name in stuck:
+                raise DeleteError("Can't delete password in keychain") from OSError(-25308, "Unknown Error")
+            if name not in kept:  # as a Mac says it
+                raise DeleteError("Can't delete password in keychain") from OSError(-25300, "Item not found")
+            del kept[name]
+        real_keyring, trying, session = sys.modules.get("keyring"), Secrets.trying, os.environ.get("OPENSING_SESSION")
+        sys.modules["keyring"], Secrets.trying = types.SimpleNamespace(get_password=read, set_password=lambda s, n, v: kept.update({n: v}),
+                                                                       delete_password=remove,
+                                                                       errors=types.SimpleNamespace(KeyringLocked=Locked, PasswordDeleteError=DeleteError)), None
+        os.environ["OPENSING_SESSION"] = "one"
+        try:
+            answers.append(Locked("Can't get password from keychain: (-128, 'Keychain Access Denied')"))
+            assert [hello.secrets.get("token") for _ in range(3)] == ["", "", ""] and asked == ["token.0"], asked
+            assert Secrets("hello").get("token") == "" and asked == ["token.0"], "another process of the session doesn't ask either"
+            os.environ["OPENSING_SESSION"] = "two"
+            assert hello.secrets.get("token") == "" and asked == ["token.0"] * 2, "OpenSing started again: asked again"
+            os.environ["OPENSING_SESSION"] = "one"
+            said = report()["hello"]["status"]
+            assert said["text"].startswith(Secrets.REFUSED + " It says: Ciao") and said["values"] == {"greeting": "Ciao"}, said
+            # A card whose status is only words, with a refused pass, next to a healthy one: both are sent.
+            odd = loaded["odd"] = Addon(tmp, {"name": "odd"})
+            odd.card(status=lambda: "only words")
+            Secrets.refusals(add=(odd.secrets.service, "token"))
+            cards = report()
+            del loaded["odd"]
+            assert cards["odd"]["status"] == {"text": f"{Secrets.REFUSED} only words"} and cards["hello"]["status"]["values"] == {"greeting": "Ciao"}, cards["odd"]
+            hello.secrets.set("token", "new")
+            assert kept == {"token.0": "new"} and len(asked) == 2 and report()["hello"]["status"]["text"].startswith("It says: Ciao")
+            assert hello.secrets.get("token") == "new" and len(asked) == 4, "saved again: read again"
+            # Two asking at once while the question is on the screen: one read, and the Deny answers both.
+            gate.clear()
+            answers.append(Locked("Keychain Access Denied"))
+            got = []
+            both = [threading.Thread(target=lambda: got.append(hello.secrets.get("other"))) for _ in range(2)]
+            for t in both:
+                t.start()
+            time.sleep(0.2)
+            gate.set()
+            for t in both:
+                t.join(5)
+            assert got == ["", ""] and asked.count("other.0") == 1, asked
+            # Any other failed read isn't a refusal: it fails as before, and the next read asks.
+            answers.append(OSError("the keychain is busy"))
+            try:
+                hello.secrets.get("later")
+                raise AssertionError("a failed read is raised")
+            except OSError:
+                pass
+            kept["later.0"] = "ok"
+            assert hello.secrets.get("later") == "ok"
+            # Forget tries every part a pass can have: one it can't delete is raised, and a retry deletes it. A part
+            # surely not there is fine. A pass too long for the parts isn't saved.
+            kept.update({"long.0": "a", "long.1": "b"})
+            stuck.add("long.1")
+            try:
+                hello.secrets.delete("long")
+                raise AssertionError("a part that wasn't deleted is raised")
+            except DeleteError:
+                pass
+            assert "long.0" not in kept and kept["long.1"] == "b"
+            stuck.clear()
+            hello.secrets.delete("long")
+            assert not any(k.startswith("long.") for k in kept)
+            try:
+                hello.secrets.set("long", "x" * (Secrets.PART * Secrets.PARTS + 1))
+                raise AssertionError("too long")
+            except Problem:
+                pass
+            # Two refusals are two files, so neither overwrites the other; one whose file can't be written is kept in memory.
+            Secrets.refusals(add=("a", "1"))
+            Secrets.refusals(add=("b", "2"))
+            data, make.DATA = make.DATA, tmp / "addons.json"  # a file: no folder can be made in it
+            try:
+                Secrets.refusals(add=("c", "3"))
+            finally:
+                make.DATA = data
+            assert {("a", "1"), ("b", "2"), ("c", "3")} <= Secrets.refusals() and len(list((tmp / "refused-secrets").glob("one-*.json"))) >= 2
+        finally:
+            Secrets.trying, Secrets.refused = trying, set()
+            for left in (tmp / "refused-secrets").glob("*"):
+                left.unlink()
+            if session is None:
+                os.environ.pop("OPENSING_SESSION", None)
+            else:
+                os.environ["OPENSING_SESSION"] = session
+            if real_keyring:
+                sys.modules["keyring"] = real_keyring
+            else:
+                del sys.modules["keyring"]
         assert hello.settings.get("greeting") == "Ciao" and Settings("hello").file.parent == tmp / "addon-settings"
         for bad in (("hello", "nothing"), ("broken", "save"), ("missing", "save")):
             try:
@@ -1461,6 +1948,85 @@ def check():
         assert try_out(tremolo, "save", ["speed=8"])[0][0].startswith("Saved.")
         assert loaded["tremolo"].settings.get("speed") == 8.0 and report()["tremolo"]["fields"][0]["kind"] == "slider"
         assert effects()[0]["id"] == "fx-tremolo" and presets() == {"Wobbly": {"rev": 20, "fx-tremolo": 60}}
+        # A folder and a list on a card: checked before the add-on gets them.
+        folders = example.parent.parent.parent / "addons" / "banana-folders"
+        (tmp / "bunch").mkdir()
+        (tmp / "bunch" / "Ripe one.mp3").write_bytes(b"")
+        assert try_out(folders, "save", json.dumps({"folder": f" {tmp / 'bunch'} ", "words": ["ripe", " ", "kiwi"]}))[0][0].startswith("Saved. 1 banana")
+        assert loaded["banana-folders"].settings.get("words") == ["ripe", "kiwi"] and loaded["banana-folders"].settings.get("folder") == str(tmp / "bunch")
+        assert report()["banana-folders"]["status"]["text"] == "1 banana in the folder. Found: ripe.", report()["banana-folders"]["status"]
+        for bad, says in [({"folder": str(tmp / "nope")}, "there is no folder at"), ({"folder": 3}, "written as its path"), ({"words": "ripe"}, "items of text"),
+                          ({"words": ["x"] * 101}, "at most 100 items"), ({"words": ["x" * 101]}, "at most 100 items"),
+                          ({"words": ["香" * 100] * 9 + ["香" * 94]}, "too long to keep")]:
+            try:
+                run_action(loaded["banana-folders"], "save", bad)
+                raise AssertionError(bad)
+            except Problem as e:
+                assert says in str(e), (bad, e)
+        # A list at the most it can be, in letters that take 6 characters each to send: every card still fits.
+        most = ["香" * 100] * 9 + ["香" * 93]
+        assert len(json.dumps(most)) == 5998 and run_action(loaded["banana-folders"], "save", {"folder": "", "words": most}).startswith("Saved.")
+        loaded["hello"] = hello  # another add-on beside it, with a card of its own
+        cards = hello_parts()["addons"]
+        assert "-left-out" not in cards and {"banana-folders", "hello"} <= set(cards) and cards["hello"]["status"]["text"], list(cards)
+        assert cards["banana-folders"]["status"]["values"]["words"] == most and loaded["banana-folders"].settings.get("words") == most
+        # A list kept before there was a limit, too long to send: left out, and both cards still fit.
+        loaded["banana-folders"].settings.set("words", [f"{n:03}" + "w" * 77 for n in range(400)])
+        cards = hello_parts()["addons"]
+        assert "-left-out" not in cards and {"banana-folders", "hello"} <= set(cards) and cards["banana-folders"]["tooLong"] == ["words"], list(cards)
+        assert cards["banana-folders"]["status"]["values"] == {"folder": ""} and len(loaded["banana-folders"].settings.get("words")) == 400
+        # Words kept as text by an older OpenSing: one item on the card, and too long a one is refused on Save.
+        loaded["banana-folders"].settings.set("words", " ripe ")
+        assert report()["banana-folders"]["status"]["values"]["words"] == ["ripe"]
+        try:
+            loaded["banana-folders"]._card["actions"][0]["run"]({"folder": "", "words": "x" * 101})
+            raise AssertionError("a long word kept as text")
+        except Problem as e:
+            assert "Words to look for" in str(e), e
+        # Fields given as a generator are checked and kept, not used up.
+        kept = hello._card
+        hello.card(fields=(f for f in [{"name": "w", "kind": "list"}]))
+        assert [f["name"] for f in hello._card["fields"]] == ["w"]
+        hello._card = kept
+        # A pack: data in addon.json, presets and song lists, and nothing of it runs, not even an addon.py beside it.
+        fruit = tmp / "addons" / "fruit"
+        fruit.mkdir()
+        (fruit / "addon.json").write_text(json.dumps({"name": "fruit", "api": 1, "pack": True, "presets": {"Ripe": {"rev": 30}},
+                                                      "lists": [{"name": "Bananas", "songs": [{"title": "Day-O", "artist": "Harry Belafonte"}, {"title": " "}]}]}))
+        lines, ok = try_out(fruit)
+        assert ok and "the preset Ripe" in lines[0] and "1 song list (under Songs)" in lines[0], lines
+        assert presets() == {"Ripe": {"rev": 30}} and pack_lists() == {"type": "packLists", "lists": [{"pack": "fruit", "name": "Bananas", "songs": [{"title": "Day-O", "artist": "Harry Belafonte"}]}]}
+        (fruit / "addon.py").write_text("def setup(o):\n    raise RuntimeError('a pack ran code')\n")
+        assert try_out(fruit)[1], "a pack's addon.py is never run"
+        (fruit / "addon.json").write_text('{"name": "fruit", "api": 1, "pack": true, "lists": [{"name": "Empty"}]}')
+        assert 'needs a "name"' in try_out(fruit)[0][0]
+        # A pack's sound cards: the same layout as opensing.sound_card's, twenty at most, and one that isn't right isn't loaded.
+        (fruit / "addon.json").write_text(json.dumps({"name": "fruit", "api": 1, "pack": True, "sound_cards": [
+            {"match": "BIG Desk", "inputs": [9, 10, 11, 12, 13], "outputs": [3, 4], "blocksize": 64}] * 25}))
+        lines, ok = try_out(fruit)
+        assert ok and "the layout of sound cards named big desk" in lines[0] and len(sound_cards()) == 20, lines
+        assert sound_cards()[0] == {"match": "big desk", "inputs": [9, 10, 11, 12], "outputs": [3, 4], "latency": None, "blocksize": 64, "rate": None, "from": "fruit"}
+        good = {"match": "Desk", "latency": 0.005, "blocksize": 0, "rate": 44100}
+        (fruit / "addon.json").write_text(json.dumps({"name": "fruit", "api": 1, "pack": True, "sound_cards": [good]}))
+        assert try_out(fruit)[1] and sound_cards() == [{"match": "desk", "inputs": [], "outputs": [], "latency": 0.005, "blocksize": 0, "rate": 44100, "from": "fruit"}], sound_cards()
+        for bad in ([{"inputs": [1]}], [{"match": "x", "driver": "ASIO"}], ["x"], [{"match": "x", "inputs": ["one"]}], [good, {"match": " "}], [good, {"match": 7}],
+                    [good, {"match": "x", "rate": 0}], [good, {"match": "x", "rate": "fast"}], [good, {"match": "x", "latency": "lowest"}],
+                    [good, {"match": "x", "latency": -1}], [good, {"match": "x", "blocksize": 64.5}], [good, {"match": "x", "blocksize": -64}]):
+            (fruit / "addon.json").write_text(json.dumps({"name": "fruit", "api": 1, "pack": True, "sound_cards": bad}))
+            assert try_out(fruit)[0][0].startswith("It didn't load") and not sound_cards(), bad
+        # One made for a newer OpenSing says so, pack or code, instead of failing on what this one lacks.
+        (fruit / "addon.json").write_text('{"name": "fruit", "api": 1, "opensing": "99.0.0"}')
+        assert try_out(fruit)[0] == ["It didn't load: It needs OpenSing 99.0.0 or newer. Update OpenSing to use it."]
+        (fruit / "addon.json").write_text('{"name": "fruit", "api": 1}')
+        (fruit / "addon.py").unlink()
+        assert try_out(fruit)[0] == ["It didn't load: It needs an addon.py, or \"pack\": true in addon.json"]
+        cases, this = json.loads((example.parent.parent.parent / "test" / "opensing-versions.json").read_text(encoding="utf-8")), VERSION
+        VERSION = cases["version"]
+        for v, want in cases["cases"]:  # the same cases as the app's
+            said = needs_newer({"opensing": v})
+            assert said == {"": "", "newer": f"It needs OpenSing {v} or newer. Update OpenSing to use it.", "bad": 'Its "opensing" must be a version like 0.2.6.'}[want], (v, said)
+        VERSION = this
+        assert needs_newer({}) == ""
         # Two more events: bananas for each new singer, and a count of the songs waiting.
         banana = example.parent.parent.parent / "addons" / "banana-welcome"
         lines, ok = try_out(banana, "event", ["singer_joined", "singer=Ann"])
@@ -1520,6 +2086,35 @@ def check():
         loaded["lrc-songs"].settings.set("write", True)
         finish(tmp / "made", made)
         assert (music / "Made.lrc").read_text(encoding="utf-8").splitlines()[:3] == ["[ti:Made]", "[ar:Me]", "[00:01.00]Hello from an add-on"]
+        # A file type that hands over music and words, for OpenSing to make the song from (make.py's check makes one).
+        paired = example.parent.parent.parent / "addons" / "banana-words"
+        # Its music in any case, of any kind the library takes; .mp3 first when there are several.
+        shutil.copyfile(example / "hello-backing.m4a", music / "TEST ARTIST - TUNE2.MP3")
+        shutil.copyfile(example / "hello-backing.m4a", music / "Test Artist - Tune2.aiff")
+        # Saved with a BOM, which must not hide the [ar:] tag at its start.
+        (music / "Test Artist - Tune2.txt").write_text("﻿[ar:Me]\n[00:01.00]Sing a line\n\n[00:02.00]and another one\n", encoding="utf-8")
+        lines, ok = try_out(paired, "read", str(music / "Test Artist - Tune2.txt"))
+        assert ok and "It handed over music and words" in "\n".join(lines) and '"[00:02.00]and another one"' in "\n".join(lines), lines
+        assert 'TUNE2.MP3"' in "\n".join(lines), lines
+        (music / "Alone.txt").write_text("no music here\n")
+        lines = "\n".join(try_out(paired, "read", str(music / "Alone.txt"))[0])
+        assert "In the list: False" in lines and "There is no music next to Alone.txt" in lines, lines
+        clip = str(music / "Test Artist - Tune.m4a")
+        assert words_from({"audio": clip, "words": ["[ti:Tune]", "Sing", "", "and more"]}) == (["Sing", "and more"], [])
+        assert words_from({"audio": clip, "words": ["[offset:+100]\n[00:01.00]Sing", "[00:02.00]"]}) == (["[offset:+100]", "[00:01.00]Sing", "[00:02.00]"], [])
+        for bad, fault in [({"audio": str(music / "gone.mp3"), "words": ["a"]}, AUDIO_FAULT), ({"audio": clip, "words": []}, "has no words"),
+                           ({"audio": clip, "words": ["a\nb"] * 1001}, "up to 2000 lines"), ({"audio": clip, "words": ["[00:01.00]a", "b"]}, "some lines have times"),
+                           ({"audio": clip, "words": ["[00:01.00]a", "[00:02.b"]}, "time isn't whole"), ({"audio": clip, "words": ["[ar:X]", "[00:01.00]"]}, "has no words")]:
+            got = words_from(bad)[1]
+            assert len(got) == 1 and fault in got[0], (bad, got)
+        # A wrong shape is said, without the handoff, even when the result can't be shown as JSON.
+        (tmp / "wordy").mkdir()
+        (tmp / "wordy" / "addon.json").write_text('{"name": "wordy", "api": 1}')
+        (tmp / "wordy" / "addon.py").write_text("from pathlib import Path\ndef setup(o):\n"
+                                              "    o.format(['.wdy'], read=lambda p, f, s: {'audio': Path('gone.mp3'), 'words': ['a']}, name='wordy')\n")
+        (music / "x.wdy").write_text("")
+        lines, ok = try_out(tmp / "wordy", "read", str(music / "x.wdy"))
+        assert not ok and f"WRONG: {AUDIO_FAULT}" in lines and "It handed over" not in "\n".join(lines), lines
         # An add-on whose file changes is loaded again as it is now, and the old one is told it has been replaced.
         loaded.clear()
         (tmp / "addons" / "live").mkdir()
@@ -1529,7 +2124,92 @@ def check():
         before, old = signature(), load()["live"]
         assert find("x") == [1] and signature() == before and not old.closed
         (tmp / "addons" / "live" / "addon.py").write_text("def setup(o):\n    o.store(lambda q: [1, 2], lambda s, f, p: None)\n")
-        assert signature() != before and reload()["live"] is not old and old.closed and find("x") == [1, 2]
+        def bounded(*steps):  # each on a daemon thread, so one that deadlocks fails the check instead of hanging it
+            for step in steps:
+                worker = threading.Thread(target=step, daemon=True)
+                worker.start()
+                worker.join(5)
+                assert not worker.is_alive(), f"{step.__name__} deadlocked"
+        bounded(reload)
+        assert signature() != before and loaded["live"] is not old and old.closed and find("x") == [1, 2]
+        # An event sent while the add-ons load again waits, and reaches every one of them once (issue 34). One an
+        # add-on sends from its setup is held until all have loaded, as it was when sent. Each add-on is told it is
+        # ready once, before anything else, whenever it is loaded.
+        gate = sys.modules["opensing_check_gate"] = types.SimpleNamespace(started=threading.Event(), go=threading.Event(),
+                                                                          sending=threading.Event(), got=[], emit=emit)
+        hear = "    for e in ('ready', 'singer_joined'):\n        o.on(e, lambda s=None, e=e: g.got.append((o.name, (s or {}).get('singer', e), o.server)))\n"
+        bob = "    x = {'singer': 'Bob'}\n    g.emit('singer_joined', x)\n    x['singer'] = 'Changed'\n    g.started.set()\n    assert g.go.wait(5)\n"
+        for name, more in (("ear-a", bob), ("ear-z", "")):
+            (tmp / "addons" / name).mkdir()
+            (tmp / "addons" / name / "addon.json").write_text(f'{{"name": "{name}", "api": 1}}')
+            (tmp / "addons" / name / "addon.py").write_text("import opensing_check_gate as g\ndef setup(o):\n" + hear + more)
+        again = threading.Thread(target=reload, daemon=True)  # daemons: a regression that deadlocks fails, not hangs
+        again.start()
+        assert gate.started.wait(5), "ear-a is loading, ear-z not yet"
+        sender = threading.Thread(target=lambda: (gate.sending.set(), emit("singer_joined", {"singer": "Ann", "singer_id": "g-ann"})), daemon=True)
+        sender.start()
+        assert gate.sending.wait(5)
+        gate.go.set()
+        again.join(5)
+        sender.join(5)
+        assert not again.is_alive() and not sender.is_alive(), "reload and emit deadlocked"
+        mine = lambda name: [what for who, what, server in gate.got if who == name and server == "http://127.0.0.1:1"]
+        for name in ("ear-a", "ear-z"):
+            assert sorted(mine(name)) == ["Ann", "Bob", "ready"] and mine(name)[0] == "ready", (name, gate.got)
+        bounded(lambda: ready("http://127.0.0.1:1", {}))  # said again: nobody is told twice
+        (tmp / "addons" / "ear-n").mkdir()
+        (tmp / "addons" / "ear-n" / "addon.json").write_text('{"name": "ear-n", "api": 1}')
+        (tmp / "addons" / "ear-n" / "addon.py").write_text("import opensing_check_gate as g\ndef setup(o):\n" + hear)
+        bounded(load)  # one added while a song is being made: told it is ready too
+        assert [mine(n).count("ready") for n in ("ear-a", "ear-z", "ear-n")] == [1, 1, 1], gate.got
+        # Two reloads one after the other, with an event between them: it reaches each add-on exactly once.
+        gate.started.clear(), gate.go.clear(), gate.sending.clear()
+        gate.pause = True
+        (tmp / "addons" / "ear-a" / "addon.py").write_text("import opensing_check_gate as g\ndef setup(o):\n" + hear
+                                                           + "    if g.pause:\n        g.pause = False\n        g.started.set()\n        assert g.go.wait(5)\n")
+        first, second = threading.Thread(target=reload, daemon=True), threading.Thread(target=reload, daemon=True)
+        first.start()
+        assert gate.started.wait(5)
+        sender = threading.Thread(target=lambda: (gate.sending.set(), emit("singer_joined", {"singer": "Cy"})), daemon=True)
+        sender.start()
+        assert gate.sending.wait(5)
+        second.start()
+        gate.go.set()
+        for worker in (first, sender, second):
+            worker.join(5)
+            assert not worker.is_alive(), "reload and emit deadlocked"
+        assert [mine(n).count("Cy") for n in ("ear-a", "ear-z", "ear-n")] == [1, 1, 1], gate.got
+        for name in ("ear-a", "ear-z", "ear-n"):
+            __import__("shutil").rmtree(tmp / "addons" / name)
+            del loaded[name]
+        del sys.modules["opensing_check_gate"]
+        # An effect on the whole mix: listed apart from the microphones' effects.
+        limiter = example.parent.parent.parent / "addons" / "banana-limiter"
+        lines, ok = try_out(limiter)
+        assert ok and "the effect Banana limiter (in the Sound tab, under Whole mix)" in lines[0], lines
+        assert [e["id"] for e in effects(mix=True)] == ["mix-banana-limiter"] and "fx-banana-limiter" not in [e["id"] for e in effects()]
+        try:
+            import numpy as np
+        except ImportError:
+            np = None
+        if np:  # a loud start is turned down across its first block, then held under the ceiling in proportion
+            squeeze = effects(mix=True)[0]["create"](48000)
+            squeeze(np.zeros(128, np.float32), 1.0)
+            loud = np.tile(np.array([0.9, -0.5, 0.3, -0.2], np.float32), 32)
+            first, out = squeeze(loud, 1.0), squeeze(loud, 1.0)
+            assert abs(first[96:]).max() <= 0.1 + 1e-6, "a sudden loud start is under the ceiling within 2 ms"
+            assert abs(first[-1] - loud[-1] * 0.1 / 0.9) < 1e-6 and np.allclose(out, loud * (0.1 / 0.9), atol=1e-6), out[:4]
+            # A low note in short blocks, and the slider moved: the gain never jumps at a block's edge (a crackle).
+            squeeze, t = effects(mix=True)[0]["create"](48000), np.arange(48000) / 48000
+            note, gains, last = (0.3 * np.sin(2 * np.pi * 131 * t)).astype(np.float32), [], None
+            for n, at in enumerate(range(0, 48000, 128)):
+                x = note[at:at + 128]
+                y = squeeze(x, min(1.0, n / 200))
+                g = y[np.abs(x) > 0.05] / x[np.abs(x) > 0.05]
+                if last is not None and len(g):
+                    gains.append(abs(g[0] - last))
+                last = g[-1] if len(g) else last
+            assert max(gains) < 0.01, max(gains)
         assert signature(settings=True) != signature() or not list((tmp / "addon-settings").glob("*.json"))
         STATE.write_text(json.dumps({"off": ["off", "sloppy"], "local": [str(example), str(banana)]}))
         loaded.clear()
@@ -1593,6 +2273,7 @@ def check():
         b._timed("original", later)().close()
         assert inspect.isawaitable(b._timed("lyrics", older)()), "an old-style coroutine stays awaitable"
         assert "original" not in b._took and "lyrics" not in b._took, "a coroutine isn't run, so it has no time"
+        sent_hello = lambda: json.dumps({"type": "hello", "role": "helper", "key": "k" * 64, "busy": "b" * 11, "gpu": "g" * 80, "maker": 2, **hello_parts()})  # as helper.py sends it
         # 20 add-ons being built at once, with full logs, then 100 (too many for any to show a log): the hello carrying
         # them stays inside the server's 32,000.
         for count in (20, 100):
@@ -1607,10 +2288,7 @@ def check():
                 for n in range(30):
                     a.log(f"line {n} " + "y" * 300 + "\nand a second line")
                     a._took[f"part-{n}-" + "z" * 40] = 1.234
-            hello = json.dumps({"type": "hello", "role": "helper", "key": "k" * 64, "busy": False, "gpu": "g" * 100, "maker": 2,
-                                "search": "on" if sources() else "", "stores": stores(), "makers": maker_list(), "now": now_buttons(),
-                                "guest": guest_cards(), "queue": queue_buttons(), "hostButtons": host_buttons(), "host": host_cards(),
-                                "request": request_fields(), "colours": colours(), "addons": report()})
+            hello = sent_hello()
             said = report()
             assert len(built) == count and len(hello) < 32_000, (count, len(hello))
             if count == 20:
@@ -1621,6 +2299,54 @@ def check():
                 del loaded[name]
             for a, (a_log, a_took) in zip(built, was):
                 a._log, a._took = a_log, a_took
+        # Packs at their biggest: a small one, then four with 20 presets and 20 lists each, with banana names and 500
+        # long songs a list. The hello and the message with the lists, as sent, stay inside the server's 32,000: the big
+        # ones' lists are left out, the small one's kept, and each card says how many.
+        small = Addon(tmp, {"name": "small"})
+        small._lists = [{"pack": "small", "name": "Short", "songs": [{"title": "Day-O", "artist": "Harry Belafonte"}] * 10}]
+        bigs = [Addon(tmp, {"name": f"big-{b}"}) for b in range(4)]
+        for a in bigs:
+            a._presets = {f"{n:02}" + "🍌" * 28: {"rev": 1} for n in range(20)}
+            a._lists = [{"pack": a.name, "name": f"{n:02}" + "🍌" * 38, "songs": [{"title": "🍌" * 150, "artist": "a" * 100}] * 500} for n in range(20)]
+        before = dict(loaded)
+        loaded.update({a.name: a for a in [small, *bigs]})
+        sent, said = json.dumps(pack_lists()), sent_hello()
+        assert len(sent) <= PACK_ROOM and len(said) < 32_000, (len(sent), len(said))
+        assert [x["pack"] for x in json.loads(sent)["lists"]] == ["small"] and all(a._left_out == 20 for a in bigs) and not small._left_out
+        assert json.loads(said)["addons"]["small"]["adds"] == ["1 song list (under Songs)"]
+        assert "20 song lists left out: too long to send" in json.loads(said)["addons"]["big-0"]["adds"] and "20 presets (in the Sound tab's preset list)" in report()["big-0"]["adds"]
+        # Lists that fill the room to the last character: as many fit as can, counted as json.dumps writes them.
+        tight = Addon(tmp, {"name": "tight"})
+        tight._lists = [{"pack": "tight", "name": f"{n:03}", "songs": [{"title": "Day-O", "artist": ""}]} for n in range(1000)]
+        loaded.clear()
+        loaded["tight"] = tight
+        sent = json.dumps(pack_lists())
+        assert 0 <= PACK_ROOM - len(sent) < len(json.dumps(tight._lists[0])) + 2 and len(json.loads(sent)["lists"]) < 1000, len(sent)
+        # Sixty add-ons with three long banana presets each say more than a hello can carry: the longest lists of what
+        # they add are left off their cards until the hello, as sent, fits.
+        loaded.clear()
+        for n in range(60):
+            loaded[f"wordy-{n}"] = Addon(tmp, {"name": f"wordy-{n}"})
+            loaded[f"wordy-{n}"]._presets = {f"{k}" + "🍌" * 29: {"rev": 1} for k in range(3)}
+        said = json.loads(sent_hello())
+        assert len(sent_hello()) < 32_000 and any(c["adds"] for c in said["addons"].values()) and any(not c["adds"] for c in said["addons"].values())
+        # Many packs with long banana titles and lists too long to send: every card still says how many of its lists
+        # were left out, with titles cut short; with even more, whole cards go from the end and one entry says how many.
+        for count in (45, 400):
+            loaded.clear()
+            for n in range(count):
+                a = loaded[f"wide-{n}"] = Addon(tmp, {"name": f"wide-{n}", "title": "🍌" * 60})
+                a._presets = {f"{k}" + "🍌" * 29: {"rev": 1} for k in range(3)}
+                a._lists = [{"pack": a.name, "name": "🍌" * 40, "songs": [{"title": "🍌" * 150, "artist": "a" * 100}] * 500}]
+            parts = hello_parts()
+            assert len(json.dumps(parts)) <= HELLO_ROOM and len(sent_hello()) <= 32_000, (count, len(json.dumps(parts)))
+            told = json.loads(sent_hello())["addons"]
+            if count == 45:
+                assert all(c["adds"] == [f"1 song list {LEFT_OUT}"] and len(c["title"]) == 40 for c in told.values()), told["wide-0"]
+            else:
+                assert "-left-out" in told and told["-left-out"]["title"] == f"{count - len(told) + 1} more add-ons" and len(told) > 10, len(told)
+        loaded.clear()
+        loaded.update(before)
         # A maker and a sound card's layout, from an add-on made here.
         (tmp / "addons" / "wide").mkdir()
         (tmp / "addons" / "wide" / "addon.json").write_text('{"name": "wide", "title": "Wide", "api": 1}')
@@ -1633,12 +2359,23 @@ def check():
             "    return {'title': title, 'artist': artist, 'duration': 12, 'lyrics': 'aligned', 'stats': {}}\n"
             "def setup(o):\n"
             "    o.maker('far-away', 'Far away', make)\n"
-            "    o.sound_card('BIG Desk', inputs=[9, 10], outputs=[3, 4], latency='low', blocksize=64)\n")
+            "    o.sound_card('BIG Desk', inputs=[9, 10], outputs=[3, 4], latency='low', blocksize=64)\n"
+            "    o.driver(' Pretend ', lambda callback: None, inputs=2)\n")
         lines, ok = try_out(tmp / "addons" / "wide", "make", str(example / "hello-backing.m4a"))
         assert ok and "progress: Sending it away" in lines and "It wrote: backing.m4a, lead.m4a, lyrics.json" in lines, lines
         assert list(makers()) == ["far-away"] and sound_cards()[0] == {"match": "big desk", "inputs": [9, 10], "outputs": [3, 4], "latency": "low",
                                                                        "blocksize": 64, "rate": None, "from": "Wide"}
         assert "Far away, a place to make songs" in try_out(tmp / "addons" / "wide")[0][0]
+        # A driver: listed on its card, and given to the voice mix by name. One that isn't right stops its add-on loading.
+        assert "Pretend, a sound device for the voice mix" in try_out(tmp / "addons" / "wide")[0][0]
+        assert [(d["name"], d["inputs"], d["outputs"]) for d in drivers().values()] == [("Pretend", 2, 2)], drivers()
+        for bad in ({"name": "", "open": print}, {"name": "x", "open": "not a function"}, {"name": "x", "open": print, "inputs": 0},
+                    {"name": "x", "open": print, "outputs": True}):
+            try:
+                Addon(tmp, {"name": "bad"}).driver(**bad)
+                raise AssertionError(bad)
+            except Problem:
+                pass
         # Something for guests to do: the page gets a description, and a press runs in the helper.
         (tmp / "addons" / "vote").mkdir()
         (tmp / "addons" / "vote" / "addon.json").write_text('{"name": "vote", "title": "Vote", "api": 1}')

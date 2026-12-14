@@ -11,13 +11,13 @@ Add-ons belong to the host. Only the host installs, switches or removes one, in 
 computer. Guests never can: a part that shows on the guests' page or the TV is the host's add-on changing that
 page, not a way for the people using that page to add to it.
 
-1. An add-on is a **folder** with `addon.json` and `addon.py`. Other files may sit next to them, in that folder only
+1. An add-on is a **folder** with `addon.json` and `addon.py` (a pack, below, has only `addon.json`). Other files may sit next to them, in that folder only
    (no subfolders), with names made of letters, digits, `.`, `-` and `_`. Python's own `__pycache__` folder doesn't
    count: ignore it, and don't publish it.
 2. `addon.py` defines `setup(opensing)`. OpenSing calls it once, when its helper starts. Everything the add-on offers
    is registered there, by calling methods on `opensing`. Do nothing slow in `setup`.
 3. It is Python 3.10+, running inside OpenSing's helper process, on the host's computer, with full access. No sandbox.
-4. It can only do what is listed under **The API**. It cannot add sound-card drivers, change the party's rules
+4. It can only do what is listed under **The API**. It cannot change the party's rules
    (turns, requests) or the order of the queue, run its own code on the TV, phone or admin pages, or restyle the phone and admin pages, which
    keep OpenSing's look. (It can restyle the TV page with CSS, add a card for guests on their phones, and has its
    own card in admin.) Those are on the
@@ -34,7 +34,7 @@ page, not a way for the people using that page to add to it.
 
 - **Where your code runs.** `setup`, events, and every function you register for a source, store, file type, lyrics,
   last step, maker, guest card, host card and button run in OpenSing's **helper** process, in threads. A `card`
-  action (the Add-ons tab) runs in a **separate process**. An effect runs in the **voice mix**, another process.
+  action (the Add-ons tab) runs in a **separate process**. An effect or a driver runs in the **voice mix**, another process.
   They share nothing in memory: only `opensing.settings` and `opensing.secrets`.
 - **`opensing.tv_css(css)` and `opensing.scene(name, seconds=5, text="", solid=False)`: an animation of your own on the TV.**
   `solid=True` makes the scene a screen of its own (the page beneath is covered while it shows): use it at
@@ -72,7 +72,7 @@ page, not a way for the people using that page to add to it.
   `queue_button` or `now_buttons`. A song whose maker or source raised it is marked failed, with Try again.
 - **One of each per add-on:** `card`, `guest_card`, `host_card`, `queue_button`, `host_button`, `now_buttons`,
   `tv_look`, `request_fields` (one call, up to four fields). **As many as you like:** makers, effects, presets, file
-  types, sound cards; `colours` takes up to six.
+  types, sound cards, drivers; `colours` takes up to six.
 - **Fields** everywhere are dicts with `"name"`, `"label"`, and `"kind"`: `"text"` (default) or `"choice"` with
   `"options": [...]`, and on a `card` also `"secret"`, `"switch"`, `"slider"`. A choice sends the option's text. On
   a guest or host card it starts on the first option; on a request it starts empty.
@@ -115,7 +115,32 @@ page, not a way for the people using that page to add to it.
 `name`: lower-case letters, digits, hyphens; starts with a letter or digit; at most 40. `api` must be `1`. `needs` is
 optional: pip packages (a name, optional `[extras]`, optional `==`, `>=`, `<=` or `~=` version; nothing else). The
 helper already has `requests`, so don't list it; but import it inside the functions that use it, not at the top of
-`addon.py`, because `try` may run on a Python without it.
+`addon.py`, because `try` may run on a Python without it. `opensing` is optional: the oldest OpenSing version the
+add-on works with, exactly three numbers (`"0.2.6"`); from 0.2.6 on, an older one refuses it with a message saying so,
+instead of failing (0.2.5 and earlier ignore the field).
+
+### A pack: `addon.json` alone, no code
+
+When all the add-on brings is presets, song lists or sound-card layouts, make it a pack: no `addon.py`, nothing runs, no install warning.
+
+```json
+{
+  "name": "banana-pack", "title": "Banana pack", "description": "One line.", "version": "1.0.0", "api": 1,
+  "pack": true,
+  "presets": {"Ripe": {"rev": 35, "echo": 15, "bass": 60}},
+  "lists": [{"name": "Bananas", "songs": [{"title": "Banana Pancakes", "artist": "Jack Johnson"}, {"title": "Yes! We Have No Bananas"}]}],
+  "sound_cards": [{"match": "Scarlett 2i2", "inputs": [1, 2], "outputs": [1, 2], "latency": "low", "rate": 48000}]
+}
+```
+
+`sound_cards`: up to 20, each with the fields of `opensing.sound_card` (below) and no others; `match` is required.
+They don't choose the driver type: the voice mix does. Example: `addons/banana-desk`.
+
+`presets` are as for `opensing.preset`, up to 20. `lists`: up to 20, each a `name` and `songs` of `{"title", "artist"}`
+(`artist` optional). The party matches them to the host's library by title and artist, case and punctuation ignored,
+so a list holds what this computer has and grows as songs are added. A list with no songs that match is not shown to
+guests. Size: all packs' lists go to the party in one message of about 28,000 characters (roughly 500 short
+songs); lists past that are left out whole, last pack first, and the pack's card says so. `python helper/addons.py try <folder>` checks a pack. Example: `addons/banana-pack`.
 
 ## The API
 
@@ -173,12 +198,24 @@ About `find`:
 ```python
 opensing.format([".xyz"], read=read, name="XYZ karaoke", about=about)
 def read(path, folder, progress):   # path: pathlib.Path of the file; write a finished song into folder; -> same dict as a store's fetch
-def about(path):                    # optional; -> {"title", "artist", "duration"} for the list; missing keys come from the file's name
+                                    #   or, for a file that needs making: -> {"audio": path of an audio file, "words": [lines]}
+def about(path):                    # optional; -> {"title", "artist", "duration"} for the list; missing keys come from the file's name; False: not listed
 ```
 
 Files with those extensions in the host's music folder are listed in Add a song with `name` beside them, and adding
 one calls `read` instead of making the song. `read` may raise `opensing.Problem`. `about` is called once per file
 when the folder is scanned (results are cached), so it may open the file but should not be slow.
+
+Since 0.2.6 `read` may instead return `{"audio": path, "words": [lines]}`: an audio file that can be read (a `str` or
+`Path`, in `folder` or anywhere) and a non-empty list of the song's lines as text, plain or timed the `.lrc` way, at
+most 2,000 lines of 500 characters each (an item with line breaks is that many lines). Every line timed, or none:
+mixed is refused, and so is a time that isn't whole (`[mm:ss]` or `[mm:ss.xx]`); `.lrc` tags such as `[ar:...]` don't count. OpenSing then makes the song on this computer (even when
+a maker is chosen): it separates the voices and times those words, as for words from `opensing.lyrics`, and never
+looks the words up. The words are saved with the song and used again by Make again and by audio the host uploads for it. Last steps run. A wrong shape
+fails the song with what is wrong (`try ... read` shows it as WRONG). `opensing.audio_types` is the tuple of audio
+extensions the music folder takes (lower case, with the dot), the preferred first. `about` returning `False` leaves a file out of the list;
+it is asked again when its folder changes (a listed file only when it changes itself). Example: `addons/banana-words` (an audio file with a `.txt` of its words
+beside it, listed only when the audio is there).
 
 ### `opensing.lyrics(find)`: where a song's words come from when it is made
 
@@ -199,7 +236,7 @@ def function(folder, song):   # song: {"id", "title", "artist", "duration", "lyr
 
 Called after a song is made on this computer and before it is saved. `folder` holds `backing.m4a`, `lead.m4a`,
 `lyrics.json`, and `bvox.m4a` if the song has one. Change them in place if you want (write a new file, then replace
-the old one). Not called for songs a store or a file type supplied. An exception is logged and the song is saved as
+the old one). Not called for songs a store or a file type supplied finished. An exception is logged and the song is saved as
 it is.
 
 ### `opensing.maker(name, label, make, ready=None)`: somewhere else songs are made
@@ -234,8 +271,27 @@ under Making songs in Settings and gets every new song while chosen.
 `opensing.sound_card("UMC1820", inputs=[9, 10], outputs=[3, 4])`. Data only, no functions. `match` is text in the
 card's name (any case). `inputs`: which input numbers are microphones, counted from 1, four at most (default: the
 first four). `outputs`: where the voices go (default 1 and 2). The rest are optional opening settings: `latency`
-("low", "high" or seconds), `blocksize` (samples; 0 lets the card choose), `rate` (Hz). It can't be tried without the
-card: say so. It can't make a card work that the system's sound library can't open.
+("low", "high" or seconds), `blocksize` (samples; 0 lets the card choose), `rate` (Hz). Checked as it is given: `match` non-blank text, `latency` "low", "high" or seconds (above 0, up to 1), `blocksize` a
+whole number 0 to 8192, `rate` 8000 to 384000; anything else raises `opensing.Problem`. It can't be tried without the
+card: say so. It can't make a card work that the system's sound library can't open: that is `opensing.driver`.
+
+### `opensing.driver(name, open, inputs=1, outputs=2)`: a sound device the add-on opens itself
+
+For a device the sound library can't open. `name` (text, 60 characters at most) is listed in the Sound tab with the
+sound cards, replacing a card of the same name; `inputs` and `outputs` are how many it has, 1 to 64. When the host
+chooses it, the voice mix (another process, like effects) calls `open(callback)`, which returns a stream with
+`samplerate` (Hz, 8000 to 384000), `start()` and `close()`, and optionally `latency` (one number, seconds, up to 1; without
+it the delay shows as not known). `samplerate` and `latency` are read once, at open; nothing else of the stream is.
+After `start()` the driver calls `callback(heard, out, frames, time, status)` for every block, the sound library's
+own shape: `heard` is numpy float32 `(frames, inputs)`, `out` is `(frames, outputs)` and is filled with the voices for
+the driver to play; `time` and `status` may be `None`. A layout from `opensing.sound_card` whose `match` is in `name`
+only routes its channels: its `latency`, `blocksize` and `rate` don't apply to a driver. Watched like a card: open,
+start and close run in turn on a thread of the driver's own; raising, or taking over five seconds, shows
+"<name> didn't start: <error>", and one still busy is closed when it answers; until then no device is opened ("<name> is still busy. Try again in a moment.").
+After that, `callback` mixes nothing and returns silence. A block that can't be mixed, or no block for two seconds,
+shows "The sound card stopped" with the reason; a failed `close` is reported too. Anything else wrong raises
+`opensing.Problem` at registration. `try <folder>` lists it but can't open it. Example: `addons/banana-mic`, a
+pretend microphone playing a tune through the usual speakers with `sounddevice.OutputStream`, mixed down for one.
 
 ### `opensing.tv_look(css, logo=None)`: how the TV page looks
 
@@ -386,6 +442,15 @@ def create(rate):                    # once per microphone, each time the microp
 - The Sound tab shows "working" next to an effect that is turned up and changing the voice, and "no change heard"
   when its output equals its input.
 
+### `opensing.mix_effect(name, label, create, tip="")`: an effect on the whole mix
+
+Same signature, `create` and `process` rules as `opensing.effect`, but it runs once on all the voices mixed together,
+after each microphone's own effects (and the shared reverb and echo), before the output. `create` is called once, not
+per microphone. The host picks at most one in the Sound tab's Whole mix list, with one slider (`amount`). Watched the
+same way: it raises, returns the wrong length or a non-finite value, or is slow ten blocks running, and it is bypassed
+(the voices pass through unchanged) until its files change or OpenSing restarts. The song never goes through it.
+`try <folder> effect [name]` tries it like a voice effect. Example: `addons/banana-limiter`.
+
 ### `opensing.preset(name, amounts)`: a ready-made mix of effects
 
 `opensing.preset("Wobbly", {"rev": 20, "tremolo": 60})`. Amounts are 0 to 100. Built-in effects: `rev`, `echo`,
@@ -418,11 +483,13 @@ opensing.card(
             {"name": "password", "label": "Password", "kind": "secret"},
             {"name": "quality", "label": "Quality", "kind": "choice", "options": ["small", {"value": "big", "label": "Big files"}]},
             {"name": "backup", "label": "Back up new songs", "kind": "switch"},
-            {"name": "keep", "label": "Days to keep", "kind": "slider", "min": 1, "max": 30, "step": 1}],
+            {"name": "keep", "label": "Days to keep", "kind": "slider", "min": 1, "max": 30, "step": 1},
+            {"name": "folder", "label": "Folder", "kind": "folder"},                                  # since 0.2.6
+            {"name": "skip", "label": "Names to skip", "kind": "list", "placeholder": "A name"}],      # since 0.2.6
     actions=[{"name": "save", "label": "Save", "run": save, "primary": True}],
     status=status,
 )
-def save(values):   # {"address": "text", "password": "text", "quality": "big", "backup": True, "keep": 7}; -> a line to show, or raise opensing.Problem
+def save(values):   # {"address": "text", "password": "text", "quality": "big", "backup": True, "keep": 7, "folder": "C:/Music", "skip": ["Ann"]}; -> a line to show, or raise opensing.Problem
 def save(values, progress):   # or take a second argument for work that takes minutes: progress("Deploying", done=3, total=10)
                               # shows under the card as it goes; done and total are optional and may be None
 def status():       # -> {"text", "values", "hide", "labels", "attention"}, every key optional
@@ -446,8 +513,18 @@ def status():       # -> {"text", "values", "hide", "labels", "attention"}, ever
   (inside Advanced when there is one). `steps=["...", "..."]` is how to set it up, a line each: a numbered list
   under **How to set it up**, closed until opened (ten steps at most). Keep `note` to a sentence or two on what the
   add-on does, and the card's first view to what most hosts need: one main button.
-- Everything is shown as plain text. Field kinds: `text`, `secret`, `choice`, `switch`, `slider`. In `status()`,
-  `values` fills them: text for the first three, `True`/`False` for a switch, a number for a slider.
+- Everything is shown as plain text. Field kinds: `text`, `secret`, `choice`, `switch`, `slider`, `folder`, `list`.
+  In `status()`, `values` fills them: text for the first three, `True`/`False` for a switch, a number for a slider, a
+  path for a folder, a list of text for a list.
+- Folder and list values are checked before any of the card's buttons runs its action; a wrong one is refused with a
+  message under the card naming the field, the action isn't run, and the host's edits stay.
+- `folder` (since 0.2.6): a path, picked in the app or typed. The action gets `""` or a folder that exists (as given,
+  or trimmed if only that exists). A drive can go: check it again when you use it, not by scanning in `status()`.
+- `list` (since 0.2.6): text items the host adds and removes, repeats allowed. The action gets a list of strings,
+  stripped, blanks dropped. Refused: more than 100 items, an item over 100 characters, or over 6,000 characters for
+  `json.dumps(the list)` (non-English letters take 6 each). A list over that in `status()` `values` isn't sent; the
+  card says it is too long to show, and its actions get `values` without that key: keep the stored list then. A
+  `folder` or `list` field without a `name` stops the add-on loading, with the error on its card.
 - The card also lists, by itself, what the add-on adds ("It adds: the effect Tremolo, …").
 
 ### The rest
@@ -549,7 +626,7 @@ python helper/addons.py try <your folder> read <a file>        a file type: what
 python helper/addons.py try <your folder> lyrics <audio file>  a place to find lyrics
 python helper/addons.py try <your folder> make <audio file>    a maker: what it writes and returns
 python helper/addons.py try <your folder> look                 a TV look: that its css is there
-python helper/addons.py try <your folder> effect [name]        a voice effect: shape, time per block, how much it changes
+python helper/addons.py try <your folder> effect [name]        a voice or whole-mix effect: shape, time per block, how much it changes
                                                                the sound, and a .wav to listen to (needs numpy)
 python helper/addons.py try <your folder> card                 the card and its status, as the app gets them
 python helper/addons.py try <your folder> guest <action> field=value as=Bob      a guest card's button, as the guest Bob
@@ -591,9 +668,9 @@ the newest as fit in its share of about 12,000 characters, split among the add-o
 
 `examples/addons/hello` is the one to read first (a card, a setting, a store, an event). OpenSing's own add-ons,
 in the `addons` folder, are working examples of the rest:
-`fireworks` (events, bursts, and a scene of its own on the TV), `banana-welcome` (`singer_joined`, `queue_changed` and words on the TV), `tremolo` (an effect, a preset, a slider field) and `lrc-songs` (a file type, lyrics, a last step and two switches in
-one add-on). A last step (`finish`) and `song_made` can't be run by `try`: they need a song being made in the app.
-Under `try`, a switch is given as `name=yes` or `name=no` and a slider as `name=7`.
+`fireworks` (events, bursts, and a scene of its own on the TV), `banana-welcome` (`singer_joined`, `queue_changed` and words on the TV), `tremolo` (an effect, a preset, a slider field), `banana-limiter` (an effect on the whole mix), `lrc-songs` (a file type, lyrics, a last step and two switches in
+one add-on), `banana-words` (a file type that hands over music and words to be made) and `banana-folders` (a folder field and a list field on a card). A last step (`finish`) and `song_made` can't be run by `try`: they need a song being made in the app.
+Under `try`, a switch is given as `name=yes` or `name=no`, a slider as `name=7`, and a list as `name=one,two`.
 
 ## Common mistakes
 
@@ -624,5 +701,5 @@ A marketplace is an `addons.json` at the top of a GitHub repo, which hosts add a
 ```
 
 `files` lists every file in the add-on's folder (at most 30, each under 5 MB) with the SHA-256 of its exact bytes as
-downloaded. Add a `.gitattributes` containing `* -text` to the repo so git doesn't change line endings, and recompute
+downloaded. A pack lists `addon.json` alone and says `"pack": true` next to `files`. Add a `.gitattributes` containing `* -text` to the repo so git doesn't change line endings, and recompute
 the fingerprints whenever a file changes. Raise `version` in both files to offer an update.

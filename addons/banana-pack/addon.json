@@ -1,0 +1,29 @@
+{
+  "name": "banana-pack",
+  "title": "Banana pack",
+  "description": "No code, only bananas: three banana presets for the microphones, and a banana song list that fills itself from the songs you already have.",
+  "version": "1.0.0",
+  "api": 1,
+  "pack": true,
+  "presets": {
+    "Ripe": {"rev": 35, "echo": 15, "bass": 60},
+    "Green": {"rev": 10, "treble": 65},
+    "Banana phone": {"rev": 10, "echo": 25, "retro": 90}
+  },
+  "lists": [
+    {
+      "name": "Bananas",
+      "songs": [
+        {"title": "Day-O (The Banana Boat Song)", "artist": "Harry Belafonte"},
+        {"title": "Banana Boat Song (Day-O)", "artist": "Harry Belafonte"},
+        {"title": "Banana Pancakes", "artist": "Jack Johnson"},
+        {"title": "Hollaback Girl", "artist": "Gwen Stefani"},
+        {"title": "Yes! We Have No Bananas"},
+        {"title": "Bananaphone", "artist": "Raffi"},
+        {"title": "Mellow Yellow", "artist": "Donovan"},
+        {"title": "Yellow", "artist": "Coldplay"},
+        {"title": "Yellow Submarine", "artist": "The Beatles"}
+      ]
+    }
+  ]
+}
