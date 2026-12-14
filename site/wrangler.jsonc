@@ -1,9 +1,12 @@
 {
-  // The opensing.app site: static files only, served by Workers static assets.
+  // The opensing.app site: static files served by Workers static assets, plus worker.js for the visit counter.
   "name": "opensing-site",
   "account_id": "7ebe461eda2a3307cca084daad3ce27c",
   "compatibility_date": "2026-12-01",
-  "assets": { "directory": "." },
+  "main": "worker.js",
+  "assets": { "directory": ".", "binding": "ASSETS" },
+  // What visitors do on the page (worker.js): read with the Analytics Engine SQL API, dataset opensing_site.
+  "analytics_engine_datasets": [{ "binding": "EVENTS", "dataset": "opensing_site" }],
   "workers_dev": false,
   "routes": [
     { "pattern": "opensing.app", "custom_domain": true },
