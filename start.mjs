@@ -96,8 +96,8 @@ for (let i = 0; ; i++) {
   await new Promise((r) => setTimeout(r, 500));
 }
 
-if (process.argv.includes('--fresh') || !process.argv.includes('--no-open')) {
-  // Pause any song that was playing when OpenSing last quit, before opening the relay so players can't reconnect first.
+if (!process.argv.includes('--carry-on')) {
+  // Pause any song that was playing or paused when OpenSing last quit, before opening the relay so players can't reconnect first.
   try {
     const r = await fetch(`http://127.0.0.1:${INNER}/api/pause-on-launch`, {
       method: 'POST',

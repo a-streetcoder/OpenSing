@@ -378,14 +378,14 @@ function run() {
     }
 
     let deafStops = [];
-    async function start() {
+    async function start(carryOn = false) {
     await migrateAddons().catch((err) => note(`
 Add-ons, moving the old one: ${err.message}
 `));
     const local = await firewall();
     call('step', local ? 'Starting the party on this computer only…' : 'Starting the party…');
     // The installed Node runs start.mjs. Electron's own Node breaks Wrangler, which starts Node again with its arguments.
-    const p = server = spawn('node', [path.join(root, 'start.mjs'), '--no-open', ...(opened ? [] : ['--fresh']), ...(local || process.argv.includes('--local') ? ['--local'] : [])],
+    const p = server = spawn('node', [path.join(root, 'start.mjs'), '--no-open', ...(carryOn ? ['--carry-on'] : []), ...(local || process.argv.includes('--local') ? ['--local'] : [])],
       { cwd: root, windowsHide: true });
     p.on('error', () => fail('Node.js isn’t installed. Install it from nodejs.org.'));
     let output = '';
@@ -417,7 +417,7 @@ Add-ons, moving the old one: ${err.message}
         note(`
 The server stopped answering. Started again ${new Date().toISOString()}
 `);
-        return start();
+        return start(true);
       }
       // Stay open with the reason, so it can be read, and a button to start again. Closing the window quits.
       fail(`It stopped with code ${code}. Your songs and queue are safe.`, hide(output).trim().split('\n').slice(-12).join('\n'));

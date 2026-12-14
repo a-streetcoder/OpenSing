@@ -376,6 +376,8 @@ export class Party extends DurableObject {
       const wanted = jobs[next.song].maker ?? set.maker;
       if (this.who(helper).machine?.makers?.some((x) => x.id === wanted && x.ready)) where = wanted;
     }
+    clearTimeout(this.posTimer);
+    this.posTimer = null;
     this.ctx.storage.kv.put('state', this.s);
     if (next) {
       this.send(helper, {
@@ -741,6 +743,7 @@ export class Party extends DurableObject {
     this.s.take++;
     this.s.rest = null;
     this.s.resumePos = 0;
+    this.lastPos = null;
     if (pick && !start) this.rest();
     this.commit();
   }
@@ -760,9 +763,14 @@ export class Party extends DurableObject {
   }
 
   pauseOnLaunch() {
-    if (this.s.current && this.s.playing) {
+    if (this.s.current) {
       this.s.playing = false;
       this.s.take++;
+      this.lastPos = null;
+      if (this.s.rest?.until) {
+        this.s.rest = { until: null };
+        this.ctx.waitUntil(this.ctx.storage.deleteAlarm());
+      }
       this.commit();
     }
   }
@@ -786,8 +794,10 @@ export class Party extends DurableObject {
   play(m) {
     if (!this.s.current || m.qid !== this.s.current.qid) return;
     if (!m.on && this.s.playing) {
-      const p = this.player();
-      if (p && p.take === this.s.take && (p.phase === 'playing' || p.phase === 'paused') && Number.isFinite(p.pos)) this.s.resumePos = Math.max(0, p.pos);
+      const tv = this.byRole('tv')[0], raw = tv && this.who(tv).player;
+      const measured = this.lastPos?.take === this.s.take ? this.lastPos.pos
+        : (raw && raw.take === this.s.take && (raw.phase === 'playing' || raw.phase === 'paused') && Number.isFinite(raw.pos) ? raw.pos : null);
+      if (measured !== null) this.s.resumePos = Math.max(0, measured);
     }
     this.s.playing = !!m.on;
     if (m.on) this.s.rest = null;
@@ -814,11 +824,16 @@ export class Party extends DurableObject {
       const time = (v, low = 0) => (Number.isFinite(v) ? Math.max(low, v) : 0);
       // Just before a song starts, its position is a little below 0.
       const player = { phase: m.phase, take: m.take, pos: time(m.pos, -5), dur: time(m.dur), duet: m.duet === true, bvox: m.bvox === true, error: clean(m.error, 200), at: Date.now() };
+      const wasPhase = me.player?.phase;
       ws.serializeAttachment({ ...me, player });
-      if (this.s.current && m.take === this.s.take && m.phase === 'paused') this.savePos(player.pos, { flush: true });
+      if (this.s.current && m.take === this.s.take && (m.phase === 'playing' || m.phase === 'paused')) {
+        this.lastPos = { take: m.take, pos: Math.max(0, player.pos) };
+        if (m.phase === 'paused') this.savePos(player.pos, wasPhase !== 'paused' ? { flush: true } : { trailing: true });
+      }
       this.broadcast();
     } else if (m.type === 'pos' && this.s.current && m.take === this.s.take && Number.isFinite(m.pos)) {
       // Silent position heartbeat for mid-song restart recovery: don't broadcast or snap the TV clock.
+      this.lastPos = { take: m.take, pos: Math.max(0, m.pos) };
       this.savePos(m.pos);
     } else if (m.type === 'ended') {
       // The take stops a repeated message from skipping the next song.
@@ -872,6 +887,7 @@ export class Party extends DurableObject {
         labels: {}, shown: {}, started: null }); // what add-ons were showing belonged to the last party
       this.tell('party_started', {}); // so add-ons can start afresh too: scores, votes
       s.take++;
+      this.lastPos = null;
       // Phones from the last session must not add to this one. 4003 tells them to ask for the new code.
       for (const w of this.byRole('guest')) {
         w.serializeAttachment({ role: 'ended' });
@@ -884,9 +900,11 @@ export class Party extends DurableObject {
       s.rest = null;
       s.resumePos = 0;
       s.take++;
+      this.lastPos = null;
       this.commit();
     } else if (m.type === 'seek' && s.current && m.take === s.take && Number.isFinite(m.pos)) {
       const pos = Math.max(0, m.pos);
+      this.lastPos = { take: s.take, pos };
       this.savePos(pos, { trailing: true });
       for (const x of this.byRole('tv')) this.send(x, { type: 'seek', take: s.take, pos });
     } else if (m.type === 'set') {
@@ -1172,7 +1190,8 @@ export class Party extends DurableObject {
   webSocketClose(ws) {
     const me = this.who(ws);
     if (me?.role === 'tv' && me.player?.take === this.s.take && this.s.current && (me.player.phase === 'playing' || me.player.phase === 'paused')) {
-      this.savePos(this.s.resumePos ?? me.player.pos, { flush: true });
+      const pos = this.lastPos?.take === this.s.take ? this.lastPos.pos : me.player.pos;
+      this.savePos(pos, { flush: true });
     }
     this.broadcast();
   }
