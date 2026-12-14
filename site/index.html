@@ -225,7 +225,7 @@
   <span class="made">Made with 🍌 while bored</span>
   <a href="https://github.com/a-streetcoder/OpenSing">Source on GitHub</a>
   <a href="https://github.com/a-streetcoder/OpenSing/blob/main/LICENSE">MIT licence</a>
-  <a href="/cast/">The cast</a>
+  <a href="/marketing/">Marketing</a>
 </footer>
 
 <script>
@@ -283,7 +283,7 @@
   });
   for (const [id, what] of [['win', 'download-windows'], ['mac', 'download-mac']]) document.getElementById(id).addEventListener('click', () => tell(what));
   document.querySelector('a[href="https://github.com/a-streetcoder/OpenSing"]')?.addEventListener('click', () => tell('github'));
-  document.querySelector('a[href="/cast/"]')?.addEventListener('click', () => tell('cast'));
+  document.querySelector('a[href="/marketing/"]')?.addEventListener('click', () => tell('marketing'));
 
   // The buttons download the newest installer directly; without GitHub's answer they open the releases page.
   fetch('https://api.github.com/repos/a-streetcoder/OpenSing/releases/latest').then((r) => r.ok && r.json()).then((release) => {

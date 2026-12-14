@@ -1,0 +1,432 @@
+<!doctype html>
+<html lang="en-GB"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>OpenSing • Marketing</title>
+<style>
+
+@font-face{font-family:Anybody;src:url(../fonts/anybody.woff2);font-weight:400 900;font-stretch:75% 125%}
+@font-face{font-family:Instrument;src:url(../fonts/instrument-sans.woff2);font-weight:400 700}
+
+
+*{box-sizing:border-box}
+:root{--paper:#eef5f2;--mint:#99ffeb;--pine:#0d1714;--line:3px solid #000}
+body{margin:0;color:var(--paper);background:#142520;font:500 clamp(16px,1.25vw,20px)/1.45 Instrument,sans-serif}
+header,footer{background:var(--pine)}
+header{border-bottom:var(--line)}
+.wrap{width:min(92%,1520px);margin:auto}
+.bar,nav,.tools,.top{display:flex;align-items:center;gap:clamp(15px,2vw,36px);flex-wrap:wrap}
+.bar,.top{justify-content:space-between}
+.bar{padding:20px 0}
+a{color:inherit;text-underline-offset:.22em;text-decoration-thickness:2px;font-weight:700}
+a:hover{color:var(--mint)}
+a:focus-visible,button:focus-visible{outline:4px solid white;outline-offset:5px}
+.logo,h1,h2,h3,.name,blockquote{font-family:Anybody,sans-serif;font-variation-settings:"wdth" 88;font-weight:800;line-height:1.04;letter-spacing:-.025em;margin:0}
+.logo{display:inline-block;background:#f5b82e;color:black;font-size:clamp(24px,2.6vw,44px);font-weight:850;font-variation-settings:"wdth" 100;border:var(--line);box-shadow:4px 4px var(--paper);padding:.18em .42em .08em;text-decoration:none}
+.logo:hover{color:black;background:var(--mint)}
+nav a{font-size:1.05em;text-decoration:none;border-bottom:3px solid transparent;padding:.25em 0}
+nav a[aria-current]{color:var(--mint);border-color:currentColor}
+h1{font-size:clamp(36px,4.1vw,72px)}h2{font-size:clamp(33px,3.3vw,58px)}
+.top{margin:2em 0 1.4em;align-items:baseline}
+.top a{color:var(--mint)}
+.people{display:grid;grid-template-columns:repeat(7,1fr);gap:clamp(10px,1.4vw,24px)}
+button{cursor:pointer;-webkit-appearance:none;appearance:none;margin:0;padding:0;min-width:0;font:inherit;border-radius:0}
+.friend,.picture{display:block;border:var(--line);background:var(--pale);box-shadow:5px 5px #000}
+.friend{color:white}
+.friend img{display:block;width:100%;aspect-ratio: .76;object-fit:contain;padding:3% 0}
+.name{font-size:clamp(16px,1.58vw,26px);display:block;text-align:left;color:white;background:var(--deep);border-top:var(--line);padding:.52em .42em .36em;white-space:nowrap}
+.friend:hover,.picture:hover{box-shadow:5px 5px var(--paper);transform:translate(-1px,-1px)}
+.friend[aria-pressed=true]{box-shadow:6px 6px var(--mint);transform:translate(-2px,-2px)}
+.friend[aria-pressed=true] .name{background:var(--mint);color:black}
+
+.picture img{width:100%;height:auto;display:block}
+.eyebrow{color:var(--mint);font-size:.79em;text-transform:uppercase;letter-spacing:.13em;font-weight:700;margin:0 0 .7em}
+h2+blockquote{font-size:clamp(22px,2.1vw,38px);font-weight:750;color:var(--accent,#f5b82e);line-height:1.13;margin:.55em 0}
+p{max-width:57ch}
+.tools{font-size:.9em;gap:1em}
+
+
+
+.scenes{display:grid;grid-template-columns:1fr 1fr;gap:2.5em 2em;margin:2em 0 3em}
+.scene-controls{display:flex;justify-content:space-between;gap:1em;align-items:center;flex-wrap:wrap}
+.scene-controls .intro,.scenes p{margin:0}
+.scene-controls .tools{gap:.55em}
+.scenes .angle{display:inline-block;color:var(--mint);font-weight:700;font-size:.8em;letter-spacing:.08em;text-transform:uppercase;text-decoration:none;margin-bottom:.7em}
+.angle:hover{text-decoration:underline}
+.scenes .picture img{aspect-ratio:1672/941}
+figure{margin:0}
+figcaption{margin-top:1.1em}h3{font-size:1.55em;margin-bottom:.3em}
+.intro{max-width:72ch;font-size:1.2em}
+.swatches{display:grid;grid-template-columns:repeat(6,1fr);gap:12px;margin:2em 0 3em}
+.swatches div{border:var(--line);padding:1em .75em;color:black;box-shadow:4px 4px black}
+.swatches b{font:800 1.2em Anybody,sans-serif;display:block}
+footer{padding:1.6em 0;border-top:var(--line);font-size:.87em}
+footer .wrap{display:flex;gap:1.3em;flex-wrap:wrap}
+#viewer{background:var(--pine);color:var(--paper);border:var(--line);padding:0;max-width:96vw;max-height:95vh;box-shadow:5px 5px #000}
+#viewer::backdrop{background:#050d0bec}
+#viewer .bar{padding:.65em 1em;gap:.8em}
+#viewer img{display:block;max-width:94vw;max-height:76vh;background:var(--paper);margin:auto}
+#viewer button{background:var(--mint);color:#000;font-weight:700;padding:.35em .8em;border:2px solid black}
+#viewer strong{margin-right:auto}
+body:has(#viewer[open]){overflow:hidden}
+
+[hidden]{display:none!important}
+body{font-size:clamp(16px,1.18vw,19px)}
+main{padding-bottom:3em}
+.bar{padding:16px 0}
+.top{margin:1.6em 0 1.25em}
+.links{display:flex;flex-wrap:wrap;gap:1.3em;align-items:center}
+.people{grid-template-columns:repeat(9,minmax(0,1fr));gap:clamp(10px,1vw,17px)}
+.name{font-size:clamp(15px,1.3vw,23px);padding:.45em .3em .34em}
+.friend img{aspect-ratio:.85;padding:1% 0}
+.friend{display:flex;flex-direction:column;justify-content:space-between}
+.friend .name{width:100%}
+.split,.set{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:4%;align-items:start}
+.split{margin:1.5em 0 2em}
+.split p{margin:.65em 0 1em}
+.rule{border-top:2px solid #496156;padding-top:1.6em;margin-top:1.8em}
+.rule h2{margin-bottom:.45em}
+#detail{scroll-margin-top:12px}
+#kinds{margin:2em 0 1em;gap:8px;font-size:1em}
+.tools button,.cta{color:var(--paper);background:var(--pine);border:var(--line);font-weight:700;padding:.48em .86em;box-shadow:3px 3px #000}
+.tools button[aria-pressed=true],.cta{background:var(--accent,var(--mint));color:black}
+.tools button:hover,.cta:hover{box-shadow:3px 3px var(--paper)}
+#full{background:#fff5e5}
+#sheet{width:100%;object-fit:contain;aspect-ratio:1.5}
+#full[data-kind=poses] img{background:var(--paper)}
+#legend{margin:1.25em 0 .55em}
+#legend div{display:flex;flex-wrap:wrap;gap:.28em 1em;margin:.25em 0}
+#legend span{font-size:.94em;font-weight:700}
+#legend b{color:var(--accent);margin-right:.28em}
+#looks{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.6em;margin:1em 0 .6em}
+#looks button{background:var(--pine);color:var(--paper);border:var(--line);box-shadow:3px 3px black;font-weight:700;padding:.7em .35em;font-size:.96em}
+#looks button small{display:block;font-size:.79em;margin-bottom:.2em}
+#looks button[aria-pressed=true]{background:var(--accent);color:black}
+#looks button:hover{box-shadow:3px 3px var(--paper)}
+#looks button:focus-visible{outline:3px solid white;outline-offset:3px}
+#looks:not([hidden]) + #usage{font-size:1em;color:var(--paper)}
+#usage,.hint{font-size:.94em;color:#c8dfd5}
+.set{grid-template-columns:minmax(0,1fr) minmax(0,1.53fr);margin-bottom:2em}
+.plan{background:#fff7e9;border:var(--line);box-shadow:5px 5px #000}
+.plan svg{width:100%;display:block}
+.plan .pin{cursor:pointer}
+.pin:is(:hover,:focus,[aria-pressed=true]) circle{fill:#f5b82e;stroke-width:6}
+.pin:is(:hover,:focus,[aria-pressed=true]) text{fill:#000}
+#roomInfo{margin:1.5em 0 1em}
+#idea{font-weight:700;color:#f5b82e}
+.gallery{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:1.1em;margin:1.5em 0}
+.gallery .picture{background:var(--pine);color:var(--paper);text-align:left;height:100%}
+.gallery span{display:block;font-size:.9em;font-weight:700;padding:.5em .55em}
+.gallery [aria-pressed=true]{background:var(--mint);color:#000}
+li{max-width:80ch;margin:.6em 0}
+.lyrics{font-weight:750;color:var(--mint)}
+.builder{grid-template-columns:1fr 1.05fr}
+#fields{display:grid;grid-template-columns:1fr 1fr;gap:1em}
+label{display:block;font-weight:700;min-width:0}
+select,input,textarea{padding:.65em;font:500 1em Instrument,sans-serif;line-height:1.45;background:var(--paper);color:var(--pine);width:100%;margin:.35em 0 .7em;border:var(--line);border-radius:0;box-shadow:4px 4px black}
+textarea{resize:vertical}
+.wide{grid-column:1/-1}
+#attachments{display:grid;grid-template-columns:1fr 1fr;gap:1em}
+#attachments a{font-size:.85em;overflow-wrap:anywhere}
+#attachments img{width:100%;display:block;margin-bottom:.45em;border:var(--line)}
+footer .wrap{padding:0}
+@media(max-width:1100px){
+.people{grid-template-columns:repeat(5,minmax(0,1fr));gap:14px}
+.friend img{aspect-ratio:1.25}
+.split,.set{gap:3%}
+.gallery{grid-template-columns:repeat(3,minmax(0,1fr))}
+.swatches{grid-template-columns:repeat(3,1fr)}
+}
+@media(max-width:850px){
+.split,.set,.builder{grid-template-columns:100%;gap:1.8em}
+.people{grid-template-columns:repeat(3,minmax(0,1fr))}
+.friend img{aspect-ratio:1.45}
+.plan{max-width:520px;margin:auto}
+#viewpoint{scroll-margin-top:1em}
+.top{gap:.65em}
+}
+@media(max-width:620px){
+.bar,nav,.links{gap:13px}
+nav{font-size:.95em;width:100%;justify-content:space-between}
+.people{gap:11px}
+.name{font-size:clamp(13px,4vw,18px)}
+.top{margin:1.3em 0 1em}
+#kinds{margin-top:1.4em;font-size:.88em}
+.tools button{padding:.42em .62em}
+.gallery,.swatches{grid-template-columns:repeat(2,minmax(0,1fr))}
+.scenes,#fields{grid-template-columns:1fr}
+#viewer .bar{font-size:14px}
+#viewer strong{width:100%}
+}
+</style></head>
+<body>
+<header><div class="bar wrap"><a class="logo" href="/">OpenSing</a>
+<nav aria-label="Guide"><a href="#cast">Cast</a><a href="#flat">The flat</a><a href="#concept">Art direction</a><a href="assets/">Assets</a></nav>
+</div></header>
+<main class="wrap">
+<section id="cast-panel">
+<div class="top"><h1>Meet the cast</h1><div class="links"><a href="cast-sheet.webp" data-view="The full cast">4K lineup</a></div></div>
+<div id="roster" class="people" role="group" aria-label="Select a singer"></div>
+<div id="detail">
+<div id="kinds" class="tools" role="group" aria-label="Sheet type"></div>
+<div class="split">
+<div>
+<a class="picture" id="full"><img id="sheet" width="1536" height="1024" alt=""></a>
+<div id="legend"></div>
+<div id="looks" role="group" aria-label="Select outfit for scene" hidden></div>
+<p id="usage"></p>
+<div class="links"><a id="save" download>Save picture</a></div>
+</div>
+<article aria-live="polite"><div class="eyebrow" id="role"></div><h2 id="singer"></h2>
+<blockquote id="quote"></blockquote>
+<p id="story"></p><p id="linkage"></p>
+<div class="rule"><div class="eyebrow">Signature pose</div><h3 id="signature"></h3><p id="gesture"></p>
+<div class="eyebrow">Movement</div><p id="walk"></p></div></article>
+</div></div>
+</section>
+<section id="flat-panel" hidden>
+<div class="top"><h1>Jo &amp; Priya’s flat</h1><div class="links"><a href="floor-plan.svg" download>Save plan</a><a id="saveRoom" download>Save background</a></div></div>
+<div class="set">
+<div><div class="plan"><svg xmlns="http://www.w3.org/2000/svg" viewBox="-36 -36 1000 1080" role="group" aria-label="OpenSing floor plan, north up. Enter from bottom centre of open space, kitchen left, living room ahead. Private rooms on right.">
+<style>
+text{font-family:Instrument,Arial,sans-serif;font-size:25px;font-weight:700;text-anchor:middle;fill:#142520;stroke:none}
+.pin text{fill:white;font-size:31px}
+.wall{fill:none;stroke:#142520;stroke-width:12;stroke-linejoin:round}
+.furniture{stroke:#142520;stroke-width:4;stroke-linejoin:round;fill:#f5b82e}
+.room{font-family:Anybody,Arial,sans-serif;font-weight:800;font-size:31px}
+</style>
+<path fill="#fff3dc" d="M0 0H500V380H920V900H0Z"/>
+<path fill="#d8f7fa" d="M620 675H920V900H620Z"/>
+<path fill="#ffe0f0" d="M620 380H920V675H620Z"/>
+<path fill="#e2f8d8" d="M500 380H620V900H500Z"/>
+<path fill="#e2ebff" d="M0 900H920V1035H0Z"/>
+<g class="furniture">
+<path fill="#8fb4ff" d="M140 85H360V308H140Z"/><path stroke="#38c7d4" fill="none" stroke-width="9" d="M148 93H352V300H148Z"/>
+<rect x="196" y="165" width="108" height="94" fill="#dfa056"/><text x="250" y="220">Table</text>
+<rect x="12" y="15" width="95" height="49" fill="#d08956"/><path d="M25 20v37m15 0V20m17 0v37m14 0V20m13 0v37" />
+<rect x="12" y="86" width="106" height="231" rx="15"/><path d="M36 89v224M39 163h77M39 241h77"/>
+<rect x="432" y="106" width="59" height="202" fill="#eda863"/><rect x="466" y="124" width="15" height="168" fill="#142520"/>
+<circle cx="53" cy="360" r="27"/><circle cx="53" cy="360" r="10" fill="#fff3dc"/>
+<rect x="8" y="437" width="82" height="333" fill="#38c7d4"/><rect x="8" y="437" width="82" height="98" fill="#fff"/>
+<circle cx="32" cy="462" r="12"/><circle cx="66" cy="462" r="12"/><circle cx="32" cy="507" r="12"/><circle cx="66" cy="507" r="12"/>
+<rect x="19" y="613" width="60" height="99" fill="#d8f7fa" rx="9"/>
+<rect x="8" y="770" width="105" height="108" rx="15" fill="#ff8463"/>
+<rect x="126" y="570" width="62" height="167" fill="#f1b872"/>
+<circle cx="157" cy="660" r="27" fill="#38c7d4"/><path d="M140 647Q145 679 177 661Q147 699 140 647Z" fill="#ffd12f"/>
+<path fill="#f5b82e" d="M721 443H907V616H721Z"/><path fill="#38c7d4" d="M721 443H807V616H721Z"/>
+<rect x="830" y="455" width="65" height="64" rx="8" fill="#ff8463"/><rect x="830" y="537" width="65" height="64" rx="8" fill="#38c7d4"/>
+<path fill="#fff" d="M637 694H797V754H637Z"/><rect x="840" y="747" width="69" height="69" fill="#7bcb5b"/><circle cx="875" cy="782" r="22" fill="white"/><ellipse cx="873" cy="858" rx="30" ry="22" fill="#fff"/>
+</g>
+<path class="wall" d="M190 900H0V0H500V380H920V900H310M500 380V615M500 755V900M620 380V475M620 580V739M620 835V900M620 675H920"/>
+<path d="M159 0H341M693 380h126" stroke="#38c7d4" stroke-width="14"/>
+<path d="M190 900V780A120 120 0 0 1 310 900" fill="none" stroke="#142520" stroke-width="4"/>
+<path d="M250 760V550M234 570L250 548L266 570" fill="none" stroke="#11836f" stroke-width="6" stroke-dasharray="12 6"/>
+<text x="250" y="45">Window</text>
+<text transform="translate(68 201) rotate(-90)">Sofa</text>
+<text transform="translate(456 208) rotate(-90)">TV</text>
+<text x="250" y="366" class="room">Living room</text>
+<text x="50" y="674" font-size="20">Sink</text>
+<text x="60" y="831">Fridge</text>
+<text x="247" y="510" class="room">Kitchen</text>
+<text x="321" y="937" class="room">Entrance</text><text x="372" y="993">Landing</text>
+<text transform="translate(566 515) rotate(-90)">Passage</text>
+<text x="773" y="419" class="room">Bedroom</text><text x="742" y="861" class="room">Bathroom</text>
+<g transform="translate(724 94)"><path d="M0 -48L-24 18L0 0L24 18Z" fill="#142520"/><text y="53">NORTH</text><text y="110" class="room">Jo &amp; Priya’s flat</text><text y="153">Camera positions</text><text y="190">Schematic plan</text></g>
+<g class="pin" id="pin-entry" data-room="entry" transform="translate(250 850)" tabindex="0" role="button" aria-label="Camera 1 • From the front door">
+<path transform="rotate(0)" d="M-17 -24 L0 -48 L17 -24Z" fill="#142520"/>
+<circle r="28" fill="#142520" stroke="#142520" stroke-width="3"/>
+<text y="10">1</text></g>
+<g class="pin" id="pin-kitchen" data-room="kitchen" transform="translate(344 670)" tabindex="0" role="button" aria-label="Camera 2 • The kitchen">
+<path transform="rotate(270)" d="M-17 -24 L0 -48 L17 -24Z" fill="#142520"/>
+<circle r="28" fill="#142520" stroke="#142520" stroke-width="3"/>
+<text y="10">2</text></g>
+<g class="pin" id="pin-lounge" data-room="lounge" transform="translate(250 457)" tabindex="0" role="button" aria-label="Camera 3 • The living room">
+<path transform="rotate(0)" d="M-17 -24 L0 -48 L17 -24Z" fill="#142520"/>
+<circle r="28" fill="#142520" stroke="#142520" stroke-width="3"/>
+<text y="10">3</text></g>
+<g class="pin" id="pin-sofa" data-room="sofa" transform="translate(392 208)" tabindex="0" role="button" aria-label="Camera 4 • The sofa">
+<path transform="rotate(270)" d="M-17 -24 L0 -48 L17 -24Z" fill="#142520"/>
+<circle r="28" fill="#142520" stroke="#142520" stroke-width="3"/>
+<text y="10">4</text></g>
+<g class="pin" id="pin-tv" data-room="tv" transform="translate(106 208)" tabindex="0" role="button" aria-label="Camera 5 • The TV wall">
+<path transform="rotate(90)" d="M-17 -24 L0 -48 L17 -24Z" fill="#142520"/>
+<circle r="28" fill="#142520" stroke="#142520" stroke-width="3"/>
+<text y="10">5</text></g>
+<g class="pin" id="pin-south" data-room="south" transform="translate(250 123)" tabindex="0" role="button" aria-label="Camera 6 • Back to the door">
+<path transform="rotate(180)" d="M-17 -24 L0 -48 L17 -24Z" fill="#142520"/>
+<circle r="28" fill="#142520" stroke="#142520" stroke-width="3"/>
+<text y="10">6</text></g>
+<g class="pin" id="pin-passage" data-room="passage" transform="translate(454 690)" tabindex="0" role="button" aria-label="Camera 7 • The passage">
+<path transform="rotate(90)" d="M-17 -24 L0 -48 L17 -24Z" fill="#142520"/>
+<circle r="28" fill="#142520" stroke="#142520" stroke-width="3"/>
+<text y="10">7</text></g>
+<g class="pin" id="pin-bedroom" data-room="bedroom" transform="translate(655 530)" tabindex="0" role="button" aria-label="Camera 8 • Jo & Priya’s room">
+<path transform="rotate(90)" d="M-17 -24 L0 -48 L17 -24Z" fill="#142520"/>
+<circle r="28" fill="#142520" stroke="#142520" stroke-width="3"/>
+<text y="10">8</text></g>
+<g class="pin" id="pin-bath" data-room="bath" transform="translate(655 787)" tabindex="0" role="button" aria-label="Camera 9 • The bathroom">
+<path transform="rotate(90)" d="M-17 -24 L0 -48 L17 -24Z" fill="#142520"/>
+<circle r="28" fill="#142520" stroke="#142520" stroke-width="3"/>
+<text y="10">9</text></g>
+<g class="pin" id="pin-landing" data-room="landing" transform="translate(250 986)" tabindex="0" role="button" aria-label="Camera 10 • Across the landing">
+<path transform="rotate(0)" d="M-17 -24 L0 -48 L17 -24Z" fill="#142520"/>
+<circle r="28" fill="#142520" stroke="#142520" stroke-width="3"/>
+<text y="10">10</text></g>
+</svg>
+</div><p class="hint">Choose a camera number to see its view. The arrow shows which way it faces.</p></div>
+<div id="viewpoint">
+<a class="picture" id="plate"><img id="room" width="1672" height="941" alt=""></a>
+<div id="roomInfo" aria-live="polite"><div class="eyebrow" id="bearing"></div><h2 id="roomName"></h2><p id="fixed"></p><p id="idea"></p></div>
+</div>
+</div>
+<h2>All ten views</h2><div id="locations" class="gallery"></div>
+<div class="rule"><h2>Keep the flat consistent</h2><ul id="geography"></ul></div>
+</section>
+<section id="concept-panel" hidden>
+<div class="top"><h1>The living room is the stage</h1></div>
+<div class="scene-controls">
+<p class="intro">Nine singers. One flat. The second mic came from the fruit bowl.</p>
+<div class="tools" role="group" aria-label="Compare scenes with their background art">
+<button type="button" aria-controls="scenes" aria-pressed="true" id="withCast">With cast</button>
+<button type="button" aria-controls="scenes" aria-pressed="false" id="emptyFlat">Empty rooms</button>
+</div></div>
+<div class="scenes" id="scenes"></div>
+<div class="rule"><h2>Writing the room</h2><ul id="canon"></ul></div>
+<div class="split rule"><article><h2>Draw the double take</h2><p id="artStyle"></p><p id="voice"></p></article>
+<article><h2 class="lyrics">You take the mic.<br>I’ve got this.</h2><p id="typography"></p><p id="capture"></p></article></div>
+<h2>Six app themes</h2><div class="swatches" id="gels"></div>
+<p class="hint">Pine #142520 · Deep pine #0D1714 · Paper #EEF5F2 · Shared lyric #99FFEB</p>
+</section>
+</main>
+<footer><div class="wrap bar"><strong>OpenSing &nbsp; / &nbsp; Marketing</strong><div class="links"><a href="/">opensing.app</a><a href="https://github.com/a-streetcoder/OpenSing">GitHub</a></div></div></footer>
+<dialog id="viewer" aria-labelledby="caption"><div class="bar"><strong id="caption"></strong><a id="original">Full size</a><a download id="download">Save</a><button type="button" id="dismiss" autofocus>Close</button></div><img id="art" alt=""></dialog>
+<script>const G={"version":"2.2","status":"Working advertising guide","language":"en-GB","canon":["Jo and Priya are girlfriends who own the flat together. Both host. Give them shared routines, private jokes and equal chances at the solo.","Dave is their best friend. His first choice is always charades. Bea wants to live in a Disney musical. Milo cycles to work at the coffee shop.","Dot and Len are married and share the flat across the landing from Jo and Priya. They always wear sleepwear, even for a standing ovation. Either can take the lead.","Use the centred entrance, open kitchen on the left and lounge beyond. Keep the west sofa opposite the east TV.","Include a real yellow banana in every hero composition. It starts in the turquoise kitchen bowl. Show the handoff or record its new location. No face, limbs or electronics on the fruit."],"style":{"art":"Late ’90s TV comedy, soft squared silhouettes, ordinary adult builds, selective black ink. Let flat colour finish the edges. Warm yellow practical lights against deep pine and a cool blue night. Keep eyes and hands clear.","tone":"The joke is what a friend does when the song takes over. Let a hesitant singer choose to join in. Keep the laugh on the habit, the timing or the prop. Never use a person’s identity, body, age or accent as the punchline.","type":"Anybody 850 for the wordmark, black on amber, hard pale offset shadow, square black border. Anybody 750 at 88% width for lyrics. Instrument Sans for supporting copy. Add lettering in layout after the art.","product":"Use a current OpenSing screen capture for the TV. Fit it inside the black area without stretching. Leave the screen dark until a capture is available. Keep text away from faces, hands and the banana.","colours":{"pine":"#142520","dark":"#0d1714","paper":"#eef5f2","duet":"#99ffeb"},"themes":[{"name":"Coral","c":"#ff8463","deep":"#5a1a10","pale":"#ffe3da"},{"name":"Turquoise","c":"#38c7d4","deep":"#06414a","pale":"#d8f7fa"},{"name":"Amber","c":"#f5b82e","deep":"#4b3300","pale":"#fff0c9"},{"name":"Green","c":"#7bcb5b","deep":"#1d4415","pale":"#e2f8d8"},{"name":"Pink","c":"#f28bc0","deep":"#561037","pale":"#ffe0f0"},{"name":"Blue","c":"#8fb4ff","deep":"#15306e","pale":"#e2ebff"}]},"cast":[{"id":"jo","name":"Jo","pronouns":"She/her","role":"The sound check","theme":"Amber","story":"Jo designs museum sound exhibits. At home she can identify a rattling radiator by key. She and her girlfriend Priya bought the flat together. On moving day they unpacked the speakers first and ate takeaway on the box.","quote":"I’m just checking the levels.","signature":"The studio flamingo","gesture":"One finger to her ear. One knee up. Her face says the acoustics are still under review.","connection":"Jo looks at Priya just before a hard note. Priya always gives the tiniest nod.","movement":"Walk with short, precise steps. Let the bob bounce once after she stops.","look":"Jo, British woman in her early thirties, chin-length straight copper bob, fair freckles, dark navy short sleeve blouse with turned up periwinkle cuffs, charcoal trousers and pink trainers. Quietly amused.","art":{"acting":"acting/jo.webp","motion":"motion/jo.webp","beats":"beats/jo.webp","sheets":"sheets/jo.webp","poses":"poses/jo.webp","wardrobe":"wardrobe/jo.webp"},"identity":"Jo, copper bob, freckles, quietly amused expression. Keep the same hair length and parting.","outfits":[{"id":"jo-01","position":"left","name":"Sound check","description":"Navy blouse with turned-up periwinkle cuffs, charcoal trousers and pink trainers."},{"id":"jo-02","position":"centre","name":"Museum shift","description":"Turquoise utility boiler suit with rolled sleeves, amber belt and white high-top trainers."},{"id":"jo-03","position":"right","name":"After hours","description":"Cropped coral biker jacket over a black tee, black pleated midi skirt and black lace-up ankle boots."}]},{"id":"priya","name":"Priya","pronouns":"She/her","role":"The improviser","theme":"Pink","story":"Priya runs a community repair café. She once fixed a neighbour’s radio with a hair clip and now everyone brings her toasters. She and Jo, her girlfriend and co-owner of the flat, met trying to return the same lost scarf.","quote":"You take the mic. I’ve got this.","signature":"The banana handoff","gesture":"A half-step sideways, a raised brow and a banana offered with the gravity of a relay baton.","connection":"She saves the harmony for Jo. If Dave starts miming, she guesses the title before he can show how many words.","movement":"Lead with her eyes. Her shoulders turn next and the ends of her hair settle last.","look":"Priya, British South Asian woman, late twenties. Long wavy dark petrol hair, small gold hoops, mustard amber open cardigan with three buttons over dark petrol top, light blue jeans, turquoise and white trainers. Warm dry humour.","art":{"acting":"acting/priya.webp","motion":"motion/priya.webp","beats":"beats/priya.webp","sheets":"sheets/priya.webp","poses":"poses/priya.webp","wardrobe":"wardrobe/priya.webp"},"identity":"Priya, long wavy dark petrol hair and gold hoop earrings, warm brown skin, knowing smile. Keep gold hoops in every look.","outfits":[{"id":"priya-01","position":"left","name":"House duet","description":"Mustard cardigan, dark petrol top, light blue jeans and turquoise trainers."},{"id":"priya-02","position":"centre","name":"Repair café","description":"Dark petrol denim dungarees over a coral and cream striped short-sleeved tee, amber canvas trainers."},{"id":"priya-03","position":"right","name":"Last train","description":"Pink wrap midi dress with scattered amber four-point stars, short puff sleeves and dark teal ankle boots."}]},{"id":"dave","name":"Dave","pronouns":"He/him","role":"The charades evangelist","theme":"Turquoise","story":"Jo and Priya’s best friend is a primary school librarian. Dave has laminated a pocket set of charades cards for emergencies. Asked to bring ice, he brought ice and a mime of the sinking of the Titanic.","quote":"Two words. First word. Please.","signature":"The imaginary camera","gesture":"Crouch, squint through a fist and crank the invisible film. Give the room a second to guess.","connection":"Jo knows every one of his clues. He still makes her wait until the sand runs out.","movement":"Lunge from the knees. His hands give away the answer before his face does.","look":"Dave, British man in his mid thirties, relaxed average build, short messy brown hair, a few ticks for stubble. Coral T-shirt with a small periwinkle chest pocket, navy jeans, white trainers. Endlessly hopeful.","art":{"acting":"acting/dave.webp","motion":"motion/dave.webp","beats":"beats/dave.webp","sheets":"sheets/dave.webp","poses":"poses/dave.webp","wardrobe":"wardrobe/dave.webp"},"identity":"Dave, tousled short brown hair, stubble ticks on chin, easy grin, ordinary adult build.","outfits":[{"id":"dave-01","position":"left","name":"Two words","description":"Coral T-shirt with periwinkle chest pocket, navy jeans and white trainers."},{"id":"dave-02","position":"centre","name":"Library duty","description":"Forest green sweater vest with a bold mustard diamond pattern over a cream button-down, tan chinos and brown loafers."},{"id":"dave-03","position":"right","name":"Sports round","description":"Blue and coral colour-block ‘90s zip-up tracksuit with turquoise chevrons and chunky white trainers."}]},{"id":"kev","name":"Kev","pronouns":"He/him","role":"The backing vocalist","theme":"Blue","story":"Kev runs the print shop that made Dave’s first set of cards. He agreed to come over for ten minutes on the way home. Three years later, there’s a hook for his coat and a harmony for everyone.","quote":"I’ll just do the backing vocals.","signature":"The human mixing desk","gesture":"Drop into a loose squat. Bring one side of the room in with a finger and lift the other side with a sweep.","connection":"Dot taught him to count people in. He’s the first to notice when someone would rather listen.","movement":"Keep shoulders tucked until the first chorus. Then let the elbows take up the whole room.","look":"Kev, Black British man in his early thirties with deep brown skin, short cropped fade, neat short beard, round dark tortoiseshell glasses. Coral-orange short sleeve open-collar shirt with large simple turquoise leaf motif, warm khaki straight chinos and off-white trainers. Starts shy, sings the loudest.","art":{"acting":"acting/kev.webp","motion":"motion/kev.webp","beats":"beats/kev.webp","sheets":"sheets/kev.webp","poses":"poses/kev.webp","wardrobe":"wardrobe/kev.webp"},"identity":"Kev, deep brown skin, neat short beard, cropped fade and round dark tortoiseshell glasses in every drawing.","outfits":[{"id":"kev-01","position":"left","name":"Backing vocals","description":"Coral open-collar shirt with bold turquoise leaves, khaki chinos and off-white trainers."},{"id":"kev-02","position":"centre","name":"Print shop","description":"Periwinkle blue work jacket with big patch pockets over an ivory tee, charcoal cuffed jeans and orange high-tops."},{"id":"kev-03","position":"right","name":"Headliner","description":"Deep plum velvet suit with black satin lapels, mint roll-neck and polished black shoes."}]},{"id":"rosa","name":"Auntie Rosa","pronouns":"She/her","role":"The headliner","theme":"Coral","story":"Rosa is Kev’s aunt and a retired alterations tailor. Her party trick is hemming a pair of trousers during an instrumental break. She made the gold curtains and considers them a perfectly respectable stage.","quote":"Darling, that was the warm-up.","signature":"The balcony note","gesture":"One hand flat over her heart, microphone raised towards the cheap seats. There are no cheap seats.","connection":"Rosa and Dot used to share a dressing room at the local panto. Each remembers being top of the bill.","movement":"Take deliberate heel-to-toe steps. Keep the hand still and let the earrings swing.","look":"Auntie Rosa, glamorous Southern European woman in her sixties. Warm smile lines, fabulous voluminous black curls with a prominent silver forelock, scarlet lipstick, big gold pendant earrings. Emerald green top with a few mint four-point sequin glints, black wide leg trousers and black low heels. A power ballad diva.","art":{"acting":"acting/rosa.webp","motion":"motion/rosa.webp","beats":"beats/rosa.webp","sheets":"sheets/rosa.webp","poses":"poses/rosa.webp","wardrobe":"wardrobe/rosa.webp"},"identity":"Auntie Rosa, older woman with glamorous big black curls, silver forelock, red lipstick and large gold pendant earrings. Keep age lines and jewellery.","outfits":[{"id":"rosa-01","position":"left","name":"Warm-up","description":"Emerald top with mint star glints, high-waisted black wide-leg trousers and black low heels."},{"id":"rosa-02","position":"centre","name":"Alterations","description":"Coral shirtwaist dress with a knotted belt, teal neck scarf and teal pumps."},{"id":"rosa-03","position":"right","name":"Standing ovation","description":"Midnight blue floor-length evening gown with golden starbursts, flowing sheer blue cape sleeves and gold heels."}]},{"id":"milo","name":"Milo","pronouns":"He/him","role":"The record collector","theme":"Green","story":"Milo cycles to his opening shift at the coffee shop, timing the hills to an obscure live album. He met Bea when she asked for a song with her flat white. He said the café didn’t do requests, then sang both parts.","quote":"I only know the B-side.","signature":"The uphill sprint","gesture":"Lean over invisible handlebars. Lift one knee and look mildly offended by the incline.","connection":"He insists he’s only there to listen. Bea waits four bars before pointing the mic at him.","movement":"Start with the smallest toe tap. Keep his glasses level as the legs pick up speed.","look":"Milo, a lanky hipster in his early thirties. Rust ginger beard, square black glasses, mustard fisherman beanie, open forest green and turquoise checked overshirt, cream tee, cuffed charcoal trousers and coral canvas high-tops. Small record tattoo on his right forearm.","art":{"acting":"acting/milo.webp","motion":"motion/milo.webp","beats":"beats/milo.webp","sheets":"sheets/milo.webp","poses":"poses/milo.webp","wardrobe":"wardrobe/milo.webp"},"identity":"Milo, lanky man with a rust beard, square black glasses and mustard fisherman beanie worn in every drawing. Small circular vinyl record tattoo on his anatomical right forearm whenever exposed.","outfits":[{"id":"milo-01","position":"left","name":"B-side","description":"Green and turquoise checked overshirt, cream tee, cuffed charcoal trousers and coral canvas high-tops."},{"id":"milo-02","position":"centre","name":"Opening shift","description":"Cream and navy striped short-sleeved tee worn on its own, cuffed tan chinos and black low-top trainers."},{"id":"milo-03","position":"right","name":"Cycle home","description":"Bright coral and turquoise cycling windbreaker, dark navy tapered trousers with a reflective ankle band and white trainers."}]},{"id":"bea","name":"Bea","pronouns":"She/her","role":"The Disney devotee","theme":"Amber","story":"Bea works at a garden centre and would happily live in a Disney musical. Every morning she opens the greenhouse doors on the downbeat and gives the robins a chance to come in. So far, one has.","quote":"Can we start again? I missed the overture.","signature":"The end credits","gesture":"Gather both edges of the skirt, dip into a curtsy and keep singing through the applause.","connection":"Milo is the only person she trusts with a key change. Jo is the only one allowed to shorten the overture.","movement":"Keep the bow between the round ears and let her curls catch up after each turn.","look":"Bea, a Disney singalong devotee in her late twenties. Bouncy chestnut waves, gold hoops, a turquoise floral mouse-ear headband with a peach bow, floaty mint midi dress with tied sleeves and pink trainers.","art":{"acting":"acting/bea.webp","motion":"motion/bea.webp","beats":"beats/bea.webp","sheets":"sheets/bea.webp","poses":"poses/bea.webp","wardrobe":"wardrobe/bea.webp"},"identity":"Bea, bouncy chestnut waves, gold hoops, turquoise floral round mouse ears with peach bow. The same headband and bow MUST stay on her head in ALL THREE drawings.","outfits":[{"id":"bea-01","position":"left","name":"Overture","description":"Mint midi dress with tied sleeves and pink trainers."},{"id":"bea-02","position":"centre","name":"Greenhouse solo","description":"Sunflower yellow short dungarees over a white tee with mint stripes, green wellington boots with pink cuffs."},{"id":"bea-03","position":"right","name":"Curtain call","description":"Periwinkle tea-length party dress with puff sleeves, a big coral waist bow, white star sparkles on the skirt and coral Mary Janes."}]},{"id":"dot","name":"Dot","pronouns":"She/her","role":"The conductor next door","theme":"Pink","story":"Dot lives with her husband Len across the landing from Jo and Priya. She used to call the cues at the local theatre. Her first knock was about a missed entrance. Her second was because they’d started without her.","quote":"I said you were flat. I didn’t say stop.","signature":"The cut-off","gesture":"Plant both slippers and put one palm up. Freeze the room for a beat, then take the solo.","connection":"Len makes the tea. Dot tells him when to stir. They still count each other in for the first sip.","movement":"Short decisive steps. Turn the eyes first, then the chin. Keep the rollers firmly in place.","look":"Short, stout older woman with deep warm brown skin, grey hair in pink rollers, round gold earrings, pink belted bathrobe with pale rose cuffs, large pockets and fuzzy pink slippers.","art":{"acting":"acting/dot.webp","motion":"motion/dot.webp","beats":"beats/dot.webp","sheets":"sheets/dot.webp","poses":"poses/dot.webp","wardrobe":"wardrobe/dot.webp"},"identity":"Dot, short and stout with grey hair in pink rollers, round gold earrings and a magnificent raised brow. Keep rollers and earrings in all three drawings.","outfits":[{"id":"dot-01","position":"left","name":"The first knock","description":"Pink belted dressing gown with pale pink cuffs and pockets, fluffy pink slippers."},{"id":"dot-02","position":"centre","name":"Lights out","description":"Midnight navy button-up pyjamas with big golden crescent moons and stars, yellow piping and yellow slippers."},{"id":"dot-03","position":"right","name":"Sunday lie-in","description":"Mint and turquoise striped calf-length nightdress with a white scalloped collar, pink bow and pink fluffy slippers."}],"spouse":"len"},{"id":"len","name":"Len","pronouns":"He/him","role":"The tea-break tenor","theme":"Blue","story":"Len lives with his wife Dot across the landing from Jo and Priya. A retired bus driver, he knows which red lights allow for a full chorus. He warms up while the kettle boils.","quote":"I can hold that note till the kettle clicks.","signature":"The spill-proof bow","gesture":"Bow from the waist with one hand behind him. The striped mug stays perfectly level.","connection":"He asked Dot for a duet at their wedding. She’s been choosing the songs ever since.","movement":"Long measured strides. The eyebrows do the crescendo while the hand holding the mug stays steady.","look":"Tall slim older man with warm medium brown skin, bald crown, tufts of curly grey hair on the sides, big grey eyebrows, clean shaven, long nose, no glasses. Blue belted dressing gown with light blue lapels, pale striped pyjama bottoms and blue slippers. His mug is white with turquoise stripes.","art":{"acting":"acting/len.webp","motion":"motion/len.webp","beats":"beats/len.webp","sheets":"sheets/len.webp","poses":"poses/len.webp","wardrobe":"wardrobe/len.webp"},"identity":"Len, tall older man with long nose, bald crown, fluffy grey side tufts and bushy eyebrows. Clean shaven, no glasses, keep the same face.","outfits":[{"id":"len-01","position":"left","name":"Kettle on","description":"Blue dressing gown with pale blue lapels, striped pyjama trousers and navy slippers."},{"id":"len-02","position":"centre","name":"Night shift","description":"Midnight navy button-up pyjamas with big golden crescent moons and stars, yellow piping and navy slippers."},{"id":"len-03","position":"right","name":"Sunday crossword","description":"Mint short-sleeved pyjama top with turquoise striped breast pocket, turquoise and mint striped long pyjama bottoms and soft mint slippers."}],"spouse":"dot"}],"sheets":{"acting":{"name":"Singing","rows":[["Shy","Excited","Scream"],["Microphone","Banana","Signature"]],"use":"Read left to right. Save the last pose for a moment only this singer could own."},"wardrobe":{"name":"Wardrobe","rows":[["Original","Second look","Third look"]],"use":"Choose a look for the next scene. Keep the same outfit across camera changes."},"motion":{"name":"Faces & walk","rows":[["Side-eye","Nerves","Recognition","Laugh","O","Ah"],["Contact","Weight down","Passing","Push off"]],"use":"The upper row separates reactions from vowel shapes. Use the lower row as stride references. Draw the in-betweens and check the feet against the floor."},"beats":{"name":"Taking the mic","rows":[["Seated","Rising","Reach"],["Groove","Kick","Pass"]],"use":"The block stands in for the sofa. Keep the seat height and direction of travel when you place the performer in the room."},"sheets":{"name":"Model","rows":[["Front","Three-quarter","Profile","Standing"]],"use":"Match proportions, hair, clothes and colour to this sheet first."},"poses":{"name":"Cutout","rows":[["Transparent cutout"]],"use":"Use this full-length pose when composing artwork. Scale it uniformly."}},"flat":{"units":"Plan grid only. Origin at the northwest corner of the main room. Positive x is east. Positive y is south. Bounds are [west,north,east,south]. Points are [x,y].","zones":{"lounge":[0,0,500,400],"kitchenAndEntry":[0,400,500,900],"passage":[500,380,620,900],"bedroom":[620,380,920,675],"bath":[620,675,920,900]},"anchors":{"entrance":[250,900],"passageOpening":[500,690],"bedroomDoor":[620,530],"bathDoor":[620,787],"fridge":[50,821],"sink":[48,660],"cooker":[48,487],"bananaBowl":[157,660],"sofa":[68,208],"tv":[473,208],"table":[250,212],"northWindow":[250,0],"lamp":[53,360],"bookcase":[59,45],"bed":[816,530],"basin":[875,787]},"rules":["Walk north from the centred door to the rug. No door, step or wall divides kitchen and lounge.","From the entrance the fridge, sink, cooker, lamp and sofa run along the left wall in that order. The TV stays on the right. Facing south reverses screen sides.","The bedroom and bathroom open off one passage east of the aisle. The bedroom is north of the bathroom.","The door hinges are west, handle east. Camera positions are framing guides. A tighter lens can omit furniture. Never mirror the set."],"plates":[{"id":"entry","name":"From the front door","file":"flat/entry.webp","number":1,"face":"N","x":250,"y":850,"lock":"Front door centred behind us. The coral fridge starts the kitchen on the left. The sofa and TV face each other at the far end. Keep the centre clear.","idea":"Dave walks in miming a film. Both hosts guess it before he reaches the rug."},{"id":"kitchen","name":"The kitchen","file":"flat/kitchen.webp","number":2,"face":"W","x":344,"y":670,"lock":"Face the west wall. Read left to right from the coral fridge to the sink and then the cooker. The turquoise fruit bowl lives on the narrow timber prep table.","idea":"Priya selects a banana with the care of a violinist choosing a bow."},{"id":"lounge","name":"The living room","file":"concepts/flat.webp","number":3,"face":"N","x":250,"y":457,"lock":"A single open space continues north. The gold sofa is on the west wall, the TV opposite it. The blue rug and low table sit between them. The window is above the radiator.","idea":"Place Jo slightly left of centre and Priya on the right. Leave room for them to see each other."},{"id":"sofa","name":"The sofa","file":"flat/sofa.webp","number":4,"face":"W","x":392,"y":208,"lock":"The floor lamp and throw sit at the south end, screen left. The bookcase is at the north end, screen right. Cushions run turquoise, coral, mint, turquoise.","idea":"Milo’s foot starts tapping before his face gives anything away."},{"id":"tv","name":"The TV wall","file":"flat/tv.webp","number":5,"face":"E","x":106,"y":208,"lock":"Face the east wall. The large plant is on the left, the blanket basket on the right. The screen sits over a low wooden console. Keep the screen blank for a separate app capture.","idea":"Kev conducts the room in the reflection. Keep faces clear of the lyrics."},{"id":"south","name":"Back to the door","file":"flat/return.webp","number":6,"face":"S","x":250,"y":123,"lock":"Reverse the view. TV and passage now appear on the left. The sofa, cooker and fridge appear on the right. The door stays in the middle of the main room.","idea":"The music stops. From the rug, nine people suddenly find the front door fascinating."},{"id":"passage","name":"The passage","file":"flat/passage.webp","number":7,"face":"E","x":454,"y":690,"lock":"Turn right off the entrance aisle through the opening in the timber partition. Looking east, the bedroom door is on the left and the bathroom door on the right.","idea":"Bea hears the first chord from the bathroom. Her ears appear in the doorway."},{"id":"bedroom","name":"Jo & Priya’s room","file":"flat/bedroom.webp","number":8,"face":"E","x":655,"y":530,"lock":"The bed faces west. Keep the coral and teal pillows under the two music prints. The record player and bass are on the north side, the mustard wardrobe to the south.","idea":"Jo spots the navy sleeve caught in the wardrobe. Priya has already sampled the squeak."},{"id":"bath","name":"The bathroom","file":"flat/bath.webp","number":9,"face":"E","x":655,"y":787,"lock":"Face east towards the round brass mirror and green vanity. The tub sits on the left and the loo on the right. Leave two toothbrushes by the basin.","idea":"Bea gives her reflection a pep talk. The rubber duck gets a separate one."},{"id":"landing","name":"Across the landing","file":"flat/landing.webp","number":10,"face":"N","x":250,"y":986,"lock":"Face the green panelled door from the communal landing. Hinges left, knob right. Keep the blue carpet, brass peephole and coir mat in frame.","idea":"Dot raises her hand to knock. Len quietly counts her in."}]},"concepts":[{"file":"concepts/duet.webp","title":"Two singers, one mic","caption":"Jo takes the mic. Priya takes a banana. Neither breaks eye contact.","id":"duet","camera":"lounge","cast":["jo","priya"],"layer":"players/duet.webp","layout":{"centre":0.5,"head":0.082,"height":1.14,"shadow":false},"composition":"Keep the window between the singers. Jo stands on the sofa side and Priya on the TV side."},{"file":"concepts/harmony.webp","title":"The B-side of a Disney medley","caption":"Milo has never heard this song in his life. Bea gives him the harmony anyway.","id":"harmony","camera":"kitchen","cast":["bea","milo"],"layer":"players/harmony.webp","layout":{"centre":0.5,"head":0.07,"height":1.3,"shadow":false},"composition":"Leave the coral fridge on the left and the cooker on the right. Keep the fruit bowl in the gap between the singers."},{"file":"concepts/spotlight.webp","title":"Rosa’s warm-up","caption":"Rosa is still warming up. Kev has already felt the cushions move.","id":"spotlight","camera":"sofa","cast":["rosa","kev"],"layer":"players/spotlight.webp","layout":{"centre":0.5,"head":0.09,"height":1.19,"shadow":false},"composition":"Face the sofa straight on. The gold lamp belongs at the left arm and the bookcase at the right."},{"file":"concepts/dave.webp","title":"A film, two words","caption":"Dave has barely made it through the front door. It’s a film. Two words. He’s just sung the title.","id":"dave","camera":"entry","cast":["dave"],"layer":"players/dave.webp","layout":{"centre":0.655,"head":0.19,"height":0.76,"shadow":true},"composition":"Keep Dave in the aisle, clear of the prep table. The living room is visible beyond him."},{"file":"concepts/door.webp","title":"The noise complaint","caption":"Dot is about to knock. Len counts her in.","id":"door","camera":"landing","cast":["dot","len"],"layer":"players/door.webp","layout":{"centre":0.295,"head":0.115,"height":0.81,"shadow":true},"composition":"Stage the knock outside the closed door. The hinges are on the left from the landing."},{"file":"concepts/encore.webp","title":"One more chorus","caption":"Dot takes the lead. Len raises his tea and Kev finally gets to sing backing vocals.","id":"encore","camera":"south","cast":["dot","len","kev"],"layer":"players/encore.webp","layout":{"centre":0.45,"head":0.15,"height":0.8,"shadow":true},"composition":"Look back towards the entrance. The TV is now on the left and the kitchen on the right."}]};</script>
+<script>const $=id=>document.getElementById(id);
+const {cast,sheets,style,flat}=G;
+const plates=flat.plates;
+const person=id=>cast.find(p=>p.id===id);
+const text=(id,value)=>$(id).textContent=value;
+const imgLink=(link,img,path,title)=>{
+ $(link).href=$(img).src=path;
+ $(link).dataset.view=$(img).alt=title;
+};
+const mark=(selector,attr,id)=>document.querySelectorAll(selector).forEach(b=>b.setAttribute("aria-pressed",b.dataset[attr]===id));
+let star=cast[1],kind='acting',room=plates[0];
+const selections=new Map();
+const outfit=p=>p.outfits.find(o=>o.id===selections.get(p.id))||p.outfits[0];
+function castLink(){
+ return 'cast/'+star.id+'/'+kind+(kind==='wardrobe'?'/'+outfit(star).id:'');
+}
+function showOutfit(){
+ const look=outfit(star);
+ mark('#looks button','outfit',look.id);
+ text('usage',look.description);
+}
+const two=i=>String(i).padStart(2,'0');
+for(const p of cast){
+ const t=style.themes.find(g=>g.name===p.theme);
+ const b=document.createElement('button');
+ b.className='friend';b.dataset.who=p.id;b.style.cssText='--pale:'+t.pale+';--deep:'+t.deep;
+ b.innerHTML='<img alt="" src="'+p.art.poses+'"><span class="name">'+p.name+'</span>';
+ b.onclick=()=>{star=p;choose();remember(castLink());if(innerWidth<=1100)$('detail').scrollIntoView()};
+ $('roster').append(b);
+}
+for(const [key,s] of Object.entries(sheets)){
+ const b=document.createElement('button');b.textContent=s.name;b.dataset.kind=key;
+ b.onclick=()=>{kind=key;choose();remember(castLink())};$('kinds').append(b);
+}
+function choose(){
+ const p=star,s=sheets[kind];
+ mark('.friend','who',p.id);mark('#kinds button','kind',kind);
+ $('detail').style.setProperty('--accent',style.themes.find(t=>t.name===p.theme).c);
+ imgLink('full','sheet',p.art[kind],p.name+' • '+s.name);
+ $('full').dataset.kind=kind;
+ $('save').href=p.art[kind]; $('save').download=p.id+'-'+kind+'.webp';
+ text('role',p.role+'  /  '+p.pronouns);text('singer',p.name);text('quote','“'+p.quote+'”');
+ for(const key of ['story','gesture','signature'])text(key,p[key]);
+ text('linkage',p.connection);text('walk',p.movement);text('usage',s.use);
+ $('looks').hidden=kind!=='wardrobe';
+ $('legend').hidden=kind==='wardrobe';
+ if(kind==='wardrobe'){
+  $('sheet').alt=p.name+' wardrobe, left to right. '+p.outfits.map(o=>o.description).join(' ');
+  $('looks').replaceChildren();
+  p.outfits.forEach((o,i)=>{
+   const b=document.createElement('button');
+   b.dataset.outfit=o.id;
+   b.innerHTML='<small>'+two(i+1)+'</small>'+o.name;
+   b.onclick=()=>{selections.set(p.id,o.id);showOutfit();remember(castLink())};
+   $('looks').append(b);
+  });
+  showOutfit();
+ }
+ let n=0;
+ $('legend').innerHTML=s.rows.map(row=>'<div>'+row.map(label=>'<span><b>'+two(++n)+'</b> '+label+'</span>').join('')+'</div>').join('');
+}
+for(const r of plates){
+ const pin=$('pin-'+r.id);
+ const b=document.createElement('button');
+ b.className='picture';b.dataset.room=r.id;
+ b.innerHTML='<img loading="lazy" alt="" src="'+r.file+'"><span>'+two(r.number)+' &nbsp; '+r.name+'</span>';
+ $('locations').append(b);
+ b.onclick=()=>{room=r;showRoom();remember('flat/'+r.id);$('viewpoint').scrollIntoView({block:'nearest'})};
+ pin.onclick=()=>{room=r;showRoom();remember('flat/'+r.id);if(innerWidth<=850)$('viewpoint').scrollIntoView()};
+ pin.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();pin.onclick()}};
+}
+function showRoom(){
+ const r=room;
+ mark('[data-room]','room',r.id);
+ imgLink('plate','room',r.file,r.name);
+ $('saveRoom').href=r.file;
+ text('bearing','Camera '+two(r.number)+'  /  Looking '+({N:'north',E:'east',W:'west',S:'south'})[r.face]);
+ text('roomName',r.name);text('fixed',r.lock);text('idea',r.idea);
+}
+function remember(hash){
+ try{history.replaceState(null,'','#'+hash)}catch{}
+}
+const list=(id,arr)=>$(id).innerHTML=arr.map(v=>'<li>'+v+'</li>').join('');
+list('geography',flat.rules);list('canon',G.canon);
+function compareRooms(empty){
+ $('withCast').setAttribute('aria-pressed',String(!empty));
+ $('emptyFlat').setAttribute('aria-pressed',String(empty));
+ $('scenes').innerHTML=G.concepts.map(c=>{
+  const r=plates.find(plate=>plate.id===c.camera);
+  const file=empty?r.file:c.file;
+  const label=empty?r.name:c.title;
+  return `<figure>
+   <a class="picture" href="${file}" data-view="${label}"><img width="1672" height="941" loading="lazy" src="${file}" alt="${empty?r.lock:c.caption}"></a>
+   <figcaption><a class="angle" href="#flat/${r.id}">Camera ${two(r.number)} &nbsp; / &nbsp; ${r.name} →</a>
+   <h3>${c.title}</h3><p>${empty?c.composition:c.caption}</p></figcaption></figure>`;
+ }).join('');
+}
+$('withCast').onclick=()=>compareRooms(false);
+$('emptyFlat').onclick=()=>compareRooms(true);
+compareRooms(false);
+text('artStyle',style.art);text('voice',style.tone);text('typography',style.type);text('capture',style.product);
+$('gels').innerHTML=style.themes.map(g=>'<div style="background:'+g.c+'"><b>'+g.name+'</b>'+g.c+'</div>').join('');
+const viewer=$('viewer');
+$('dismiss').onclick=()=>viewer.close();
+viewer.onclick=e=>{if(e.target===viewer)viewer.close()};
+document.addEventListener('click',e=>{
+ const a=e.target.closest('a[data-view]');
+ if(!a||e.metaKey||e.ctrlKey||e.shiftKey||e.altKey||!viewer.showModal)return;
+ e.preventDefault();text('caption',a.dataset.view);$('art').alt=a.dataset.view;
+ $('original').href=$('download').href=$('art').src=a.href;
+ viewer.showModal();
+});
+function route(){
+ if(viewer.open)viewer.close();
+ const [which,id,key,look]=location.hash.slice(1).split('/');
+ const page=['cast','flat','concept'].includes(which)?which:'cast';
+ for(const section of document.querySelectorAll('main>section'))section.hidden=section.id!==page+'-panel';
+ for(const a of document.querySelectorAll('nav a'))a.hash==='#'+page?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current');
+ if(page==='cast'){
+  star=person(id)||star;
+  if(Object.hasOwn(sheets,key))kind=key;
+  if(kind==='wardrobe'&&star.outfits.some(o=>o.id===look))selections.set(star.id,look);
+  choose();
+ }
+ if(page==='flat'){room=plates.find(r=>r.id===id)||room;showRoom()}
+ window.scrollTo(0,0);
+}
+window.addEventListener('hashchange',route);
+choose();showRoom();route();
+</script></body></html>

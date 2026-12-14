@@ -1,0 +1,71 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>OpenSing • Marketing assets</title>
+<style>
+@font-face{font-family:Anybody;src:url(../../fonts/anybody.woff2);font-weight:400 900;font-stretch:75% 125%}
+@font-face{font-family:Instrument;src:url(../../fonts/instrument-sans.woff2);font-weight:400 700}
+*{box-sizing:border-box}body{margin:0;background:#eef5f2;color:#142520;font:600 16px Instrument,system-ui}dialog{background:#142520;color:#eef5f2}.tools{display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:20px 3% 0}header{background:#0d1714;color:#eef5f2;border-bottom:3px solid #000}.bar{display:flex;align-items:center;justify-content:space-between;gap:13px;flex-wrap:wrap;width:min(92%,1520px);margin:auto;padding:16px 0}.logo{display:inline-block;background:#f5b82e;color:black;font:850 clamp(24px,2.6vw,44px)/1.04 Anybody,sans-serif;letter-spacing:-.025em;border:3px solid #000;box-shadow:4px 4px #eef5f2;padding:.18em .42em .08em;text-decoration:none;margin:0}.logo:hover{background:#99ffeb}header nav{display:flex;gap:clamp(13px,2vw,36px);flex-wrap:wrap;font-size:clamp(16px,1.2vw,20px)}@media(max-width:760px){header nav{width:100%;justify-content:space-between;font-size:.95em}}.tools select{min-width:0;flex:1 1 12em}header nav a{background:none;margin:0;text-decoration:none;border-bottom:3px solid transparent;padding:.25em 0}header nav a[aria-current]{color:#99ffeb;border-color:currentColor}h1{font:850 26px/1.2 Anybody,sans-serif;font-stretch:88%;letter-spacing:-.02em;margin:0 auto 0 0}h1 span{display:inline-block;color:black;background:#f5b82e;border:2px solid black;box-shadow:3px 3px #fff0c9;padding:2px 9px;margin-right:12px}button,select,.save{font:650 15px Instrument,system-ui;background:#fff;color:#142520;border:2px solid black;border-radius:0;cursor:pointer;padding:8px 12px;text-decoration:none}button:hover,select:hover,.save:hover{background:#99ffeb}
+main{padding:20px 3% 44px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:24px 20px}
+figure{margin:0;min-width:0}figcaption{display:flex;align-items:center;margin:0 0 7px;gap:8px;font-size:15px}b{font:800 16px Anybody;background:#f5b82e;border:2px solid #142520;padding:4px 6px 2px}small{font-size:13px;color:#065c4b}
+a{color:inherit;margin-left:auto}main button{display:block;width:100%;padding:0}main img{display:block;width:100%}dialog{position:fixed;max-height:98vh;max-width:98vw;width:max-content;border:2px solid black;padding:12px}dialog::backdrop{background:#0d1714db}dialog img{display:block;max-height:76vh;max-width:min(90vw,1440px);margin:auto}dialog nav{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-top:10px}dialog nav strong{margin-right:auto}dialog nav a{background:#f5b82e}body[data-focus="yes"] main{grid-template-columns:repeat(2,minmax(0,1fr))}
+@media(max-width:1000px){main{grid-template-columns:repeat(2,minmax(0,1fr))}.tools{gap:6px}}
+@media(max-width:680px){main,body[data-focus="yes"] main{grid-template-columns:1fr}select{font-size:13px;padding:8px}h1{font-size:22px}dialog nav strong{width:100%}dialog img{max-height:65vh}}
+body.ads main img{width:auto;max-width:100%;margin:auto}
+body.ads main button{border:none;background:transparent}
+body.ads main figure{width:100%;max-width:var(--adwidth);margin:auto}
+body.ads main figcaption{font-size:13px;flex-wrap:wrap}
+body.long main{grid-template-columns:1fr}
+select{max-width:100%}
+@media(min-width:1120px){body.tower main{grid-template-columns:repeat(6,minmax(0,1fr))}}
+</style></head><body>
+<header><div class="bar"><a class="logo" href="/">OpenSing</a><nav aria-label="Guide"><a href="../#cast">Cast</a><a href="../#flat">The flat</a><a href="../#concept">Art direction</a><a href="./" aria-current="page">Assets</a></nav></div></header>
+<div class="tools">
+<select id="layout" aria-label="Layout"><option value="">All six layouts</option></select>
+<select id="copy" aria-label="Headline"><option value="">All three headlines</option></select>
+<select id="format" aria-label="Format"></select></div>
+<main></main><dialog><img alt=""><nav><strong></strong><button id="prev" aria-label="Previous">←</button><button id="next" aria-label="Next">→</button><a class="save" download>Save</a><button id="close">Close</button></nav></dialog>
+<script>
+const names=['The duet','Two leads','Comic strip','Cast grid','Showtime','My Music'];
+const scenes={C1:'Dave finds a mic',C2:'Kev takes a turn',C3:'Kitchen chorus',E1:'Dot & Len',E2:'The trio',E3:'Jo & Kev'};
+const headlines=['Open source. Open mic.','Your music folder just got louder.','Turn your music into karaoke.'];
+const formats=[['','GitHub · 2400 × 960'],['link','Link card · 1200 × 630'],['wide','Video · 1920 × 1080'],['square','Square · 1080 × 1080'],['portrait','Feed · 1080 × 1350'],['story','Story · 1080 × 1920'],['email','Email · 1200 × 480']];
+const $=q=>document.querySelector(q), main=$('main'), modal=$('dialog'), layout=$('#layout'), copy=$('#copy'), format=$('#format');
+const letters='ABCDEF';let list=[],item=0;
+names.forEach((n,i)=>layout.add(new Option(letters[i]+' · '+n,letters[i])));
+headlines.forEach((n,i)=>copy.add(new Option((i+1)+' · '+n,i+1)));
+function group(title,rows){
+ const g=document.createElement('optgroup');g.label=title;
+ rows.forEach(([key,n])=>g.append(new Option(n,key)));format.append(g);
+}
+group('Campaign',formats);
+group('Facebook & social',[['facebook-feed','Facebook feed · 1440 × 1800'],['facebook-square','Facebook square · 1440 × 1440'],['landscape','Landscape · 1200 × 628']]);
+const display=['300x250','336x280','300x600','160x600','728x90','970x90','970x250','320x100','320x50','300x50','468x60'];
+group('Google Display · fixed sizes',display.map(k=>['google-'+k,'Google · '+k.replace('x',' × ')]));
+if(location.hash&&[...format.options].some(o=>o.value===location.hash.slice(1)))format.value=location.hash.slice(1);
+function draw(){
+  main.replaceChildren();list=[];
+  const isAd=format.value.startsWith('google-');
+  const [w,height]=format.value.slice(7).split('x').map(Number);
+  document.body.className=isAd?'ads '+(w>=728?'long':w===160?'tower':''):'';
+  main.style.setProperty('--adwidth',w+'px');
+  document.body.dataset.focus=copy.value||layout.value?'yes':'no';
+  names.forEach((n,i)=>headlines.forEach((h,j)=>{
+    const id=letters[i]+(j+1), key=format.value;
+    if(layout.value&&layout.value!==id[0]||copy.value&&copy.value!==id[1])return;
+    n=scenes[id]||names[i];
+    const ext=(!isAd||w*height>=90000)?'.jpg':'.png';
+    const src=(key?key+'/':'')+id+ext,download='OpenSing-'+id+'-'+(key||'GitHub')+ext;
+    const pos=list.push({src,id,n,h,download})-1, fig=document.createElement('figure');
+    fig.innerHTML='<figcaption><b>'+id+'</b>'+n+(id==='D1'&&!key?'<small>Live on GitHub</small>':'')+'<a href="'+src+'" download="'+download+'">Save</a></figcaption><button data-id="'+id+'"><img loading="lazy" src="'+(isAd?src:'small/'+src.replace(/\.jpg$/,'.webp'))+'" alt="'+n+'. '+h+'"></button>';
+    fig.querySelector('button').onclick=()=>show(pos);main.append(fig);
+  }));
+}
+function show(i){
+  item=(i+list.length)%list.length;
+  const {src,id,n,h,download}=list[item];$('dialog img').src=src;$('dialog img').alt=h;$('strong').textContent=id+' · '+n;$('.save').href=src;$('.save').download=download;
+  if(!modal.open)modal.showModal();
+}
+$('#prev').onclick=()=>show(item-1);$('#next').onclick=()=>show(item+1);$('#close').onclick=()=>modal.close();
+window.onkeydown=e=>{if(modal.open&&['ArrowLeft','ArrowRight'].includes(e.key))show(item+(e.key==='ArrowRight'?1:-1))};
+for(const sel of [layout,copy,format])sel.onchange=draw;
+draw();
+</script></body></html>
