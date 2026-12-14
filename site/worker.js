@@ -25,7 +25,7 @@ async function video(request, env) {
   return new Response(request.method === 'HEAD' ? null : body.slice(start, end + 1), { status: 206, headers });
 }
 
-const EVENTS = new Set(['sound', 'watched-25', 'watched-50', 'watched-75', 'watched-100', 'download-windows', 'download-mac', 'github', 'cast']);
+const EVENTS = new Set(['sound', 'watched-25', 'watched-50', 'watched-75', 'watched-100', 'download-windows', 'download-mac', 'github', 'marketing']);
 
 export default {
   async fetch(request, env) {
