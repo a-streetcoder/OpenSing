@@ -237,22 +237,6 @@ def split(wav, folder, progress):
     return n / rate
 
 
-def singers_in_lead(lead, bvox, rate, lines, margin=6):
-    """In a duet, the singer sliders turn the lead track up and down line by line. That only works if the karaoke model
-    kept both singers in the lead. It's checked on each singer's own lines: their voice must be at least margin dB
-    louder in the lead than in the backing vocals."""
-    import numpy as np
-
-    def db(x):
-        return 20 * float(np.log10(np.sqrt(np.mean(x ** 2)) + 1e-9))
-
-    for who in (0, 1):
-        spans = [(int(l["t"] * rate), int(l["e"] * rate)) for l in lines if l.get("who") == who]
-        if spans and db(np.concatenate([lead[a:b] for a, b in spans])) - db(np.concatenate([bvox[a:b] for a, b in spans])) < margin:
-            return False
-    return True
-
-
 # ---------- finding lyrics ----------
 
 def norm(text):
@@ -995,6 +979,32 @@ def sung_together(voices, rate, lines):
     return out
 
 
+def align_unmix_lines(unmix, lines, c0, c1, voiceprint):
+    """UNMIXX can swap channels across silent/instrumental breaks or mid-chorus, so align each overlapping (who == 2)
+    line to c0/c1 by voiceprint (with an RMS-dominance fallback when one channel is near-silent)."""
+    import torch
+    import torchaudio
+
+    for line in lines:
+        if line.get("who") != 2 or not line.get("words"):
+            continue
+        s0 = max(0, int(line["words"][0]["t"] * UNMIXX_RATE))
+        s1 = min(unmix.shape[1], int(line["words"][-1]["e"] * UNMIXX_RATE))
+        if s1 <= s0:
+            continue
+        seg = torchaudio.functional.resample(torch.from_numpy(unmix[:, s0:s1].copy()), UNMIXX_RATE, 16000)
+        r0, r1 = float((seg[0] ** 2).mean() ** 0.5), float((seg[1] ** 2).mean() ** 0.5)
+        v0, v1 = voiceprint(seg[0]), voiceprint(seg[1])
+        if r0 > r1 * 6 and v0 is not None:
+            flip = float(v0 @ c0) < float(v0 @ c1)
+        elif r1 > r0 * 6 and v1 is not None:
+            flip = float(v1 @ c1) < float(v1 @ c0)
+        else:
+            flip = v0 is not None and v1 is not None and float(v0 @ c0 + v1 @ c1) < float(v1 @ c0 + v0 @ c1)
+        if flip:
+            unmix[:, s0:s1] = unmix[[1, 0], s0:s1]
+
+
 def mark_duet(all_wav, lines, force=False):
     """Adds "who" to each line if there are clearly two lead singers: 0 or 1 for one singer, 2 for both together.
 
@@ -1040,27 +1050,13 @@ def mark_duet(all_wav, lines, force=False):
             return total
         if energy(0, 0) + energy(1, 1) < energy(1, 0) + energy(0, 1):
             unmix = unmix[[1, 0]]
-        # UNMIXX can swap channels across silent/instrumental breaks, so align each overlapping (who == 2) block by voiceprint.
-        c0 = np.mean([p for p, w in zip(prints, who) if p is not None and w == 0], axis=0)
-        c1 = np.mean([p for p, w in zip(prints, who) if p is not None and w == 1], axis=0)
-        c0 /= np.linalg.norm(c0)
-        c1 /= np.linalg.norm(c1)
-        idx = 0
-        while idx < len(lines):
-            if lines[idx].get("who") != 2:
-                idx += 1
-                continue
-            end_idx = idx
-            while end_idx + 1 < len(lines) and lines[end_idx + 1].get("who") == 2:
-                end_idx += 1
-            s0 = max(0, int(lines[idx]["words"][0]["t"] * UNMIXX_RATE))
-            s1 = min(unmix.shape[1], int(lines[end_idx]["words"][-1]["e"] * UNMIXX_RATE))
-            if s1 > s0:
-                seg = torchaudio.functional.resample(torch.from_numpy(unmix[:, s0:s1].copy()), UNMIXX_RATE, 16000)
-                v0, v1 = voiceprint(seg[0]), voiceprint(seg[1])
-                if v0 is not None and v1 is not None and float(v0 @ c0 + v1 @ c1) < float(v1 @ c0 + v0 @ c1):
-                    unmix[:, s0:s1] = unmix[[1, 0], s0:s1]
-            idx = end_idx + 1
+        p0 = [p for p, w in zip(prints, who) if p is not None and w == 0]
+        p1 = [p for p, w in zip(prints, who) if p is not None and w == 1]
+        if p0 and p1:
+            c0, c1 = np.mean(p0, axis=0), np.mean(p1, axis=0)
+            c0 /= np.linalg.norm(c0)
+            c1 /= np.linalg.norm(c1)
+            align_unmix_lines(unmix, lines, c0, c1, voiceprint)
         # Use UNMIXX as a 44.1 kHz stereo STFT soft mask on voices.wav so shared lines keep full stereo & >12 kHz highs.
         n_samples = audio.shape[0]
         u = torchaudio.functional.resample(torch.from_numpy(unmix), UNMIXX_RATE, rate)
@@ -1140,17 +1136,12 @@ def make(folder, progress, original, info=None, title="", artist="", duet=None, 
 
     parts = ["backing", "lead", "bvox"]
     if checks.get("duet"):
-        import soundfile as sf
-        lead, rate = sf.read(folder / "lead.wav", dtype="float32", always_2d=True)
-        bvox, _ = sf.read(folder / "bvox.wav", dtype="float32", always_2d=True)
-        checks["duet_lead"] = "karaoke" if singers_in_lead(lead, bvox, rate, lines) else "all voices"
-        if checks["duet_lead"] == "all voices":
-            # The karaoke model put a singer in the backing vocals. Then the lead is every voice, as duets were made
-            # before backing vocals had their own track, and there's no backing vocals track.
-            (folder / "voices.wav").replace(folder / "lead.wav")
-            parts.remove("bvox")
-        # Only use UNMIXX lead1/lead2 when duet_lead == "all voices" (bvox is not playing separately).
-        if checks.get("duet_lead") == "all voices" and (folder / "lead1.wav").is_file() and (folder / "lead2.wav").is_file():
+        # Always use voices.wav as the lead in a duet so harmonies routed into bvox.wav by the karaoke model aren't
+        # lost, and keep UNMIXX's separated lead1/lead2 tracks for shared (who == 2) lines.
+        (folder / "voices.wav").replace(folder / "lead.wav")
+        parts.remove("bvox")
+        checks["duet_lead"] = "all voices"
+        if (folder / "lead1.wav").is_file() and (folder / "lead2.wav").is_file():
             parts += ["lead1", "lead2"]
         else:
             for p in ("lead1.wav", "lead2.wav"):
@@ -1189,12 +1180,27 @@ def recheck(folder, duration, info):
 
 def check():
     import numpy as np
-    # A duet with each singer alone for 5 s (100 samples a second here). The lead is loud, the backing vocals quiet.
-    rate, quiet, loud = 100, np.full((1000, 2), 0.01, "float32"), np.full((1000, 2), 0.5, "float32")
-    lines = [{"t": 0, "e": 5, "who": 0}, {"t": 5, "e": 10, "who": 1}, {"t": 0, "e": 10, "who": 2}]
-    assert singers_in_lead(loud, quiet, rate, lines)
-    assert not singers_in_lead(loud, np.concatenate([quiet[:500], loud[500:]]), rate, lines), "the second singer went to bvox"
-    assert singers_in_lead(loud, quiet, rate, [{"t": 0, "e": 10, "who": 0}]), "a singer with no lines alone"
+    # Per-line UNMIXX alignment fixes mid-chorus channel flips and handles single-active-channel RMS dominance.
+    c0, c1 = np.array([1.0, 0.0]), np.array([0.0, 1.0])
+    unmix = np.zeros((2, 4 * UNMIXX_RATE), dtype="float32")
+    unmix[0, 0:UNMIXX_RATE] = 1.0
+    unmix[1, 0:UNMIXX_RATE] = -1.0
+    unmix[0, UNMIXX_RATE:2 * UNMIXX_RATE] = -1.0  # flipped on the second consecutive who == 2 line
+    unmix[1, UNMIXX_RATE:2 * UNMIXX_RATE] = 1.0
+    unmix[0, 2 * UNMIXX_RATE:3 * UNMIXX_RATE] = -1.0  # single active channel (ch1 silent) belonging to c1
+    unmix[1, 2 * UNMIXX_RATE:3 * UNMIXX_RATE] = 0.01
+    fake_lines = [
+        {"who": 2, "words": [{"t": 0.0, "e": 1.0}]},
+        {"who": 2, "words": [{"t": 1.0, "e": 2.0}]},
+        {"who": 2, "words": [{"t": 2.0, "e": 3.0}]},
+    ]
+    def fake_vp(seg):
+        m = float(seg.mean())
+        return None if abs(m) < 0.1 else (c0 if m > 0 else c1)
+    align_unmix_lines(unmix, fake_lines, c0, c1, fake_vp)
+    assert unmix[0, UNMIXX_RATE // 2] > 0.5 and unmix[1, UNMIXX_RATE // 2] < -0.5, "line 1 stays aligned"
+    assert unmix[0, UNMIXX_RATE + UNMIXX_RATE // 2] > 0.5 and unmix[1, UNMIXX_RATE + UNMIXX_RATE // 2] < -0.5, "line 2 flips back"
+    assert unmix[1, 2 * UNMIXX_RATE + UNMIXX_RATE // 2] < -0.5, "single active channel aligns to its singer"
     assert is_duet({"artists": ["Gigi D'Alessio", "Anna Tatangelo"]})
     assert not is_duet({"artists": ["Queen", "Queen"]}) and not is_duet({})
     assert is_duet(tagged("RAYE feat. Al Green")) and is_duet(tagged("Mina, Celentano")) and is_duet(tagged("Eminem (ft. Rihanna)"))
