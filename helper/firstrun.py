@@ -325,7 +325,7 @@ if __name__ == "__main__":
             missing = missing_packages()
             if missing:
                 upgrading = importlib.util.find_spec("torch") is not None and "torch" in missing
-                say(stage="packages", text="Updating PyTorch for your graphics card" if upgrading
+                say(stage="packages", text="Updating PyTorch for your graphics card. This takes a few minutes" if upgrading
                     else "Getting ready to install the packages")
                 install_packages(upgrading=upgrading)
             download_models()
