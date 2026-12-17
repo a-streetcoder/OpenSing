@@ -5,9 +5,11 @@ Run the checks:    python make.py --check
 """
 import argparse
 import functools
+import importlib.util
 import json
 import logging
 import os
+import platform
 import re
 import statistics
 import subprocess
@@ -34,6 +36,10 @@ LIGHT = "vocals_mel_band_roformer.ckpt"  # takes out every voice in about half t
 # How songs are made (#83, #91): the every-voice model, how many times each moment is processed, and the crossfade at
 # the joins (seconds) when it is processed once. The lead model is the same in every mode, at the same settings.
 MODES = {"standard": (VOCALS, OVERLAP, 0), "fast": (LIGHT, OVERLAP, 0), "ultra": (LIGHT, 1, 1.0)}
+# Standard on a Mac with Apple silicon runs the MLX port of the same models (#92): about 30% faster, the same backing
+# track. Its packages start at macOS 14. PyTorch everywhere else, and for any song MLX fails on.
+MLX = sys.platform == "darwin" and platform.machine() == "arm64" and int(platform.mac_ver()[0].split(".")[0] or 0) >= 14
+MLX_STEP = 4  # seconds from one 8 s chunk to the next: each moment twice, as OVERLAP
 VOICEPRINT = (  # tells two singers apart (WeSpeaker ResNet34, CC BY 4.0): fixed version, SHA-256
     "https://huggingface.co/Wespeaker/wespeaker-voxceleb-resnet34-LM/resolve/"
     "f0c48c298fd835726c27956a5d617bad7115627e/voxceleb_resnet34_LM.onnx",
@@ -230,8 +236,66 @@ def chosen(mode):
     return here[0] if here else mode
 
 
+# Runs the MLX separator's command line, and stops it when the helper stops: quitting OpenSing ends only the helper.
+MLX_RUN = """import os, runpy, sys, threading, time
+parent = int(os.environ["OPENSING_MLX_PARENT"])
+def watch():
+    while os.getppid() == parent:
+        time.sleep(2)
+    os._exit(1)
+threading.Thread(target=watch, daemon=True).start()
+sys.argv[0] = "mlx-audio-separator"
+runpy.run_module("mlx_audio_separator.utils.cli", run_name="__main__")"""
+
+
+def mlx(*args):
+    """The MLX separator, in a process of its own, so a crash or its memory goes with it. Only our models folder: with
+    every file there, it goes online for nothing. Raises with its last words."""
+    r = subprocess.run([sys.executable, "-c", MLX_RUN, "--model_file_dir", str(MODELS), *map(str, args)],
+                       capture_output=True, text=True, encoding="utf-8", errors="replace",
+                       env={**os.environ, "OPENSING_MLX_PARENT": str(os.getpid())})
+    if r.returncode:
+        raise RuntimeError((r.stderr or r.stdout).strip()[-500:] or f"stopped with code {r.returncode}")
+
+
+def mlx_models(wav, folder, progress):
+    """two_models for Standard, with MLX. Each model is converted to MLX's format once, the first time it's used."""
+    import numpy as np
+    import soundfile as sf
+    mix = sf.info(str(wav))
+    _separator.update(name=None, sep=None)  # PyTorch's model would only take memory from it
+    free_gpu()
+    for model, text in ((VOCALS, "Separating all the voices"), (KARAOKE, "Separating the lead vocal")):
+        converted = (MODELS / model).with_suffix(".safetensors")
+        if not converted.is_file():
+            progress("Getting the models ready for this Mac. Only the first time")
+            mlx("-m", model, "--preconvert_only", "--save_converted_safetensors")
+        progress(text)
+        out = folder / "mlx"
+        mlx(wav, "-m", model, "--output_dir", out, "--output_format", "WAV", "--single_stem", "Vocals",
+            "--normalization", "1.0", "--mdxc_overlap", MLX_STEP)
+        found = list(out.glob("*.wav"))
+        if len(found) != 1:
+            raise RuntimeError(f"it wrote {len(found)} vocal tracks")
+        out_audio, rate = sf.read(found[0], dtype="float32", always_2d=True)
+        if (rate != mix.samplerate or abs(len(out_audio) - mix.frames) > rate // 10
+                or out_audio.shape[1] != mix.channels or not np.isfinite(out_audio).all()):
+            raise RuntimeError("its vocal track came back at the wrong rate, length or channels, or broken")
+        found[0].replace(folder / ("voices.wav" if model == VOCALS else "lead.wav"))
+
+
 def two_models(wav, folder, progress, mode="standard", duet=False):
     """OpenSing's own separation step: voices.wav (every voice), then lead.wav (the lead singer), a model each."""
+    if mode == "standard" and MLX and importlib.util.find_spec("mlx_audio_separator"):
+        try:
+            return mlx_models(wav, folder, progress)
+        except Exception as e:  # the whole song again, so its tracks come from one kind of separation
+            logging.warning("The Apple-chip separation failed, so this song is made with PyTorch: %s", e)
+            for model in (VOCALS, KARAOKE):  # converted again next time, in seconds, in case one is broken
+                try:
+                    (MODELS / model).with_suffix(".safetensors").unlink(missing_ok=True)
+                except OSError:
+                    pass
     use = settings(mode, duet)
     progress("Separating all the voices")
     model, overlap, fade = use["voices"]
@@ -1297,6 +1361,29 @@ def check():
         (MODELS / LIGHT).with_suffix(".yaml").touch()
         assert chosen("fast") == "fast" and chosen("ultra") == "ultra" and chosen("standard") == "standard"
     MODELS = kept
+    # Standard on an Apple-silicon Mac: MLX, and when it fails PyTorch makes the whole song (#92). Fast never uses it.
+    global MLX, mlx_models, separate
+    kept, ran = (MLX, mlx_models, separate, importlib.util.find_spec, MODELS), []
+
+    def broken(*_):
+        ran.append("mlx")
+        raise RuntimeError("a test failure")
+
+    def pytorch(wav, model, folder, *_):
+        ran.append(model)
+        (folder / "vocals.wav").touch()
+
+    try:
+        MLX, mlx_models, separate, importlib.util.find_spec = True, broken, pytorch, lambda name: True
+        with tempfile.TemporaryDirectory() as tmp:
+            MODELS = Path(tmp)  # a failure deletes the converted models: not this computer's
+            two_models("mix.wav", Path(tmp), lambda m: None)
+            assert ran == ["mlx", VOCALS, KARAOKE], ran
+            ran.clear()
+            two_models("mix.wav", Path(tmp), lambda m: None, "fast")
+            assert ran == [LIGHT, KARAOKE], ran
+    finally:
+        MLX, mlx_models, separate, importlib.util.find_spec, MODELS = kept
     # An add-on's separation step: only voices.wav, in mono, and the rest is worked out from it.
     import soundfile as sf
     with tempfile.TemporaryDirectory() as tmp:

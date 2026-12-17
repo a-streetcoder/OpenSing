@@ -17,7 +17,7 @@ import sys
 import time
 from pathlib import Path
 
-from make import HERE, KARAOKE, LIGHT, MODELS, MODES, UNMIXX, UNMIXX_FILES, VOCALS, VOICEPRINT
+from make import HERE, KARAOKE, LIGHT, MLX, MODELS, MODES, UNMIXX, UNMIXX_FILES, VOCALS, VOICEPRINT
 
 MIRROR = "https://github.com/nomadkaraoke/python-audio-separator/releases/download/model-configs/"
 UVR = "https://github.com/TRvlvr/model_repo/releases/download/all_public_uvr_models/"
@@ -48,7 +48,10 @@ FILES = [
     ("download_checks.json", ["https://raw.githubusercontent.com/TRvlvr/application_data/main/filelists/download_checks.json"],
      None, None, "the models list"),
 ]
-PACKAGES = ["torch", "torchaudio", "audio_separator", "keyring", "sounddevice"]
+# MLX only makes Standard faster (#92), so a Mac it won't install on carries on without it: why is kept here, and it
+# isn't asked for again.
+NO_MLX = MODELS.parent / "mlx-not-installed.txt"
+PACKAGES = ["torch", "torchaudio", "audio_separator", "keyring", "sounddevice"] + ["mlx_audio_separator"] * (MLX and not NO_MLX.exists())
 
 
 def say(**update):
@@ -133,6 +136,8 @@ def install_packages():
     runs = [["-r", HERE / ("requirements-mac.txt" if mac else "requirements.txt")]]
     if mac:
         runs.append(["--no-deps", "audio-separator==0.49.0"])
+    if "mlx_audio_separator" in PACKAGES:  # last, so it's the only one that can fail without stopping the setup
+        runs.append(["--no-deps", "--require-hashes", "-r", HERE / "requirements-mlx.txt"])
     for args in runs:
         p = subprocess.Popen([sys.executable, "-m", "pip", "install", "--progress-bar", "raw", "--disable-pip-version-check",
                               *map(str, args)], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8")
@@ -145,7 +150,10 @@ def install_packages():
                 say(stage="packages", text=f"Downloading {name}", done=int(m[1]), total=int(m[2]))
             elif line.startswith("Installing collected packages"):
                 say(stage="packages", text="Installing the packages. This takes a few minutes")
-        if p.wait():
+        if p.wait() and args[-1] == HERE / "requirements-mlx.txt":
+            NO_MLX.parent.mkdir(parents=True, exist_ok=True)
+            NO_MLX.write_text("Standard is made with PyTorch, because installing MLX failed:\n" + "\n".join(tail), encoding="utf-8")
+        elif p.returncode:
             raise RuntimeError("Installing the packages failed:\n" + "\n".join(tail))
 
 
