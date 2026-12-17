@@ -238,7 +238,7 @@ def chosen(mode):
 
 # Runs the MLX separator's command line, and stops it when the helper stops: quitting OpenSing ends only the helper.
 MLX_RUN = """import os, runpy, sys, threading, time
-parent = os.getppid()
+parent = int(os.environ["OPENSING_MLX_PARENT"])
 def watch():
     while os.getppid() == parent:
         time.sleep(2)
@@ -252,7 +252,8 @@ def mlx(*args):
     """The MLX separator, in a process of its own, so a crash or its memory goes with it. Only our models folder: with
     every file there, it goes online for nothing. Raises with its last words."""
     r = subprocess.run([sys.executable, "-c", MLX_RUN, "--model_file_dir", str(MODELS), *map(str, args)],
-                       capture_output=True, text=True, encoding="utf-8", errors="replace")
+                       capture_output=True, text=True, encoding="utf-8", errors="replace",
+                       env={**os.environ, "OPENSING_MLX_PARENT": str(os.getpid())})
     if r.returncode:
         raise RuntimeError((r.stderr or r.stdout).strip()[-500:] or f"stopped with code {r.returncode}")
 
@@ -276,9 +277,10 @@ def mlx_models(wav, folder, progress):
         found = list(out.glob("*.wav"))
         if len(found) != 1:
             raise RuntimeError(f"it wrote {len(found)} vocal tracks")
-        out_audio, rate = sf.read(found[0], dtype="float32")
-        if rate != mix.samplerate or abs(len(out_audio) - mix.frames) > rate // 10 or not np.isfinite(out_audio).all():
-            raise RuntimeError("its vocal track came back at the wrong rate or length, or broken")
+        out_audio, rate = sf.read(found[0], dtype="float32", always_2d=True)
+        if (rate != mix.samplerate or abs(len(out_audio) - mix.frames) > rate // 10
+                or out_audio.shape[1] != mix.channels or not np.isfinite(out_audio).all()):
+            raise RuntimeError("its vocal track came back at the wrong rate, length or channels, or broken")
         found[0].replace(folder / ("voices.wav" if model == VOCALS else "lead.wav"))
 
 
@@ -290,7 +292,10 @@ def two_models(wav, folder, progress, mode="standard", duet=False):
         except Exception as e:  # the whole song again, so its tracks come from one kind of separation
             logging.warning("The Apple-chip separation failed, so this song is made with PyTorch: %s", e)
             for model in (VOCALS, KARAOKE):  # converted again next time, in seconds, in case one is broken
-                (MODELS / model).with_suffix(".safetensors").unlink(missing_ok=True)
+                try:
+                    (MODELS / model).with_suffix(".safetensors").unlink(missing_ok=True)
+                except OSError:
+                    pass
     use = settings(mode, duet)
     progress("Separating all the voices")
     model, overlap, fade = use["voices"]
@@ -1358,7 +1363,7 @@ def check():
     MODELS = kept
     # Standard on an Apple-silicon Mac: MLX, and when it fails PyTorch makes the whole song (#92). Fast never uses it.
     global MLX, mlx_models, separate
-    kept, ran = (MLX, mlx_models, separate, importlib.util.find_spec), []
+    kept, ran = (MLX, mlx_models, separate, importlib.util.find_spec, MODELS), []
 
     def broken(*_):
         ran.append("mlx")
@@ -1371,13 +1376,14 @@ def check():
     try:
         MLX, mlx_models, separate, importlib.util.find_spec = True, broken, pytorch, lambda name: True
         with tempfile.TemporaryDirectory() as tmp:
+            MODELS = Path(tmp)  # a failure deletes the converted models: not this computer's
             two_models("mix.wav", Path(tmp), lambda m: None)
             assert ran == ["mlx", VOCALS, KARAOKE], ran
             ran.clear()
             two_models("mix.wav", Path(tmp), lambda m: None, "fast")
             assert ran == [LIGHT, KARAOKE], ran
     finally:
-        MLX, mlx_models, separate, importlib.util.find_spec = kept
+        MLX, mlx_models, separate, importlib.util.find_spec, MODELS = kept
     # An add-on's separation step: only voices.wav, in mono, and the rest is worked out from it.
     import soundfile as sf
     with tempfile.TemporaryDirectory() as tmp:
