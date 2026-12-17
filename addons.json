@@ -71,11 +71,11 @@
     {
       "name": "banana-split",
       "title": "Banana split",
-      "description": "Separates the voices in a second, the old way: whatever sits in the middle of the stereo is the voice. Rough, no download, for a computer without a graphics card in a hurry.",
+      "description": "Separates the voices in a second, the old way: whatever sits in the middle of the stereo is the voice. Rough, no download, for a computer without a graphics card in a hurry. Its music track is made of the two speakers' difference, so on a single speaker the music can vanish.",
       "version": "1.0.0",
       "path": "addons/banana-split",
       "files": {
-        "addon.json": "569c11707e32ce58d2b706ef044eb35aebc78f5d3947346d9f890ca1434722a8",
+        "addon.json": "f53e936bea78dd587a2b14c9800e409fb68ba7b7ce3f1075921f1de94ad046b2",
         "addon.py": "df63e205e2635b7c043f6fc58588feb30a4aa1e038416261e9ee167f3d03a0d8"
       }
     },

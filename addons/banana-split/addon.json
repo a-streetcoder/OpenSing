@@ -1,7 +1,7 @@
 {
   "name": "banana-split",
   "title": "Banana split",
-  "description": "Separates the voices in a second, the old way: whatever sits in the middle of the stereo is the voice. Rough, no download, for a computer without a graphics card in a hurry.",
+  "description": "Separates the voices in a second, the old way: whatever sits in the middle of the stereo is the voice. Rough, no download, for a computer without a graphics card in a hurry. Its music track is made of the two speakers' difference, so on a single speaker the music can vanish.",
   "version": "1.0.0",
   "api": 1
 }

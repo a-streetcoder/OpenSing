@@ -224,14 +224,13 @@ def split(wav, folder, progress, step=two_models):
     own, so whatever else it leaves there is not kept. The rest is worked out here from those, checked, at one shared
     volume."""
     import shutil
+    import tempfile
     import numpy as np
     import soundfile as sf
     mix, rate = sf.read(wav, dtype="float32", always_2d=True)
     for name in ("backing.wav", "lead.wav", "bvox.wav", "voices.wav"):
         (folder / name).unlink(missing_ok=True)
-    work = folder / "separate"
-    shutil.rmtree(work, ignore_errors=True)
-    work.mkdir()
+    work = Path(tempfile.mkdtemp(prefix="separate-", dir=folder))   # a new one each time: an old one may be locked
     try:
         step(wav, work, progress)
 
@@ -1261,7 +1260,7 @@ def check():
         assert split(tmp / "mix.wav", tmp, said.append, mono_voices) == 0.1 and said == ["Peeling"]
         back, lead = (sf.read(tmp / f"{n}.wav", dtype="float32", always_2d=True)[0] for n in ("backing", "lead"))
         assert np.allclose(back + lead, mix, atol=1e-6) and np.allclose(lead, 0.25), "lead is every voice"
-        assert not (tmp / "bvox.wav").exists() and not (tmp / "separate").exists(), "no backing vocals, and its folder gone"
+        assert not (tmp / "bvox.wav").exists() and not list(tmp.glob("separate-*")), "no backing vocals, and its folder gone"
         try:
             split(tmp / "mix.wav", tmp, said.append, lambda wav, folder, progress: None)
             raise AssertionError("a step that wrote nothing")
