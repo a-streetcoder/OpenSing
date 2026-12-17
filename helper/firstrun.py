@@ -59,11 +59,13 @@ def waited(failed, now=None):
     return not failed.exists() or (now or time.time()) - failed.stat().st_mtime > RETRY
 
 
-def mlx_wanted(now=None):
-    return MLX and waited(NO_MLX, now)
+def mlx_wanted(mode=None, now=None):
+    """MLX makes High quality (id standard) on an Apple-chip Mac, so it's installed when that mode is chosen or its model
+    is here: not by every Mac at setup."""
+    return MLX and waited(NO_MLX, now) and (mode == "standard" or (MODELS / VOCALS).is_file())
 
 
-PACKAGES = ["torch", "torchaudio", "audio_separator", "keyring", "sounddevice"] + ["mlx_audio_separator"] * mlx_wanted()
+PACKAGES = ["torch", "torchaudio", "audio_separator", "keyring", "sounddevice"]
 
 
 def say(**update):
@@ -137,9 +139,9 @@ def sha256_of(path):
     return h.hexdigest()
 
 
-def missing_packages():
+def missing_packages(mode=None):
     importlib.invalidate_caches()
-    missing = [p for p in PACKAGES if importlib.util.find_spec(p) is None]
+    missing = [p for p in PACKAGES + ["mlx_audio_separator"] * mlx_wanted(mode) if importlib.util.find_spec(p) is None]
     return missing + ["torch"] if "torch" not in missing and waited(NO_SWITCH) and torch_args() else missing
 
 
@@ -202,7 +204,7 @@ def prune_torch(lib=None):
                 pass  # in use or read-only: next time
 
 
-def install_packages():
+def install_packages(mode=None):
     """pip, with progress. Mac and Windows need different PyTorch builds (requirements-mac.txt says why)."""
     mac = sys.platform == "darwin"
     torch = torch_args()
@@ -210,7 +212,7 @@ def install_packages():
     runs.append(["-r", HERE / ("requirements-mac.txt" if mac else "requirements.txt")])
     if mac:
         runs.append(["--no-deps", "audio-separator==0.49.0"])
-    if "mlx_audio_separator" in PACKAGES:  # last, so it's the only one that can fail without stopping the setup
+    if mlx_wanted(mode) and importlib.util.find_spec("mlx_audio_separator") is None:  # last, so it's the only one that can fail without stopping the setup
         runs.append(["--no-deps", "--require-hashes", "-r", HERE / "requirements-mlx.txt"])
     for args in runs:
         p = subprocess.Popen([sys.executable, "-m", "pip", "install", "--progress-bar", "raw", "--disable-pip-version-check",
@@ -391,11 +393,11 @@ def check():
         kept = MLX, NO_MLX
         try:
             MLX, NO_MLX = True, tmp / "mlx-not-installed.txt"
-            assert mlx_wanted(), "never tried"
+            assert mlx_wanted("standard") and mlx_wanted("fast") == (MODELS / VOCALS).is_file(), "only for High quality"
             NO_MLX.write_text("failed")
-            assert not mlx_wanted() and mlx_wanted(time.time() + RETRY + 1), "a day later"
+            assert not mlx_wanted("standard") and mlx_wanted("standard", time.time() + RETRY + 1), "a day later"
             MLX = False
-            assert not mlx_wanted(time.time() + RETRY + 1), "not on Windows or an Intel Mac"
+            assert not mlx_wanted("standard", time.time() + RETRY + 1), "not on Windows or an Intel Mac"
         finally:
             MLX, NO_MLX = kept
         print("All setup checks passed")
@@ -418,9 +420,9 @@ if __name__ == "__main__":
         try:
             if mode not in (None, *MODES):
                 raise RuntimeError(f"There's no way of making songs called {mode}.")
-            if missing_packages():
+            if missing_packages(mode):
                 say(stage="packages", text="Getting ready to install the packages")
-                install_packages()
+                install_packages(mode)
                 prune_torch()
             download_models(mode=mode)
             say(ready=True)

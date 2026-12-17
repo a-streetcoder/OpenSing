@@ -35,6 +35,7 @@ OVERLAP = 2  # how many times each moment is processed. 4 is the karaoke model's
 LIGHT = "vocals_mel_band_roformer.ckpt"  # takes out every voice in about half the time (MIT); for Fast and Ultra fast
 # How songs are made (#83, #91): the every-voice model, how many times each moment is processed, and the crossfade at
 # the joins (seconds) when it is processed once. The lead model is the same in every mode, at the same settings.
+# Shown as High quality, Standard and Fast since 0.2.7 (admin.html MODES); the ids stay as songs and settings know them.
 MODES = {"standard": (VOCALS, OVERLAP, 0), "fast": (LIGHT, OVERLAP, 0), "ultra": (LIGHT, 1, 1.0)}
 # Standard on a Mac with Apple silicon runs the MLX port of the same models (#92): about 30% faster, the same backing
 # track. Its packages start at macOS 14. PyTorch everywhere else, and for any song MLX fails on.
