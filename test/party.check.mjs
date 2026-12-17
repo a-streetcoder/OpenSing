@@ -905,6 +905,46 @@ try {
   packed.ws.close();
   pat.ws.close();
 
+  // Duet line voices: guests and limited remote admins cannot edit; full admin updates only changed lines with matching etag.
+  const seededLyrics = {
+    lines: [
+      { t: 1, e: 3, who: 0, words: [{ w: 'Hello', t: 1, e: 2 }, { w: 'world', t: 2, e: 3 }] },
+      { t: 4, e: 6, words: [{ w: 'Sing', t: 4, e: 5 }, { w: 'along', t: 5, e: 6 }] },
+    ],
+  };
+  assert.equal((await fetch(`${BASE}/api/files/${A}/lyrics.json`, { method: 'PUT', body: JSON.stringify(seededLyrics), headers: auth })).status, 204);
+  const lyricsRes = await fetch(`${BASE}/api/files/${A}/lyrics.json`, { headers: auth });
+  assert.equal(lyricsRes.status, 200);
+  const lyricsEtag = lyricsRes.headers.get('ETag');
+  assert.ok(lyricsEtag, 'lyrics.json returns an ETag');
+  admin.send({ type: 'remote', password: PASS });
+  admin.send({ type: 'remote', on: true });
+  await until(() => admin.state.remote.on, 'remote admin on for duet check');
+  const duetRemote = await client({ role: 'admin', key: PASS }, phone);
+  const duetGuest = await client({ role: 'guest', gid: 'duet-guest-guest-1', name: 'G', code: admin.state.session.code });
+  await until(() => duetRemote.state?.limited && duetGuest.state, 'remote admin and guest connected');
+  duetGuest.send({ type: 'setLineVoices', id: A, etag: lyricsEtag, changes: [{ i: 0, who: 1 }] });
+  duetRemote.send({ type: 'setLineVoices', id: A, etag: lyricsEtag, changes: [{ i: 0, who: 1 }] });
+  await sleep(200);
+  assert.deepEqual(await (await fetch(`${BASE}/api/files/${A}/lyrics.json`, { headers: auth })).json(), seededLyrics, 'guest and limited remote admin cannot change lyrics');
+  const savedBefore = admin.log.filter((m) => m.type === 'lineVoicesSaved').length;
+  admin.send({ type: 'setLineVoices', id: A, etag: '"wrong-etag"', changes: [{ i: 0, who: 1 }] });
+  await until(() => admin.log.filter((m) => m.type === 'lineVoicesSaved').length > savedBefore, 'wrong etag refused');
+  const refusedSave = admin.log.filter((m) => m.type === 'lineVoicesSaved').at(-1);
+  assert.equal(refusedSave.ok, false);
+  assert.ok(refusedSave.error, 'refusal includes a reason');
+  admin.send({ type: 'setLineVoices', id: A, etag: lyricsEtag, changes: [{ i: 0, who: 1 }] });
+  await until(() => admin.log.filter((m) => m.type === 'lineVoicesSaved').length > savedBefore + 1, 'full admin save confirmed');
+  assert.equal(admin.log.filter((m) => m.type === 'lineVoicesSaved').at(-1).ok, true);
+  const updatedLyrics = await (await fetch(`${BASE}/api/files/${A}/lyrics.json`, { headers: auth })).json();
+  assert.equal(updatedLyrics.lines[0].who, 1, 'changed line updated');
+  assert.equal('who' in updatedLyrics.lines[1], false, 'untouched line keeps no voice');
+  assert.deepEqual(updatedLyrics.lines.map(({ t, e, words }) => ({ t, e, words })), seededLyrics.lines.map(({ t, e, words }) => ({ t, e, words })), 'words and timings preserved');
+  duetGuest.ws.close();
+  duetRemote.ws.close();
+  admin.send({ type: 'remote', on: false });
+  await until(() => !admin.state.remote.on, 'remote admin off');
+
   // A newer TV page takes over from the old one.
   const tv2 = await client({ role: 'tv', key: KEY });
   await until(() => tv.closed === 4000 && tv2.state, 'old TV replaced');

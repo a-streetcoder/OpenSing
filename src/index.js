@@ -160,7 +160,11 @@ export default {
         const object = await env.AUDIO.get(path);
         if (!object) return new Response('Not found', { status: 404 });
         return new Response(object.body, {
-          headers: { 'Content-Type': FILES[name], 'Cache-Control': 'private, no-store' },
+          headers: {
+            'Content-Type': FILES[name],
+            'Cache-Control': 'private, no-store',
+            ...(object.httpEtag && { ETag: object.httpEtag }),
+          },
         });
       }
       return new Response('Method not allowed', { status: 405 });
@@ -964,6 +968,30 @@ export class Party extends DurableObject {
       s.wishes = [...s.wishes.filter((w) => w.song !== m.id), { song: m.id, title: row.title, artist: row.artist }];
       s.jobs[m.id] = { stage: 'waiting', remake: true, ...(typeof duet === 'boolean' && { duet }), ...(mode && { mode }) };
       this.commit();
+    } else if (m.type === 'setLineVoices' && typeof m.id === 'string' && ID.test(m.id)) {
+      const refuse = (error) => this.send(ws, { type: 'lineVoicesSaved', id: m.id, ok: false, error, ...(Number.isInteger(m.seq) && { seq: m.seq }) });
+      if (s.jobs[m.id] && s.jobs[m.id].stage !== 'failed') return refuse('This song is being made again.');
+      if (typeof m.etag !== 'string' || !m.etag) return refuse('Missing lyrics version. Reopen and try again.');
+      if (!Array.isArray(m.changes) || m.changes.some((c) => !Number.isInteger(c?.i) || c.i < 0 || (c.who !== 0 && c.who !== 1 && c.who !== 2))) {
+        return refuse('Invalid line voice selection.');
+      }
+      if (!m.changes.length) return this.send(ws, { type: 'lineVoicesSaved', id: m.id, ok: true, ...(Number.isInteger(m.seq) && { seq: m.seq }) });
+      const obj = await this.env.AUDIO.get(`songs/${m.id}/lyrics.json`);
+      if (!obj) return refuse('Lyrics file not found.');
+      if (obj.httpEtag !== m.etag && obj.etag !== m.etag) return refuse('Lyrics changed. Reopen and try again.');
+      let data;
+      try { data = JSON.parse(await obj.text()); } catch { return refuse('Lyrics file could not be read.'); }
+      if (!Array.isArray(data?.lines)) return refuse('Lyrics file has no lines.');
+      if (m.changes.some((c) => c.i >= data.lines.length)) return refuse('Lyrics changed. Reopen and try again.');
+      const lines = data.lines.map((l) => ({ ...l }));
+      for (const { i, who } of m.changes) lines[i].who = who;
+      data.lines = lines;
+      const saved = await this.env.AUDIO.put(`songs/${m.id}/lyrics.json`, JSON.stringify(data), {
+        onlyIf: { etagMatches: obj.etag },
+        httpMetadata: { contentType: 'application/json' },
+      });
+      if (!saved) return refuse('Lyrics changed while saving. Reopen and try again.');
+      this.send(ws, { type: 'lineVoicesSaved', id: m.id, ok: true, ...(Number.isInteger(m.seq) && { seq: m.seq }) });
     } else if (m.type === 'retry' && Object.hasOwn(s.jobs, m.id) && s.jobs[m.id].stage === 'failed') {
       // maker: Try again, somewhere an add-on makes songs. A Make again is tried again as one, from what was saved,
       // unless the host uploads its audio instead.
