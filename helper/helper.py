@@ -302,6 +302,7 @@ class Helper:
         self.busy = None
         self.step = None
         self.unsent = None  # a result that finished while we were offline
+        self.held = {}  # add-ons' words and switches that came while offline: the latest of each, sent on connect
         self.tasks = set()
 
     async def send(self, msg):
@@ -310,6 +311,13 @@ class Helper:
             return True
         except (AttributeError, websockets.ConnectionClosed):
             return False
+
+    async def say(self, msg):
+        """An add-on's words or switch: kept if they can't go now, so the party gets them when the helper connects."""
+        key = (msg["type"], msg.get("addon"), msg.get("where"))
+        self.held.pop(key, None)   # newer than anything held for the same place
+        if not await self.send(msg):
+            self.held[key] = msg
 
     def spawn(self, coro):
         task = asyncio.create_task(coro)
@@ -439,6 +447,8 @@ class Helper:
         def outbox(message):  # what add-ons send the party: labels, words to show, a way in
             if message.get("type") == "keep":  # opensing.keep(): a song to bring from a store, in its turn
                 return loop.call_soon_threadsafe(self.keeps.put_nowait, (message["song"], bool(message.get("again"))))
+            if message.get("type") in ("show", "nowOn"):
+                return asyncio.run_coroutine_threadsafe(self.say(message), loop)
             if message.get("type") != "refresh":
                 return asyncio.run_coroutine_threadsafe(self.send(message), loop)
             # opensing.refresh(): say hello again, so every card's status and every maker's readiness is asked afresh
@@ -466,6 +476,9 @@ class Helper:
                     if not self.rechecking:
                         self.rechecking = True
                         self.spawn(self.recheck())
+                    for key, msg in list(self.held.items()):
+                        if self.held.get(key) is msg and await self.send(msg) and self.held.get(key) is msg:
+                            del self.held[key]
                     if self.unsent and await self.send(self.unsent):
                         self.unsent = self.busy = None
                     elif self.busy and self.step:

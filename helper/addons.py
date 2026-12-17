@@ -259,6 +259,8 @@ class Addon:
         self._makers, self._cards, self._looks, self._guest, self._request, self._colours, self._queue = [], [], [], None, [], [], None
         self._styles, self._timers, self._lists, self._left_out = [], {}, [], 0
         self._host_button, self._host_card, self._now = None, None, None
+        self._switch, self._now_on = None, None   # what it last said: sent with every hello, so a restart or reconnect keeps it
+        self._pressing = __import__("threading").Lock()   # one switch press at a time, so its side matches what ran
         self._drivers = []
         self.audio_types = library.AUDIO  # the audio files the music folder takes, as .mp3, the preferred first
 
@@ -390,7 +392,10 @@ class Addon:
         """A card for the host to use during the party, on the Live tab, and so also in admin on their phone.
         (The add-on's card in the Add-ons tab is for setting it up, on the computer.) fields: "text" or "choice".
         actions: [{"name", "label", "run", "primary"}]; run(values) is called in the helper and returns a line to
-        show the host, or raises opensing.Problem. opensing.show("host", text) puts words on the card."""
+        show the host, or raises opensing.Problem. opensing.show("host", text) puts words on the card.
+        Two actions with "switch": "off" and "switch": "on" are shown as one switch. After a press of either that
+        works, its side shows as on; the add-on can also say so itself, with opensing.show("switch", "on" or "off"),
+        for example at "ready". Until something says, the side marked "active": True (else "on") shows."""
         self._host_card = {"title": str(title)[:40], "note": str(note)[:300], "fields": list(fields)[:6], "actions": list(actions)[:4]}
 
     def show(self, where, text, seconds=None):
@@ -403,8 +408,12 @@ class Addon:
         seconds: take it away again by itself after that long (an end-of-song total, a "well done").
         Text that is too long is cut. From anywhere in the helper once it is ready (an event, a press, a maker at
         work, a thread of the add-on's own); not from the Add-ons tab's card actions, which run elsewhere."""
-        if where not in ("guests", "tv", "host", "more", "card"):
-            raise Problem('show() goes to "guests", "tv", "more", "host" or "card"')
+        if where not in ("guests", "tv", "host", "more", "card", "switch"):
+            raise Problem('show() goes to "guests", "tv", "more", "host", "card" or "switch"')
+        if where == "switch" and text not in ("on", "off", ""):
+            raise Problem('show("switch", ...) takes "on" or "off"')
+        if where == "switch":
+            self._switch = text or None
         if old := self._timers.pop(where, None):
             old.cancel()
         if outbox:
@@ -471,6 +480,7 @@ class Addon:
 
     def now_buttons_on(self, on):
         """Shows or hides this add-on's now_buttons on the guests' phones, for a host's off switch."""
+        self._now_on = bool(on)
         if outbox:
             outbox({"type": "nowOn", "addon": self.name, "on": bool(on)})
 
@@ -712,6 +722,7 @@ def load_folder(folder, off=(), only=None):
         addon._makers, addon._cards, addon._looks, addon._guest, addon._request, addon._colours, addon._queue = [], [], [], None, [], [], None
         addon._styles, addon._lists = [], []
         addon._host_button, addon._host_card, addon._now = None, None, None
+        addon._switch, addon._now_on = None, None
         addon._drivers = []
         logging.warning("The %s add-on didn't load: %s", name, e)
     return addon
@@ -958,7 +969,8 @@ def host_buttons():
 def host_cards():
     return [{"id": name, "title": a._host_card["title"], "note": a._host_card["note"],
              "fields": [{k: f[k] for k in ("name", "label", "placeholder", "kind", "options") if k in f} for f in a._host_card["fields"]],
-             "actions": [{k: x[k] for k in ("name", "label", "primary") if k in x} for x in a._host_card["actions"]]}
+             "actions": [{k: x[k] for k in ("name", "label", "primary", "switch", "active") if k in x} for x in a._host_card["actions"]],
+             **({"on": a._switch} if a._switch else {})}
             for name, a in loaded.items() if a._host_card]
 
 
@@ -969,8 +981,15 @@ def host_run(name, action, values, entry):
     if addon and entry:
         todo = addon._host_button and (lambda: addon._host_button["run"](entry))
     elif addon and addon._host_card:
-        run = next((x["run"] for x in addon._host_card["actions"] if x["name"] == action), None)
-        todo = run and (lambda: run(values))
+        act = next((x for x in addon._host_card["actions"] if x["name"] == action), None)
+        if act and act.get("switch") in ("on", "off"):
+            def todo():
+                with addon._pressing:   # its side is shown only once its run has worked, one press at a time
+                    said = act["run"](values)
+                    addon.show("switch", act["switch"])
+                    return said
+        else:
+            todo = act and (lambda: act["run"](values))
     if not todo:
         return False, "That isn't there any more."
     try:
@@ -985,7 +1004,8 @@ def host_run(name, action, values, entry):
 
 
 def now_buttons():
-    return [{"id": name, "title": a._now["title"], "labels": a._now["labels"]} for name, a in loaded.items() if a._now]
+    return [{"id": name, "title": a._now["title"], "labels": a._now["labels"], **({"on": a._now_on} if a._now_on is not None else {})}
+            for name, a in loaded.items() if a._now]
 
 
 def now_run(name, entry, guest, choice):
@@ -2438,6 +2458,15 @@ def check():
         outbox = sent.append  # trying an add-on takes the outbox for itself, and gives it back empty
         assert host_buttons() == [{"id": "quiz", "label": "Star"}] and host_cards()[0]["actions"] == [{"name": "go", "label": "Announce", "primary": True}]
         assert host_run("quiz", None, None, {"qid": 1, "title": "T"}) == (True, "Starred T")
+        card = loaded["quiz"]._host_card  # a pair of actions marked as a switch reaches the page with its sides
+        kept, card["actions"] = card["actions"], [{"name": "a", "label": "Off", "run": str, "switch": "off", "active": True}, {"name": "b", "label": "On", "run": str, "switch": "on"}]
+        assert host_cards()[0]["actions"] == [{"name": "a", "label": "Off", "switch": "off", "active": True}, {"name": "b", "label": "On", "switch": "on"}]
+        assert host_run("quiz", "b", {}, None) == (True, "{}") and sent[-1] == {"type": "show", "addon": "quiz", "where": "switch", "text": "on"}  # a press that works shows its side
+        card["actions"][0]["run"] = lambda values: (_ for _ in ()).throw(Problem("Not now."))
+        assert host_run("quiz", "a", {}, None) == (False, "Not now.") and sent[-1]["text"] == "on"  # one turned down leaves it
+        assert host_cards()[0]["on"] == "on"  # and the next hello carries it, so a reconnect keeps it
+        sent.clear()
+        card["actions"] = kept
         assert host_run("quiz", "go", {"say": "Bar is open"}, None) == (True, "Everyone can see it.") and host_run("quiz", "go", {}, None) == (False, "Say what.")
         assert [(m["where"], m["text"]) for m in sent] == [("guests", "Bar is open"), ("tv", "Bar is open"), ("host", "Announced.")]
         outbox = None

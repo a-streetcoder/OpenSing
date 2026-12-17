@@ -400,16 +400,27 @@
   .offer { display: flex; gap: 12px; align-items: center; border-style: dashed; }
   .offer > span { flex: 1; min-width: 0; }
   @media (max-width: 999px) { .cards { grid-template-columns: minmax(0, 1fr); } }
-  /* Cards from add-ons on the Live tab. OpenSing lays them out, each in a box of its own, so none runs into the next. */
-  #hostCards { display: grid; gap: 14px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); align-items: start; }
-  #hostDetails > summary { cursor: pointer; }
-  #hostTitle { display: inline; }
-  #hostDetails[open] > summary { margin-bottom: 12px; }
-  .hostCard { display: grid; gap: 8px; min-width: 0; padding: 12px 14px 16px; border: 3px solid #000; background: rgb(0 0 0 / .18); }
-  .hostCard h3 { font: 800 1.05rem/1.15 var(--display); font-stretch: 92%; color: var(--pale); }
-  .hostCard p:empty { display: none; }
-  .hostCard .said { max-height: 11em; overflow: auto; white-space: pre-line; overflow-wrap: anywhere; }
-  .hostCard form { flex-wrap: wrap; gap: 10px; }
+  /* Cards from add-ons on the Live tab: one line each (#77), its name, its words in short, its controls, and an (i)
+     that opens its note and all its words. OpenSing lays them out, so none runs into the next. */
+  #hostCards { display: grid; }
+  #hostDetails > summary, #historyDetails > summary { cursor: pointer; }
+  #hostTitle, #historyTitle { display: inline; }
+  #hostDetails[open] > summary, #historyDetails[open] > summary { margin-bottom: 8px; }
+  .hostCard { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; min-width: 0; padding: 8px 0; border-bottom: 1px solid var(--line); }
+  .hostCard h3 { flex: 0 0 9em; min-width: 0; font: 800 1.05rem/1.15 var(--display); font-stretch: 92%; color: var(--pale); overflow-wrap: anywhere; }
+  .hostCard .said { flex: 1 1 12em; min-width: 0; color: var(--muted); white-space: pre-line; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; overflow: hidden; }
+  .hostCard .said:empty { visibility: hidden; }
+  .hostCard form { flex: 0 1 auto; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .hostCard form button { min-height: 34px; padding: 4px 10px; }
+  .hostCard form input, .hostCard form select { width: 12em; min-width: 0; }
+  .hostCard .side { font: 750 .9rem/1.1 var(--display); color: var(--muted); }
+  .hostCard .side.on { color: var(--pale); }
+  .hostCard .info { flex: none; width: 28px; min-height: 28px; padding: 0; border-radius: 50%; border-color: var(--muted); color: var(--muted); font-size: .8rem; }
+  .hostCard .more { flex: 0 0 100%; display: none; color: var(--muted); }
+  .hostCard.open .more { display: block; }
+  .hostCard.open .said { display: none; }
+  .hostCard .more .said { display: block; -webkit-line-clamp: none; max-height: 11em; overflow: auto; color: var(--pale); }
+  @media (max-width: 599px) { .hostCard h3 { flex: 1 1 auto; } .hostCard .said { order: 3; flex-basis: 100%; } .hostCard form { order: 4; flex: 1 1 100%; } .hostCard form input, .hostCard form select { flex: 1 1 5em; width: auto; } .hostCard form button { flex: none; } }
   .card { display: grid; gap: 12px; align-content: start; padding: 16px 18px 18px; background: var(--ground); border: 3px solid #000; box-shadow: 4px 4px 0 var(--pale); min-width: 0; }
   .card > * { min-width: 0; }
   .card .row { gap: 10px; }
@@ -551,8 +562,10 @@
     </details>
   </div>
   <div class="group">
-    <h2>Played and removed</h2>
-    <ul id="history"></ul>
+    <details id="historyDetails">
+      <summary><h2 id="historyTitle">Played and removed</h2></summary>
+      <ul id="history"></ul>
+    </details>
   </div>
 </section>
 
@@ -883,10 +896,21 @@ function fixes(q) {
 
 // Cards from add-ons for the host, on the Live tab: each is drawn from its description, and a press goes to its add-on.
 let hostDrawn = '';
+const hostOpen = new Set(); // the cards whose (i) the host opened
+// A card's switch shows the side its add-on said, else the side marked active, else on.
+function setSwitch(c, flip = document.querySelector(`[data-switch="${c.id}"]`)) {
+  if (!flip) return;
+  const on = (c.on || (c.actions.find((a) => a.switch === 'off')?.active ? 'off' : 'on')) === 'on';
+  flip.textContent = on ? 'ON' : 'OFF';
+  flip.setAttribute('aria-pressed', String(on));
+  flip.previousElementSibling.classList.toggle('on', !on);
+  flip.nextElementSibling.classList.toggle('on', on);
+}
 function showHostCards() {
   const cards = state.hostCards ?? [];
-  for (const c of cards) { const said = $(`hostSaid-${c.id}`); if (said) said.textContent = c.shown; } // its words change often
-  const drawn = JSON.stringify(cards.map(({ shown, ...card }) => card));
+  for (const c of cards) for (const said of document.querySelectorAll(`[data-said="${c.id}"]`)) said.textContent = c.shown; // its words change often
+  for (const c of cards) setSwitch(c); // and so may its switch: both without drawing the cards again
+  const drawn = JSON.stringify(cards.map(({ shown, on, ...card }) => card));
   if (drawn === hostDrawn) return;
   hostDrawn = drawn;
   $('hostGroup').hidden = !cards.length;
@@ -894,21 +918,43 @@ function showHostCards() {
   $('hostCards').replaceChildren(...cards.map((c) => {
     const form = document.createElement('form');
     form.className = 'row';
+    const off = c.actions.find((a) => a.switch === 'off'), on = c.actions.find((a) => a.switch === 'on');
+    const paired = off && on ? [off, on] : [];
+    const values = () => Object.fromEntries([...form.elements].filter((x) => x.name).map((x) => [x.name, x.value]));
     form.append(...c.fields.map((f) => {
       const box = f.kind === 'choice' ? document.createElement('select') : Object.assign(document.createElement('input'), { maxLength: 300, placeholder: f.placeholder || f.label, autocomplete: 'off' });
       if (f.kind === 'choice') box.append(...f.options.map((o) => new Option(o)));
       box.name = f.name;
       box.setAttribute('aria-label', f.label);
       return box;
-    }), ...c.actions.map((a) => {
-      const b = button(a.label, () => send({ type: 'hostPress', addon: c.id, action: a.name, values: Object.fromEntries([...form.elements].filter((x) => x.name).map((x) => [x.name, x.value])) }));
+    }), ...c.actions.filter((a) => !paired.includes(a)).map((a) => {
+      const b = button(a.label, () => send({ type: 'hostPress', addon: c.id, action: a.name, values: values() }));
       if (a.primary) b.className = 'primary';
       return b;
     }));
+    // Two actions marked switch "off" and "on" are one switch between their two labels, on the side its add-on said.
+    if (paired.length) {
+      const flip = button('', () => send({ type: 'hostPress', addon: c.id, action: flip.getAttribute('aria-pressed') === 'true' ? off.name : on.name, values: values() }), `${c.title}: ${on.label}`);
+      flip.dataset.switch = c.id;
+      form.append(el('span', off.label, 'side'), flip, el('span', on.label, 'side'));
+      setSwitch(c, flip);
+    }
     form.onsubmit = (e) => { e.preventDefault(); form.querySelector('.primary')?.click(); };
-    const group = el('div', null, 'hostCard'), said = el('p', c.shown, 'said'); // its lines, as the add-on wrote them
+    const group = el('div', null, `hostCard${hostOpen.has(c.id) ? ' open' : ''}`), said = el('p', c.shown, 'said'); // its words, the first line here
     said.id = `hostSaid-${c.id}`;
-    group.append(el('h3', c.title), ...(c.note ? [el('p', c.note, 'note')] : []), said, form);
+    said.dataset.said = c.id;
+    const all = el('p', c.shown, 'said'); // and all of them, with its note, behind the (i)
+    all.dataset.said = c.id;
+    const info = button('i', () => {
+      if (!hostOpen.delete(c.id)) hostOpen.add(c.id);
+      group.classList.toggle('open', hostOpen.has(c.id));
+      info.setAttribute('aria-expanded', String(hostOpen.has(c.id)));
+    }, `About ${c.title}`);
+    info.className = 'info';
+    info.setAttribute('aria-expanded', String(hostOpen.has(c.id)));
+    const more = el('div', null, 'more');
+    more.append(...(c.note ? [el('p', c.note, 'note')] : []), all);
+    group.append(el('h3', c.title), said, form, info, more);
     return group;
   }));
 }
@@ -1806,6 +1852,7 @@ function show() {
   if (!dragging) fill('queue', queue, queueRow, `The queue is empty. Add a song with ${KEYS}, or ask guests to join.`);
   $('queueTitle').textContent = queue.length ? `Queue (${queue.length})` : 'Queue';
   fill('history', state.history, historyRow, 'Songs that are sung, skipped or removed show here, so you can put one back.');
+  $('historyTitle').textContent = state.history.length ? `Played and removed (${state.history.length})` : 'Played and removed';
   // Requests waiting for an answer show in warm red on the tab, so they're seen from the Songs tab too.
   $('liveCount').textContent = pending.length || queue.length || '';
   $('liveCount').classList.toggle('hot', !!pending.length);
@@ -2104,7 +2151,7 @@ addEventListener('keydown', (e) => {
     e.preventDefault();
     return openFind();
   }
-  if (e.code !== 'Space' || !state || $('ask').open || $('find').open || $('pick').open || /^(BUTTON|INPUT)$/.test(e.target.tagName)) return;
+  if (e.code !== 'Space' || !state || $('ask').open || $('find').open || $('pick').open || /^(BUTTON|INPUT|SELECT|SUMMARY)$/.test(e.target.tagName)) return;
   e.preventDefault();
   if (!$('play').disabled) $('play').click();
 });
