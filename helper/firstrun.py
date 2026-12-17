@@ -439,6 +439,8 @@ if __name__ == "__main__":
     elif "--status" in sys.argv:
         prune_torch()  # installs from before #134 lose the build-only files at the next start
         shrink_timing()  # and from before #137, half the word timing model
+        for model in (VOCALS, KARAOKE):  # and from 0.2.6 on a Mac, MLX's copies of two models (#136)
+            (MODELS / model).with_suffix(".safetensors").unlink(missing_ok=True)
         packages = missing_packages()
         say(ready=not packages and not missing_files() and not old_files(), packages=packages,
             files=[f[0] for f in missing_files()], modes=modes_here())
