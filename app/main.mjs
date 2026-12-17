@@ -186,16 +186,19 @@ function run() {
     const migrateAddons = addons({ data, root, ipcMain, mine, confirm, runPython, chooseFolder, note, official: 'a-streetcoder/OpenSing',
       progress: (name, said) => { if (!win.isDestroyed()) win.webContents.send('addon-progress', { name, text: said.progress, done: said.done, total: said.total }); } });
     // How songs are made (#93): the modes whose models are here, and downloading a mode's models with the first run's
-    // progress lines. One download at a time: asking again while one runs waits for that one. A failed or cut download
-    // changes nothing (helper/make.py chosen() keeps using a mode that's here) and carries on where it was next time.
+    // progress lines. One download at a time: asking for the same mode again waits for it, another mode is turned down.
+    // A failed or cut download changes nothing (helper/make.py chosen() keeps using a mode that's here) and carries on
+    // where it was next time.
     const firstrun = path.join(root, 'helper/firstrun.py');
-    let fetching = null;
+    let fetching = null, fetchingMode = null;
     ipcMain.handle('models-status', async (e) => {
       if (!atAdmin(e)) return null;
       try { return JSON.parse((await runPython([firstrun, '--status'])).text).modes; } catch { return null; }
     });
     ipcMain.handle('models-get', (e, mode) => {
       if (!atAdmin(e) || !/^[a-z]{1,20}$/.test(mode)) return { ok: false };
+      if (fetching && mode !== fetchingMode) return { ok: false, error: 'Another download is running. Try again when it’s done.' };
+      fetchingMode = mode;
       fetching ??= runPython([firstrun, '--mode', mode], '', (line) => {
         try { const said = JSON.parse(line); if (said.text && !win.isDestroyed()) win.webContents.send('models-progress', { mode, ...said }); } catch { /* other output */ }
       }).then((r) => {

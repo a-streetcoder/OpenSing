@@ -65,7 +65,9 @@ def record(models):
 
 
 def save_record(models, done):
-    (models / RECORD).write_text(json.dumps(done, indent=1), encoding="utf-8")
+    tmp = models / (RECORD + ".new")  # replaced whole, so --status never reads it half written
+    tmp.write_text(json.dumps(done, indent=1), encoding="utf-8")
+    tmp.replace(models / RECORD)
 
 
 def mode_files(mode):
@@ -83,19 +85,19 @@ def stale(models, f, done):
 
 
 def modes_here(models=MODELS):
-    """The modes whose models are downloaded."""
+    """The modes whose models are downloaded, the ones every mode uses included."""
     done = record(models)
-    return [m for m in MODES if not any(stale(models, f, done) for f in FILES if f[0] in mode_files(m))]
+    return [m for m in MODES if not any(stale(models, f, done) for f in FILES
+                                        if f[0] not in VOICE_FILES or f[0] in mode_files(m))]
 
 
 def missing_files(models=MODELS, mode=None):
     """Models to download. Of the every-voice models, those of the modes this computer has, and mode's: a new install
     gets Fast's (#93). On disk at full size counts as having a mode, so models from before the record was kept are
-    checked and recorded rather than replaced."""
+    checked and recorded rather than replaced. The model itself is what counts: a missing settings file is just fetched."""
     done = record(models)
-    sizes = {f[0]: f[2] for f in FILES}
-    have = [m for m in MODES if all((p := models / n).is_file() and p.stat().st_size == (sizes[n] or p.stat().st_size)
-                                    for n in mode_files(m))]
+    size = {f[0]: f[2] for f in FILES}.get
+    have = [m for m in MODES if (p := models / MODES[m][0]).is_file() and size(p.name) in (None, p.stat().st_size)]
     want = set().union(*map(mode_files, have + [mode or ("fast" if not have else have[0])]))
     return [f for f in FILES if (f[0] not in VOICE_FILES or f[0] in want) and stale(models, f, done)]
 
@@ -258,10 +260,13 @@ def check():
             mine = tmp / "modes"
             assert {f[0] for f in missing_files(mine)} == mode_files("fast") | {KARAOKE_YAML}
             mine.mkdir()
-            for n in mode_files("standard"):
-                (mine / n).write_text("x")
-            assert {f[0] for f in missing_files(mine)} == {KARAOKE_YAML} and modes_here(mine) == ["standard"]
-            assert {f[0] for f in missing_files(mine, "ultra")} == mode_files("ultra") | {KARAOKE_YAML}
+            (mine / VOCALS).write_text("x")
+            assert {f[0] for f in missing_files(mine)} == {VOCALS_YAML, KARAOKE_YAML}, "Standard's settings, not Fast"
+            (mine / VOCALS_YAML).write_text("x")
+            assert {f[0] for f in missing_files(mine)} == {KARAOKE_YAML} and modes_here(mine) == [], "the lead's is missing"
+            (mine / KARAOKE_YAML).write_text("x")
+            assert modes_here(mine) == ["standard"]
+            assert {f[0] for f in missing_files(mine, "ultra")} == mode_files("ultra")
         finally:
             FILES = real
         assert not missing_packages(), "this computer has the packages"
