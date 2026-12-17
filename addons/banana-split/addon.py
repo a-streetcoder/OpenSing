@@ -12,16 +12,15 @@ Try it:  python helper/addons.py try addons/banana-split separate <audio file>
 """
 
 
-def split(wav, folder, progress):
-    import soundfile as sf
-    progress("Splitting the banana")
-    mix, rate = sf.read(wav, dtype="float32", always_2d=True)
-    if mix.shape[1] < 2:
-        raise ValueError("a song in mono has no sides to tell the music from")
-    side = (mix[:, :1] - mix[:, 1:2]) / 2   # what differs between the speakers: the music
-    music = side * [1, -1]                   # back in stereo, each speaker as it was
-    sf.write(folder / "voices.wav", mix[:, :2] - music, rate, subtype="FLOAT")
-
-
 def setup(opensing):
+    def split(wav, folder, progress):
+        import soundfile as sf
+        progress("Splitting the banana")
+        mix, rate = sf.read(wav, dtype="float32", always_2d=True)
+        side = (mix[:, :1] - mix[:, 1:2]) / 2   # what differs between the speakers: the music
+        if abs(side).max() < 1e-4:   # a song in mono (made stereo) has no sides: OpenSing separates it instead
+            raise opensing.Problem("This song is in mono: there are no sides to tell the music from")
+        music = side * [1, -1]                   # back in stereo, each speaker as it was
+        sf.write(folder / "voices.wav", mix[:, :2] - music, rate, subtype="FLOAT")
+
     opensing.step("separate", split)

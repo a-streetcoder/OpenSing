@@ -252,7 +252,7 @@ name raises `opensing.Problem`). `split` must write `folder / "voices.wav"` (eve
 voices) and `bvox` (voices minus lead); without `lead.wav` the lead is every voice and there is no `bvox`. Any exception,
 or no `voices.wav`, makes OpenSing separate the song with its own models; the song's stats record `"steps":
 {"separate": "<add-on title>"}` or `"OpenSing (<title> failed)"`. Only for songs made on this computer. The first loaded
-add-on with a step has it. Example: `addons/banana-split`. Try: `python helper/addons.py try <folder> separate <audio file>`.
+add-on with a step has it. numpy and soundfile are in the helper to read and write the audio. Example: `addons/banana-split`. Try: `python helper/addons.py try <folder> separate <audio file>`.
 
 ### `opensing.maker(name, label, make, ready=None)`: somewhere else songs are made
 

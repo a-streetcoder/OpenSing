@@ -1747,11 +1747,13 @@ def try_out(folder, what=None, arg=None, again=False, out=None):
             return ["There's no such audio file, or this add-on doesn't separate the voices"], False
         with tempfile.TemporaryDirectory() as tmp:
             tmp = Path(tmp)
-            make.ffmpeg("-i", path, "-map", "0:a:0", "-t", 60, "-ar", 44100, "-ac", 2, "-c:a", "pcm_f32le", tmp / "mix.wav")
             try:  # as OpenSing does it: the add-on's voices.wav (and lead.wav), and the rest worked out from them
+                make.ffmpeg("-i", path, "-map", "0:a:0", "-t", 60, "-ar", 44100, "-ac", 2, "-c:a", "pcm_f32le", tmp / "mix.wav")
                 seconds = make.split(tmp / "mix.wav", tmp, lambda step: out.append(f"progress: {step}"), mine)
-            except (Problem, make.SongError) as e:
-                faults.append(str(e))
+            except Problem as e:
+                return out + [f"It passed, in its own words: {e}. OpenSing would separate this song itself.", "That has the right shape."], True
+            except Exception as e:  # in a song, OpenSing would separate it itself
+                faults.append(f"it failed, so OpenSing would separate the song itself: {type(e).__name__}: {e}")
             else:
                 out.append(f"It separated {seconds:.1f} seconds (the first minute at most). OpenSing made from it: "
                            + ", ".join(sorted(p.name for p in tmp.iterdir() if p.name != "mix.wav")))
