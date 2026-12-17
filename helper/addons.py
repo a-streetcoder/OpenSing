@@ -391,8 +391,9 @@ class Addon:
         (The add-on's card in the Add-ons tab is for setting it up, on the computer.) fields: "text" or "choice".
         actions: [{"name", "label", "run", "primary"}]; run(values) is called in the helper and returns a line to
         show the host, or raises opensing.Problem. opensing.show("host", text) puts words on the card.
-        Two actions with "switch": "off" and "switch": "on" are shown as one switch; OpenSing remembers which side
-        was pressed last, starting on the side marked "active": True (else "on")."""
+        Two actions with "switch": "off" and "switch": "on" are shown as one switch. After a press of either that
+        works, its side shows as on; the add-on can also say so itself, with opensing.show("switch", "on" or "off"),
+        for example at "ready". Until something says, the side marked "active": True (else "on") shows."""
         self._host_card = {"title": str(title)[:40], "note": str(note)[:300], "fields": list(fields)[:6], "actions": list(actions)[:4]}
 
     def show(self, where, text, seconds=None):
@@ -405,8 +406,10 @@ class Addon:
         seconds: take it away again by itself after that long (an end-of-song total, a "well done").
         Text that is too long is cut. From anywhere in the helper once it is ready (an event, a press, a maker at
         work, a thread of the add-on's own); not from the Add-ons tab's card actions, which run elsewhere."""
-        if where not in ("guests", "tv", "host", "more", "card"):
-            raise Problem('show() goes to "guests", "tv", "more", "host" or "card"')
+        if where not in ("guests", "tv", "host", "more", "card", "switch"):
+            raise Problem('show() goes to "guests", "tv", "more", "host", "card" or "switch"')
+        if where == "switch" and text not in ("on", "off", ""):
+            raise Problem('show("switch", ...) takes "on" or "off"')
         if old := self._timers.pop(where, None):
             old.cancel()
         if outbox:
@@ -971,12 +974,15 @@ def host_run(name, action, values, entry):
     if addon and entry:
         todo = addon._host_button and (lambda: addon._host_button["run"](entry))
     elif addon and addon._host_card:
-        run = next((x["run"] for x in addon._host_card["actions"] if x["name"] == action), None)
-        todo = run and (lambda: run(values))
+        act = next((x for x in addon._host_card["actions"] if x["name"] == action), None)
+        todo = act and (lambda: act["run"](values))
     if not todo:
         return False, "That isn't there any more."
     try:
-        return True, str(todo() or "Done.")[:300]
+        said = str(todo() or "Done.")[:300]
+        if not entry and act.get("switch") in ("on", "off"):
+            addon.show("switch", act["switch"])   # it worked: the card's switch shows this side
+        return True, said
     except Problem as e:
         return False, str(e)[:300]
     except Exception as e:
@@ -2443,6 +2449,10 @@ def check():
         card = loaded["quiz"]._host_card  # a pair of actions marked as a switch reaches the page with its sides
         kept, card["actions"] = card["actions"], [{"name": "a", "label": "Off", "run": str, "switch": "off", "active": True}, {"name": "b", "label": "On", "run": str, "switch": "on"}]
         assert host_cards()[0]["actions"] == [{"name": "a", "label": "Off", "switch": "off", "active": True}, {"name": "b", "label": "On", "switch": "on"}]
+        assert host_run("quiz", "b", {}, None) == (True, "{}") and sent[-1] == {"type": "show", "addon": "quiz", "where": "switch", "text": "on"}  # a press that works shows its side
+        card["actions"][0]["run"] = lambda values: (_ for _ in ()).throw(Problem("Not now."))
+        assert host_run("quiz", "a", {}, None) == (False, "Not now.") and sent[-1]["text"] == "on"  # one turned down leaves it
+        sent.clear()
         card["actions"] = kept
         assert host_run("quiz", "go", {"say": "Bar is open"}, None) == (True, "Everyone can see it.") and host_run("quiz", "go", {}, None) == (False, "Say what.")
         assert [(m["where"], m["text"]) for m in sent] == [("guests", "Bar is open"), ("tv", "Bar is open"), ("host", "Announced.")]

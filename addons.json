@@ -109,7 +109,7 @@
       "path": "addons/live-reactions",
       "files": {
         "addon.json": "f50d4da72b45022c74534005b5d5d435ae63785fcf88a9bdd133db713b064872",
-        "addon.py": "02c0cb505c862e6113743e6e2ff819a02e930a7bfe7eb0775d4cc03eb7cbcd34"
+        "addon.py": "a8a31d0a2377d8e2d319cb932081342d7ba6753701da6e9ab1f4687ff34e605a"
       }
     },
     {
@@ -143,7 +143,7 @@
       "path": "addons/party-link",
       "files": {
         "addon.json": "a45bde34df7e7103ddb60152580ae7e18e6cbace0081a50925a1d5c05178ab1d",
-        "addon.py": "9cbf2bf782cff3778ceea4d9f25cb3c0a0d7215d9162a73c698373841e9de325",
+        "addon.py": "45d15b7c1fd38bff4f07418d251d09b204ee4bff0f78b5c0dc7fb038d5b60908",
         "worker.js": "200b7e831a447bd31fbe89cac47f64d90f1d944ac17d09cea890e5b5e655d8cd"
       }
     },

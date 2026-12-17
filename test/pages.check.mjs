@@ -116,7 +116,7 @@ try {
     request: [{ name: 'extras.note', label: 'A note for the host', placeholder: 'Anything to say?' }], colours: [{ name: 'Hot pink', c: '#ff4fa3', deep: '#3a0a22', pale: '#ffe6f2' }],
     queue: [{ id: 'hello', label: 'Vote' }], hostButtons: [{ id: 'hello', label: 'Star' }],
     host: [{ id: 'hello', title: 'Announce', note: 'Tell everyone something.', fields: [{ name: 'say', label: 'What to say' }], actions: [{ name: 'go', label: 'Announce', primary: true }] },
-      ...['two', 'three', 'four'].map((id) => ({ id, title: `Card ${id}`, note: 'Another add-on’s card, to crowd the page.', fields: [{ name: 'a', label: 'A' }], actions: [{ name: 'on', label: 'Switch on', primary: true }, { name: 'off', label: 'Switch off' }] }))],
+      ...['two', 'three', 'four'].map((id) => ({ id, title: `Card ${id}`, note: 'Another add-on’s card, to crowd the page.', fields: [{ name: 'a', label: 'A' }], actions: [{ name: 'on', label: 'Switch on', primary: true, ...(id === 'two' && { switch: 'on' }) }, { name: 'off', label: 'Switch off', ...(id === 'two' && { switch: 'off' }) }] }))],
     guest: [{ id: 'vote', title: 'Cheer', note: 'Cheer for whoever is singing.', fields: [{ name: 'for', label: 'Who for', placeholder: 'A name' }], actions: [{ name: 'cheer', label: 'Cheer', primary: true }] },
       ...['two', 'three'].map((id) => ({ id, title: `More ${id}`, note: 'Another add-on’s card.', fields: [], actions: [{ name: 'go', label: 'Go', primary: true }] }))],
     addons: { hello: { title: 'Hello', version: '1.0.0', error: '', look: true, note: 'An example.', adds: ['the effect Tremolo', 'XYZ files (.xyz)'],
@@ -868,6 +868,11 @@ try {
   await tv.shot('tv-extra');
   await admin.js(`document.getElementById('hostCards').scrollIntoView(); 1`);
   await admin.shot('admin-host-card');
+  // Card two's pair of actions is one switch: on at first, then on the side its add-on says.
+  assert.equal(await admin.js(`document.querySelector('[data-switch="two"]')?.getAttribute('aria-pressed')`), 'true', 'a switch starts on');
+  helper.send(JSON.stringify({ type: 'show', addon: 'two', where: 'switch', text: 'off' }));
+  await admin.until(`document.querySelector('[data-switch="two"]').getAttribute('aria-pressed') === 'false' && document.querySelector('[data-switch="two"]').textContent === 'OFF'`);
+  assert.equal(await admin.js(`[...document.querySelectorAll('#hostCards button')].filter((b) => /^Switch (on|off)$/.test(b.textContent)).length`), 4, 'the switch takes the place of its two buttons');
   // A crowd of add-ons: OpenSing lays out every place they share, so however many there are and however much they
   // say, their parts keep apart from each other and stay inside the page. The TV cuts what doesn't fit.
   const crowd = ['hello', 'two', 'three', 'four', 'five'];

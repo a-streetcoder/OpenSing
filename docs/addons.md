@@ -519,9 +519,16 @@ opensing.host_card("Party link", note="Guests from outside your Wi-Fi come in th
                             {"name": "open", "label": "Open to anywhere", "run": open_up, "switch": "on"}])
 ```
 
-Two actions marked `"switch": "off"` and `"switch": "on"` are shown as one switch between their two labels. OpenSing
-remembers the side pressed last, and puts it back if `run` raises `opensing.Problem`. It starts on `"on"`, or on the
-side marked `"active": True`. Older OpenSing shows them as two buttons, as before.
+Two actions marked `"switch": "off"` and `"switch": "on"` are shown as one switch between their two labels. When a
+press of either works (its `run` doesn't raise `opensing.Problem`), that side shows as on. The add-on can also say
+which side is on itself, at `"ready"` or whenever it changes by other means:
+
+```python
+opensing.show("switch", "off")
+```
+
+Until something says, the switch shows the side marked `"active": True`, else `"on"`. Older OpenSing shows the two
+actions as two buttons, as before.
 
 ### Words for everybody
 
@@ -531,6 +538,7 @@ opensing.show("tv", "Votes\nNonna 3\nLuca 1")           # a box on the TV, six s
 opensing.show("host", "12 votes so far")                # words on this add-on's host card: up to twenty lines
 opensing.show("more", "Ann 14\nBob 9")                  # words on this add-on's guests' card, for every guest
 opensing.show("card", "3 songs made")                   # a line on this add-on's row in the Add-ons tab
+opensing.show("switch", "on")                           # which side of this add-on's host card switch is on
 opensing.show("tv", "")                                 # takes it away
 ```
 

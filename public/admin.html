@@ -897,10 +897,20 @@ function fixes(q) {
 // Cards from add-ons for the host, on the Live tab: each is drawn from its description, and a press goes to its add-on.
 let hostDrawn = '';
 const hostOpen = new Set(); // the cards whose (i) the host opened
+// A card's switch shows the side its add-on said, else the side marked active, else on.
+function setSwitch(c, flip = document.querySelector(`[data-switch="${c.id}"]`)) {
+  if (!flip) return;
+  const on = (c.on || (c.actions.find((a) => a.switch === 'off')?.active ? 'off' : 'on')) === 'on';
+  flip.textContent = on ? 'ON' : 'OFF';
+  flip.setAttribute('aria-pressed', String(on));
+  flip.previousElementSibling.classList.toggle('on', !on);
+  flip.nextElementSibling.classList.toggle('on', on);
+}
 function showHostCards() {
   const cards = state.hostCards ?? [];
   for (const c of cards) for (const said of document.querySelectorAll(`[data-said="${c.id}"]`)) said.textContent = c.shown; // its words change often
-  const drawn = JSON.stringify(cards.map(({ shown, ...card }) => card));
+  for (const c of cards) setSwitch(c); // and so may its switch: both without drawing the cards again
+  const drawn = JSON.stringify(cards.map(({ shown, on, ...card }) => card));
   if (drawn === hostDrawn) return;
   hostDrawn = drawn;
   $('hostGroup').hidden = !cards.length;
@@ -908,25 +918,26 @@ function showHostCards() {
   $('hostCards').replaceChildren(...cards.map((c) => {
     const form = document.createElement('form');
     form.className = 'row';
+    const off = c.actions.find((a) => a.switch === 'off'), on = c.actions.find((a) => a.switch === 'on');
+    const paired = off && on ? [off, on] : [];
+    const values = () => Object.fromEntries([...form.elements].filter((x) => x.name).map((x) => [x.name, x.value]));
     form.append(...c.fields.map((f) => {
       const box = f.kind === 'choice' ? document.createElement('select') : Object.assign(document.createElement('input'), { maxLength: 300, placeholder: f.placeholder || f.label, autocomplete: 'off' });
       if (f.kind === 'choice') box.append(...f.options.map((o) => new Option(o)));
       box.name = f.name;
       box.setAttribute('aria-label', f.label);
       return box;
-    }), ...c.actions.map((a) => {
-      const b = button(a.label, () => send({ type: 'hostPress', addon: c.id, action: a.name, values: Object.fromEntries([...form.elements].filter((x) => x.name).map((x) => [x.name, x.value])) }));
+    }), ...c.actions.filter((a) => !paired.includes(a)).map((a) => {
+      const b = button(a.label, () => send({ type: 'hostPress', addon: c.id, action: a.name, values: values() }));
       if (a.primary) b.className = 'primary';
       return b;
     }));
-    // Two actions marked switch "off" and "on" are one switch between their two labels, on the side pressed last.
-    const off = c.actions.find((a) => a.switch === 'off'), on = c.actions.find((a) => a.switch === 'on');
-    if (off && on) {
-      const side = c.on ?? (off.active ? 'off' : 'on'), pair = [...form.children].filter((x) => [off.label, on.label].includes(x.textContent) && x.tagName === 'BUTTON');
-      const flip = button(side === 'on' ? 'ON' : 'OFF', () => send({ type: 'hostPress', addon: c.id, action: side === 'on' ? off.name : on.name, values: {} }), `${on.label}: ${side === 'on' ? 'on' : 'off'}`);
-      flip.setAttribute('aria-pressed', String(side === 'on'));
-      pair.forEach((x) => x.remove());
-      form.append(el('span', off.label, `side${side === 'off' ? ' on' : ''}`), flip, el('span', on.label, `side${side === 'on' ? ' on' : ''}`));
+    // Two actions marked switch "off" and "on" are one switch between their two labels, on the side its add-on said.
+    if (paired.length) {
+      const flip = button('', () => send({ type: 'hostPress', addon: c.id, action: flip.getAttribute('aria-pressed') === 'true' ? off.name : on.name, values: values() }), `${c.title}: ${on.label}`);
+      flip.dataset.switch = c.id;
+      form.append(el('span', off.label, 'side'), flip, el('span', on.label, 'side'));
+      setSwitch(c, flip);
     }
     form.onsubmit = (e) => { e.preventDefault(); form.querySelector('.primary')?.click(); };
     const group = el('div', null, `hostCard${hostOpen.has(c.id) ? ' open' : ''}`), said = el('p', c.shown, 'said'); // its words, the first line here
@@ -2140,7 +2151,7 @@ addEventListener('keydown', (e) => {
     e.preventDefault();
     return openFind();
   }
-  if (e.code !== 'Space' || !state || $('ask').open || $('find').open || $('pick').open || /^(BUTTON|INPUT)$/.test(e.target.tagName)) return;
+  if (e.code !== 'Space' || !state || $('ask').open || $('find').open || $('pick').open || /^(BUTTON|INPUT|SELECT|SUMMARY)$/.test(e.target.tagName)) return;
   e.preventDefault();
   if (!$('play').disabled) $('play').click();
 });

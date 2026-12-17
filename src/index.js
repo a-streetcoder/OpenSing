@@ -320,7 +320,7 @@ export class Party extends DurableObject {
         msg.machine = this.helper() && this.who(this.helper()).machine;
         msg.version = VERSION;
         const machine = helper ? this.who(this.helper()).machine : null;
-        msg.hostCards = (machine?.host ?? []).map((c) => ({ ...c, shown: this.s.shown?.host?.[c.id] ?? '', on: this.s.switches?.[c.id] })); // add-ons' cards for the host
+        msg.hostCards = (machine?.host ?? []).map((c) => ({ ...c, shown: this.s.shown?.host?.[c.id] ?? '', on: this.s.shown?.switch?.[c.id] })); // add-ons' cards for the host, a switch on the side its add-on said
         msg.hostButtons = machine?.hostButtons ?? [];
         msg.cardWords = this.s.shown?.card ?? {}; // words an add-on put on its own row in the Add-ons tab
         msg.look = this.s.look ?? null; // which add-on's look the TV wears, and why it was taken off if it was
@@ -791,13 +791,10 @@ export class Party extends DurableObject {
       const q = this.s.queue.find((x) => x.qid === m.qid), card = machine?.host?.find((c) => c.id === m.addon);
       const xid = crypto.randomUUID();
       if (q && machine?.hostButtons?.some((b) => b.id === m.addon)) {
-        ws.serializeAttachment({ ...me, xid, undo: undefined });
+        ws.serializeAttachment({ ...me, xid });
         this.send(helper, { type: 'guest', rid: xid, addon: m.addon, host: true, entry: this.entry(q) });
       } else if (m.qid === undefined && card?.actions.some((a) => a.name === m.action)) {
-        // A switch shows the side pressed last at once, and goes back if the add-on turns the press down.
-        const side = card.actions.find((a) => a.name === m.action).switch;
-        ws.serializeAttachment({ ...me, xid, undo: side ? { addon: card.id, side: this.s.switches?.[card.id] ?? null } : undefined });
-        if (side) { this.s.switches = { ...this.s.switches, [card.id]: side }; this.commit(); }
+        ws.serializeAttachment({ ...me, xid });
         this.send(helper, { type: 'guest', rid: xid, addon: card.id, host: true, action: m.action, values: Object.fromEntries(card.fields.map((f) => [f.name, clean(m.values?.[f.name], 300)])) });
       }
       return;
@@ -1004,8 +1001,6 @@ export class Party extends DurableObject {
     }
     if (m.type === 'guestDone') {
       const ws = [...this.byRole('guest'), ...this.byRole('admin')].find((w) => this.who(w).xid === m.rid);
-      const undo = ws && m.ok !== true && this.who(ws).undo;
-      if (undo) { this.s.switches = { ...this.s.switches, [undo.addon]: undo.side ?? undefined }; this.commit(); }
       return ws && this.send(ws, { type: 'extra', addon: clean(m.addon, 40), ok: m.ok === true, text: clean(m.text, 300), toast: m.toast === true });
     }
     if (m.type === 'join') { // an add-on's way in: where guests join, in place of this computer's own address
@@ -1060,7 +1055,8 @@ export class Party extends DurableObject {
     }
     if (m.type === 'show') { // an add-on's words for everybody: the guests, the TV, or the host's card
       const addon = clean(m.addon, 40), text = typeof m.text === 'string' ? m.text.replace(/[^\S\n]+/g, ' ').trim().slice(0, ['host', 'more'].includes(m.where) ? 1000 : 300) : '';
-      if (!['guests', 'tv', 'host', 'more', 'card'].includes(m.where) || !/^[a-z0-9][a-z0-9-]{0,39}$/.test(addon)) return;
+      if (!['guests', 'tv', 'host', 'more', 'card', 'switch'].includes(m.where) || !/^[a-z0-9][a-z0-9-]{0,39}$/.test(addon)) return;
+      if (m.where === 'switch' && !['on', 'off', ''].includes(text)) return; // which side of its card's switch is on
       this.s.shown ??= {};
       this.s.shown[m.where] ??= {};
       // The TV has room for six lines, the host's and the guests' cards for twenty; the rest are one line.

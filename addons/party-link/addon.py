@@ -377,6 +377,7 @@ def setup(opensing):
     # --- The connection itself: a thread started at "ready", for as long as this load of the add-on lives.
     def keep_open():
         address, secret = configured()
+        opensing.show("switch", "on" if opensing.door and address and secret else "off")   # the card's switch
         if not (opensing.door and address and secret):
             return
         shown = address.split("//")[1]
