@@ -953,7 +953,7 @@ export class Party extends DurableObject {
       // found by itself isn't a choice: it is looked for again.
       const duet = typeof m.duet === 'boolean' ? m.duet : was.forced_duet;
       // The way chosen in its Make again menu. Duet or single singer keeps the way it was made, if it has one.
-      const mode = [m.mode, was.mode].find((x) => MODES.includes(x));
+      const mode = [m.mode, Array.isArray(was.models) && was.mode].find((x) => MODES.includes(x));
       s.wishes = [...s.wishes.filter((w) => w.song !== m.id), { song: m.id, title: row.title, artist: row.artist }];
       s.jobs[m.id] = { stage: 'waiting', remake: true, ...(typeof duet === 'boolean' && { duet }), ...(mode && { mode }) };
       this.commit();

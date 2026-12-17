@@ -1138,7 +1138,9 @@ const MODES = {
 let modesHere = null, getting = null; // the modes whose models are on this computer (known in the app); the one downloading
 // True once mode's models are here: downloaded first if they aren't. A failed download leaves songs made as before.
 async function getMode(mode) {
-  if (!window.opensing?.models || !modesHere || modesHere.includes(mode)) return true;
+  if (!window.opensing?.models) return true;
+  modesHere ??= await window.opensing.models.status(); // not known yet: asked now, so a click before it's known still downloads
+  if (!modesHere || modesHere.includes(mode)) return true; // unknown still: the helper uses a way that is here
   if (getting) { $('modeText').textContent = 'Another download is running. Try again when it’s done.'; return false; }
   getting = mode;
   $('modeText').textContent = '';
@@ -1158,11 +1160,16 @@ function showModes() {
     b.querySelector('small').textContent = modesHere && !modesHere.includes(b.dataset.mode) ? `${what}. Downloads ${size} MB first` : what;
   }
   $('modeGet').hidden = !getting;
+  // An add-on's maker separates songs its own way.
+  const note = 'An add-on makes songs now. This is how they’re made when this computer makes them.';
+  const addon = state?.machine?.makers?.some((x) => x.id === state.set.maker && x.ready);
+  if (addon && !$('modeText').textContent) $('modeText').textContent = note;
+  else if (!addon && $('modeText').textContent === note) $('modeText').textContent = '';
 }
 async function remake(s, mode) {
   if (window.opensing?.models && modesHere && !modesHere.includes(mode) && !getting) say(`Downloading what ${MODES[mode][0]} needs first. Settings shows how far it’s got.`, true);
   if (!(await getMode(mode))) return say(`${s.title} wasn’t made again. ${$('modeText').textContent}`, true);
-  send({ type: 'remake', id: s.id, mode });
+  if (!send({ type: 'remake', id: s.id, mode })) return;
   say(`${s.title} will be made again (${MODES[mode][0]}). It plays as it is until then.`);
 }
 // Make again always asks how: the ways, with the one the song was made with marked, or "old version" for one made before.
@@ -1180,6 +1187,12 @@ function remakeMenu(s, from) {
   menu.showPopover();
   menu.querySelector('button').focus();
 }
+$('remakeMenu').onkeydown = (e) => { // up and down move between the ways
+  const items = [...$('remakeMenu').querySelectorAll('button')], at = items.indexOf(document.activeElement);
+  if (!['ArrowDown', 'ArrowUp'].includes(e.key) || at < 0) return;
+  e.preventDefault();
+  items[(at + (e.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length].focus();
+};
 // A button that is a picture, with its name as a tooltip and for screen readers.
 const ICONS = {
   lists: '<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>',

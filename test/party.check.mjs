@@ -336,7 +336,7 @@ try {
   newer.send({ type: 'done', id: 'uuuuuuuuuuu', title: 'Quick', artist: 'Store', duration: 10, lyrics: 'aligned', stats: { models: ['a', 'b'], mode: 'ultra' } });
   newer.send({ type: 'done', id: 'ppppppppppp', title: 'Prototype', artist: 'Store', duration: 10, lyrics: 'aligned', stats: { mode: 'fast' } });
   newer.send({ type: 'done', id: 'aaaaaaaaaa0', title: 'Elsewhere', artist: 'Store', duration: 10, lyrics: 'aligned', stats: { models: [], mode: 'fast' } });
-  await until(async () => ['ccccccccccc', 'uuuuuuuuuuu', 'aaaaaaaaaa0', 'ppppppppppp'].every((id) => plain().then((l) => l.some((x) => x.id === id))), 'four more');
+  await until(async () => { const l = await plain(); return ['ccccccccccc', 'uuuuuuuuuuu', 'aaaaaaaaaa0', 'ppppppppppp'].every((id) => l.some((x) => x.id === id)); }, 'five more');
   // How each was made (#94): its mode, 'old' from before modes, nothing for a karaoke file or a song an add-on separated.
   const modes = Object.fromEntries((await plain()).map((x) => [x.id, x.mode]));
   assert.deepEqual([modes[KEEP], modes.nnnnnnnnnnn, modes.ccccccccccc, modes.uuuuuuuuuuu, modes.aaaaaaaaaa0, modes.ppppppppppp], ['old', 'old', undefined, 'ultra', undefined, 'old']);
