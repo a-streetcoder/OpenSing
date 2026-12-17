@@ -719,9 +719,9 @@
   <div class="row"><button type="button" class="primary" id="addonToastYes"></button><button type="button" id="addonToastNo">Later</button></div>
 </aside>
 <aside id="fastToast" hidden aria-labelledby="fastToastTitle" aria-live="polite">
-  <h2 id="fastToastTitle">Fast is the new default</h2>
-  <p class="note">New songs are made in about half the time. It downloads a new model first (913 MB). You can change this any time in Settings.</p>
-  <div class="row"><button type="button" class="primary" id="fastYes">Switch to Fast</button><button type="button" id="fastNo">Not now</button></div>
+  <h2 id="fastToastTitle">Standard is the new default</h2>
+  <p class="note">New songs are made in about half the time, with a new model (913 MB, downloaded first). The way songs are made now is called High quality. You can change this any time in Settings.</p>
+  <div class="row"><button type="button" class="primary" id="fastYes">Switch to Standard</button><button type="button" id="fastNo">Not now</button></div>
 </aside>
 <aside id="making" hidden aria-labelledby="makingTitle">
   <div class="head"><h2 id="makingTitle">Making songs</h2><button type="button" id="makingMore" aria-expanded="false" aria-controls="makingAll"></button></div>
@@ -1159,10 +1159,11 @@ const own = () => lists().filter((l) => !l.id.startsWith('pack-')); // a pack's 
 const edit = (op, id, more) => send({ type: 'list', op, id, ...more });
 const about = (s) => `${s.artist}, ${mins(s.duration)}${s.lyrics === 'check' ? ', check the timing' : s.lyrics === 'none' ? ', no lyrics' : s.lyrics === 'cdg' ? ', karaoke file (CD+G)' : s.lyrics === 'video' ? ', karaoke video' : ''}${MODES[s.mode] ? `, ${MODES[s.mode][0]}` : ''}`;
 // How songs are made (#94, helper/make.py MODES): the name, what it costs, and the download its model needs (MB).
+// The ids stay as songs and settings know them; the names changed in 0.2.7.
 const MODES = {
-  standard: ['Standard', 'Today’s quality', 639],
-  fast: ['Fast', 'About half the time', 913],
-  ultra: ['Ultra fast', 'About a quarter of the time, a little lower quality', 913],
+  fast: ['Standard', 'Good quality in about half the time of High quality', 913],
+  ultra: ['Fast', 'About half the time of Standard, a little lower quality', 913],
+  standard: ['High quality', 'The best quality, about twice the time of Standard', 639],
 };
 let modesHere = null, getting = null; // the modes whose models are on this computer (known in the app); the one downloading
 // True once mode's models are here: downloaded first if they aren't. A failed download leaves songs made as before.
@@ -1195,7 +1196,7 @@ function showModes() {
   if (addon && !$('modeText').textContent) $('modeText').textContent = note;
   else if (!addon && $('modeText').textContent === note) $('modeText').textContent = '';
 }
-// After updating: an install still on Standard is told once that Fast is the new default. Not on a phone (no downloads).
+// After updating: an install still on High quality (id standard) is told once that Standard (id fast) is the new default. Not on a phone (no downloads).
 // It comes before the add-on box, which waits until it's answered.
 let fastShown = false; // here, once: a broadcast from before the server heard it doesn't bring it back
 const fastFirst = () => !$('fastToast').hidden || (!fastShown && !!state?.fastNotice && !!window.opensing?.models && state.set.mode === 'standard');
@@ -1210,9 +1211,9 @@ $('fastNo').onclick = () => { $('fastToast').hidden = true; showAddons(); }; // 
 $('fastYes').onclick = async () => {
   $('fastToast').hidden = true;
   showAddons();
-  if (!modesHere?.includes('fast')) say('Downloading the Fast model. Settings shows how far it’s got.', true);
-  if (!(await getMode('fast'))) return say(`Songs are still made Standard. ${$('modeText').textContent}`, true);
-  if (send({ type: 'set', mode: 'fast' })) say('New songs are made Fast now.');
+  if (!modesHere?.includes('fast')) say('Downloading the Standard model. Settings shows how far it’s got.', true);
+  if (!(await getMode('fast'))) return say(`Songs are still made with High quality. ${$('modeText').textContent}`, true);
+  if (send({ type: 'set', mode: 'fast' })) say('New songs are made with Standard now.');
 };
 async function remake(s, mode) {
   if (window.opensing?.models && modesHere && !modesHere.includes(mode) && !getting) say(`Downloading what ${MODES[mode][0]} needs first. Settings shows how far it’s got.`, true);

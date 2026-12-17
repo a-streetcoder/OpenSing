@@ -24,6 +24,7 @@
   },
   "description": "Karaoke parties from your own music",
   "build": {
+    "afterPack": "installer/after-pack.cjs",
     "appId": "app.opensing",
     "productName": "OpenSing",
     "asar": false,
@@ -43,7 +44,6 @@
       "LICENSE",
       "THIRD_PARTY.md",
       "!installer/**",
-      "!node_modules/workerd/bin/**",
       {
         "from": "installer/.cache/runtime",
         "to": "runtime"

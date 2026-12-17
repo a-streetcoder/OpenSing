@@ -27,6 +27,7 @@ LIGHT_YAML = LIGHT.replace(".ckpt", ".yaml")
 # The same file as LIGHT (same SHA-256), from its author, at a fixed version
 LIGHT_HF = "https://huggingface.co/KimberleyJSN/melbandroformer/resolve/ac9b0614ab3cd7f77219e18ba494dfd93956c348/MelBandRoformer.ckpt"
 # (where it goes in models, where it comes from, its size, SHA-256, what to call it on screen)
+TIMING, FULL_TIMING = "checkpoints/model.pt", 1262047414  # torchaudio's MMS_FA, in torch.hub's folder (make.py)
 FILES = [
     (KARAOKE, [MIRROR + KARAOKE, UVR + KARAOKE], 913096801,
      "1de20d459332fe8869aeb01327a31df0032262706e1365114e852dc271779813", "the lead vocal model"),
@@ -34,8 +35,8 @@ FILES = [
      "5b84f37e8d444c8cb30c79d77f613a41c05868ff9c9ac6c7049c00aefae115aa", "the vocals model"),
     (LIGHT, [MIRROR + LIGHT, LIGHT_HF], 913106900,
      "87201f4d31afb5bc79993230fc49446918425574db48c01c405e44f365c7559e", "the lighter vocals model"),
-    ("checkpoints/model.pt", ["https://dl.fbaipublicfiles.com/mms/torchaudio/ctc_alignment_mling_uroman/model.pt"],
-     1262047414, "20ef12963ab4924bef49ac4fc7f58ad5da2ee43b2c11bc8c853c9b90ecdbc680", "the word timing model"),
+    (TIMING, ["https://dl.fbaipublicfiles.com/mms/torchaudio/ctc_alignment_mling_uroman/model.pt"],
+     FULL_TIMING, "20ef12963ab4924bef49ac4fc7f58ad5da2ee43b2c11bc8c853c9b90ecdbc680", "the word timing model"),
     ("voxceleb_resnet34_LM.onnx", [VOICEPRINT[0]], 26530309, VOICEPRINT[1], "the duet voice model"),
     (KARAOKE_YAML, [MIRROR + KARAOKE_YAML, UVR + "mdx_model_data/mdx_c_configs/" + KARAOKE_YAML], 1726,
      "b35077d94861f068097cce1a5e54633c055e7dcc2613eade4e4dc7c7c9c3f48b", "a model's settings"),
@@ -51,14 +52,21 @@ FILES = [
 # MLX only makes Standard faster (#92), so a Mac it won't install on carries on without it: why is kept here, and it's
 # tried again a day later (an update installed offline, a download that broke).
 NO_MLX = MODELS.parent / "mlx-not-installed.txt"
-MLX_RETRY = 24 * 3600
+NO_SWITCH = MODELS.parent / "pytorch-not-switched.txt"  # Windows' other PyTorch build failed to install (#134)
+RETRY = 24 * 3600  # either is tried again a day later, and meanwhile the app starts with what it has
 
 
-def mlx_wanted(now=None):
-    return MLX and (not NO_MLX.exists() or (now or time.time()) - NO_MLX.stat().st_mtime > MLX_RETRY)
+def waited(failed, now=None):
+    return not failed.exists() or (now or time.time()) - failed.stat().st_mtime > RETRY
 
 
-PACKAGES = ["torch", "torchaudio", "audio_separator", "keyring", "sounddevice"] + ["mlx_audio_separator"] * mlx_wanted()
+def mlx_wanted(mode=None, now=None):
+    """MLX makes High quality (id standard) on an Apple-chip Mac, so it's installed when that mode is chosen or its model
+    is here: not by every Mac at setup."""
+    return MLX and waited(NO_MLX, now) and (mode == "standard" or (MODELS / VOCALS).is_file())
+
+
+PACKAGES = ["torch", "torchaudio", "audio_separator", "keyring", "sounddevice"]
 
 
 def say(**update):
@@ -97,8 +105,41 @@ VOICE_FILES = set().union(*map(mode_files, MODES))
 
 def stale(models, f, done):
     """Not there, not at full size, or a different version from the one in FILES. Checksums are checked when a file is
-    downloaded and recorded then, so this is quick."""
+    downloaded and recorded then, so this is quick. The word timing model at half size (shrink_timing) counts as its
+    full-size self."""
+    if f[3] and (packed := done.get(f[0], "")).startswith(f"fp16:{f[3]}:"):  # with its size at half precision
+        # or still full size, checked when downloaded, if shrink_timing stopped between its record and the file
+        return not (p := models / f[0]).exists() or p.stat().st_size not in (int(packed.rsplit(":", 1)[1]), f[2])
     return not (p := models / f[0]).exists() or (f[2] and p.stat().st_size != f[2]) or (f[3] and done.get(f[0]) != f[3])
+
+
+def shrink_timing(models=MODELS):
+    """The word timing model saved at half precision, once, after it's downloaded and checked: 631 MB less (#137). None
+    of its weights changes (checked here), and torchaudio loads it back at full precision without a checksum. Not hosted
+    smaller: its licence doesn't allow passing it on (CC-BY-NC), so it's made smaller on each computer."""
+    done, p = record(models), models / TIMING
+    sha = next(f[3] for f in FILES if f[0] == TIMING)
+    rec = done.get(TIMING, "")
+    if not (rec == sha or rec.startswith(f"fp16:{sha}:")) or not p.is_file() or p.stat().st_size != FULL_TIMING:
+        return  # only the file FILES names, checked when downloaded, still at full size
+    import torch
+    say(stage="models", text="Making the word timing model smaller. Only the first time")
+    tmp = p.with_name(p.name + ".new")
+    try:
+        full = torch.load(p, map_location="cpu", weights_only=True)
+        half = {k: v.half() if v.is_floating_point() else v for k, v in full.items()}
+        if any(not torch.equal(half[k].to(v.dtype), v) for k, v in full.items()):
+            return  # a different file: kept as it is
+        torch.save(half, tmp)
+        done[TIMING] = f"fp16:{sha}:{tmp.stat().st_size}"  # first: stale() takes either size meanwhile
+        save_record(models, done)
+        tmp.replace(p)
+    except Exception as e:  # a full disk, a file in use: the full-size one still works, and it's tried next start
+        say(stage="models", text=f"The word timing model stays full size for now: {e}")
+        try:
+            tmp.unlink(missing_ok=True)
+        except OSError:
+            pass
 
 
 def modes_here(models=MODELS):
@@ -132,18 +173,104 @@ def sha256_of(path):
     return h.hexdigest()
 
 
-def missing_packages():
+def missing_packages(mode=None):
     importlib.invalidate_caches()
-    return [p for p in PACKAGES if importlib.util.find_spec(p) is None]
+    missing = [p for p in PACKAGES + ["mlx_audio_separator"] * mlx_wanted(mode) if importlib.util.find_spec(p) is None]
+    failed = not waited(NO_SWITCH) and NO_SWITCH.read_text(encoding="utf-8").startswith("Kept")
+    wait = not waited(NO_SWITCH) and not (failed and sys.platform == "win32" and torch_mixed())
+    return missing + ["torch"] if "torch" not in missing and not wait and torch_args() else missing
 
 
-def install_packages():
+def nvidia():
+    """True for an NVIDIA card the CUDA 12.6 build runs (6.1 to 9.0, as has_kernels in make.py), False when there's no
+    driver or no such card, None when the driver is there but doesn't answer."""
+    import shutil
+    exe = shutil.which("nvidia-smi")
+    if not exe:
+        return False
+    try:
+        out = subprocess.run([exe, "--query-gpu=compute_cap", "--format=csv,noheader"], capture_output=True, text=True,
+                             timeout=30, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).stdout
+        caps = [float(c) for c in out.split()]
+    except (OSError, subprocess.SubprocessError, ValueError):
+        return None
+    return any(6.1 <= c <= 9.0 for c in caps) if caps else None
+
+
+# Windows' PyTorch. torch 2.8 for CUDA 12.6 still supports older cards such as the GTX 1060; the processor's build is
+# the same versions from PyPI. torchvision comes with onnx2torch, and must be the same build as torch.
+TORCH = ["torch==2.8.0", "torchaudio==2.8.0", "torchvision==0.23.0"]
+CUDA = ["--extra-index-url", "https://download.pytorch.org/whl/cu126"]
+
+
+def torch_args(card=..., have=None):
+    """pip's arguments to give this Windows PC its PyTorch build, or None when it has it (#134): CUDA 12.6 for an NVIDIA
+    card it runs, else the processor's build, 6 GB smaller. A PC that can't tell keeps what it has, and a new one gets
+    CUDA, as before. pip replaces nothing until it has downloaded it all. card (... asks nvidia-smi) and have (the
+    installed version): for the checks."""
+    if sys.platform != "win32" and card is ...:
+        return None
+    have = torch_versions(have)
+    card = nvidia() if card is ... else card
+    cuda = card is True if have["torch"] and not is_cuda(have["torch"]) else card is not False
+    if all(have.values()) and {is_cuda(v) for v in have.values()} == {cuda}:
+        return None  # all three, of the build it wants: a missing one or the other build's is installed again
+    pins = [p + "+cu126" for p in TORCH] if cuda else TORCH
+    return [*CUDA * cuda, *(["--force-reinstall", "--no-deps"] if any(have.values()) else []), *pins]
+
+
+def is_cuda(version):
+    return bool(re.search(r"\+cu\d", version))  # the processor's build can say +cpu
+
+
+def torch_versions(have=None):
+    """{torch, torchaudio, torchvision: the version installed or ""}. have: one version for all three, or this, for the
+    checks."""
+    import importlib.metadata
+    if isinstance(have, dict):
+        return have
+    importlib.invalidate_caches()  # pip may have just changed them
+    out = {}
+    for name in (p.split("==")[0] for p in TORCH):
+        try:
+            out[name] = importlib.metadata.version(name) if have is None else have
+        except importlib.metadata.PackageNotFoundError:
+            out[name] = ""
+    return out
+
+
+def torch_mixed():
+    """Some of the three, or both builds at once, as a switch cut short by a full disk leaves them: repaired at the next
+    start rather than a day later."""
+    have = torch_versions()
+    return any(have.values()) and (not all(have.values()) or len({is_cuda(v) for v in have.values() if v}) > 1)
+
+
+def prune_torch(lib=None):
+    """Deletes the libraries PyTorch keeps for building extensions, 2.6 GB on Windows (#134): OpenSing builds none, and
+    compiling runs only on the Mac. torch*.lib and c10*.lib stay, the ones an extension links first."""
+    if lib is None:
+        spec = importlib.util.find_spec("torch")
+        if not spec or not spec.submodule_search_locations:
+            return
+        lib = Path(spec.submodule_search_locations[0]) / "lib"
+    for f in lib.glob("*.lib"):
+        if not f.name.lower().startswith(("torch", "c10")):
+            try:
+                f.unlink()
+            except OSError:
+                pass  # in use or read-only: next time
+
+
+def install_packages(mode=None):
     """pip, with progress. Mac and Windows need different PyTorch builds (requirements-mac.txt says why)."""
     mac = sys.platform == "darwin"
-    runs = [["-r", HERE / ("requirements-mac.txt" if mac else "requirements.txt")]]
+    torch = torch_args()
+    runs = [torch] if torch else []  # first, so the rest finds it and doesn't fetch another build
+    runs.append(["-r", HERE / ("requirements-mac.txt" if mac else "requirements.txt")])
     if mac:
         runs.append(["--no-deps", "audio-separator==0.49.0"])
-    if "mlx_audio_separator" in PACKAGES:  # last, so it's the only one that can fail without stopping the setup
+    if mlx_wanted(mode) and importlib.util.find_spec("mlx_audio_separator") is None:  # last, so it's the only one that can fail without stopping the setup
         runs.append(["--no-deps", "--require-hashes", "-r", HERE / "requirements-mlx.txt"])
     for args in runs:
         p = subprocess.Popen([sys.executable, "-m", "pip", "install", "--progress-bar", "raw", "--disable-pip-version-check",
@@ -160,10 +287,17 @@ def install_packages():
         if p.wait() and args[-1] == HERE / "requirements-mlx.txt":
             NO_MLX.parent.mkdir(parents=True, exist_ok=True)
             NO_MLX.write_text("Standard is made with PyTorch, because installing MLX failed:\n" + "\n".join(tail), encoding="utf-8")
+        elif p.returncode and "--force-reinstall" in args:  # a switch: pip replaces nothing until it has it all
+            NO_SWITCH.parent.mkdir(parents=True, exist_ok=True)
+            NO_SWITCH.write_text("Kept this PyTorch build, because installing the other failed:\n" + "\n".join(tail), encoding="utf-8")
         elif p.returncode:
             raise RuntimeError("Installing the packages failed:\n" + "\n".join(tail))
         elif args[-1] == HERE / "requirements-mlx.txt":
             NO_MLX.unlink(missing_ok=True)
+        elif "--force-reinstall" in args and torch_args():  # pip chose another build (its own settings): a day later
+            NO_SWITCH.write_text("pip installed a PyTorch build other than the one asked for", encoding="utf-8")
+        elif "--force-reinstall" in args:
+            NO_SWITCH.unlink(missing_ok=True)
 
 
 def download(urls, dest, size, sha256, report):
@@ -295,15 +429,42 @@ def check():
         finally:
             FILES = real
         assert not missing_packages(), "this computer has the packages"
+        # Windows' PyTorch build (#134): CUDA for a card it runs, the processor's otherwise, and unsure keeps what's there.
+        cu, cpu = "2.8.0+cu126", "2.8.0"
+        assert torch_args(True, cu) is None and torch_args(None, cu) is None and torch_args(False, cpu) is None
+        assert torch_args(False, "2.8.0+cpu") is None and torch_args(None, cpu) is None and torch_args(True, "") [:1] == ["--extra-index-url"], "unsure keeps it; new gets CUDA"
+        assert torch_args(None, "")[:1] == ["--extra-index-url"], "a new PC that can't tell gets CUDA, as before"
+        assert torch_args(True, {"torch": cu, "torchaudio": "", "torchvision": cu})[-3:] == [p + "+cu126" for p in TORCH], "one missing"
+        assert torch_args(None, {"torch": cpu, "torchaudio": cu, "torchvision": cu})[-3:] == TORCH, "a mixed build follows torch's"
+        new = torch_args(False, "")
+        assert new == ["torch==2.8.0", "torchaudio==2.8.0", "torchvision==0.23.0"], new
+        switch = torch_args(False, cu)
+        assert switch[:2] == ["--force-reinstall", "--no-deps"] and switch[2:] == new, switch
+        assert torch_args(True, cpu)[0] == "--extra-index-url" and "torch==2.8.0+cu126" in torch_args(True, cpu), "a card added"
+        failed = tmp / "pytorch-not-switched.txt"
+        assert waited(failed)
+        failed.write_text("offline")
+        assert not waited(failed) and waited(failed, time.time() + RETRY + 1), "a failed switch waits a day"
+        timing = next(f for f in FILES if f[0] == TIMING)
+        (tmp / TIMING).parent.mkdir(parents=True, exist_ok=True)
+        (tmp / TIMING).write_bytes(b"x" * 5)
+        assert stale(tmp, timing, {TIMING: f"fp16:{timing[3]}:10"}) and not stale(tmp, timing, {TIMING: f"fp16:{timing[3]}:5"}), "a cut file"
+        assert not stale(tmp, (TIMING, [], 5, timing[3], ""), {TIMING: f"fp16:{timing[3]}:3"}), "still full size: recorded, not yet replaced"
+        lib = tmp / "torchlib"
+        lib.mkdir()
+        for name in ("dnnl.lib", "torch_cpu.lib", "c10.lib", "torch_cpu.dll"):
+            (lib / name).write_text("x")
+        prune_torch(lib)
+        assert sorted(f.name for f in lib.iterdir()) == ["c10.lib", "torch_cpu.dll", "torch_cpu.lib"]
         global MLX, NO_MLX  # a failed MLX install is tried again a day later, and only on a Mac that can have it
         kept = MLX, NO_MLX
         try:
             MLX, NO_MLX = True, tmp / "mlx-not-installed.txt"
-            assert mlx_wanted(), "never tried"
+            assert mlx_wanted("standard") and mlx_wanted("fast") == (MODELS / VOCALS).is_file(), "only for High quality"
             NO_MLX.write_text("failed")
-            assert not mlx_wanted() and mlx_wanted(time.time() + MLX_RETRY + 1), "a day later"
+            assert not mlx_wanted("standard") and mlx_wanted("standard", time.time() + RETRY + 1), "a day later"
             MLX = False
-            assert not mlx_wanted(time.time() + MLX_RETRY + 1), "not on Windows or an Intel Mac"
+            assert not mlx_wanted("standard", time.time() + RETRY + 1), "not on Windows or an Intel Mac"
         finally:
             MLX, NO_MLX = kept
         print("All setup checks passed")
@@ -317,17 +478,27 @@ if __name__ == "__main__":
     if "--check" in sys.argv:
         check()
     elif "--status" in sys.argv:
-        say(ready=not missing_packages() and not missing_files() and not old_files(), packages=missing_packages(),
+        prune_torch()  # installs from before #134 lose the build-only files at the next start
+        shrink_timing()  # and from before #137, half the word timing model
+        for model in (VOCALS, KARAOKE):  # and from 0.2.6 on a Mac, MLX's copies of two models (#136)
+            try:
+                (MODELS / model).with_suffix(".safetensors").unlink(missing_ok=True)
+            except OSError:
+                pass  # in use: next start
+        packages = missing_packages()
+        say(ready=not packages and not missing_files() and not old_files(), packages=packages,
             files=[f[0] for f in missing_files()], modes=modes_here())
     else:
         mode = sys.argv[sys.argv.index("--mode") + 1] if "--mode" in sys.argv[:-1] else None
         try:
             if mode not in (None, *MODES):
                 raise RuntimeError(f"There's no way of making songs called {mode}.")
-            if missing_packages():
+            if missing_packages(mode):
                 say(stage="packages", text="Getting ready to install the packages")
-                install_packages()
+                install_packages(mode)
+                prune_torch()
             download_models(mode=mode)
+            shrink_timing()
             say(ready=True)
         except Exception as e:  # shown on the setup screen, with Try again
             say(error=str(e))

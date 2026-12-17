@@ -993,24 +993,26 @@ try {
   await inApp.shot('admin-whats-new');
   await inApp.click(`document.getElementById('whatsNewOk')`);
   await inApp.until(`document.getElementById('whatsNew').hidden && window.opensing.calls.some((c) => c[0] === 'dismissWhatsNew')`);
-  // After updating, a party from before modes is told once that Fast is the new default (#95). Not now keeps Standard.
+  // After updating, a party from before modes is told once that Standard (id fast) is the new default (#95). Not now keeps
+  // High quality (id standard), the way it made songs.
   await inApp.until(`!document.getElementById('fastToast').hidden`);
-  assert.equal(await inApp.text('fastToastTitle'), 'Fast is the new default');
+  assert.equal(await inApp.text('fastToastTitle'), 'Standard is the new default');
   assert.ok(await inApp.js(`document.getElementById('addonToast').hidden`), 'the add-on box waits its turn');
   await inApp.shot('admin-fast-notice');
   await inApp.click(`document.getElementById('fastNo')`);
   await inApp.until(`document.getElementById('fastToast').hidden && !document.getElementById('addonToast').hidden`);
-  // How songs are made (#94). Such a party still makes them Standard; a way whose model isn't here says what it downloads.
+  // How songs are made (#94). Such a party still makes them High quality; a way whose model isn't here says what it downloads.
   await inApp.click(`document.getElementById('gear')`);
   const modes = () => inApp.js(`[...document.querySelectorAll('#modes button')].map((b) => [b.innerText.replace(/\\s+/g, ' ').trim(), b.getAttribute('aria-pressed'), b.disabled])`);
   await inApp.until(`document.querySelector('#modes [data-mode=fast] small').textContent.includes('Downloads')`);
-  assert.equal((await modes())[0][1], 'true', 'Standard for a party from before modes');
+  assert.equal((await modes())[2][1], 'true', 'High quality for a party from before modes');
   await inApp.click(`document.querySelector('#modes [data-mode=standard]')`);
   await inApp.until(`document.querySelector('#modes [data-mode=standard]').getAttribute('aria-pressed') === 'true'`);
   assert.ok(!(await inApp.js(`window.opensing.calls.some((c) => c[0] === 'models')`)), 'nothing to download');
-  assert.deepEqual(await modes(), [['Standard Today’s quality', 'true', false], ['Fast About half the time. Downloads 913 MB first', 'false', false],
-    ['Ultra fast (beta) About a quarter of the time, a little lower quality. Downloads 913 MB first', 'false', false]]);
-  // Choosing Fast downloads it first, in the first run's look; a failed download leaves Standard.
+  assert.deepEqual(await modes(), [['Standard Good quality in about half the time of High quality. Downloads 913 MB first', 'false', false],
+    ['Fast (beta) About half the time of Standard, a little lower quality. Downloads 913 MB first', 'false', false],
+    ['High quality The best quality, about twice the time of Standard', 'true', false]]);
+  // Choosing Standard downloads it first, in the first run's look; a failed download leaves High quality.
   await inApp.click(`document.querySelector('#modes [data-mode=fast]')`);
   await inApp.until(`!document.getElementById('modeGet').hidden && document.getElementById('modeAmount').textContent === '456 MB of 913 MB'`);
   assert.equal(await inApp.text('modeStep'), 'Downloading the lighter vocals model');
@@ -1018,12 +1020,12 @@ try {
   await inApp.shot('admin-mode-download');
   await inApp.js(`window.finishGet(false); 1`);
   await inApp.until(`document.getElementById('modeGet').hidden && document.getElementById('modeText').textContent.startsWith('Couldn’t download it.')`);
-  assert.equal((await modes())[0][1], 'true', 'still Standard');
+  assert.equal((await modes())[2][1], 'true', 'still High quality');
   await inApp.click(`document.querySelector('#modes [data-mode=fast]')`);
   await inApp.until(`window.finishGet && !document.getElementById('modeGet').hidden`);
   await inApp.js(`window.finishGet(true); 1`);
   await inApp.until(`document.querySelector('#modes [data-mode=fast]').getAttribute('aria-pressed') === 'true'`);
-  assert.equal((await modes())[2][0], 'Ultra fast (beta) About a quarter of the time, a little lower quality', 'its model is here now too');
+  assert.equal((await modes())[1][0], 'Fast (beta) About half the time of Standard, a little lower quality', 'its model is here now too');
   await inApp.shot('admin-modes');
   // Make again asks how, with the way the song was made marked: here songs made before modes, so "old version".
   await inApp.click(`document.getElementById('settingsDone')`);
@@ -1032,12 +1034,12 @@ try {
   await inApp.click(`document.querySelector('#songs li.song [aria-haspopup=menu]')`);
   await inApp.until(`document.getElementById('remakeMenu').matches(':popover-open')`);
   assert.deepEqual(await inApp.js(`[...document.getElementById('remakeMenu').children].map((x) => [x.textContent, x.getAttribute('aria-checked')])`),
-    [['Standard', 'false'], ['Fast', 'false'], ['Ultra fast', 'false'], ['old version', null]]);
+    [['Standard', 'false'], ['Fast', 'false'], ['High quality', 'false'], ['old version', null]]);
   await inApp.shot('admin-make-again');
-  await inApp.click(`[...document.querySelectorAll('#remakeMenu button')].find((b) => b.textContent === 'Ultra fast')`);
-  await inApp.until(`document.getElementById('status').textContent.includes('will be made again (Ultra fast)')`);
+  await inApp.click(`[...document.querySelectorAll('#remakeMenu button')].find((b) => b.textContent === 'Fast')`);
+  await inApp.until(`document.getElementById('status').textContent.includes('will be made again (Fast)')`);
   assert.ok(!(await inApp.js(`document.getElementById('remakeMenu').matches(':popover-open')`)), 'the menu closes');
-  // The notice's Switch to Fast: back on Standard first, then Fast (its model is here by now, so no download).
+  // The notice's Switch to Standard: back on High quality first, then Standard (its model is here by now, so no download).
   await inApp.click(`document.getElementById('gear')`);
   await inApp.click(`document.querySelector('#modes [data-mode=standard]')`);
   await inApp.until(`document.querySelector('#modes [data-mode=standard]').getAttribute('aria-pressed') === 'true'`);
