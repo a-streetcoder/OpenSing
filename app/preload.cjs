@@ -29,4 +29,11 @@ contextBridge.exposeInMainWorld('opensing', {
     run: (name, action, values) => ipcRenderer.invoke('addons-run', String(name), String(action), values),
     onProgress: (show) => ipcRenderer.on('addon-progress', (e, update) => show(update)), // how far a button's work has got
   },
+  // How songs are made (#93): the modes whose models are here (["standard", "fast", ...]), and downloading a mode's
+  // models; get answers { ok, error } when it's done, and onProgress gets { mode, text, done, total } on the way.
+  models: {
+    status: () => ipcRenderer.invoke('models-status'),
+    get: (mode) => ipcRenderer.invoke('models-get', String(mode)),
+    onProgress: (show) => ipcRenderer.on('models-progress', (e, update) => show(update)),
+  },
 });

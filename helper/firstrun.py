@@ -5,6 +5,7 @@ it stopped: a model that was half downloaded continues from there.
 
   python firstrun.py --status   says quickly whether anything is missing (one JSON line)
   python firstrun.py            installs and downloads what's missing, one JSON line per update
+  python firstrun.py --mode fast   the same, and that mode's models if they aren't here (Settings, make.MODES)
   python firstrun.py --check
 """
 import hashlib
@@ -15,18 +16,23 @@ import subprocess
 import sys
 from pathlib import Path
 
-from make import HERE, KARAOKE, MODELS, UNMIXX, UNMIXX_FILES, VOCALS, VOICEPRINT
+from make import HERE, KARAOKE, LIGHT, MODELS, MODES, UNMIXX, UNMIXX_FILES, VOCALS, VOICEPRINT
 
 MIRROR = "https://github.com/nomadkaraoke/python-audio-separator/releases/download/model-configs/"
 UVR = "https://github.com/TRvlvr/model_repo/releases/download/all_public_uvr_models/"
 KARAOKE_YAML = KARAOKE.replace(".ckpt", "_config.yaml")
 VOCALS_YAML = VOCALS.replace(".ckpt", ".yaml")
+LIGHT_YAML = LIGHT.replace(".ckpt", ".yaml")
+# The same file as LIGHT (same SHA-256), from its author, at a fixed version
+LIGHT_HF = "https://huggingface.co/KimberleyJSN/melbandroformer/resolve/ac9b0614ab3cd7f77219e18ba494dfd93956c348/MelBandRoformer.ckpt"
 # (where it goes in models, where it comes from, its size, SHA-256, what to call it on screen)
 FILES = [
     (KARAOKE, [MIRROR + KARAOKE, UVR + KARAOKE], 913096801,
      "1de20d459332fe8869aeb01327a31df0032262706e1365114e852dc271779813", "the lead vocal model"),
     (VOCALS, [MIRROR + VOCALS, UVR + VOCALS], 639331213,
      "5b84f37e8d444c8cb30c79d77f613a41c05868ff9c9ac6c7049c00aefae115aa", "the vocals model"),
+    (LIGHT, [MIRROR + LIGHT, LIGHT_HF], 913106900,
+     "87201f4d31afb5bc79993230fc49446918425574db48c01c405e44f365c7559e", "the lighter vocals model"),
     ("checkpoints/model.pt", ["https://dl.fbaipublicfiles.com/mms/torchaudio/ctc_alignment_mling_uroman/model.pt"],
      1262047414, "20ef12963ab4924bef49ac4fc7f58ad5da2ee43b2c11bc8c853c9b90ecdbc680", "the word timing model"),
     ("voxceleb_resnet34_LM.onnx", [VOICEPRINT[0]], 26530309, VOICEPRINT[1], "the duet voice model"),
@@ -34,6 +40,8 @@ FILES = [
      "b35077d94861f068097cce1a5e54633c055e7dcc2613eade4e4dc7c7c9c3f48b", "a model's settings"),
     (VOCALS_YAML, [MIRROR + VOCALS_YAML, UVR + "mdx_model_data/mdx_c_configs/" + VOCALS_YAML], 2273,
      "2bfdd16c656bd9519aba757cc4f8834b7ede675eb1e00ec4772d74ae1c41af7f", "a model's settings"),
+    (LIGHT_YAML, [MIRROR + LIGHT_YAML], 944,
+     "b958b29c8f7195f0d86bee6759a33980db675c4ecaf2fcaa80fa125828e6cd38", "a model's settings"),
     *[(f"unmixx/{Path(n).name}", [UNMIXX + n], None, h, "the duet model") for n, h in UNMIXX_FILES.items()],
     # audio-separator looks for this list before loading a model. It changes upstream, so it has no checksum.
     ("download_checks.json", ["https://raw.githubusercontent.com/TRvlvr/application_data/main/filelists/download_checks.json"],
@@ -60,12 +68,36 @@ def save_record(models, done):
     (models / RECORD).write_text(json.dumps(done, indent=1), encoding="utf-8")
 
 
-def missing_files(models=MODELS):
-    """Models to download: not there, not at full size, or a different version from the one in FILES. Checksums are
-    checked when a file is downloaded and recorded then, so this is quick."""
+def mode_files(mode):
+    """A mode's every-voice model and its settings file. The other models are the same in every mode."""
+    return {MODES[mode][0], MODES[mode][0].replace(".ckpt", ".yaml")}
+
+
+VOICE_FILES = set().union(*map(mode_files, MODES))
+
+
+def stale(models, f, done):
+    """Not there, not at full size, or a different version from the one in FILES. Checksums are checked when a file is
+    downloaded and recorded then, so this is quick."""
+    return not (p := models / f[0]).exists() or (f[2] and p.stat().st_size != f[2]) or (f[3] and done.get(f[0]) != f[3])
+
+
+def modes_here(models=MODELS):
+    """The modes whose models are downloaded."""
     done = record(models)
-    return [f for f in FILES if not (p := models / f[0]).exists() or (f[2] and p.stat().st_size != f[2])
-            or (f[3] and done.get(f[0]) != f[3])]
+    return [m for m in MODES if not any(stale(models, f, done) for f in FILES if f[0] in mode_files(m))]
+
+
+def missing_files(models=MODELS, mode=None):
+    """Models to download. Of the every-voice models, those of the modes this computer has, and mode's: a new install
+    gets Fast's (#93). On disk at full size counts as having a mode, so models from before the record was kept are
+    checked and recorded rather than replaced."""
+    done = record(models)
+    sizes = {f[0]: f[2] for f in FILES}
+    have = [m for m in MODES if all((p := models / n).is_file() and p.stat().st_size == (sizes[n] or p.stat().st_size)
+                                    for n in mode_files(m))]
+    want = set().union(*map(mode_files, have + [mode or ("fast" if not have else have[0])]))
+    return [f for f in FILES if (f[0] not in VOICE_FILES or f[0] in want) and stale(models, f, done)]
 
 
 def old_files(models=MODELS):
@@ -142,7 +174,8 @@ def download(urls, dest, size, sha256, report):
     part.replace(dest)
 
 
-def download_models(models=MODELS):
+def download_models(models=MODELS, mode=None):
+    """What's missing (missing_files), and mode's models if they aren't here."""
     done = record(models)
     for name in old_files(models):
         say(stage="models", text="Removing a model OpenSing no longer uses")
@@ -152,14 +185,14 @@ def download_models(models=MODELS):
     models.mkdir(parents=True, exist_ok=True)
     save_record(models, done)
     # Models already here from before the record was kept: checked once, then recorded, instead of downloaded again.
-    for name, _, size, sha, what in missing_files(models):
+    for name, _, size, sha, what in missing_files(models, mode):
         p = models / name
         if p.exists() and (not size or p.stat().st_size == size) and name not in done:
             say(stage="models", text=f"Checking {what}")
             if not sha or sha256_of(p) == sha:
                 done[name] = sha
                 save_record(models, done)
-    todo = missing_files(models)
+    todo = missing_files(models, mode)
     total = sum(f[2] or 0 for f in todo)
     before = 0
     for i, (name, urls, size, sha, what) in enumerate(todo, 1):
@@ -207,8 +240,8 @@ def check():
             (models / "mine.txt").parent.mkdir()
             (models / "mine.txt").write_text("the host's own file")
             (models / VOCALS_YAML).write_bytes(full.read_bytes())  # wrong content, but no record of it yet
-            download_models(models)
-            assert not missing_files(models) and (models / VOCALS_YAML).read_bytes() != full.read_bytes(), "checked, then replaced"
+            download_models(models, "standard")  # its settings file is one of Standard's
+            assert not missing_files(models, "standard") and (models / VOCALS_YAML).read_bytes() != full.read_bytes(), "checked, then replaced"
             assert set(record(models)) == {KARAOKE_YAML, VOCALS_YAML}
             changed = list(FILES[0]); changed[3] = "0" * 64
             FILES = [tuple(changed), FILES[1]]
@@ -217,6 +250,18 @@ def check():
             assert old_files(models) == [KARAOKE_YAML]
             download_models(models)
             assert not (models / KARAOKE_YAML).exists() and (models / "mine.txt").exists() and not old_files(models)
+        finally:
+            FILES = real
+        # Modes: a new install gets Fast's every-voice model, one with Standard's keeps it, and a mode asked for is added.
+        FILES = [(n, [], None, None, "") for n in [*VOICE_FILES, KARAOKE_YAML]]
+        try:
+            mine = tmp / "modes"
+            assert {f[0] for f in missing_files(mine)} == mode_files("fast") | {KARAOKE_YAML}
+            mine.mkdir()
+            for n in mode_files("standard"):
+                (mine / n).write_text("x")
+            assert {f[0] for f in missing_files(mine)} == {KARAOKE_YAML} and modes_here(mine) == ["standard"]
+            assert {f[0] for f in missing_files(mine, "ultra")} == mode_files("ultra") | {KARAOKE_YAML}
         finally:
             FILES = real
         assert not missing_packages(), "this computer has the packages"
@@ -232,13 +277,16 @@ if __name__ == "__main__":
         check()
     elif "--status" in sys.argv:
         say(ready=not missing_packages() and not missing_files() and not old_files(), packages=missing_packages(),
-            files=[f[0] for f in missing_files()])
+            files=[f[0] for f in missing_files()], modes=modes_here())
     else:
+        mode = sys.argv[sys.argv.index("--mode") + 1] if "--mode" in sys.argv[:-1] else None
         try:
+            if mode not in (None, *MODES):
+                raise RuntimeError(f"There's no way of making songs called {mode}.")
             if missing_packages():
                 say(stage="packages", text="Getting ready to install the packages")
                 install_packages()
-            download_models()
+            download_models(mode=mode)
             say(ready=True)
         except Exception as e:  # shown on the setup screen, with Try again
             say(error=str(e))
