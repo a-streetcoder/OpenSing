@@ -43,6 +43,7 @@
       "LICENSE",
       "THIRD_PARTY.md",
       "!installer/**",
+      "!node_modules/workerd/bin/**",
       {
         "from": "installer/.cache/runtime",
         "to": "runtime"
