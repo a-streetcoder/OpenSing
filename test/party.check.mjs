@@ -454,6 +454,7 @@ try {
   // The sound plays on the computer or on the TV, nowhere else.
   // How new songs are made: Fast for a new party, one of the three, nothing else.
   assert.equal(admin.state.set.mode, 'fast');
+  assert.equal(admin.state.fastNotice, false, 'a new party isn’t told Fast is new');
   admin.send({ type: 'set', mode: 'best' });
   admin.send({ type: 'set', mode: 'ultra' });
   await until(() => admin.state.set.mode === 'ultra', 'a mode chosen');

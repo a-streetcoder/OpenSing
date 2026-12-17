@@ -298,7 +298,9 @@
   /* ---- A box at the bottom of the page that asks about an add-on ---- */
   #addonToast { left: auto; right: 20px; }
   #addonToast { position: fixed; z-index: 5; left: 20px; bottom: 20px; width: min(420px, calc(100vw - 32px)); display: grid; gap: 10px; padding: 14px 16px; background: var(--ground); border: 3px solid #000; box-shadow: 5px 5px 0 var(--pale); }
-  #addonToast h2 { font-size: 1.1rem; }
+  #addonToast h2, #fastToast h2 { font-size: 1.1rem; }
+  /* After updating to 0.2.7: Fast is the new default (#95). In OpenSing's own words, and in the add-on box's place. */
+  #fastToast { position: fixed; z-index: 6; left: 20px; bottom: 20px; width: min(420px, calc(100vw - 32px)); display: grid; gap: 10px; padding: 14px 16px; background: var(--ground); border: 3px solid #000; box-shadow: 5px 5px 0 var(--pale); }
   /* ---- What's new, at the top after an update ---- */
   #whatsNew { margin: 22px 24px 0; }
   #whatsNew ul { list-style: disc; padding-left: 1.2em; }
@@ -702,6 +704,11 @@
   <h2 id="addonToastTitle"></h2>
   <p id="addonToastText" class="note"></p>
   <div class="row"><button type="button" class="primary" id="addonToastYes"></button><button type="button" id="addonToastNo">Later</button></div>
+</aside>
+<aside id="fastToast" hidden aria-labelledby="fastToastTitle" aria-live="polite">
+  <h2 id="fastToastTitle">Fast is the new default</h2>
+  <p class="note">New songs are made in about half the time. It downloads a new model first (913 MB). You can change this any time in Settings.</p>
+  <div class="row"><button type="button" class="primary" id="fastYes">Switch to Fast</button><button type="button" id="fastNo">Not now</button></div>
 </aside>
 <aside id="making" hidden aria-labelledby="makingTitle">
   <div class="head"><h2 id="makingTitle">Making songs</h2><button type="button" id="makingMore" aria-expanded="false" aria-controls="makingAll"></button></div>
@@ -1166,6 +1173,25 @@ function showModes() {
   if (addon && !$('modeText').textContent) $('modeText').textContent = note;
   else if (!addon && $('modeText').textContent === note) $('modeText').textContent = '';
 }
+// After updating: an install still on Standard is told once that Fast is the new default. Not on a phone (no downloads).
+// It comes before the add-on box, which waits until it's answered.
+let fastShown = false; // here, once: a broadcast from before the server heard it doesn't bring it back
+const fastFirst = () => !$('fastToast').hidden || (!fastShown && !!state?.fastNotice && !!window.opensing?.models && state.set.mode === 'standard');
+function showFast() {
+  if (!$('fastToast').hidden && state.set.mode !== 'standard') { $('fastToast').hidden = true; showAddons(); } // chosen in Settings meanwhile
+  if (fastShown || !state.fastNotice || !window.opensing?.models || state.set.mode !== 'standard' || !$('addonToast').hidden) return;
+  fastShown = true;
+  $('fastToast').hidden = false;
+  send({ type: 'fastNotice' });
+}
+$('fastNo').onclick = () => { $('fastToast').hidden = true; showAddons(); }; // the add-on box's turn
+$('fastYes').onclick = async () => {
+  $('fastToast').hidden = true;
+  showAddons();
+  if (!modesHere?.includes('fast')) say('Downloading the Fast model. Settings shows how far it’s got.', true);
+  if (!(await getMode('fast'))) return say(`Songs are still made Standard. ${$('modeText').textContent}`, true);
+  if (send({ type: 'set', mode: 'fast' })) say('New songs are made Fast now.');
+};
 async function remake(s, mode) {
   if (window.opensing?.models && modesHere && !modesHere.includes(mode) && !getting) say(`Downloading what ${MODES[mode][0]} needs first. Settings shows how far it’s got.`, true);
   if (!(await getMode(mode))) return say(`${s.title} wasn’t made again. ${$('modeText').textContent}`, true);
@@ -1550,6 +1576,7 @@ function showSettings() {
   showAddons();
   $('bananaState').hidden = !state.set.banana;
   showModes();
+  showFast();
   $('remoteOn').checked = state.remote.on;
   $('remoteQr').hidden = !state.remote.on;
   const adminAt = `http://${joinAt}/admin`;
@@ -1606,7 +1633,7 @@ function showAddons() {
   $('secretHide').hidden = !secret;
   if (!inApp) $('addonsNote').textContent = 'Add and change add-ons in the OpenSing app.';
   // Signed out, out of date: an add-on that needs the host says so once each time OpenSing opens, at the bottom right.
-  const needy = inApp && !addonAsked && here.find((a) => !a.off && live[a.name]?.status?.attention?.text);
+  const needy = inApp && !addonAsked && !fastFirst() && here.find((a) => !a.off && live[a.name]?.status?.attention?.text);
   if (needy) {
     const l = live[needy.name], action = l.actions?.find((x) => x.name === l.status.attention.action);
     addonAsked = true;
@@ -1620,7 +1647,7 @@ function showAddons() {
   // A marketplace has a newer version of something installed: said once each time OpenSing opens. Nothing is
   // installed until the host says so on the add-on's row.
   const newer = here.filter((x) => x.source && markets.find((m) => m.source === x.source)?.addons.some((y) => y.name === x.name && y.version && y.version !== x.version));
-  if (inApp && !updatesTold && newer.length && $('addonToast').hidden) {
+  if (inApp && !updatesTold && newer.length && $('addonToast').hidden && !fastFirst()) {
     updatesTold = true;
     $('addonToastTitle').textContent = newer.length === 1 ? 'An add-on has an update' : `${newer.length} add-ons have updates`;
     $('addonToastText').textContent = `${newer.map((x) => x.title).join(', ')}. Nothing changes until you update ${newer.length === 1 ? 'it' : 'them'} in the Add-ons tab.`;
