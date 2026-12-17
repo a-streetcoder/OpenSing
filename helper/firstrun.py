@@ -48,10 +48,17 @@ FILES = [
     ("download_checks.json", ["https://raw.githubusercontent.com/TRvlvr/application_data/main/filelists/download_checks.json"],
      None, None, "the models list"),
 ]
-# MLX only makes Standard faster (#92), so a Mac it won't install on carries on without it: why is kept here, and it
-# isn't asked for again.
+# MLX only makes Standard faster (#92), so a Mac it won't install on carries on without it: why is kept here, and it's
+# tried again a day later (an update installed offline, a download that broke).
 NO_MLX = MODELS.parent / "mlx-not-installed.txt"
-PACKAGES = ["torch", "torchaudio", "audio_separator", "keyring", "sounddevice"] + ["mlx_audio_separator"] * (MLX and not NO_MLX.exists())
+MLX_RETRY = 24 * 3600
+
+
+def mlx_wanted(now=None):
+    return MLX and (not NO_MLX.exists() or (now or time.time()) - NO_MLX.stat().st_mtime > MLX_RETRY)
+
+
+PACKAGES = ["torch", "torchaudio", "audio_separator", "keyring", "sounddevice"] + ["mlx_audio_separator"] * mlx_wanted()
 
 
 def say(**update):
@@ -155,6 +162,8 @@ def install_packages():
             NO_MLX.write_text("Standard is made with PyTorch, because installing MLX failed:\n" + "\n".join(tail), encoding="utf-8")
         elif p.returncode:
             raise RuntimeError("Installing the packages failed:\n" + "\n".join(tail))
+        elif args[-1] == HERE / "requirements-mlx.txt":
+            NO_MLX.unlink(missing_ok=True)
 
 
 def download(urls, dest, size, sha256, report):
@@ -286,6 +295,17 @@ def check():
         finally:
             FILES = real
         assert not missing_packages(), "this computer has the packages"
+        global MLX, NO_MLX  # a failed MLX install is tried again a day later, and only on a Mac that can have it
+        kept = MLX, NO_MLX
+        try:
+            MLX, NO_MLX = True, tmp / "mlx-not-installed.txt"
+            assert mlx_wanted(), "never tried"
+            NO_MLX.write_text("failed")
+            assert not mlx_wanted() and mlx_wanted(time.time() + MLX_RETRY + 1), "a day later"
+            MLX = False
+            assert not mlx_wanted(time.time() + MLX_RETRY + 1), "not on Windows or an Intel Mac"
+        finally:
+            MLX, NO_MLX = kept
         print("All setup checks passed")
     finally:
         import shutil
