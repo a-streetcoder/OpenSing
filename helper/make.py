@@ -236,28 +236,39 @@ def chosen(mode):
     return here[0] if here else mode
 
 
+# Runs the MLX separator's command line, and stops it when the helper stops: quitting OpenSing ends only the helper.
+MLX_RUN = """import os, runpy, sys, threading, time
+parent = os.getppid()
+def watch():
+    while os.getppid() == parent:
+        time.sleep(2)
+    os._exit(1)
+threading.Thread(target=watch, daemon=True).start()
+sys.argv[0] = "mlx-audio-separator"
+runpy.run_module("mlx_audio_separator.utils.cli", run_name="__main__")"""
+
+
 def mlx(*args):
     """The MLX separator, in a process of its own, so a crash or its memory goes with it. Only our models folder: with
     every file there, it goes online for nothing. Raises with its last words."""
-    r = subprocess.run([sys.executable, "-m", "mlx_audio_separator.utils.cli", "--model_file_dir", str(MODELS),
-                        *map(str, args)], capture_output=True, text=True, encoding="utf-8", errors="replace")
+    r = subprocess.run([sys.executable, "-c", MLX_RUN, "--model_file_dir", str(MODELS), *map(str, args)],
+                       capture_output=True, text=True, encoding="utf-8", errors="replace")
     if r.returncode:
         raise RuntimeError((r.stderr or r.stdout).strip()[-500:] or f"stopped with code {r.returncode}")
 
 
 def mlx_models(wav, folder, progress):
     """two_models for Standard, with MLX. Each model is converted to MLX's format once, the first time it's used."""
+    import numpy as np
+    import soundfile as sf
+    mix = sf.info(str(wav))
     _separator.update(name=None, sep=None)  # PyTorch's model would only take memory from it
     free_gpu()
     for model, text in ((VOCALS, "Separating all the voices"), (KARAOKE, "Separating the lead vocal")):
         converted = (MODELS / model).with_suffix(".safetensors")
         if not converted.is_file():
             progress("Getting the models ready for this Mac. Only the first time")
-            try:
-                mlx("-m", model, "--preconvert_only", "--save_converted_safetensors")
-            except Exception:
-                converted.unlink(missing_ok=True)  # it may have stopped halfway through writing it
-                raise
+            mlx("-m", model, "--preconvert_only", "--save_converted_safetensors")
         progress(text)
         out = folder / "mlx"
         mlx(wav, "-m", model, "--output_dir", out, "--output_format", "WAV", "--single_stem", "Vocals",
@@ -265,6 +276,9 @@ def mlx_models(wav, folder, progress):
         found = list(out.glob("*.wav"))
         if len(found) != 1:
             raise RuntimeError(f"it wrote {len(found)} vocal tracks")
+        out_audio, rate = sf.read(found[0], dtype="float32")
+        if rate != mix.samplerate or abs(len(out_audio) - mix.frames) > rate // 10 or not np.isfinite(out_audio).all():
+            raise RuntimeError("its vocal track came back at the wrong rate or length, or broken")
         found[0].replace(folder / ("voices.wav" if model == VOCALS else "lead.wav"))
 
 
@@ -275,6 +289,8 @@ def two_models(wav, folder, progress, mode="standard", duet=False):
             return mlx_models(wav, folder, progress)
         except Exception as e:  # the whole song again, so its tracks come from one kind of separation
             logging.warning("The Apple-chip separation failed, so this song is made with PyTorch: %s", e)
+            for model in (VOCALS, KARAOKE):  # converted again next time, in seconds, in case one is broken
+                (MODELS / model).with_suffix(".safetensors").unlink(missing_ok=True)
     use = settings(mode, duet)
     progress("Separating all the voices")
     model, overlap, fade = use["voices"]
