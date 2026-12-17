@@ -1,0 +1,17 @@
+# Standard on a Mac with Apple silicon, macOS 14 or newer (#92): the MLX port of audio-separator, read before pinning.
+# Installed after requirements-mac.txt, with --no-deps: its other needs (numpy, PyYAML, requests, tqdm, packaging, and
+# torch to convert the models once) are there. mlx-audio-io ships compiled code we couldn't read, so any song MLX
+# fails on is made with PyTorch. Hashes for Python 3.13, the app's.
+mlx-audio-separator==0.1.20 --hash=sha256:a9a496107fa07e943116ab035875b81fc50f44ad1873c116f066440088d00324
+mlx-spectro==0.9.10 --hash=sha256:4c15f0a652a6dbd8012c619245bcccd4995ecfca1e8f8fbcc2b03f2ba68f507c
+mlx-audio-io==1.3.24 --hash=sha256:754bedf1b033c0e1973df68634bec996675c189528fc35e1c4bbf9acf2ff6e95
+mlx==0.32.5 \
+    --hash=sha256:4e073e8a5668bb957dbee82a571e7c8379bcd75f0a24a986228d661ab90bcd05 \
+    --hash=sha256:b7e459563ee0b76593e359656978115a78a871d33e0fae28398652a34ec2c336 \
+    --hash=sha256:3796189c8f94b1bc4380ded80ea4edafb595ee76d54ee72710037fa0888c83ca \
+    --hash=sha256:5d7269c4472c5c784a979e0a9cbf7fa15727c959cf5dde279aa9cb999e80134b
+mlx-metal==0.32.5 \
+    --hash=sha256:c662c3543b9c5da2cbe121269cdf099d14447a48dac2d4d3e96965df3629c787 \
+    --hash=sha256:4d1803083d1d04092ebb0fdbc1e204bbc6c4c1ddce3732a2409b33ff3b04e26c \
+    --hash=sha256:b63657c86bcdce634536717b2415464da7b944ef09134cb96e90b3dc8ad043eb \
+    --hash=sha256:4dc95a2960b5431ceb8f6a1bd7621449c09b71c43a4b864c92dbbf7ec8e01570

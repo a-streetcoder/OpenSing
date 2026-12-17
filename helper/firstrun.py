@@ -17,7 +17,7 @@ import sys
 import time
 from pathlib import Path
 
-from make import HERE, KARAOKE, LIGHT, MODELS, MODES, UNMIXX, UNMIXX_FILES, VOCALS, VOICEPRINT
+from make import HERE, KARAOKE, LIGHT, MLX, MODELS, MODES, UNMIXX, UNMIXX_FILES, VOCALS, VOICEPRINT
 
 MIRROR = "https://github.com/nomadkaraoke/python-audio-separator/releases/download/model-configs/"
 UVR = "https://github.com/TRvlvr/model_repo/releases/download/all_public_uvr_models/"
@@ -48,7 +48,7 @@ FILES = [
     ("download_checks.json", ["https://raw.githubusercontent.com/TRvlvr/application_data/main/filelists/download_checks.json"],
      None, None, "the models list"),
 ]
-PACKAGES = ["torch", "torchaudio", "audio_separator", "keyring", "sounddevice"]
+PACKAGES = ["torch", "torchaudio", "audio_separator", "keyring", "sounddevice"] + ["mlx_audio_separator"] * MLX
 
 
 def say(**update):
@@ -133,6 +133,8 @@ def install_packages():
     runs = [["-r", HERE / ("requirements-mac.txt" if mac else "requirements.txt")]]
     if mac:
         runs.append(["--no-deps", "audio-separator==0.49.0"])
+    if MLX:
+        runs.append(["--no-deps", "--require-hashes", "-r", HERE / "requirements-mlx.txt"])
     for args in runs:
         p = subprocess.Popen([sys.executable, "-m", "pip", "install", "--progress-bar", "raw", "--disable-pip-version-check",
                               *map(str, args)], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8")
