@@ -63,7 +63,14 @@ def setup(opensing):
     opensing.on("song_ended", ended)
     opensing.on("party_started", new_party)
     # Each start begins with the reactions on, and the host card's switch says so.
-    opensing.on("ready", lambda: (opensing.now_buttons_on(True), opensing.show("switch", "on")))
+    def start_on():
+        opensing.now_buttons_on(True)
+        opensing.show("host", "")
+        try:
+            opensing.show("switch", "on")
+        except opensing.Problem:
+            pass   # an OpenSing before 0.2.7 shows two buttons instead
+    opensing.on("ready", start_on)
 
     # --- For the host during the party (Live tab, and their phone).
     def switch(on):

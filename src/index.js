@@ -42,7 +42,7 @@ const addons = (all) => {
 // What add-ons put on the guests' phones (helper/addons.py: opensing.guest_card): a title, a note, a few fields and
 // buttons each. Only text gets through, and little of it.
 const guestCards = (cards) => (Array.isArray(cards) ? cards : []).slice(0, 4).filter((c) => /^[a-z0-9][a-z0-9-]{0,39}$/.test(c?.id)).map((c) => ({
-  id: c.id, title: clean(c.title, 40) || c.id, note: clean(c.note, 300),
+  id: c.id, title: clean(c.title, 40) || c.id, note: clean(c.note, 300), ...(['on', 'off'].includes(c.on) && { on: c.on }), // on: a host card's switch, as its add-on last said
   fields: (Array.isArray(c.fields) ? c.fields : []).slice(0, 6).filter((f) => /^[a-z0-9_-]{1,30}$/i.test(f?.name)).map((f) => ({
     name: f.name, label: clean(f.label, 60) || f.name, placeholder: clean(f.placeholder, 60), kind: f.kind === 'choice' ? 'choice' : 'text',
     options: (Array.isArray(f.options) ? f.options : []).slice(0, 12).map((o) => clean(typeof o === 'string' ? o : o?.value, 60)).filter(Boolean) })),
@@ -320,7 +320,7 @@ export class Party extends DurableObject {
         msg.machine = this.helper() && this.who(this.helper()).machine;
         msg.version = VERSION;
         const machine = helper ? this.who(this.helper()).machine : null;
-        msg.hostCards = (machine?.host ?? []).map((c) => ({ ...c, shown: this.s.shown?.host?.[c.id] ?? '', on: this.s.shown?.switch?.[c.id] })); // add-ons' cards for the host, a switch on the side its add-on said
+        msg.hostCards = (machine?.host ?? []).map((c) => ({ ...c, shown: this.s.shown?.host?.[c.id] ?? '', on: this.s.shown?.switch?.[c.id] ?? c.on })); // add-ons' cards for the host, a switch on the side its add-on said
         msg.hostButtons = machine?.hostButtons ?? [];
         msg.cardWords = this.s.shown?.card ?? {}; // words an add-on put on its own row in the Add-ons tab
         msg.look = this.s.look ?? null; // which add-on's look the TV wears, and why it was taken off if it was
@@ -489,6 +489,9 @@ export class Party extends DurableObject {
       // Words an add-on is showing stay only while that add-on is there.
       if (this.s.join && !Object.hasOwn(this.machine.addons, this.s.join.addon)) this.s.join = null; // its way in went with it
       for (const where of Object.values(this.s.shown ?? {})) for (const addon of Object.keys(where)) if (!Object.hasOwn(this.machine.addons, addon)) delete where[addon];
+      // The hello says where each switch and each add-on's buttons on the song stand now: it wins over the last helper's.
+      if (this.s.shown) delete this.s.shown.switch;
+      for (const b of Array.isArray(m.now) ? m.now : []) if (this.machine.now.some((x) => x.id === b.id) && typeof b.on === 'boolean') this.s.nowOff = { ...this.s.nowOff, [b.id]: !b.on };
       // Colours add-ons bring are kept for good, in the order they came: singers and songs remember a colour by its
       // place in the list, so one mustn't move or go when its add-on does.
       const hex = (v) => typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v);
@@ -828,7 +831,7 @@ export class Party extends DurableObject {
       // Closed requests would keep everyone out of the new session, so they open again.
       if (s.set.requests === 'closed') s.set.requests = 'open';
       Object.assign(s, { session: { code, started: Date.now() }, current: null, queue: [], pending: [], singers: {}, history: [], playing: false, rest: null,
-        labels: {}, shown: {}, started: null }); // what add-ons were showing belonged to the last party
+        labels: {}, shown: s.shown?.switch ? { switch: s.shown.switch } : {}, started: null }); // what add-ons were showing belonged to the last party; their switches stay as they are
       this.tell('party_started', {}); // so add-ons can start afresh too: scores, votes
       s.take++;
       // Phones from the last session must not add to this one. 4003 tells them to ask for the new code.
