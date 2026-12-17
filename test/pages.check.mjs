@@ -966,9 +966,14 @@ try {
   await inApp.cdp('Emulation.setUserAgentOverride', { userAgent: 'Mozilla/5.0 Chrome/140 Electron/45' });
   await inApp.cdp('Page.addScriptToEvaluateOnNewDocument', { source: `(() => {
     const nothing = () => {}, ok = async () => ({ ok: true }), calls = [];
+    window.modelsHere = ['standard'];
     const did = (what) => async (...args) => { calls.push([what, ...args]); return { ok: true, text: 'Saved.' }; };
     window.opensing = { calls, chrome: false, restart: nothing, answer: nothing, playing: nothing, close: nothing, onClose: nothing, onConfirm: nothing,
       chooseFolder: async () => null, dismissWhatsNew: did('dismissWhatsNew'),
+      // Models: Standard's are here. A download says how far it is, then waits for the check's finishGet(true or false).
+      models: { status: async () => window.modelsHere, onProgress: (f) => { window.modelsSay = f; },
+        get: (mode) => new Promise((r) => { calls.push(['models', mode]); setTimeout(() => window.modelsSay({ mode, text: 'Downloading the lighter vocals model', done: 456e6, total: 913e6 }));
+          window.finishGet = (ok) => { if (ok) window.modelsHere = [...window.modelsHere, 'fast', 'ultra']; r(ok ? { ok: true } : { ok: false, error: 'Couldn’t download it.' }); }; }) },
       whatsNew: async () => ({ version: '0.3.1', notes: [{ version: '0.3.1', lines: ['One thing.'] }, { version: '0.3.0', lines: ['Two.', 'Three.'] }] }),
       addons: { run: did('run'), install: did('install'), remove: did('remove'), turn: did('turn'), folder: did('folder'), addMarket: did('addMarket'), removeMarket: did('removeMarket'),
         list: async () => ({
@@ -988,6 +993,44 @@ try {
   await inApp.shot('admin-whats-new');
   await inApp.click(`document.getElementById('whatsNewOk')`);
   await inApp.until(`document.getElementById('whatsNew').hidden && window.opensing.calls.some((c) => c[0] === 'dismissWhatsNew')`);
+  // How songs are made (#94). A new party makes them Fast; Standard's models are here, so choosing it needs no download.
+  // A way whose model isn't here says what it downloads.
+  await inApp.click(`document.getElementById('gear')`);
+  const modes = () => inApp.js(`[...document.querySelectorAll('#modes button')].map((b) => [b.innerText.replace(/\\s+/g, ' ').trim(), b.getAttribute('aria-pressed'), b.disabled])`);
+  await inApp.until(`document.querySelector('#modes [data-mode=fast] small').textContent.includes('Downloads')`);
+  assert.equal((await modes())[1][1], 'true', 'Fast for a new party');
+  await inApp.click(`document.querySelector('#modes [data-mode=standard]')`);
+  await inApp.until(`document.querySelector('#modes [data-mode=standard]').getAttribute('aria-pressed') === 'true'`);
+  assert.ok(!(await inApp.js(`window.opensing.calls.some((c) => c[0] === 'models')`)), 'nothing to download');
+  assert.deepEqual(await modes(), [['Standard Today’s quality', 'true', false], ['Fast About half the time. Downloads 913 MB first', 'false', false],
+    ['Ultra fast (beta) About a quarter of the time, a little lower quality. Downloads 913 MB first', 'false', false]]);
+  // Choosing Fast downloads it first, in the first run's look; a failed download leaves Standard.
+  await inApp.click(`document.querySelector('#modes [data-mode=fast]')`);
+  await inApp.until(`!document.getElementById('modeGet').hidden && document.getElementById('modeAmount').textContent === '456 MB of 913 MB'`);
+  assert.equal(await inApp.text('modeStep'), 'Downloading the lighter vocals model');
+  assert.ok((await modes()).every((m) => m[2]), 'no other choice meanwhile');
+  await inApp.shot('admin-mode-download');
+  await inApp.js(`window.finishGet(false); 1`);
+  await inApp.until(`document.getElementById('modeGet').hidden && document.getElementById('modeText').textContent.startsWith('Couldn’t download it.')`);
+  assert.equal((await modes())[0][1], 'true', 'still Standard');
+  await inApp.click(`document.querySelector('#modes [data-mode=fast]')`);
+  await inApp.until(`window.finishGet && !document.getElementById('modeGet').hidden`);
+  await inApp.js(`window.finishGet(true); 1`);
+  await inApp.until(`document.querySelector('#modes [data-mode=fast]').getAttribute('aria-pressed') === 'true'`);
+  assert.equal((await modes())[2][0], 'Ultra fast (beta) About a quarter of the time, a little lower quality', 'its model is here now too');
+  await inApp.shot('admin-modes');
+  // Make again asks how, with the way the song was made marked: here songs made before modes, so "old version".
+  await inApp.click(`document.getElementById('settingsDone')`);
+  await tab(inApp, 'songs');
+  await inApp.until(`document.querySelector('#songs li.song [aria-haspopup=menu]')`);
+  await inApp.click(`document.querySelector('#songs li.song [aria-haspopup=menu]')`);
+  await inApp.until(`document.getElementById('remakeMenu').matches(':popover-open')`);
+  assert.deepEqual(await inApp.js(`[...document.getElementById('remakeMenu').children].map((x) => [x.textContent, x.getAttribute('aria-checked')])`),
+    [['Standard', 'false'], ['Fast', 'false'], ['Ultra fast', 'false'], ['old version', null]]);
+  await inApp.shot('admin-make-again');
+  await inApp.click(`[...document.querySelectorAll('#remakeMenu button')].find((b) => b.textContent === 'Ultra fast')`);
+  await inApp.until(`document.getElementById('status').textContent.includes('will be made again (Ultra fast)')`);
+  assert.ok(!(await inApp.js(`document.getElementById('remakeMenu').matches(':popover-open')`)), 'the menu closes');
   await inApp.click(`document.getElementById('tab-addons')`);
   await inApp.until(`document.querySelectorAll('#addonList details.addon').length === 3`);
   const words = (find) => inApp.js(`${find}.innerText`).then((t) => t.split(/\s+/).join(' '));

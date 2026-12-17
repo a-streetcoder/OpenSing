@@ -29,8 +29,10 @@ const MAX_HISTORY = 50; // songs sung, skipped or removed, newest first
 // gap is the break between songs in seconds, when they start automatically. screenDelay shows the words on TV pages
 // that much later or earlier, in ms, for a TV that shows the picture late, like a Chromecast.
 const RANGES = { lead: [0, 100], lead1: [0, 100], lead2: [0, 100], bvox: [0, 100], volume: [0, 100], sync: [-500, 500], gap: [0, 600], screenDelay: [0, 3000] };
-const CHOICES = { requests: ['open', 'ask', 'closed'], auto: [true, false], hold: [true, false], out: ['computer', 'tv'], maker: ['computer'], banana: [true, false] };
-const DEFAULTS = { lead: 15, lead1: 15, lead2: 15, bvox: 100, volume: 100, sync: 0, gap: 60, screenDelay: 0, requests: 'open', auto: true, hold: false, out: 'computer', maker: 'computer', folder: '', banana: false };
+// How songs are made (helper/make.py MODES, #94): the default for every new song. Fast for a new install.
+const MODES = ['standard', 'fast', 'ultra'];
+const CHOICES = { requests: ['open', 'ask', 'closed'], auto: [true, false], hold: [true, false], out: ['computer', 'tv'], maker: ['computer'], banana: [true, false], mode: MODES };
+const DEFAULTS = { lead: 15, lead1: 15, lead2: 15, bvox: 100, volume: 100, sync: 0, gap: 60, screenDelay: 0, requests: 'open', auto: true, hold: false, out: 'computer', maker: 'computer', folder: '', banana: false, mode: 'fast' };
 // OpenSing turns the host's own audio files into karaoke songs. Searching elsewhere (the banana) is a secret: hidden
 // everywhere until the host unlocks it in Settings, and only there if the helper has the add-on.
 const PHASES = ['locked', 'idle', 'loading', 'playing', 'paused', 'error'];
@@ -126,7 +128,12 @@ export default {
         try { stats = JSON.parse(text); } catch { /* none */ }
         const old = !!now && !['cdg', 'video'].includes(r.lyrics) && !(stats.maker >= now) && !(stats.maker === undefined && stats.models);
         const duet = stats.duet === true; // make.py's checks: the singers were told apart
-        return full ? { ...r, made_at, stats, old, ...(duet && { duet }) } : { ...r, ...(old && { old }), ...(duet && { duet }) };
+        // How it was made (#94): its mode, or 'old' if it was made before modes. None for a karaoke file or video, or a
+        // song an add-on separated (no models of ours). Only with its models: prototype songs had a mode of another kind.
+        const mode = ['cdg', 'video'].includes(r.lyrics) || stats.models?.length === 0 ? undefined
+          : MODES.includes(stats.mode) && Array.isArray(stats.models) ? stats.mode : 'old';
+        return full ? { ...r, made_at, stats, old, ...(duet && { duet }), ...(mode && { mode }) }
+          : { ...r, ...(old && { old }), ...(duet && { duet }), ...(mode && { mode }) };
       }));
     }
 
@@ -163,7 +170,7 @@ export default {
 };
 
 // Seconds spent so far, not a time of day, because the pages' clocks can be wrong.
-const jobView = (job) => job && { stage: job.stage, step: job.step, error: job.error, here: job.here, duet: job.duet, took: job.stage === 'working' && job.started ? (Date.now() - job.started) / 1000 : undefined };
+const jobView = (job) => job && { stage: job.stage, step: job.step, error: job.error, here: job.here, duet: job.duet, mode: job.mode, took: job.stage === 'working' && job.started ? (Date.now() - job.started) / 1000 : undefined };
 
 export class Party extends DurableObject {
   constructor(ctx, env) {
@@ -176,7 +183,8 @@ export class Party extends DurableObject {
       seq: 0, current: null, queue: [], singers: {}, jobs: {}, pending: [], wishes: [], playing: false, take: 0, rest: null,
       ...ctx.storage.kv.get('state'),
     };
-    this.s.set = { ...DEFAULTS, ...this.s.set };
+    // A party from before modes keeps Standard, the models it has, until the host chooses (the update notice, #95).
+    this.s.set = { ...DEFAULTS, ...(this.s.set && { mode: 'standard' }), ...this.s.set };
     this.s.history ??= [];
     // The session guests join with its code. When requests are closed, only guests who have already joined get back in.
     this.s.session ??= { code: newCode(), started: Date.now() };
@@ -378,6 +386,7 @@ export class Party extends DurableObject {
         upload: !!jobs[next.song].upload,
         remake: !!jobs[next.song].remake,
         ...(typeof jobs[next.song].duet === 'boolean' && { duet: jobs[next.song].duet }),
+        mode: jobs[next.song].mode ?? set.mode, // the one chosen for a Make again, else the host's default
         folder: set.folder, // a song from the music folder is made from its file there
         where,
       });
@@ -943,15 +952,17 @@ export class Party extends DurableObject {
       // What the host chose last time, duet or single singer, holds until they choose again. A duet this computer
       // found by itself isn't a choice: it is looked for again.
       const duet = typeof m.duet === 'boolean' ? m.duet : was.forced_duet;
+      // The way chosen in its Make again menu. Duet or single singer keeps the way it was made, if it has one.
+      const mode = [m.mode, was.mode].find((x) => MODES.includes(x));
       s.wishes = [...s.wishes.filter((w) => w.song !== m.id), { song: m.id, title: row.title, artist: row.artist }];
-      s.jobs[m.id] = { stage: 'waiting', remake: true, ...(typeof duet === 'boolean' && { duet }) };
+      s.jobs[m.id] = { stage: 'waiting', remake: true, ...(typeof duet === 'boolean' && { duet }), ...(mode && { mode }) };
       this.commit();
     } else if (m.type === 'retry' && Object.hasOwn(s.jobs, m.id) && s.jobs[m.id].stage === 'failed') {
       // maker: Try again, somewhere an add-on makes songs. A Make again is tried again as one, from what was saved,
       // unless the host uploads its audio instead.
       // The host's choice of duet or not is kept too.
-      const { remake, duet } = s.jobs[m.id];
-      s.jobs[m.id] = { stage: 'waiting', upload: !!m.upload, ...(remake && !m.upload && { remake: true }), ...(typeof duet === 'boolean' && { duet }), ...(typeof m.maker === 'string' && { maker: clean(m.maker, 40) }) };
+      const { remake, duet, mode } = s.jobs[m.id];
+      s.jobs[m.id] = { stage: 'waiting', upload: !!m.upload, ...(remake && !m.upload && { remake: true }), ...(typeof duet === 'boolean' && { duet }), ...(mode && { mode }), ...(typeof m.maker === 'string' && { maker: clean(m.maker, 40) }) };
       this.commit();
     }
   }
@@ -1096,7 +1107,7 @@ export class Party extends DurableObject {
     if (m.type === 'progress' && job) {
       job.step = clean(m.step, 60);
     } else if (m.type === 'failed' && job) {
-      this.s.jobs[m.id] = { stage: 'failed', error: clean(m.error, 200), ...(job.remake && { remake: true }), ...(typeof job.duet === 'boolean' && { duet: job.duet }), ...(m.here === true && { here: true }) };
+      this.s.jobs[m.id] = { stage: 'failed', error: clean(m.error, 200), ...(job.remake && { remake: true }), ...(typeof job.duet === 'boolean' && { duet: job.duet }), ...(job.mode && { mode: job.mode }), ...(m.here === true && { here: true }) };
     } else if (m.type === 'done') {
       const title = clean(m.title, 150);
       const artist = clean(m.artist, 100);
