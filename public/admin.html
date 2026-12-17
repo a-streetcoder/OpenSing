@@ -766,7 +766,7 @@
     <h2 id="duetLinesTitle">Duet line voices</h2>
     <p id="duetLinesSong" class="note"></p>
     <div id="duetLinesList"></div>
-    <p id="duetLinesErr" class="note" hidden></p>
+    <p id="duetLinesErr" class="note" role="alert" hidden></p>
     <div class="row"><button type="button" id="duetLinesCancel" class="cancel">Cancel</button><button type="submit" id="duetLinesSave" class="primary">Save</button></div>
   </form>
 </dialog>
@@ -1357,18 +1357,20 @@ async function openDuetLines(s) {
   }
 }
 $('duetLinesCancel').onclick = () => $('duetLinesDlg').close();
-$('duetLinesDlg').addEventListener('close', () => { duetLinesSaving = false; duetLinesSongId = ''; duetLinesReq++; });
+$('duetLinesDlg').addEventListener('close', () => { duetLinesSaving = false; $('duetLinesList').inert = false; duetLinesSongId = ''; duetLinesReq++; });
 $('duetLinesForm').onsubmit = (e) => {
   e.preventDefault();
   if (duetLinesSaving || !duetLinesSongId || !duetLineWho.length) return;
   const changes = duetLineWho.flatMap((who, i) => (who !== duetLineInitial[i] ? [{ i, who }] : []));
   if (!changes.length) { $('duetLinesDlg').close(); return; }
   duetLinesSaving = true;
+  $('duetLinesList').inert = true; // a change made now would be lost when the answer closes the dialog
   $('duetLinesSave').disabled = true;
   $('duetLinesSave').textContent = 'Saving…';
   $('duetLinesErr').hidden = true;
   if (!send({ type: 'setLineVoices', id: duetLinesSongId, etag: duetLinesEtag, changes, seq: ++duetLinesSaveSeq })) {
     duetLinesSaving = false;
+    $('duetLinesList').inert = false;
     $('duetLinesSave').disabled = false;
     $('duetLinesSave').textContent = 'Save';
     $('duetLinesErr').textContent = 'Not connected. Try again.';
@@ -2222,6 +2224,7 @@ function receive(m) {
   else if (m.type === 'catalogue') loadSongs();
   else if (m.type === 'lineVoicesSaved' && duetLinesSaving && m.id === duetLinesSongId && (m.seq === undefined || m.seq === duetLinesSaveSeq)) {
     duetLinesSaving = false;
+    $('duetLinesList').inert = false;
     $('duetLinesSave').disabled = false;
     $('duetLinesSave').textContent = 'Save';
     if (m.ok === false) {
@@ -2229,7 +2232,7 @@ function receive(m) {
       $('duetLinesErr').hidden = false;
     } else {
       $('duetLinesDlg').close();
-      say('Updated duet line voices.');
+      say('Updated duet line voices. The TV shows them the next time the song plays.');
     }
   }
   else if (m.type === 'extra') say(m.text); // an add-on's answer to a button the host pressed
@@ -2624,6 +2627,7 @@ refused = unlock($('unlock'), key, () => {
       endSearch();
       if (duetLinesSaving) {
         duetLinesSaving = false;
+        $('duetLinesList').inert = false;
         $('duetLinesSave').disabled = false;
         $('duetLinesSave').textContent = 'Save';
         $('duetLinesErr').textContent = 'Connection lost. Try again.';

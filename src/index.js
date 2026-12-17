@@ -184,7 +184,7 @@ export class Party extends DurableObject {
     // take goes up each time a song should start from the beginning, so the TV knows when to load it.
     // rest: the current song hasn't started yet. It starts at { until }, or when the host says if that's null.
     this.s = {
-      seq: 0, current: null, queue: [], singers: {}, jobs: {}, pending: [], wishes: [], playing: false, take: 0, lyricsRev: 0, rest: null,
+      seq: 0, current: null, queue: [], singers: {}, jobs: {}, pending: [], wishes: [], playing: false, take: 0, rest: null,
       ...ctx.storage.kv.get('state'),
     };
     // A party from before modes keeps Standard, the models it has, until the host chooses: admin tells it once that
@@ -324,7 +324,7 @@ export class Party extends DurableObject {
         msg.queueButtons = (helper && this.who(this.helper()).machine?.queue) || []; // a button on each song in the queue
         msg.news = Object.values(this.s.shown?.guests ?? {}); // a line from each add-on that has something to tell everyone
         msg.requestFields = (helper && this.who(this.helper()).machine?.request) || []; // more to fill in with a request
-      } else Object.assign(msg, { set, playing, take, lyricsRev: this.s.lyricsRev ?? 0, session: this.s.session, lookStamp: this.s.lookStamp ?? 0, join: this.s.join?.url ?? '', joinShown: this.s.join?.shown ?? '', tvBox: Object.values(this.s.shown?.tv ?? {}) });
+      } else Object.assign(msg, { set, playing, take, session: this.s.session, lookStamp: this.s.lookStamp ?? 0, join: this.s.join?.url ?? '', joinShown: this.s.join?.shown ?? '', tvBox: Object.values(this.s.shown?.tv ?? {}) });
       if (role === 'admin') {
         msg.pending = pending.map((q) => this.view(q));
         msg.wishes = wishes.map((w) => ({ ...w, job: jobView(jobs[w.song]) }));
@@ -991,10 +991,6 @@ export class Party extends DurableObject {
         httpMetadata: { contentType: 'application/json' },
       });
       if (!saved) return refuse('Lyrics changed while saving. Reopen and try again.');
-      if (s.current?.song === m.id) {
-        s.lyricsRev = (s.lyricsRev ?? 0) + 1;
-        this.commit();
-      }
       this.send(ws, { type: 'lineVoicesSaved', id: m.id, ok: true, ...(Number.isInteger(m.seq) && { seq: m.seq }) });
     } else if (m.type === 'retry' && Object.hasOwn(s.jobs, m.id) && s.jobs[m.id].stage === 'failed') {
       // maker: Try again, somewhere an add-on makes songs. A Make again is tried again as one, from what was saved,
@@ -1174,7 +1170,6 @@ export class Party extends DurableObject {
       delete this.s.jobs[m.id];
       this.s.wishes = this.s.wishes.filter((w) => w.song !== m.id);
       for (const q of [...this.s.queue, this.s.current]) if (q?.song === m.id) Object.assign(q, { title, artist });
-      if (this.s.current?.song === m.id) this.s.lyricsRev = (this.s.lyricsRev ?? 0) + 1;
       for (const w of [...this.byRole('guest'), ...this.byRole('admin')]) this.send(w, { type: 'catalogue' });
       this.resume();
     } else return;
