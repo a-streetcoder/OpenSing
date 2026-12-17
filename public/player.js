@@ -11,7 +11,7 @@ export function soundPlayer(key, changed) {
   let myTake = null; // the take this page has loaded
   let ended = false; // this take has finished, but the server may not know yet
   let fading = false; // true while ending early with a fade-out
-  let problem = '', reported = false, parts = [], duet = false, bvox = false, splitDuet = false, gap = null, posTimer = null, pendingOffset = null, pendingSeek = null;
+  let problem = '', reported = false, parts = [], duet = false, bvox = false, splitDuet = false, gap = null, posTimer = null, pendingOffset = null;
   const on = () => phase === 'playing' || phase === 'paused';
 
   // The time being heard. Chrome's audio clock moves in small jumps, so follow the smooth system clock
@@ -112,7 +112,6 @@ export function soundPlayer(key, changed) {
   async function playCurrent(initialOffset = 0) {
     const cur = state.current, mine = ++loading;
     myTake = state.take;
-    pendingSeek = null;
     ended = false;
     fading = false;
     loadedBuffers = null;
@@ -139,15 +138,13 @@ export function soundPlayer(key, changed) {
       length = backing.duration;
       bvox = !!backingVocals;
       loadedBuffers = { backing, lead, backingVocals, lead1, lead2 };
-      const targetOffset = pendingSeek !== null ? pendingSeek : initialOffset;
-      pendingSeek = null;
       if (!state.playing) {
-        pendingOffset = Math.min(Math.max(0, targetOffset), Math.max(0, length - 0.15));
+        pendingOffset = Math.min(Math.max(0, initialOffset), Math.max(0, length - 0.15));
         await ac.suspend();
         if (mine !== loading) return;
         setPhase('paused');
       } else {
-        startSources(targetOffset);
+        startSources(initialOffset);
         setPhase('playing');
       }
       follow(); // it may have been paused or resumed while loading
@@ -173,7 +170,6 @@ export function soundPlayer(key, changed) {
     if (!ac || phase === 'moved' || !state) return;
     if (!state.current || state.take !== myTake) {
       pendingOffset = null;
-      pendingSeek = null;
       silence();
       loading++; // drops a song that's still loading
       if (state.current && (state.playing || (state.resumePos ?? 0) > 0)) return playCurrent(state.resumePos || 0);
@@ -201,7 +197,6 @@ export function soundPlayer(key, changed) {
   function receive(m) {
     if (m.type === 'fade' && m.take === myTake) return fadeOut();
     if (m.type === 'seek' && m.take === myTake && !fading && Number.isFinite(m.pos)) {
-      if (!loadedBuffers && phase === 'loading') { pendingSeek = Math.max(0, m.pos); return; }
       if (loadedBuffers && on()) {
         if (phase === 'paused') pendingOffset = Math.min(Math.max(0, m.pos), Math.max(0, length - 0.15));
         else startSources(m.pos);
@@ -223,7 +218,6 @@ export function soundPlayer(key, changed) {
     posTimer = null;
     removeEventListener('pagehide', onUnload);
     pendingOffset = null;
-    pendingSeek = null;
     silence();
     loading++;
     myTake = null;
@@ -276,7 +270,6 @@ export function soundPlayer(key, changed) {
     posTimer = null;
     removeEventListener('pagehide', onUnload);
     pendingOffset = null;
-    pendingSeek = null;
     silence();
     loading++;
     myTake = null;

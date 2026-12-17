@@ -785,6 +785,7 @@ export class Party extends DurableObject {
   pauseOnLaunch() {
     if (this.s.current) {
       this.s.playing = false;
+      this.s.started = null; // add-ons started again with the app: they hear song_started when it carries on
       this.s.take++;
       this.lastPos = null;
       if (this.s.rest?.until) {
@@ -848,7 +849,8 @@ export class Party extends DurableObject {
       ws.serializeAttachment({ ...me, player });
       if (this.s.current && m.take === this.s.take && (m.phase === 'playing' || m.phase === 'paused')) {
         this.lastPos = { take: m.take, pos: Math.max(0, player.pos) };
-        if (m.phase === 'paused') this.savePos(player.pos, wasPhase !== 'paused' ? { flush: true } : { trailing: true });
+        // Every measured position counts, in arrival order, so an older heartbeat can't undo a seek it answers.
+        this.savePos(player.pos, m.phase !== 'paused' ? {} : wasPhase !== 'paused' ? { flush: true } : { trailing: true });
       }
       this.broadcast();
     } else if (m.type === 'pos' && this.s.current && m.take === this.s.take && Number.isFinite(m.pos)) {
@@ -922,7 +924,7 @@ export class Party extends DurableObject {
       s.take++;
       this.lastPos = null;
       this.commit();
-    } else if (m.type === 'seek' && s.current && m.take === s.take && Number.isFinite(m.pos)) {
+    } else if (m.type === 'seek' && s.current && !s.rest && m.take === s.take && Number.isFinite(m.pos)) { // no seeking into a song that hasn't started
       const pos = Math.max(0, m.pos);
       this.lastPos = { take: s.take, pos };
       this.savePos(pos, { trailing: true });
