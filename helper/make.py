@@ -224,7 +224,8 @@ def settings(mode, duet=False):
 def chosen(mode):
     """The mode a song is made in: the one asked for if its models are here, else Standard (the downloads, #93)."""
     mode = mode if mode in MODES else "standard"
-    return mode if (MODELS / MODES[mode][0]).is_file() else "standard"
+    model = MODES[mode][0]  # with its settings file: without it, the library would go and download it
+    return mode if (MODELS / model).is_file() and (MODELS / model).with_suffix(".yaml").is_file() else "standard"
 
 
 def two_models(wav, folder, progress, mode="standard", duet=False):
@@ -1284,6 +1285,8 @@ def check():
         (MODELS / VOCALS).touch()
         assert chosen("fast") == chosen("ultra") == chosen("best") == chosen(None) == "standard", "no light model here yet"
         (MODELS / LIGHT).touch()
+        assert chosen("fast") == "standard", "its settings file isn't here"
+        (MODELS / LIGHT).with_suffix(".yaml").touch()
         assert chosen("fast") == "fast" and chosen("ultra") == "ultra" and chosen("standard") == "standard"
     MODELS = kept
     # An add-on's separation step: only voices.wav, in mono, and the rest is worked out from it.
