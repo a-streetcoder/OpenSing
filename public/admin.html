@@ -107,6 +107,20 @@
   .meter i { display: block; height: 100%; width: 0; background: var(--gel); transition: width .15s linear; }
   #micsDevice { max-width: 420px; min-height: 40px; padding: 6px 8px; background: var(--pale); color: #000; border: 3px solid #000; font: inherit; font-weight: 600; }
   #controlsMenu button { min-height: 40px; }
+  /* How songs are made (#94): each way with what it costs, and its download in the first run's look. */
+  #modes { display: grid; gap: 8px; }
+  #modes button { display: grid; justify-items: start; gap: 2px; padding: 8px 12px; text-align: left; }
+  #modes small { font-weight: 600; font-size: .88rem; line-height: 1.3; }
+  #modeGet { display: grid; gap: 8px; }
+  #modeGet .track { position: relative; height: 18px; border: 3px solid #000; background: color-mix(in srgb, var(--pale) 18%, transparent); overflow: hidden; }
+  #modeFill { position: absolute; inset: 0 auto 0 0; width: 0; background: var(--gel); border-right: 3px solid #000; transition: width .3s; }
+  #modeAmount { font-variant-numeric: tabular-nums; }
+  /* Make again's menu, beside the song's icon: the ways, with the one it was made with marked. */
+  #remakeMenu { position: fixed; inset: auto; margin: 0; width: 200px; padding: 10px; background: var(--deep); color: var(--pale); border: 3px solid #000; box-shadow: 6px 6px 0 var(--pale); }
+  #remakeMenu:popover-open { display: grid; gap: 8px; }
+  #remakeMenu button { min-height: 38px; text-align: left; }
+  #remakeMenu :is([aria-checked="true"], .old)::before { content: "✓ "; }
+  #remakeMenu .old { margin: 0; padding: 4px 12px; color: var(--muted); font-weight: 700; }
   h1 { display: flex; align-items: center; gap: 12px; font: 750 1.05rem/1 var(--display); color: var(--muted); }
   #party { font-weight: 600; }
   #joinAt { font: 800 1.05rem/1 var(--display); color: var(--pale); }
@@ -485,6 +499,8 @@
   <div class="row"><button type="button" class="primary" id="whatsNewOk">Got it</button></div>
 </section>
 
+<div id="remakeMenu" popover role="menu" aria-label="Make again"></div>
+
 <!-- Controls: the windows the host can open. -->
 <div id="controlsMenu" popover>
   <button type="button" id="castTv" hidden>Cast to a TV</button>
@@ -649,6 +665,12 @@
       <div class="row" id="maker" role="group" aria-label="Where new songs are made"></div>
     </div>
     <p id="makerText" class="note"></p>
+    <div class="row" data-tip="How every new song is made on this computer. Make again on a song can choose another way">
+      <span>Make them</span>
+      <div id="modes" role="group" aria-label="How new songs are made"></div>
+    </div>
+    <div id="modeGet" hidden><p id="modeStep" role="status"></p><div class="track" aria-hidden="true"><span id="modeFill"></span></div><p class="note" id="modeAmount"></p></div>
+    <p id="modeText" class="note" aria-live="polite"></p>
   </div>
 
   <div class="card">
@@ -1106,7 +1128,71 @@ $('askCancel').onclick = () => $('ask').close();
 const lists = () => state?.lists ?? [];
 const own = () => lists().filter((l) => !l.id.startsWith('pack-')); // a pack's lists are its own: here only hidden from guests
 const edit = (op, id, more) => send({ type: 'list', op, id, ...more });
-const about = (s) => `${s.artist}, ${mins(s.duration)}${s.lyrics === 'check' ? ', check the timing' : s.lyrics === 'none' ? ', no lyrics' : s.lyrics === 'cdg' ? ', karaoke file (CD+G)' : s.lyrics === 'video' ? ', karaoke video' : ''}`;
+const about = (s) => `${s.artist}, ${mins(s.duration)}${s.lyrics === 'check' ? ', check the timing' : s.lyrics === 'none' ? ', no lyrics' : s.lyrics === 'cdg' ? ', karaoke file (CD+G)' : s.lyrics === 'video' ? ', karaoke video' : ''}${MODES[s.mode] ? `, ${MODES[s.mode][0]}` : ''}`;
+// How songs are made (#94, helper/make.py MODES): the name, what it costs, and the download its model needs (MB).
+const MODES = {
+  standard: ['Standard', 'Today’s quality', 639],
+  fast: ['Fast', 'About half the time', 913],
+  ultra: ['Ultra fast', 'About a quarter of the time, a little lower quality', 913],
+};
+let modesHere = null, getting = null; // the modes whose models are on this computer (known in the app); the one downloading
+// True once mode's models are here: downloaded first if they aren't. A failed download leaves songs made as before.
+async function getMode(mode) {
+  if (!window.opensing?.models) return true;
+  modesHere ??= await window.opensing.models.status(); // not known yet: asked now, so a click before it's known still downloads
+  if (!modesHere || modesHere.includes(mode)) return true; // unknown still: the helper uses a way that is here
+  if (getting) { $('modeText').textContent = 'Another download is running. Try again when it’s done.'; return false; }
+  getting = mode;
+  $('modeText').textContent = '';
+  showModes();
+  const r = await window.opensing.models.get(mode);
+  modesHere = (await window.opensing.models.status()) ?? modesHere;
+  getting = null;
+  if (!r?.ok) $('modeText').textContent = `${r?.error ?? 'The download stopped.'} Songs are still made the way they were. Choose it again to carry on where it stopped.`;
+  showModes();
+  return !!r?.ok;
+}
+function showModes() {
+  for (const b of $('modes').children) {
+    const [, what, size] = MODES[b.dataset.mode];
+    b.setAttribute('aria-pressed', b.dataset.mode === state?.set.mode);
+    b.disabled = !!getting;
+    b.querySelector('small').textContent = modesHere && !modesHere.includes(b.dataset.mode) ? `${what}. Downloads ${size} MB first` : what;
+  }
+  $('modeGet').hidden = !getting;
+  // An add-on's maker separates songs its own way.
+  const note = 'An add-on makes songs now. This is how they’re made when this computer makes them.';
+  const addon = state?.machine?.makers?.some((x) => x.id === state.set.maker && x.ready);
+  if (addon && !$('modeText').textContent) $('modeText').textContent = note;
+  else if (!addon && $('modeText').textContent === note) $('modeText').textContent = '';
+}
+async function remake(s, mode) {
+  if (window.opensing?.models && modesHere && !modesHere.includes(mode) && !getting) say(`Downloading what ${MODES[mode][0]} needs first. Settings shows how far it’s got.`, true);
+  if (!(await getMode(mode))) return say(`${s.title} wasn’t made again. ${$('modeText').textContent}`, true);
+  if (!send({ type: 'remake', id: s.id, mode })) return;
+  say(`${s.title} will be made again (${MODES[mode][0]}). It plays as it is until then.`);
+}
+// Make again always asks how: the ways, with the one the song was made with marked, or "old version" for one made before.
+function remakeMenu(s, from) {
+  const menu = $('remakeMenu');
+  menu.replaceChildren(...Object.entries(MODES).map(([mode, [name]]) => {
+    const b = button(name, () => { menu.hidePopover(); remake(s, mode); });
+    b.setAttribute('role', 'menuitemradio');
+    b.setAttribute('aria-checked', s.mode === mode);
+    return b;
+  }), ...(s.mode === 'old' ? [el('p', 'old version', 'old')] : []));
+  const r = from.getBoundingClientRect();
+  menu.style.top = `${Math.min(r.bottom + 6, innerHeight - 200)}px`;
+  menu.style.left = `${Math.max(8, Math.min(r.right, innerWidth - 8) - 200)}px`;
+  menu.showPopover();
+  menu.querySelector('button').focus();
+}
+$('remakeMenu').onkeydown = (e) => { // up and down move between the ways
+  const items = [...$('remakeMenu').querySelectorAll('button')], at = items.indexOf(document.activeElement);
+  if (!['ArrowDown', 'ArrowUp'].includes(e.key) || at < 0) return;
+  e.preventDefault();
+  items[(at + (e.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length].focus();
+};
 // A button that is a picture, with its name as a tooltip and for screen readers.
 const ICONS = {
   lists: '<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>',
@@ -1138,7 +1224,7 @@ const songRow = (s, more = true) => {
     }, `Delete: ${full(s)}`);
     gone.classList.add('danger');
     icons.append(icon('lists', 'Lists', () => pick(s), `Lists: ${full(s)}`),
-      icon('again', 'Make again', () => { send({ type: 'remake', id: s.id }); say(`${s.title} will be made again. It plays as it is until then.`); }, `Make again: ${full(s)}`),
+      (() => { const b = icon('again', 'Make again', () => remakeMenu(s, b), `Make again: ${full(s)}`); b.setAttribute('aria-haspopup', 'menu'); return b; })(),
       // An add-on's maker ignores the choice, so it is only offered while songs are made on this computer.
       ...(!['cdg', 'video'].includes(s.lyrics) && !state.machine?.makers?.some((x) => x.id === state.set.maker && x.ready)
         ? [s.duet
@@ -1463,6 +1549,7 @@ function showSettings() {
   for (const el of document.querySelectorAll('.app-only')) el.hidden = !inApp;
   showAddons();
   $('bananaState').hidden = !state.set.banana;
+  showModes();
   $('remoteOn').checked = state.remote.on;
   $('remoteQr').hidden = !state.remote.on;
   const adminAt = `http://${joinAt}/admin`;
@@ -2036,6 +2123,19 @@ $('maker').append(...Object.entries(MAKERS).map(([where, text]) => {
   b.dataset.where = where;
   return b;
 }));
+$('modes').append(...Object.entries(MODES).map(([mode, [name]]) => {
+  const b = button('', async () => { if (await getMode(mode)) send({ type: 'set', mode }); });
+  b.dataset.mode = mode;
+  b.append(el('b', mode === 'ultra' ? `${name} (beta)` : name), el('small'));
+  return b;
+}));
+window.opensing?.models?.onProgress(({ text, done, total }) => {
+  const mb = (n) => (n >= 1e9 ? `${(n / 1e9).toFixed(1)} GB` : `${Math.round(n / 1e6)} MB`);
+  $('modeStep').textContent = text;
+  $('modeFill').style.width = total > 0 ? `${Math.min(100, (100 * done) / total)}%` : '0';
+  $('modeAmount').textContent = total > 0 ? `${mb(done)} of ${mb(total)}` : '';
+});
+window.opensing?.models?.status().then((here) => { modesHere = here; showModes(); });
 $('requests').append(...Object.entries(REQUESTS).map(([mode, [text]]) => {
   const b = button(text, () => send({ type: 'set', requests: mode }));
   b.dataset.mode = mode;
