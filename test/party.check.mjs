@@ -333,14 +333,20 @@ try {
   newer.send({ type: 'done', id: 'nnnnnnnnnnn', title: 'New', artist: 'Store', duration: 10, lyrics: 'aligned', stats: { maker: 2 } });
   newer.send({ type: 'done', id: 'ooooooooooo', title: 'Old', artist: 'Store', duration: 10, lyrics: 'aligned', stats: { seconds: {} } });
   newer.send({ type: 'done', id: 'ccccccccccc', title: 'Disc', artist: 'Store', duration: 10, lyrics: 'cdg', stats: {} });
-  await until(async () => (await plain()).some((x) => x.id === 'ccccccccccc'), 'two more');
+  newer.send({ type: 'done', id: 'uuuuuuuuuuu', title: 'Quick', artist: 'Store', duration: 10, lyrics: 'aligned', stats: { models: ['a', 'b'], mode: 'ultra' } });
+  newer.send({ type: 'done', id: 'ppppppppppp', title: 'Prototype', artist: 'Store', duration: 10, lyrics: 'aligned', stats: { mode: 'fast' } });
+  newer.send({ type: 'done', id: 'aaaaaaaaaa0', title: 'Elsewhere', artist: 'Store', duration: 10, lyrics: 'aligned', stats: { models: [], mode: 'fast' } });
+  await until(async () => { const l = await plain(); return ['ccccccccccc', 'uuuuuuuuuuu', 'aaaaaaaaaa0', 'ppppppppppp'].every((id) => l.some((x) => x.id === id)); }, 'five more');
+  // How each was made (#94): its mode, 'old' from before modes, nothing for a karaoke file or a song an add-on separated.
+  const modes = Object.fromEntries((await plain()).map((x) => [x.id, x.mode]));
+  assert.deepEqual([modes[KEEP], modes.nnnnnnnnnnn, modes.ccccccccccc, modes.uuuuuuuuuuu, modes.aaaaaaaaaa0, modes.ppppppppppp], ['old', 'old', undefined, 'ultra', undefined, 'old']);
   const olds = Object.fromEntries((await plain()).map((x) => [x.id, !!x.old]));
   assert.deepEqual([olds[KEEP], olds.nnnnnnnnnnn, olds.ccccccccccc], [false, false, false], 'one that wrote its models down, one of this generation, and a karaoke disc are not old');
   assert.equal(olds.ooooooooooo, true, 'one made before any of that was written down is');
   assert.equal((await songsNow()).find((x) => x.id === 'ooooooooooo').old, true, 'and add-ons are told the same');
-  for (const id of ['nnnnnnnnnnn', 'ccccccccccc', 'ooooooooooo']) newer.send({ type: 'removeSong', id });
+  for (const id of ['nnnnnnnnnnn', 'ccccccccccc', 'ooooooooooo', 'uuuuuuuuuuu', 'aaaaaaaaaa0', 'ppppppppppp']) newer.send({ type: 'removeSong', id });
   await until(async () => !(await plain()).some((x) => x.id === 'ccccccccccc'), 'tidied');
-  admin.send({ type: 'remake', id: KEEP, duet: true });
+  admin.send({ type: 'remake', id: KEEP, duet: true, mode: 'standard' });
   await until(() => admin.state.wishes.some((w) => w.song === KEEP && w.job), 'Make again puts the song in line to be made');
   // Added to the queue meanwhile, it is ready to sing as it is: being made again doesn't hold its turn.
   admin.send({ type: 'add', id: KEEP, name: 'Ann' });
@@ -350,7 +356,7 @@ try {
   await until(() => !admin.state.queue.some((q) => q.song === KEEP), 'taken out again');
   // It is handed to the helper in its turn, marked as one to make again (when nothing else is being made).
   const turn = newer.log.findLast((m) => m.type === 'job' && m.id === KEEP);
-  if (turn) assert.equal(turn.remake, true);
+  if (turn) assert.deepEqual([turn.remake, turn.mode], [true, 'standard'], 'made again the way chosen');
   // One that fails is tried again as a Make again, so it is still ready to sing meanwhile, with the host's duet choice.
   newer.send({ type: 'failed', id: KEEP, error: 'Down' });
   await until(() => admin.state.wishes.find((w) => w.song === KEEP)?.job?.stage === 'failed', 'a Make again failed');
@@ -362,6 +368,7 @@ try {
   admin.send({ type: 'remove', qid: admin.state.queue.find((q) => q.song === KEEP).qid });
   await until(() => !admin.state.queue.some((q) => q.song === KEEP), 'taken out once more');
   assert.equal(admin.state.wishes.find((w) => w.song === KEEP).job.duet, true, 'and the host asked for it as a duet, which is kept');
+  assert.equal(admin.state.wishes.find((w) => w.song === KEEP).job.mode, 'standard', 'and the way it is made');
   newer.send({ type: 'done', id: KEEP, title: 'Kept', artist: 'Store', duration: 10, lyrics: 'aligned', stats: { models: ['new.ckpt'], duet: true } });
   await until(async () => (await songsNow()).find((x) => x.id === KEEP)?.stats.models[0] === 'new.ckpt', 'and the new one replaces it');
   assert.notEqual((await songsNow()).find((x) => x.id === KEEP).made_at, '2026-01-02 03:04:05', 'made now');
@@ -437,7 +444,7 @@ try {
   await until(() => tv.state.playing && tv.state.take === take + 1, 'restarted');
   admin.send({ type: 'set', lead: 500, lead2: -5, volume: 40, sync: 'x', requests: 'nonsense', auto: false });
   await until(() => tv.state.set.volume === 40, 'settings reach the TV');
-  assert.deepEqual(tv.state.set, { lead: 100, lead1: 15, lead2: 0, bvox: 100, volume: 40, sync: 0, gap: 60, screenDelay: 0, requests: 'open', auto: false, hold: false, out: 'computer', maker: 'computer', folder: '', banana: false });
+  assert.deepEqual(tv.state.set, { lead: 100, lead1: 15, lead2: 0, bvox: 100, volume: 40, sync: 0, gap: 60, screenDelay: 0, requests: 'open', auto: false, hold: false, out: 'computer', maker: 'computer', folder: '', banana: false, mode: 'fast' });
 
   // Only admin controls playback, not the TV. The break between songs stays between 0 and 10 minutes.
   tv.send({ type: 'play', qid: tv.state.current.qid, on: false });
@@ -445,6 +452,13 @@ try {
   await until(() => tv.state.set.gap === 600, 'longest break');
   assert.equal(tv.state.playing, true, 'the TV can’t pause');
   // The sound plays on the computer or on the TV, nowhere else.
+  // How new songs are made: Fast for a new party, one of the three, nothing else.
+  assert.equal(admin.state.set.mode, 'fast');
+  assert.equal(admin.state.fastNotice, false, 'a new party isn’t told Fast is new');
+  admin.send({ type: 'set', mode: 'best' });
+  admin.send({ type: 'set', mode: 'ultra' });
+  await until(() => admin.state.set.mode === 'ultra', 'a mode chosen');
+  admin.send({ type: 'set', mode: 'fast' });
   admin.send({ type: 'set', out: 'phone' });
   admin.send({ type: 'set', out: 'tv' });
   await until(() => tv.state.set.out === 'tv', 'sound on the TV');
@@ -890,6 +904,46 @@ try {
   await until(() => !admin.state.lists.some((l) => l.id.startsWith('pack-')), 'gone with its pack');
   packed.ws.close();
   pat.ws.close();
+
+  // Duet line voices: guests and limited remote admins cannot edit; full admin updates only changed lines with matching etag.
+  const seededLyrics = {
+    lines: [
+      { t: 1, e: 3, who: 0, words: [{ w: 'Hello', t: 1, e: 2 }, { w: 'world', t: 2, e: 3 }] },
+      { t: 4, e: 6, words: [{ w: 'Sing', t: 4, e: 5 }, { w: 'along', t: 5, e: 6 }] },
+    ],
+  };
+  assert.equal((await fetch(`${BASE}/api/files/${A}/lyrics.json`, { method: 'PUT', body: JSON.stringify(seededLyrics), headers: auth })).status, 204);
+  const lyricsRes = await fetch(`${BASE}/api/files/${A}/lyrics.json`, { headers: auth });
+  assert.equal(lyricsRes.status, 200);
+  const lyricsEtag = lyricsRes.headers.get('ETag');
+  assert.ok(lyricsEtag, 'lyrics.json returns an ETag');
+  admin.send({ type: 'remote', password: PASS });
+  admin.send({ type: 'remote', on: true });
+  await until(() => admin.state.remote.on, 'remote admin on for duet check');
+  const duetRemote = await client({ role: 'admin', key: PASS }, phone);
+  const duetGuest = await client({ role: 'guest', gid: 'duet-guest-guest-1', name: 'G', code: admin.state.session.code });
+  await until(() => duetRemote.state?.limited && duetGuest.state, 'remote admin and guest connected');
+  duetGuest.send({ type: 'setLineVoices', id: A, etag: lyricsEtag, changes: [{ i: 0, who: 1 }] });
+  duetRemote.send({ type: 'setLineVoices', id: A, etag: lyricsEtag, changes: [{ i: 0, who: 1 }] });
+  await sleep(200);
+  assert.deepEqual(await (await fetch(`${BASE}/api/files/${A}/lyrics.json`, { headers: auth })).json(), seededLyrics, 'guest and limited remote admin cannot change lyrics');
+  const savedBefore = admin.log.filter((m) => m.type === 'lineVoicesSaved').length;
+  admin.send({ type: 'setLineVoices', id: A, etag: '"wrong-etag"', changes: [{ i: 0, who: 1 }] });
+  await until(() => admin.log.filter((m) => m.type === 'lineVoicesSaved').length > savedBefore, 'wrong etag refused');
+  const refusedSave = admin.log.filter((m) => m.type === 'lineVoicesSaved').at(-1);
+  assert.equal(refusedSave.ok, false);
+  assert.ok(refusedSave.error, 'refusal includes a reason');
+  admin.send({ type: 'setLineVoices', id: A, etag: lyricsEtag, changes: [{ i: 0, who: 1 }] });
+  await until(() => admin.log.filter((m) => m.type === 'lineVoicesSaved').length > savedBefore + 1, 'full admin save confirmed');
+  assert.equal(admin.log.filter((m) => m.type === 'lineVoicesSaved').at(-1).ok, true);
+  const updatedLyrics = await (await fetch(`${BASE}/api/files/${A}/lyrics.json`, { headers: auth })).json();
+  assert.equal(updatedLyrics.lines[0].who, 1, 'changed line updated');
+  assert.equal('who' in updatedLyrics.lines[1], false, 'untouched line keeps no voice');
+  assert.deepEqual(updatedLyrics.lines.map(({ t, e, words }) => ({ t, e, words })), seededLyrics.lines.map(({ t, e, words }) => ({ t, e, words })), 'words and timings preserved');
+  duetGuest.ws.close();
+  duetRemote.ws.close();
+  admin.send({ type: 'remote', on: false });
+  await until(() => !admin.state.remote.on, 'remote admin off');
 
   // A newer TV page takes over from the old one.
   const tv2 = await client({ role: 'tv', key: KEY });

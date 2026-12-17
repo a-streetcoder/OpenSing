@@ -107,6 +107,20 @@
   .meter i { display: block; height: 100%; width: 0; background: var(--gel); transition: width .15s linear; }
   #micsDevice { max-width: 420px; min-height: 40px; padding: 6px 8px; background: var(--pale); color: #000; border: 3px solid #000; font: inherit; font-weight: 600; }
   #controlsMenu button { min-height: 40px; }
+  /* How songs are made (#94): each way with what it costs, and its download in the first run's look. */
+  #modes { display: grid; gap: 8px; }
+  #modes button { display: grid; justify-items: start; gap: 2px; padding: 8px 12px; text-align: left; }
+  #modes small { font-weight: 600; font-size: .88rem; line-height: 1.3; }
+  #modeGet { display: grid; gap: 8px; }
+  #modeGet .track { position: relative; height: 18px; border: 3px solid #000; background: color-mix(in srgb, var(--pale) 18%, transparent); overflow: hidden; }
+  #modeFill { position: absolute; inset: 0 auto 0 0; width: 0; background: var(--gel); border-right: 3px solid #000; transition: width .3s; }
+  #modeAmount { font-variant-numeric: tabular-nums; }
+  /* Make again's menu, beside the song's icon: the ways, with the one it was made with marked. */
+  #remakeMenu { position: fixed; inset: auto; margin: 0; width: 200px; padding: 10px; background: var(--deep); color: var(--pale); border: 3px solid #000; box-shadow: 6px 6px 0 var(--pale); }
+  #remakeMenu:popover-open { display: grid; gap: 8px; }
+  #remakeMenu button { min-height: 38px; text-align: left; }
+  #remakeMenu :is([aria-checked="true"], .old)::before { content: "✓ "; }
+  #remakeMenu .old { margin: 0; padding: 4px 12px; color: var(--muted); font-weight: 700; }
   h1 { display: flex; align-items: center; gap: 12px; font: 750 1.05rem/1 var(--display); color: var(--muted); }
   #party { font-weight: 600; }
   #joinAt { font: 800 1.05rem/1 var(--display); color: var(--pale); }
@@ -284,7 +298,9 @@
   /* ---- A box at the bottom of the page that asks about an add-on ---- */
   #addonToast { left: auto; right: 20px; }
   #addonToast { position: fixed; z-index: 5; left: 20px; bottom: 20px; width: min(420px, calc(100vw - 32px)); display: grid; gap: 10px; padding: 14px 16px; background: var(--ground); border: 3px solid #000; box-shadow: 5px 5px 0 var(--pale); }
-  #addonToast h2 { font-size: 1.1rem; }
+  #addonToast h2, #fastToast h2 { font-size: 1.1rem; }
+  /* After updating to 0.2.7: Fast is the new default (#95). In OpenSing's own words, and in the add-on box's place. */
+  #fastToast { position: fixed; z-index: 6; left: 20px; bottom: 20px; width: min(420px, calc(100vw - 32px)); display: grid; gap: 10px; padding: 14px 16px; background: var(--ground); border: 3px solid #000; box-shadow: 5px 5px 0 var(--pale); }
   /* ---- What's new, at the top after an update ---- */
   #whatsNew { margin: 22px 24px 0; }
   #whatsNew ul { list-style: disc; padding-left: 1.2em; }
@@ -348,7 +364,7 @@
   .app header .lights { margin-right: max(0px, calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, calc(100vw - 140px)) - 12px)); }
   .app header :is(button, a, input, label, #joinAt, #code, .state) { -webkit-app-region: no-drag; }
   /* Admin on another device has the live controls only (the server refuses the rest). */
-  .limited :is(#gear, #newSession, #controlsBtn, #soundHere, #tab-songs, #tab-voice, #tab-addons, #stage figure, #restartApp) { display: none !important; }
+  .limited :is(#gear, #newSession, #controlsBtn, #soundHere, #tab-songs, #tab-voice, #tab-addons, #stage figure, #restartApp, #editDuetLines) { display: none !important; }
   #remoteText { overflow-wrap: anywhere; }
   #remoteQr { width: 160px; background: var(--pale); border: 3px solid #000; box-shadow: 4px 4px 0 var(--pale); }
   #remoteQr svg { display: block; }
@@ -400,16 +416,27 @@
   .offer { display: flex; gap: 12px; align-items: center; border-style: dashed; }
   .offer > span { flex: 1; min-width: 0; }
   @media (max-width: 999px) { .cards { grid-template-columns: minmax(0, 1fr); } }
-  /* Cards from add-ons on the Live tab. OpenSing lays them out, each in a box of its own, so none runs into the next. */
-  #hostCards { display: grid; gap: 14px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); align-items: start; }
-  #hostDetails > summary { cursor: pointer; }
-  #hostTitle { display: inline; }
-  #hostDetails[open] > summary { margin-bottom: 12px; }
-  .hostCard { display: grid; gap: 8px; min-width: 0; padding: 12px 14px 16px; border: 3px solid #000; background: rgb(0 0 0 / .18); }
-  .hostCard h3 { font: 800 1.05rem/1.15 var(--display); font-stretch: 92%; color: var(--pale); }
-  .hostCard p:empty { display: none; }
-  .hostCard .said { max-height: 11em; overflow: auto; white-space: pre-line; overflow-wrap: anywhere; }
-  .hostCard form { flex-wrap: wrap; gap: 10px; }
+  /* Cards from add-ons on the Live tab: one line each (#77), its name, its words in short, its controls, and an (i)
+     that opens its note and all its words. OpenSing lays them out, so none runs into the next. */
+  #hostCards { display: grid; }
+  #hostDetails > summary, #historyDetails > summary { cursor: pointer; }
+  #hostTitle, #historyTitle { display: inline; }
+  #hostDetails[open] > summary, #historyDetails[open] > summary { margin-bottom: 8px; }
+  .hostCard { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; min-width: 0; padding: 8px 0; border-bottom: 1px solid var(--line); }
+  .hostCard h3 { flex: 0 0 9em; min-width: 0; font: 800 1.05rem/1.15 var(--display); font-stretch: 92%; color: var(--pale); overflow-wrap: anywhere; }
+  .hostCard .said { flex: 1 1 12em; min-width: 0; color: var(--muted); white-space: pre-line; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; overflow: hidden; }
+  .hostCard .said:empty { visibility: hidden; }
+  .hostCard form { flex: 0 1 auto; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .hostCard form button { min-height: 34px; padding: 4px 10px; }
+  .hostCard form input, .hostCard form select { width: 12em; min-width: 0; }
+  .hostCard .side { font: 750 .9rem/1.1 var(--display); color: var(--muted); }
+  .hostCard .side.on { color: var(--pale); }
+  .hostCard .info { flex: none; width: 28px; min-height: 28px; padding: 0; border-radius: 50%; border-color: var(--muted); color: var(--muted); font-size: .8rem; }
+  .hostCard .more { flex: 0 0 100%; display: none; color: var(--muted); }
+  .hostCard.open .more { display: block; }
+  .hostCard.open .said { display: none; }
+  .hostCard .more .said { display: block; -webkit-line-clamp: none; max-height: 11em; overflow: auto; color: var(--pale); }
+  @media (max-width: 599px) { .hostCard h3 { flex: 1 1 auto; } .hostCard .said { order: 3; flex-basis: 100%; } .hostCard form { order: 4; flex: 1 1 100%; } .hostCard form input, .hostCard form select { flex: 1 1 5em; width: auto; } .hostCard form button { flex: none; } }
   .card { display: grid; gap: 12px; align-content: start; padding: 16px 18px 18px; background: var(--ground); border: 3px solid #000; box-shadow: 4px 4px 0 var(--pale); min-width: 0; }
   .card > * { min-width: 0; }
   .card .row { gap: 10px; }
@@ -421,6 +448,19 @@
   #folderList li span { min-width: 0; overflow-wrap: anywhere; }
   #folderText { overflow-wrap: anywhere; }
   .busy { color: var(--gel); }
+  #duet .mix:first-child { position: relative; }
+  #duet .mix:first-child label { padding-right: 34px; }
+  #editDuetLines { position: absolute; top: 6px; right: 6px; width: 28px; height: 28px; min-height: 28px; padding: 3px; }
+  #editDuetLines svg { width: 100%; height: 100%; }
+  #duetLinesDlg { width: min(960px, calc(100vw - 32px)); }
+  #duetLinesForm { display: grid; gap: 12px; width: 100%; }
+  #duetLinesList { display: grid; gap: 8px; max-height: 62vh; overflow-y: auto; overflow-x: hidden; padding-right: 4px; }
+  #duetLinesErr { margin: 0; color: var(--warn); }
+  .duet-line { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 12px; border: 2px solid var(--line); border-radius: 10px; min-width: 0; }
+  .duet-line span { font-size: .95rem; line-height: 1.3; min-width: 0; }
+  .duet-pick { display: flex; gap: 4px; flex-shrink: 0; }
+  .duet-pick button { min-height: 32px; padding: 4px 10px; font-size: .82rem; }
+  .duet-pick button.on { background: var(--gel); color: #000; border-color: #000; font-weight: 700; }
 </style>
 <script>if (navigator.userAgent.includes('Electron')) document.documentElement.classList.add('app');</script>
 <script>const KEYS = /Mac/.test(navigator.platform) ? '⌘K' : 'Ctrl+K'; // the shortcut as this computer writes it</script>
@@ -474,6 +514,8 @@
   <div class="row"><button type="button" class="primary" id="whatsNewOk">Got it</button></div>
 </section>
 
+<div id="remakeMenu" popover role="menu" aria-label="Make again"></div>
+
 <!-- Controls: the windows the host can open. -->
 <div id="controlsMenu" popover>
   <button type="button" id="castTv" hidden>Cast to a TV</button>
@@ -522,7 +564,7 @@
         <div class="mixrow" id="songMix" hidden>
         <div class="mix" id="solo"><label for="lead">Lead vocal <output id="leadOut"></output></label><input id="lead" type="range" min="0" max="100"></div>
         <div id="duet" hidden>
-          <div class="mix"><label for="lead1"><span><i></i>First voice</span> <output id="lead1Out"></output></label><input id="lead1" type="range" min="0" max="100"></div>
+          <div class="mix"><label for="lead1"><span><i></i>First voice</span> <output id="lead1Out"></output></label><button type="button" id="editDuetLines" class="icon" title="Edit duet line voices" aria-label="Edit duet line voices"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg></button><input id="lead1" type="range" min="0" max="100"></div>
           <div class="mix"><label for="lead2"><span><i></i>Second voice</span> <output id="lead2Out"></output></label><input id="lead2" type="range" min="0" max="100"></div>
         </div>
         <div class="mix" id="bvoxBox" hidden title="Harmonies and choruses behind the lead. Older songs have them in the music."><label for="bvox">Backing vocals <output id="bvoxOut"></output></label><input id="bvox" type="range" min="0" max="100"></div>
@@ -551,8 +593,10 @@
     </details>
   </div>
   <div class="group">
-    <h2>Played and removed</h2>
-    <ul id="history"></ul>
+    <details id="historyDetails">
+      <summary><h2 id="historyTitle">Played and removed</h2></summary>
+      <ul id="history"></ul>
+    </details>
   </div>
 </section>
 
@@ -636,6 +680,12 @@
       <div class="row" id="maker" role="group" aria-label="Where new songs are made"></div>
     </div>
     <p id="makerText" class="note"></p>
+    <div class="row" data-tip="How every new song is made on this computer. Make again on a song can choose another way">
+      <span>Make them</span>
+      <div id="modes" role="group" aria-label="How new songs are made"></div>
+    </div>
+    <div id="modeGet" hidden><p id="modeStep" role="status"></p><div class="track" aria-hidden="true"><span id="modeFill"></span></div><p class="note" id="modeAmount"></p></div>
+    <p id="modeText" class="note" aria-live="polite"></p>
   </div>
 
   <div class="card">
@@ -667,6 +717,11 @@
   <h2 id="addonToastTitle"></h2>
   <p id="addonToastText" class="note"></p>
   <div class="row"><button type="button" class="primary" id="addonToastYes"></button><button type="button" id="addonToastNo">Later</button></div>
+</aside>
+<aside id="fastToast" hidden aria-labelledby="fastToastTitle" aria-live="polite">
+  <h2 id="fastToastTitle">Fast is the new default</h2>
+  <p class="note">New songs are made in about half the time. It downloads a new model first (913 MB). You can change this any time in Settings.</p>
+  <div class="row"><button type="button" class="primary" id="fastYes">Switch to Fast</button><button type="button" id="fastNo">Not now</button></div>
 </aside>
 <aside id="making" hidden aria-labelledby="makingTitle">
   <div class="head"><h2 id="makingTitle">Making songs</h2><button type="button" id="makingMore" aria-expanded="false" aria-controls="makingAll"></button></div>
@@ -704,6 +759,15 @@
     </div>
     <p id="askOld" class="note" hidden><i>Made the old way.</i> It can be made again while it waits its turn: it plays as it is if its turn comes first.</p>
     <div class="row"><button type="button" id="askCancel" class="cancel">Cancel</button><button type="button" id="askAgain" hidden>Add and make again</button><button class="primary">Add</button></div>
+  </form>
+</dialog>
+<dialog id="duetLinesDlg" aria-labelledby="duetLinesTitle" closedby="any">
+  <form id="duetLinesForm">
+    <h2 id="duetLinesTitle">Duet line voices</h2>
+    <p id="duetLinesSong" class="note"></p>
+    <div id="duetLinesList"></div>
+    <p id="duetLinesErr" class="note" role="alert" hidden></p>
+    <div class="row"><button type="button" id="duetLinesCancel" class="cancel">Cancel</button><button type="submit" id="duetLinesSave" class="primary">Save</button></div>
   </form>
 </dialog>
 <dialog id="session" aria-labelledby="sessionTitle">
@@ -883,10 +947,21 @@ function fixes(q) {
 
 // Cards from add-ons for the host, on the Live tab: each is drawn from its description, and a press goes to its add-on.
 let hostDrawn = '';
+const hostOpen = new Set(); // the cards whose (i) the host opened
+// A card's switch shows the side its add-on said, else the side marked active, else on.
+function setSwitch(c, flip = document.querySelector(`[data-switch="${c.id}"]`)) {
+  if (!flip) return;
+  const on = (c.on || (c.actions.find((a) => a.switch === 'off')?.active ? 'off' : 'on')) === 'on';
+  flip.textContent = on ? 'ON' : 'OFF';
+  flip.setAttribute('aria-pressed', String(on));
+  flip.previousElementSibling.classList.toggle('on', !on);
+  flip.nextElementSibling.classList.toggle('on', on);
+}
 function showHostCards() {
   const cards = state.hostCards ?? [];
-  for (const c of cards) { const said = $(`hostSaid-${c.id}`); if (said) said.textContent = c.shown; } // its words change often
-  const drawn = JSON.stringify(cards.map(({ shown, ...card }) => card));
+  for (const c of cards) for (const said of document.querySelectorAll(`[data-said="${c.id}"]`)) said.textContent = c.shown; // its words change often
+  for (const c of cards) setSwitch(c); // and so may its switch: both without drawing the cards again
+  const drawn = JSON.stringify(cards.map(({ shown, on, ...card }) => card));
   if (drawn === hostDrawn) return;
   hostDrawn = drawn;
   $('hostGroup').hidden = !cards.length;
@@ -894,21 +969,43 @@ function showHostCards() {
   $('hostCards').replaceChildren(...cards.map((c) => {
     const form = document.createElement('form');
     form.className = 'row';
+    const off = c.actions.find((a) => a.switch === 'off'), on = c.actions.find((a) => a.switch === 'on');
+    const paired = off && on ? [off, on] : [];
+    const values = () => Object.fromEntries([...form.elements].filter((x) => x.name).map((x) => [x.name, x.value]));
     form.append(...c.fields.map((f) => {
       const box = f.kind === 'choice' ? document.createElement('select') : Object.assign(document.createElement('input'), { maxLength: 300, placeholder: f.placeholder || f.label, autocomplete: 'off' });
       if (f.kind === 'choice') box.append(...f.options.map((o) => new Option(o)));
       box.name = f.name;
       box.setAttribute('aria-label', f.label);
       return box;
-    }), ...c.actions.map((a) => {
-      const b = button(a.label, () => send({ type: 'hostPress', addon: c.id, action: a.name, values: Object.fromEntries([...form.elements].filter((x) => x.name).map((x) => [x.name, x.value])) }));
+    }), ...c.actions.filter((a) => !paired.includes(a)).map((a) => {
+      const b = button(a.label, () => send({ type: 'hostPress', addon: c.id, action: a.name, values: values() }));
       if (a.primary) b.className = 'primary';
       return b;
     }));
+    // Two actions marked switch "off" and "on" are one switch between their two labels, on the side its add-on said.
+    if (paired.length) {
+      const flip = button('', () => send({ type: 'hostPress', addon: c.id, action: flip.getAttribute('aria-pressed') === 'true' ? off.name : on.name, values: values() }), `${c.title}: ${on.label}`);
+      flip.dataset.switch = c.id;
+      form.append(el('span', off.label, 'side'), flip, el('span', on.label, 'side'));
+      setSwitch(c, flip);
+    }
     form.onsubmit = (e) => { e.preventDefault(); form.querySelector('.primary')?.click(); };
-    const group = el('div', null, 'hostCard'), said = el('p', c.shown, 'said'); // its lines, as the add-on wrote them
+    const group = el('div', null, `hostCard${hostOpen.has(c.id) ? ' open' : ''}`), said = el('p', c.shown, 'said'); // its words, the first line here
     said.id = `hostSaid-${c.id}`;
-    group.append(el('h3', c.title), ...(c.note ? [el('p', c.note, 'note')] : []), said, form);
+    said.dataset.said = c.id;
+    const all = el('p', c.shown, 'said'); // and all of them, with its note, behind the (i)
+    all.dataset.said = c.id;
+    const info = button('i', () => {
+      if (!hostOpen.delete(c.id)) hostOpen.add(c.id);
+      group.classList.toggle('open', hostOpen.has(c.id));
+      info.setAttribute('aria-expanded', String(hostOpen.has(c.id)));
+    }, `About ${c.title}`);
+    info.className = 'info';
+    info.setAttribute('aria-expanded', String(hostOpen.has(c.id)));
+    const more = el('div', null, 'more');
+    more.append(...(c.note ? [el('p', c.note, 'note')] : []), all);
+    group.append(el('h3', c.title), said, form, info, more);
     return group;
   }));
 }
@@ -1060,12 +1157,96 @@ $('askCancel').onclick = () => $('ask').close();
 const lists = () => state?.lists ?? [];
 const own = () => lists().filter((l) => !l.id.startsWith('pack-')); // a pack's lists are its own: here only hidden from guests
 const edit = (op, id, more) => send({ type: 'list', op, id, ...more });
-const about = (s) => `${s.artist}, ${mins(s.duration)}${s.lyrics === 'check' ? ', check the timing' : s.lyrics === 'none' ? ', no lyrics' : s.lyrics === 'cdg' ? ', karaoke file (CD+G)' : s.lyrics === 'video' ? ', karaoke video' : ''}`;
+const about = (s) => `${s.artist}, ${mins(s.duration)}${s.lyrics === 'check' ? ', check the timing' : s.lyrics === 'none' ? ', no lyrics' : s.lyrics === 'cdg' ? ', karaoke file (CD+G)' : s.lyrics === 'video' ? ', karaoke video' : ''}${MODES[s.mode] ? `, ${MODES[s.mode][0]}` : ''}`;
+// How songs are made (#94, helper/make.py MODES): the name, what it costs, and the download its model needs (MB).
+const MODES = {
+  standard: ['Standard', 'Today’s quality', 639],
+  fast: ['Fast', 'About half the time', 913],
+  ultra: ['Ultra fast', 'About a quarter of the time, a little lower quality', 913],
+};
+let modesHere = null, getting = null; // the modes whose models are on this computer (known in the app); the one downloading
+// True once mode's models are here: downloaded first if they aren't. A failed download leaves songs made as before.
+async function getMode(mode) {
+  if (!window.opensing?.models) return true;
+  modesHere ??= await window.opensing.models.status(); // not known yet: asked now, so a click before it's known still downloads
+  if (!modesHere || modesHere.includes(mode)) return true; // unknown still: the helper uses a way that is here
+  if (getting) { $('modeText').textContent = 'Another download is running. Try again when it’s done.'; return false; }
+  getting = mode;
+  $('modeText').textContent = '';
+  showModes();
+  const r = await window.opensing.models.get(mode);
+  modesHere = (await window.opensing.models.status()) ?? modesHere;
+  getting = null;
+  if (!r?.ok) $('modeText').textContent = `${r?.error ?? 'The download stopped.'} Songs are still made the way they were. Choose it again to carry on where it stopped.`;
+  showModes();
+  return !!r?.ok;
+}
+function showModes() {
+  for (const b of $('modes').children) {
+    const [, what, size] = MODES[b.dataset.mode];
+    b.setAttribute('aria-pressed', b.dataset.mode === state?.set.mode);
+    b.disabled = !!getting;
+    b.querySelector('small').textContent = modesHere && !modesHere.includes(b.dataset.mode) ? `${what}. Downloads ${size} MB first` : what;
+  }
+  $('modeGet').hidden = !getting;
+  // An add-on's maker separates songs its own way.
+  const note = 'An add-on makes songs now. This is how they’re made when this computer makes them.';
+  const addon = state?.machine?.makers?.some((x) => x.id === state.set.maker && x.ready);
+  if (addon && !$('modeText').textContent) $('modeText').textContent = note;
+  else if (!addon && $('modeText').textContent === note) $('modeText').textContent = '';
+}
+// After updating: an install still on Standard is told once that Fast is the new default. Not on a phone (no downloads).
+// It comes before the add-on box, which waits until it's answered.
+let fastShown = false; // here, once: a broadcast from before the server heard it doesn't bring it back
+const fastFirst = () => !$('fastToast').hidden || (!fastShown && !!state?.fastNotice && !!window.opensing?.models && state.set.mode === 'standard');
+function showFast() {
+  if (!$('fastToast').hidden && state.set.mode !== 'standard') { $('fastToast').hidden = true; showAddons(); } // chosen in Settings meanwhile
+  if (fastShown || !state.fastNotice || !window.opensing?.models || state.set.mode !== 'standard' || !$('addonToast').hidden) return;
+  fastShown = true;
+  $('fastToast').hidden = false;
+  send({ type: 'fastNotice' });
+}
+$('fastNo').onclick = () => { $('fastToast').hidden = true; showAddons(); }; // the add-on box's turn
+$('fastYes').onclick = async () => {
+  $('fastToast').hidden = true;
+  showAddons();
+  if (!modesHere?.includes('fast')) say('Downloading the Fast model. Settings shows how far it’s got.', true);
+  if (!(await getMode('fast'))) return say(`Songs are still made Standard. ${$('modeText').textContent}`, true);
+  if (send({ type: 'set', mode: 'fast' })) say('New songs are made Fast now.');
+};
+async function remake(s, mode) {
+  if (window.opensing?.models && modesHere && !modesHere.includes(mode) && !getting) say(`Downloading what ${MODES[mode][0]} needs first. Settings shows how far it’s got.`, true);
+  if (!(await getMode(mode))) return say(`${s.title} wasn’t made again. ${$('modeText').textContent}`, true);
+  if (!send({ type: 'remake', id: s.id, mode })) return;
+  say(`${s.title} will be made again (${MODES[mode][0]}). It plays as it is until then.`);
+}
+// Make again always asks how: the ways, with the one the song was made with marked, or "old version" for one made before.
+function remakeMenu(s, from) {
+  const menu = $('remakeMenu');
+  menu.replaceChildren(...Object.entries(MODES).map(([mode, [name]]) => {
+    const b = button(name, () => { menu.hidePopover(); remake(s, mode); });
+    b.setAttribute('role', 'menuitemradio');
+    b.setAttribute('aria-checked', s.mode === mode);
+    return b;
+  }), ...(s.mode === 'old' ? [el('p', 'old version', 'old')] : []));
+  const r = from.getBoundingClientRect();
+  menu.style.top = `${Math.min(r.bottom + 6, innerHeight - 200)}px`;
+  menu.style.left = `${Math.max(8, Math.min(r.right, innerWidth - 8) - 200)}px`;
+  menu.showPopover();
+  menu.querySelector('button').focus();
+}
+$('remakeMenu').onkeydown = (e) => { // up and down move between the ways
+  const items = [...$('remakeMenu').querySelectorAll('button')], at = items.indexOf(document.activeElement);
+  if (!['ArrowDown', 'ArrowUp'].includes(e.key) || at < 0) return;
+  e.preventDefault();
+  items[(at + (e.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length].focus();
+};
 // A button that is a picture, with its name as a tooltip and for screen readers.
 const ICONS = {
   lists: '<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>',
   again: '<path d="M21 12a9 9 0 1 1-3-6.7"/><path d="M21 3v6h-6"/>',
   duet: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
+  duetLines: '<path d="M4 6h12M4 12h12M4 18h12"/><circle cx="19" cy="6" r="1.5"/><circle cx="19" cy="12" r="1.5"/><circle cx="19" cy="18" r="1.5"/>',
   solo: '<path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>',
   bin: '<path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14M10 11v5M14 11v5"/>',
 };
@@ -1092,12 +1273,15 @@ const songRow = (s, more = true) => {
     }, `Delete: ${full(s)}`);
     gone.classList.add('danger');
     icons.append(icon('lists', 'Lists', () => pick(s), `Lists: ${full(s)}`),
-      icon('again', 'Make again', () => { send({ type: 'remake', id: s.id }); say(`${s.title} will be made again. It plays as it is until then.`); }, `Make again: ${full(s)}`),
+      (() => { const b = icon('again', 'Make again', () => remakeMenu(s, b), `Make again: ${full(s)}`); b.setAttribute('aria-haspopup', 'menu'); return b; })(),
       // An add-on's maker ignores the choice, so it is only offered while songs are made on this computer.
       ...(!['cdg', 'video'].includes(s.lyrics) && !state.machine?.makers?.some((x) => x.id === state.set.maker && x.ready)
         ? [s.duet
           ? icon('solo', 'Make as single singer', () => { send({ type: 'remake', id: s.id, duet: false }); say(`${s.title} will be made again as a single-singer song. It plays as it is until then.`); }, `Make ${full(s)} as a single singer`)
           : icon('duet', 'Make as duet', () => { send({ type: 'remake', id: s.id, duet: true }); say(`${s.title} will be made again as a duet. It plays as it is until then.`); }, `Make ${full(s)} as a duet`)]
+        : []),
+      ...(s.duet && !['cdg', 'video', 'none', 'check'].includes(s.lyrics)
+        ? [icon('duetLines', 'Edit duet line voices', () => openDuetLines(s), `Edit duet lines: ${full(s)}`)]
         : []),
       gone);
   }
@@ -1107,6 +1291,93 @@ const songRow = (s, more = true) => {
   return li;
 };
 const saved = songList({ input: $('filter'), chips: $('chips'), list: $('songs'), failed: say, row: (s) => songRow(s), auth: () => ({ Authorization: `Bearer ${key}` }) });
+
+let duetLinesSongId = '', duetLinesEtag = '', duetLineInitial = [], duetLineWho = [], duetLinesReq = 0, duetLinesSaveSeq = 0, duetLinesSaving = false;
+async function openDuetLines(s) {
+  if (!s?.id && !s?.song) return;
+  const id = s.id || s.song, req = ++duetLinesReq;
+  duetLinesSongId = id;
+  duetLinesEtag = '';
+  duetLineInitial = [];
+  duetLineWho = [];
+  duetLinesSaving = false;
+  $('duetLinesSong').textContent = full(s);
+  $('duetLinesList').replaceChildren(el('p', 'Loading lyrics…', 'note'));
+  $('duetLinesErr').hidden = true;
+  $('duetLinesErr').textContent = '';
+  $('duetLinesSave').disabled = true;
+  $('duetLinesSave').textContent = 'Save';
+  $('duetLinesDlg').showModal();
+  try {
+    const r = await fetch(`/api/files/${id}/lyrics.json`, { headers: { Authorization: `Bearer ${key}` }, cache: 'no-store' });
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    const etag = r.headers.get('ETag') || '';
+    const data = await r.json();
+    if (req !== duetLinesReq) return;
+    const lines = Array.isArray(data?.lines) ? data.lines : [];
+    duetLinesEtag = etag;
+    duetLineInitial = lines.map((l) => (l.who === 0 || l.who === 1 || l.who === 2 ? l.who : 2));
+    duetLineWho = [...duetLineInitial];
+    if (!lines.length) {
+      $('duetLinesList').replaceChildren(el('p', 'No timed lyrics found for this song.', 'note'));
+      return;
+    }
+    const rows = lines.map((l, idx) => {
+      const row = el('div', null, 'duet-line');
+      const txt = (l.words || []).map((w) => w.w).join(' ') || '(instrumental)';
+      const lineSpan = el('span', txt);
+      lineSpan.id = `duetLine${idx}`;
+      row.append(lineSpan);
+      const pick = el('div', null, 'duet-pick');
+      pick.setAttribute('role', 'group');
+      pick.setAttribute('aria-labelledby', lineSpan.id);
+      const btns = [['Voice 1', 0], ['Voice 2', 1], ['Both', 2]].map(([label, val]) => {
+        const b = button(label, () => {
+          duetLineWho[idx] = val;
+          btns.forEach((x, j) => {
+            x.classList.toggle('on', j === val);
+            x.setAttribute('aria-pressed', String(j === val));
+          });
+          $('duetLinesErr').hidden = true;
+        });
+        const on = duetLineWho[idx] === val;
+        if (on) b.classList.add('on');
+        b.setAttribute('aria-pressed', String(on));
+        return b;
+      });
+      pick.append(...btns);
+      row.append(pick);
+      return row;
+    });
+    $('duetLinesList').replaceChildren(...rows);
+    $('duetLinesSave').disabled = false;
+  } catch {
+    if (req !== duetLinesReq) return;
+    $('duetLinesList').replaceChildren(el('p', 'Couldn’t load lyrics for this song.', 'note'));
+  }
+}
+$('duetLinesCancel').onclick = () => $('duetLinesDlg').close();
+$('duetLinesDlg').addEventListener('close', () => { duetLinesSaving = false; $('duetLinesList').inert = false; duetLinesSongId = ''; duetLinesReq++; });
+$('duetLinesForm').onsubmit = (e) => {
+  e.preventDefault();
+  if (duetLinesSaving || !duetLinesSongId || !duetLineWho.length) return;
+  const changes = duetLineWho.flatMap((who, i) => (who !== duetLineInitial[i] ? [{ i, who }] : []));
+  if (!changes.length) { $('duetLinesDlg').close(); return; }
+  duetLinesSaving = true;
+  $('duetLinesList').inert = true; // a change made now would be lost when the answer closes the dialog
+  $('duetLinesSave').disabled = true;
+  $('duetLinesSave').textContent = 'Saving…';
+  $('duetLinesErr').hidden = true;
+  if (!send({ type: 'setLineVoices', id: duetLinesSongId, etag: duetLinesEtag, changes, seq: ++duetLinesSaveSeq })) {
+    duetLinesSaving = false;
+    $('duetLinesList').inert = false;
+    $('duetLinesSave').disabled = false;
+    $('duetLinesSave').textContent = 'Save';
+    $('duetLinesErr').textContent = 'Not connected. Try again.';
+    $('duetLinesErr').hidden = false;
+  }
+};
+$('editDuetLines').onclick = () => { if (state?.current) openDuetLines(state.current); };
 
 async function loadSongs() {
   await saved.load();
@@ -1417,6 +1688,8 @@ function showSettings() {
   for (const el of document.querySelectorAll('.app-only')) el.hidden = !inApp;
   showAddons();
   $('bananaState').hidden = !state.set.banana;
+  showModes();
+  showFast();
   $('remoteOn').checked = state.remote.on;
   $('remoteQr').hidden = !state.remote.on;
   const adminAt = `http://${joinAt}/admin`;
@@ -1473,7 +1746,7 @@ function showAddons() {
   $('secretHide').hidden = !secret;
   if (!inApp) $('addonsNote').textContent = 'Add and change add-ons in the OpenSing app.';
   // Signed out, out of date: an add-on that needs the host says so once each time OpenSing opens, at the bottom right.
-  const needy = inApp && !addonAsked && here.find((a) => !a.off && live[a.name]?.status?.attention?.text);
+  const needy = inApp && !addonAsked && !fastFirst() && here.find((a) => !a.off && live[a.name]?.status?.attention?.text);
   if (needy) {
     const l = live[needy.name], action = l.actions?.find((x) => x.name === l.status.attention.action);
     addonAsked = true;
@@ -1487,7 +1760,7 @@ function showAddons() {
   // A marketplace has a newer version of something installed: said once each time OpenSing opens. Nothing is
   // installed until the host says so on the add-on's row.
   const newer = here.filter((x) => x.source && markets.find((m) => m.source === x.source)?.addons.some((y) => y.name === x.name && y.version && y.version !== x.version));
-  if (inApp && !updatesTold && newer.length && $('addonToast').hidden) {
+  if (inApp && !updatesTold && newer.length && $('addonToast').hidden && !fastFirst()) {
     updatesTold = true;
     $('addonToastTitle').textContent = newer.length === 1 ? 'An add-on has an update' : `${newer.length} add-ons have updates`;
     $('addonToastText').textContent = `${newer.map((x) => x.title).join(', ')}. Nothing changes until you update ${newer.length === 1 ? 'it' : 'them'} in the Add-ons tab.`;
@@ -1806,6 +2079,7 @@ function show() {
   if (!dragging) fill('queue', queue, queueRow, `The queue is empty. Add a song with ${KEYS}, or ask guests to join.`);
   $('queueTitle').textContent = queue.length ? `Queue (${queue.length})` : 'Queue';
   fill('history', state.history, historyRow, 'Songs that are sung, skipped or removed show here, so you can put one back.');
+  $('historyTitle').textContent = state.history.length ? `Played and removed (${state.history.length})` : 'Played and removed';
   // Requests waiting for an answer show in warm red on the tab, so they're seen from the Songs tab too.
   $('liveCount').textContent = pending.length || queue.length || '';
   $('liveCount').classList.toggle('hot', !!pending.length);
@@ -1948,6 +2222,19 @@ function receive(m) {
     if (!sessionAsked) { sessionAsked = true; if (state.queue.length || state.current || state.singers.length || state.history.length || state.pending.length || state.wishes.length) openSession(true); }
   }
   else if (m.type === 'catalogue') loadSongs();
+  else if (m.type === 'lineVoicesSaved' && duetLinesSaving && m.id === duetLinesSongId && (m.seq === undefined || m.seq === duetLinesSaveSeq)) {
+    duetLinesSaving = false;
+    $('duetLinesList').inert = false;
+    $('duetLinesSave').disabled = false;
+    $('duetLinesSave').textContent = 'Save';
+    if (m.ok === false) {
+      $('duetLinesErr').textContent = m.error || 'Couldn’t save duet line voices.';
+      $('duetLinesErr').hidden = false;
+    } else {
+      $('duetLinesDlg').close();
+      say('Updated duet line voices. The TV shows them the next time the song plays.');
+    }
+  }
   else if (m.type === 'extra') say(m.text); // an add-on's answer to a button the host pressed
   else if (m.type === 'added') {
     say(`${m.title} is in the queue for ${m.name}.`);
@@ -1989,6 +2276,19 @@ $('maker').append(...Object.entries(MAKERS).map(([where, text]) => {
   b.dataset.where = where;
   return b;
 }));
+$('modes').append(...Object.entries(MODES).map(([mode, [name]]) => {
+  const b = button('', async () => { if (await getMode(mode)) send({ type: 'set', mode }); });
+  b.dataset.mode = mode;
+  b.append(el('b', mode === 'ultra' ? `${name} (beta)` : name), el('small'));
+  return b;
+}));
+window.opensing?.models?.onProgress(({ text, done, total }) => {
+  const mb = (n) => (n >= 1e9 ? `${(n / 1e9).toFixed(1)} GB` : `${Math.round(n / 1e6)} MB`);
+  $('modeStep').textContent = text;
+  $('modeFill').style.width = total > 0 ? `${Math.min(100, (100 * done) / total)}%` : '0';
+  $('modeAmount').textContent = total > 0 ? `${mb(done)} of ${mb(total)}` : '';
+});
+window.opensing?.models?.status().then((here) => { modesHere = here; showModes(); });
 $('requests').append(...Object.entries(REQUESTS).map(([mode, [text]]) => {
   const b = button(text, () => send({ type: 'set', requests: mode }));
   b.dataset.mode = mode;
@@ -2104,7 +2404,7 @@ addEventListener('keydown', (e) => {
     e.preventDefault();
     return openFind();
   }
-  if (e.code !== 'Space' || !state || $('ask').open || $('find').open || $('pick').open || /^(BUTTON|INPUT)$/.test(e.target.tagName)) return;
+  if (e.code !== 'Space' || !state || $('ask').open || $('find').open || $('pick').open || $('duetLinesDlg').open || /^(BUTTON|INPUT|SELECT|SUMMARY)$/.test(e.target.tagName)) return;
   e.preventDefault();
   if (!$('play').disabled) $('play').click();
 });
@@ -2322,7 +2622,18 @@ refused = unlock($('unlock'), key, () => {
   if (!remote) startPreview(); // the TV page, like the sound, only opens on this computer
   party = connect(() => ({ role: 'admin', key }), receive, (up) => {
     say(up ? '' : 'Reconnecting…', true);
-    if (up) { loadSongs(); loadAddons(); } else endSearch();
+    if (up) { loadSongs(); loadAddons(); }
+    else {
+      endSearch();
+      if (duetLinesSaving) {
+        duetLinesSaving = false;
+        $('duetLinesList').inert = false;
+        $('duetLinesSave').disabled = false;
+        $('duetLinesSave').textContent = 'Save';
+        $('duetLinesErr').textContent = 'Connection lost. Try again.';
+        $('duetLinesErr').hidden = false;
+      }
+    }
     // Stuck on Reconnecting: the app starts its server again by itself, but the host gets the button too. (While the
     // server is away this page can't learn that the helper is off, which is what shows the button otherwise.)
     clearTimeout(downTimer);

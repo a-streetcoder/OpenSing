@@ -377,6 +377,10 @@ def setup(opensing):
     # --- The connection itself: a thread started at "ready", for as long as this load of the add-on lives.
     def keep_open():
         address, secret = configured()
+        try:
+            opensing.show("switch", "on" if opensing.door and address and secret else "off")   # the card's switch
+        except opensing.Problem:
+            pass   # an OpenSing before 0.2.7 shows two buttons instead
         if not (opensing.door and address and secret):
             return
         shown = address.split("//")[1]
@@ -427,5 +431,5 @@ def setup(opensing):
         return "Opening it again."
 
     opensing.host_card("Party link", note="Guests from outside your Wi-Fi come in through your Cloudflare Worker.",
-                       actions=[{"name": "close", "label": "Wi-Fi only", "run": close_link},
-                                {"name": "open", "label": "Open to anywhere", "run": open_link, "primary": True}])
+                       actions=[{"name": "close", "label": "Wi-Fi only", "run": close_link, "switch": "off"},
+                                {"name": "open", "label": "Open to anywhere", "run": open_link, "switch": "on"}])

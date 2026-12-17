@@ -1,0 +1,17 @@
+# Browsers keep these instead of asking again on every play, loop or visit (the default is to check each time).
+# The names don't change when the files do, so a new video or poster reaches returning visitors within a day.
+/opensing*.mp4
+  Cache-Control: public, max-age=86400, stale-while-revalidate=604800
+/poster.jpg
+  Cache-Control: public, max-age=86400, stale-while-revalidate=604800
+/img/*
+  Cache-Control: public, max-age=86400, stale-while-revalidate=604800
+/fonts/*
+  Cache-Control: public, max-age=31536000, immutable
+/marketing/:folder/*
+  Cache-Control: public, max-age=86400, stale-while-revalidate=604800
+/marketing/cast-sheet.webp
+  Cache-Control: public, max-age=86400, stale-while-revalidate=604800
+/marketing/assets/
+  ! Cache-Control
+  Cache-Control: public, max-age=0, must-revalidate

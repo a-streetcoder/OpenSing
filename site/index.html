@@ -166,6 +166,7 @@
     <figure class="screen">
       <video id="promo" autoplay muted loop playsinline controls preload="metadata" poster="poster.jpg" width="1920" height="1080"
         aria-label="The OpenSing ad: a dull party where everyone is on their phones turns into karaoke. It starts muted; use the controls for sound.">
+        <source src="opensing-720.mp4" type="video/mp4" media="(max-width: 900px)">
         <source src="opensing.mp4" type="video/mp4">
       </video>
     </figure>
@@ -224,7 +225,7 @@
   <span class="made">Made with 🍌 while bored</span>
   <a href="https://github.com/a-streetcoder/OpenSing">Source on GitHub</a>
   <a href="https://github.com/a-streetcoder/OpenSing/blob/main/LICENSE">MIT licence</a>
-  <a href="/cast/">The cast</a>
+  <a href="/marketing/">Marketing</a>
 </footer>
 
 <script>
@@ -263,6 +264,26 @@
     const play = new IntersectionObserver((es) => es.forEach((e) => (e.isIntersecting ? e.target.play().catch(() => {}) : e.target.pause())), { threshold: .35 });
     document.querySelectorAll('.pic video').forEach((v) => play.observe(v));
   }
+
+  // The promo video plays only while it is on the screen (it is kept by the browser, so it doesn't download again).
+  const promo = document.getElementById('promo');
+  if (!still) new IntersectionObserver(([e]) => (e.isIntersecting ? promo.play().catch(() => {}) : promo.pause()), { threshold: .25 }).observe(promo);
+
+  // Counts what visitors do, once each per visit: no cookies and nothing that tells visitors apart (worker.js).
+  const told = new Set(), tell = (what) => { if (!told.has(what)) { told.add(what); navigator.sendBeacon?.('/e', what); } };
+  promo.addEventListener('volumechange', () => { if (!promo.muted && promo.volume > 0) tell('sound'); });
+  // How much was watched counts only time played with the sound on (the autoplay is muted), across loops.
+  let heard = 0, last = 0;
+  promo.addEventListener('timeupdate', () => {
+    const step = promo.currentTime - last;
+    last = promo.currentTime;
+    if (promo.muted || promo.volume === 0 || step <= 0 || step > 1) return; // a seek or a loop, not playing
+    heard += step;
+    for (const q of [25, 50, 75, 100]) if (heard >= promo.duration * Math.min(q, 98) / 100) tell(`watched-${q}`);
+  });
+  for (const [id, what] of [['win', 'download-windows'], ['mac', 'download-mac']]) document.getElementById(id).addEventListener('click', () => tell(what));
+  document.querySelector('a[href="https://github.com/a-streetcoder/OpenSing"]')?.addEventListener('click', () => tell('github'));
+  document.querySelector('a[href="/marketing/"]')?.addEventListener('click', () => tell('marketing'));
 
   // The buttons download the newest installer directly; without GitHub's answer they open the releases page.
   fetch('https://api.github.com/repos/a-streetcoder/OpenSing/releases/latest').then((r) => r.ok && r.json()).then((release) => {
