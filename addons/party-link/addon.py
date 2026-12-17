@@ -427,5 +427,5 @@ def setup(opensing):
         return "Opening it again."
 
     opensing.host_card("Party link", note="Guests from outside your Wi-Fi come in through your Cloudflare Worker.",
-                       actions=[{"name": "close", "label": "Wi-Fi only", "run": close_link},
-                                {"name": "open", "label": "Open to anywhere", "run": open_link, "primary": True}])
+                       actions=[{"name": "close", "label": "Wi-Fi only", "run": close_link, "switch": "off"},
+                                {"name": "open", "label": "Open to anywhere", "run": open_link, "switch": "on"}])

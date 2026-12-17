@@ -390,7 +390,9 @@ class Addon:
         """A card for the host to use during the party, on the Live tab, and so also in admin on their phone.
         (The add-on's card in the Add-ons tab is for setting it up, on the computer.) fields: "text" or "choice".
         actions: [{"name", "label", "run", "primary"}]; run(values) is called in the helper and returns a line to
-        show the host, or raises opensing.Problem. opensing.show("host", text) puts words on the card."""
+        show the host, or raises opensing.Problem. opensing.show("host", text) puts words on the card.
+        Two actions with "switch": "off" and "switch": "on" are shown as one switch; OpenSing remembers which side
+        was pressed last, starting on the side marked "active": True (else "on")."""
         self._host_card = {"title": str(title)[:40], "note": str(note)[:300], "fields": list(fields)[:6], "actions": list(actions)[:4]}
 
     def show(self, where, text, seconds=None):
@@ -958,7 +960,7 @@ def host_buttons():
 def host_cards():
     return [{"id": name, "title": a._host_card["title"], "note": a._host_card["note"],
              "fields": [{k: f[k] for k in ("name", "label", "placeholder", "kind", "options") if k in f} for f in a._host_card["fields"]],
-             "actions": [{k: x[k] for k in ("name", "label", "primary") if k in x} for x in a._host_card["actions"]]}
+             "actions": [{k: x[k] for k in ("name", "label", "primary", "switch", "active") if k in x} for x in a._host_card["actions"]]}
             for name, a in loaded.items() if a._host_card]
 
 
@@ -2438,6 +2440,10 @@ def check():
         outbox = sent.append  # trying an add-on takes the outbox for itself, and gives it back empty
         assert host_buttons() == [{"id": "quiz", "label": "Star"}] and host_cards()[0]["actions"] == [{"name": "go", "label": "Announce", "primary": True}]
         assert host_run("quiz", None, None, {"qid": 1, "title": "T"}) == (True, "Starred T")
+        card = loaded["quiz"]._host_card  # a pair of actions marked as a switch reaches the page with its sides
+        kept, card["actions"] = card["actions"], [{"name": "a", "label": "Off", "run": str, "switch": "off", "active": True}, {"name": "b", "label": "On", "run": str, "switch": "on"}]
+        assert host_cards()[0]["actions"] == [{"name": "a", "label": "Off", "switch": "off", "active": True}, {"name": "b", "label": "On", "switch": "on"}]
+        card["actions"] = kept
         assert host_run("quiz", "go", {"say": "Bar is open"}, None) == (True, "Everyone can see it.") and host_run("quiz", "go", {}, None) == (False, "Say what.")
         assert [(m["where"], m["text"]) for m in sent] == [("guests", "Bar is open"), ("tv", "Bar is open"), ("host", "Announced.")]
         outbox = None

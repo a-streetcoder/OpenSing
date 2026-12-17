@@ -105,11 +105,11 @@
       "name": "live-reactions",
       "title": "Live reactions",
       "description": "Guests tap an emoji on their phones while someone sings, and it floats up the TV for everyone.",
-      "version": "2.0.0",
+      "version": "2.0.1",
       "path": "addons/live-reactions",
       "files": {
-        "addon.json": "8d15ea55a28a7cb9f57c6f5aa697669be9c765702e1dceb04a020f41b860be97",
-        "addon.py": "aa649b1dafa88d1ec49eda34c8f6802d3a2f5fb4ea1bd1b5847b962c5cf73e67"
+        "addon.json": "f50d4da72b45022c74534005b5d5d435ae63785fcf88a9bdd133db713b064872",
+        "addon.py": "02c0cb505c862e6113743e6e2ff819a02e930a7bfe7eb0775d4cc03eb7cbcd34"
       }
     },
     {
@@ -139,11 +139,11 @@
       "name": "party-link",
       "title": "Party link",
       "description": "Lets guests join from anywhere, not only your Wi-Fi, through a Cloudflare Worker on your own account.",
-      "version": "0.5.1",
+      "version": "0.5.2",
       "path": "addons/party-link",
       "files": {
-        "addon.json": "c97c15e3248d2117f3c5514a83d628657bcddc0ad16f45d131da627d42529535",
-        "addon.py": "6a73824a200be25b009c2d2c29afaaba117ee1161b0d877adfbd6e641d9f9de7",
+        "addon.json": "a45bde34df7e7103ddb60152580ae7e18e6cbace0081a50925a1d5c05178ab1d",
+        "addon.py": "9cbf2bf782cff3778ceea4d9f25cb3c0a0d7215d9162a73c698373841e9de325",
         "worker.js": "200b7e831a447bd31fbe89cac47f64d90f1d944ac17d09cea890e5b5e655d8cd"
       }
     },

@@ -74,5 +74,5 @@ def setup(opensing):
         return run
 
     opensing.host_card("Live reactions", note="Guests' emoji float up the TV while someone sings.",
-                       actions=[{"name": "off", "label": "Switch off", "run": switch(False)},
-                                {"name": "on", "label": "Switch on", "run": switch(True), "primary": True}])
+                       actions=[{"name": "off", "label": "Off", "run": switch(False), "switch": "off"},
+                                {"name": "on", "label": "On", "run": switch(True), "switch": "on"}])

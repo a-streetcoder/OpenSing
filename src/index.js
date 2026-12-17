@@ -46,7 +46,7 @@ const guestCards = (cards) => (Array.isArray(cards) ? cards : []).slice(0, 4).fi
   fields: (Array.isArray(c.fields) ? c.fields : []).slice(0, 6).filter((f) => /^[a-z0-9_-]{1,30}$/i.test(f?.name)).map((f) => ({
     name: f.name, label: clean(f.label, 60) || f.name, placeholder: clean(f.placeholder, 60), kind: f.kind === 'choice' ? 'choice' : 'text',
     options: (Array.isArray(f.options) ? f.options : []).slice(0, 12).map((o) => clean(typeof o === 'string' ? o : o?.value, 60)).filter(Boolean) })),
-  actions: (Array.isArray(c.actions) ? c.actions : []).slice(0, 4).filter((a) => /^[a-z0-9-]{1,30}$/.test(a?.name)).map((a) => ({ name: a.name, label: clean(a.label, 30) || a.name, primary: a.primary === true })),
+  actions: (Array.isArray(c.actions) ? c.actions : []).slice(0, 4).filter((a) => /^[a-z0-9-]{1,30}$/.test(a?.name)).map((a) => ({ name: a.name, label: clean(a.label, 30) || a.name, primary: a.primary === true, ...(['on', 'off'].includes(a.switch) ? { switch: a.switch, active: a.active === true } : {}) })),
 }));
 // A guest as add-ons know them: an id that is theirs for the whole party (not the key their phone holds), so "one vote
 // each" can be counted even when two guests share a name.
@@ -320,7 +320,7 @@ export class Party extends DurableObject {
         msg.machine = this.helper() && this.who(this.helper()).machine;
         msg.version = VERSION;
         const machine = helper ? this.who(this.helper()).machine : null;
-        msg.hostCards = (machine?.host ?? []).map((c) => ({ ...c, shown: this.s.shown?.host?.[c.id] ?? '' })); // add-ons' cards for the host
+        msg.hostCards = (machine?.host ?? []).map((c) => ({ ...c, shown: this.s.shown?.host?.[c.id] ?? '', on: this.s.switches?.[c.id] })); // add-ons' cards for the host
         msg.hostButtons = machine?.hostButtons ?? [];
         msg.cardWords = this.s.shown?.card ?? {}; // words an add-on put on its own row in the Add-ons tab
         msg.look = this.s.look ?? null; // which add-on's look the TV wears, and why it was taken off if it was
@@ -791,10 +791,13 @@ export class Party extends DurableObject {
       const q = this.s.queue.find((x) => x.qid === m.qid), card = machine?.host?.find((c) => c.id === m.addon);
       const xid = crypto.randomUUID();
       if (q && machine?.hostButtons?.some((b) => b.id === m.addon)) {
-        ws.serializeAttachment({ ...me, xid });
+        ws.serializeAttachment({ ...me, xid, undo: undefined });
         this.send(helper, { type: 'guest', rid: xid, addon: m.addon, host: true, entry: this.entry(q) });
       } else if (m.qid === undefined && card?.actions.some((a) => a.name === m.action)) {
-        ws.serializeAttachment({ ...me, xid });
+        // A switch shows the side pressed last at once, and goes back if the add-on turns the press down.
+        const side = card.actions.find((a) => a.name === m.action).switch;
+        ws.serializeAttachment({ ...me, xid, undo: side ? { addon: card.id, side: this.s.switches?.[card.id] ?? null } : undefined });
+        if (side) { this.s.switches = { ...this.s.switches, [card.id]: side }; this.commit(); }
         this.send(helper, { type: 'guest', rid: xid, addon: card.id, host: true, action: m.action, values: Object.fromEntries(card.fields.map((f) => [f.name, clean(m.values?.[f.name], 300)])) });
       }
       return;
@@ -1001,6 +1004,8 @@ export class Party extends DurableObject {
     }
     if (m.type === 'guestDone') {
       const ws = [...this.byRole('guest'), ...this.byRole('admin')].find((w) => this.who(w).xid === m.rid);
+      const undo = ws && m.ok !== true && this.who(ws).undo;
+      if (undo) { this.s.switches = { ...this.s.switches, [undo.addon]: undo.side ?? undefined }; this.commit(); }
       return ws && this.send(ws, { type: 'extra', addon: clean(m.addon, 40), ok: m.ok === true, text: clean(m.text, 300), toast: m.toast === true });
     }
     if (m.type === 'join') { // an add-on's way in: where guests join, in place of this computer's own address

@@ -510,6 +510,19 @@ def ask(values):
 A card for the host to use during the party. It is on the Live tab, so it is also in admin on the host's phone,
 which the add-on's card in the Add-ons tab is not: that one is for setting the add-on up, on the computer.
 
+Each card is one line: its title, the first line of what `opensing.show("host", ...)` says, and its fields and
+buttons. The note, and all the lines the add-on showed, open behind the (i) at the end of the line.
+
+```python
+opensing.host_card("Party link", note="Guests from outside your Wi-Fi come in through the cloud.",
+                   actions=[{"name": "close", "label": "Wi-Fi only", "run": close, "switch": "off"},
+                            {"name": "open", "label": "Open to anywhere", "run": open_up, "switch": "on"}])
+```
+
+Two actions marked `"switch": "off"` and `"switch": "on"` are shown as one switch between their two labels. OpenSing
+remembers the side pressed last, and puts it back if `run` raises `opensing.Problem`. It starts on `"on"`, or on the
+side marked `"active": True`. Older OpenSing shows them as two buttons, as before.
+
 ### Words for everybody
 
 ```python
