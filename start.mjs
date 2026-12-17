@@ -106,8 +106,7 @@ if (!process.argv.includes('--carry-on')) {
     });
     if (!r.ok) throw new Error(`HTTP ${r.status}`);
   } catch (e) {
-    console.error(`Couldn’t pause playback on launch: ${e.message}`);
-    stop(1);
+    console.error(`Couldn’t pause playback on launch, so the song carries on: ${e.message}`); // not worth not starting over
   }
 }
 
