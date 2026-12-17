@@ -31,6 +31,7 @@ Each of these is a complete add-on:
 |---|---|
 | `examples/addons/hello` | A card with a setting, a store with one short song, an event |
 | `addons/fireworks` | Applause when a song starts and fireworks when it ends: events, bursts, an animation of its own on the TV |
+| `addons/banana-split` | Separates the voices in a second, the old way: `opensing.step("separate", ...)` |
 | `addons/banana-welcome` | A banana for every new singer and a count of the songs waiting: `singer_joined`, `queue_changed`, words on the TV |
 | `addons/tremolo` | A voice effect, a preset that uses it, a slider on its card |
 | `addons/banana-limiter` | An effect on the whole mix: a limiter for everyone |
@@ -195,6 +196,7 @@ all around one idea. Its card says what it adds.
 | [A file type](#a-file-type-a-kind-of-file-in-the-music-folder) | What the music folder can hold |
 | [A place to find lyrics](#a-place-to-find-lyrics) | How a song is made |
 | [A last step](#a-last-step-when-a-song-is-made) | How a song is made |
+| [A step of making a song](#a-step-of-making-a-song-separating-the-voices) | How a song is made: separating the voices |
 | [A maker](#somewhere-else-to-make-songs) | Where songs are made |
 | [A sound card's layout](#a-sound-cards-layout) | Which inputs are microphones |
 | [A sound device of your own](#a-sound-device-of-your-own) | A device the sound library can't open |
@@ -308,6 +310,25 @@ Called when a song has been made on this computer and before it is saved, with i
 (`backing.m4a`, `lead.m4a`, `lyrics.json`, and `bvox.m4a` if it has one). It may change those files in place: write
 the new file beside the old one and swap it in, so a failure leaves the song whole. Not called for songs that a
 store or a file type supplied finished.
+
+### A step of making a song: separating the voices
+
+```python
+opensing.step("separate", split)
+def split(wav, folder, progress):   # wav: the song's audio, 44.1 kHz stereo; progress(text) says what it is doing
+    ...                             # writes folder / "voices.wav", and folder / "lead.wav" if it can
+```
+
+Making a song on this computer is a list of steps, each with a name: `audio`, `separate`, `lyrics`, `timing`, `duet`
+and `save`. OpenSing does each itself unless an add-on does it instead; `separate` is the one an add-on can do so far
+(the lyrics have their own part, above). The song's details say who did each step.
+
+`split` writes `voices.wav` (every voice: the same length and sample rate as `wav`, mono or stereo) and, if it can
+tell the lead singer from the others, `lead.wav`. OpenSing works out the music and the backing vocals from those and
+saves them all at one volume. Without `lead.wav`, every voice is the lead and the song has no backing vocals track.
+If `split` fails, or writes no `voices.wav`, OpenSing separates the song itself and its details say that too. The
+first add-on switched on that does a step has it. Try one with `python helper/addons.py try <folder> separate
+<audio file>` (the first minute).
 
 ### Somewhere else to make songs
 

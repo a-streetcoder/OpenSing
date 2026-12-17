@@ -239,6 +239,21 @@ Called after a song is made on this computer and before it is saved. `folder` ho
 the old one). Not called for songs a store or a file type supplied finished. An exception is logged and the song is saved as
 it is.
 
+### `opensing.step(name, function)`: a step of making a song, done instead of OpenSing
+
+```python
+opensing.step("separate", split)
+def split(wav, folder, progress):   # wav: pathlib.Path, 44.1 kHz stereo float WAV; progress(text) -> None
+```
+
+Steps, in order: `audio`, `separate`, `lyrics`, `timing`, `duet`, `save`. Only `"separate"` can be replaced (another
+name raises `opensing.Problem`). `split` must write `folder / "voices.wav"` (every voice, same length and rate as
+`wav`, 1 or 2 channels) and may write `folder / "lead.wav"` (the lead singer). OpenSing derives `backing` (song minus
+voices) and `bvox` (voices minus lead); without `lead.wav` the lead is every voice and there is no `bvox`. Any exception,
+or no `voices.wav`, makes OpenSing separate the song with its own models; the song's stats record `"steps":
+{"separate": "<add-on title>"}` or `"OpenSing (<title> failed)"`. Only for songs made on this computer. The first loaded
+add-on with a step has it. Example: `addons/banana-split`. Try: `python helper/addons.py try <folder> separate <audio file>`.
+
 ### `opensing.maker(name, label, make, ready=None)`: somewhere else songs are made
 
 ```python
@@ -668,7 +683,7 @@ the newest as fit in its share of about 12,000 characters, split among the add-o
 
 `examples/addons/hello` is the one to read first (a card, a setting, a store, an event). OpenSing's own add-ons,
 in the `addons` folder, are working examples of the rest:
-`fireworks` (events, bursts, and a scene of its own on the TV), `banana-welcome` (`singer_joined`, `queue_changed` and words on the TV), `tremolo` (an effect, a preset, a slider field), `banana-limiter` (an effect on the whole mix), `lrc-songs` (a file type, lyrics, a last step and two switches in
+`fireworks` (events, bursts, and a scene of its own on the TV), `banana-welcome` (`singer_joined`, `queue_changed` and words on the TV), `banana-split` (a step of making a song: separating the voices), `tremolo` (an effect, a preset, a slider field), `banana-limiter` (an effect on the whole mix), `lrc-songs` (a file type, lyrics, a last step and two switches in
 one add-on), `banana-words` (a file type that hands over music and words to be made) and `banana-folders` (a folder field and a list field on a card). A last step (`finish`) and `song_made` can't be run by `try`: they need a song being made in the app.
 Under `try`, a switch is given as `name=yes` or `name=no`, a slider as `name=7`, and a list as `name=one,two`.
 
