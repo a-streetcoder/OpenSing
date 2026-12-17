@@ -107,8 +107,8 @@ def stale(models, f, done):
     """Not there, not at full size, or a different version from the one in FILES. Checksums are checked when a file is
     downloaded and recorded then, so this is quick. The word timing model at half size (shrink_timing) counts as its
     full-size self."""
-    if f[3] and done.get(f[0]) == "fp16:" + f[3]:
-        return not (models / f[0]).exists()
+    if f[3] and (packed := done.get(f[0], "")).startswith(f"fp16:{f[3]}:"):  # with its size at half precision
+        return not (p := models / f[0]).exists() or p.stat().st_size != int(packed.rsplit(":", 1)[1])
     return not (p := models / f[0]).exists() or (f[2] and p.stat().st_size != f[2]) or (f[3] and done.get(f[0]) != f[3])
 
 
@@ -122,14 +122,19 @@ def shrink_timing(models=MODELS):
         return
     import torch
     say(stage="models", text="Making the word timing model smaller. Only the first time")
-    full = torch.load(p, map_location="cpu", weights_only=True)
-    half = {k: v.half() if v.is_floating_point() else v for k, v in full.items()}
-    if any(not torch.equal(half[k].to(v.dtype), v) for k, v in full.items()):
-        return  # a different file: kept as it is
     tmp = p.with_name(p.name + ".new")
-    torch.save(half, tmp)
-    tmp.replace(p)
-    done[TIMING] = "fp16:" + sha
+    try:
+        full = torch.load(p, map_location="cpu", weights_only=True)
+        half = {k: v.half() if v.is_floating_point() else v for k, v in full.items()}
+        if any(not torch.equal(half[k].to(v.dtype), v) for k, v in full.items()):
+            return  # a different file: kept as it is
+        torch.save(half, tmp)
+        tmp.replace(p)
+    except Exception as e:  # a full disk, the file in use: the full-size one still works, and it's tried next start
+        say(stage="models", text=f"The word timing model stays full size for now: {e}")
+        tmp.unlink(missing_ok=True)
+        return
+    done[TIMING] = f"fp16:{sha}:{p.stat().st_size}"
     save_record(models, done)
 
 
@@ -167,7 +172,8 @@ def sha256_of(path):
 def missing_packages(mode=None):
     importlib.invalidate_caches()
     missing = [p for p in PACKAGES + ["mlx_audio_separator"] * mlx_wanted(mode) if importlib.util.find_spec(p) is None]
-    return missing + ["torch"] if "torch" not in missing and waited(NO_SWITCH) and torch_args() else missing
+    wait = not waited(NO_SWITCH) and not (sys.platform == "win32" and torch_mixed())
+    return missing + ["torch"] if "torch" not in missing and not wait and torch_args() else missing
 
 
 def nvidia():
@@ -197,21 +203,42 @@ def torch_args(card=..., have=None):
     card it runs, else the processor's build, 6 GB smaller. A PC that can't tell keeps what it has, and a new one gets
     CUDA, as before. pip replaces nothing until it has downloaded it all. card (... asks nvidia-smi) and have (the
     installed version): for the checks."""
-    import importlib.metadata
     if sys.platform != "win32" and card is ...:
         return None
-    if have is None:
-        try:
-            have = importlib.metadata.version("torch")
-        except importlib.metadata.PackageNotFoundError:
-            have = ""
+    have = torch_versions(have)
     card = nvidia() if card is ... else card
-    has_cuda = bool(re.search(r"\+cu\d", have))  # the processor's build can say +cpu
-    cuda = card is True if have and not has_cuda else card is not False
-    if have and has_cuda == cuda:
-        return None
+    cuda = card is True if have["torch"] and not is_cuda(have["torch"]) else card is not False
+    if all(have.values()) and {is_cuda(v) for v in have.values()} == {cuda}:
+        return None  # all three, of the build it wants: a missing one or the other build's is installed again
     pins = [p + "+cu126" for p in TORCH] if cuda else TORCH
-    return [*CUDA * cuda, *(["--force-reinstall", "--no-deps"] if have else []), *pins]
+    return [*CUDA * cuda, *(["--force-reinstall", "--no-deps"] if any(have.values()) else []), *pins]
+
+
+def is_cuda(version):
+    return bool(re.search(r"\+cu\d", version))  # the processor's build can say +cpu
+
+
+def torch_versions(have=None):
+    """{torch, torchaudio, torchvision: the version installed or ""}. have: one version for all three, or this, for the
+    checks."""
+    import importlib.metadata
+    if isinstance(have, dict):
+        return have
+    importlib.invalidate_caches()  # pip may have just changed them
+    out = {}
+    for name in (p.split("==")[0] for p in TORCH):
+        try:
+            out[name] = importlib.metadata.version(name) if have is None else have
+        except importlib.metadata.PackageNotFoundError:
+            out[name] = ""
+    return out
+
+
+def torch_mixed():
+    """Some of the three, or both builds at once, as a switch cut short by a full disk leaves them: repaired at the next
+    start rather than a day later."""
+    have = torch_versions()
+    return any(have.values()) and (not all(have.values()) or len({is_cuda(v) for v in have.values() if v}) > 1)
 
 
 def prune_torch(lib=None):
@@ -262,6 +289,8 @@ def install_packages(mode=None):
             raise RuntimeError("Installing the packages failed:\n" + "\n".join(tail))
         elif args[-1] == HERE / "requirements-mlx.txt":
             NO_MLX.unlink(missing_ok=True)
+        elif "--force-reinstall" in args and torch_args():  # pip chose another build (its own settings): a day later
+            NO_SWITCH.write_text("pip installed a PyTorch build other than the one asked for", encoding="utf-8")
         elif "--force-reinstall" in args:
             NO_SWITCH.unlink(missing_ok=True)
 
@@ -400,6 +429,8 @@ def check():
         assert torch_args(True, cu) is None and torch_args(None, cu) is None and torch_args(False, cpu) is None
         assert torch_args(False, "2.8.0+cpu") is None and torch_args(None, cpu) is None and torch_args(True, "") [:1] == ["--extra-index-url"], "unsure keeps it; new gets CUDA"
         assert torch_args(None, "")[:1] == ["--extra-index-url"], "a new PC that can't tell gets CUDA, as before"
+        assert torch_args(True, {"torch": cu, "torchaudio": "", "torchvision": cu})[-3:] == [p + "+cu126" for p in TORCH], "one missing"
+        assert torch_args(None, {"torch": cpu, "torchaudio": cu, "torchvision": cu})[-3:] == TORCH, "a mixed build follows torch's"
         new = torch_args(False, "")
         assert new == ["torch==2.8.0", "torchaudio==2.8.0", "torchvision==0.23.0"], new
         switch = torch_args(False, cu)
@@ -409,6 +440,10 @@ def check():
         assert waited(failed)
         failed.write_text("offline")
         assert not waited(failed) and waited(failed, time.time() + RETRY + 1), "a failed switch waits a day"
+        timing = next(f for f in FILES if f[0] == TIMING)
+        (tmp / TIMING).parent.mkdir(parents=True, exist_ok=True)
+        (tmp / TIMING).write_bytes(b"x" * 5)
+        assert stale(tmp, timing, {TIMING: f"fp16:{timing[3]}:10"}) and not stale(tmp, timing, {TIMING: f"fp16:{timing[3]}:5"}), "a cut file"
         lib = tmp / "torchlib"
         lib.mkdir()
         for name in ("dnnl.lib", "torch_cpu.lib", "c10.lib", "torch_cpu.dll"):
@@ -440,7 +475,10 @@ if __name__ == "__main__":
         prune_torch()  # installs from before #134 lose the build-only files at the next start
         shrink_timing()  # and from before #137, half the word timing model
         for model in (VOCALS, KARAOKE):  # and from 0.2.6 on a Mac, MLX's copies of two models (#136)
-            (MODELS / model).with_suffix(".safetensors").unlink(missing_ok=True)
+            try:
+                (MODELS / model).with_suffix(".safetensors").unlink(missing_ok=True)
+            except OSError:
+                pass  # in use: next start
         packages = missing_packages()
         say(ready=not packages and not missing_files() and not old_files(), packages=packages,
             files=[f[0] for f in missing_files()], modes=modes_here())

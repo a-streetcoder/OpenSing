@@ -1,4 +1,7 @@
-# PyTorch is installed before these, the build for this PC (firstrun.py, torch_args).
+# PyTorch is installed before these, the build for this PC (firstrun.py, torch_args). These match either build, so they
+# change nothing here; they're for the Modal add-on before 1.0.1, which installs only this file.
+torch==2.8.0
+torchaudio==2.8.0
 audio-separator[cpu]==0.49.0
 audioread==3.1.0  # audio-separator needs it but doesn't list it
 websockets==17.4

@@ -1212,7 +1212,7 @@ $('fastYes').onclick = async () => {
   $('fastToast').hidden = true;
   showAddons();
   if (!modesHere?.includes('fast')) say('Downloading the Standard model. Settings shows how far it’s got.', true);
-  if (!(await getMode('fast'))) return say(`Songs are still made Standard. ${$('modeText').textContent}`, true);
+  if (!(await getMode('fast'))) return say(`Songs are still made with High quality. ${$('modeText').textContent}`, true);
   if (send({ type: 'set', mode: 'fast' })) say('New songs are made with Standard now.');
 };
 async function remake(s, mode) {
