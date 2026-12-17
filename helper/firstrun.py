@@ -27,6 +27,7 @@ LIGHT_YAML = LIGHT.replace(".ckpt", ".yaml")
 # The same file as LIGHT (same SHA-256), from its author, at a fixed version
 LIGHT_HF = "https://huggingface.co/KimberleyJSN/melbandroformer/resolve/ac9b0614ab3cd7f77219e18ba494dfd93956c348/MelBandRoformer.ckpt"
 # (where it goes in models, where it comes from, its size, SHA-256, what to call it on screen)
+TIMING = "checkpoints/model.pt"  # torchaudio's MMS_FA, in torch.hub's folder (make.py)
 FILES = [
     (KARAOKE, [MIRROR + KARAOKE, UVR + KARAOKE], 913096801,
      "1de20d459332fe8869aeb01327a31df0032262706e1365114e852dc271779813", "the lead vocal model"),
@@ -34,7 +35,7 @@ FILES = [
      "5b84f37e8d444c8cb30c79d77f613a41c05868ff9c9ac6c7049c00aefae115aa", "the vocals model"),
     (LIGHT, [MIRROR + LIGHT, LIGHT_HF], 913106900,
      "87201f4d31afb5bc79993230fc49446918425574db48c01c405e44f365c7559e", "the lighter vocals model"),
-    ("checkpoints/model.pt", ["https://dl.fbaipublicfiles.com/mms/torchaudio/ctc_alignment_mling_uroman/model.pt"],
+    (TIMING, ["https://dl.fbaipublicfiles.com/mms/torchaudio/ctc_alignment_mling_uroman/model.pt"],
      1262047414, "20ef12963ab4924bef49ac4fc7f58ad5da2ee43b2c11bc8c853c9b90ecdbc680", "the word timing model"),
     ("voxceleb_resnet34_LM.onnx", [VOICEPRINT[0]], 26530309, VOICEPRINT[1], "the duet voice model"),
     (KARAOKE_YAML, [MIRROR + KARAOKE_YAML, UVR + "mdx_model_data/mdx_c_configs/" + KARAOKE_YAML], 1726,
@@ -104,8 +105,32 @@ VOICE_FILES = set().union(*map(mode_files, MODES))
 
 def stale(models, f, done):
     """Not there, not at full size, or a different version from the one in FILES. Checksums are checked when a file is
-    downloaded and recorded then, so this is quick."""
+    downloaded and recorded then, so this is quick. The word timing model at half size (shrink_timing) counts as its
+    full-size self."""
+    if f[3] and done.get(f[0]) == "fp16:" + f[3]:
+        return not (models / f[0]).exists()
     return not (p := models / f[0]).exists() or (f[2] and p.stat().st_size != f[2]) or (f[3] and done.get(f[0]) != f[3])
+
+
+def shrink_timing(models=MODELS):
+    """The word timing model saved at half precision, once, after it's downloaded and checked: 631 MB less (#137). None
+    of its weights changes (checked here), and torchaudio loads it back at full precision without a checksum. Not hosted
+    smaller: its licence doesn't allow passing it on (CC-BY-NC), so it's made smaller on each computer."""
+    done, p = record(models), models / TIMING
+    sha = next(f[3] for f in FILES if f[0] == TIMING)
+    if done.get(TIMING) != sha or not p.is_file():
+        return
+    import torch
+    say(stage="models", text="Making the word timing model smaller. Only the first time")
+    full = torch.load(p, map_location="cpu", weights_only=True)
+    half = {k: v.half() if v.is_floating_point() else v for k, v in full.items()}
+    if any(not torch.equal(half[k].to(v.dtype), v) for k, v in full.items()):
+        return  # a different file: kept as it is
+    tmp = p.with_name(p.name + ".new")
+    torch.save(half, tmp)
+    tmp.replace(p)
+    done[TIMING] = "fp16:" + sha
+    save_record(models, done)
 
 
 def modes_here(models=MODELS):
@@ -413,6 +438,7 @@ if __name__ == "__main__":
         check()
     elif "--status" in sys.argv:
         prune_torch()  # installs from before #134 lose the build-only files at the next start
+        shrink_timing()  # and from before #137, half the word timing model
         packages = missing_packages()
         say(ready=not packages and not missing_files() and not old_files(), packages=packages,
             files=[f[0] for f in missing_files()], modes=modes_here())
@@ -426,6 +452,7 @@ if __name__ == "__main__":
                 install_packages(mode)
                 prune_torch()
             download_models(mode=mode)
+            shrink_timing()
             say(ready=True)
         except Exception as e:  # shown on the setup screen, with Try again
             say(error=str(e))
