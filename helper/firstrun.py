@@ -27,7 +27,7 @@ LIGHT_YAML = LIGHT.replace(".ckpt", ".yaml")
 # The same file as LIGHT (same SHA-256), from its author, at a fixed version
 LIGHT_HF = "https://huggingface.co/KimberleyJSN/melbandroformer/resolve/ac9b0614ab3cd7f77219e18ba494dfd93956c348/MelBandRoformer.ckpt"
 # (where it goes in models, where it comes from, its size, SHA-256, what to call it on screen)
-TIMING = "checkpoints/model.pt"  # torchaudio's MMS_FA, in torch.hub's folder (make.py)
+TIMING, FULL_TIMING = "checkpoints/model.pt", 1262047414  # torchaudio's MMS_FA, in torch.hub's folder (make.py)
 FILES = [
     (KARAOKE, [MIRROR + KARAOKE, UVR + KARAOKE], 913096801,
      "1de20d459332fe8869aeb01327a31df0032262706e1365114e852dc271779813", "the lead vocal model"),
@@ -36,7 +36,7 @@ FILES = [
     (LIGHT, [MIRROR + LIGHT, LIGHT_HF], 913106900,
      "87201f4d31afb5bc79993230fc49446918425574db48c01c405e44f365c7559e", "the lighter vocals model"),
     (TIMING, ["https://dl.fbaipublicfiles.com/mms/torchaudio/ctc_alignment_mling_uroman/model.pt"],
-     1262047414, "20ef12963ab4924bef49ac4fc7f58ad5da2ee43b2c11bc8c853c9b90ecdbc680", "the word timing model"),
+     FULL_TIMING, "20ef12963ab4924bef49ac4fc7f58ad5da2ee43b2c11bc8c853c9b90ecdbc680", "the word timing model"),
     ("voxceleb_resnet34_LM.onnx", [VOICEPRINT[0]], 26530309, VOICEPRINT[1], "the duet voice model"),
     (KARAOKE_YAML, [MIRROR + KARAOKE_YAML, UVR + "mdx_model_data/mdx_c_configs/" + KARAOKE_YAML], 1726,
      "b35077d94861f068097cce1a5e54633c055e7dcc2613eade4e4dc7c7c9c3f48b", "a model's settings"),
@@ -108,7 +108,8 @@ def stale(models, f, done):
     downloaded and recorded then, so this is quick. The word timing model at half size (shrink_timing) counts as its
     full-size self."""
     if f[3] and (packed := done.get(f[0], "")).startswith(f"fp16:{f[3]}:"):  # with its size at half precision
-        return not (p := models / f[0]).exists() or p.stat().st_size != int(packed.rsplit(":", 1)[1])
+        # or still full size, checked when downloaded, if shrink_timing stopped between its record and the file
+        return not (p := models / f[0]).exists() or p.stat().st_size not in (int(packed.rsplit(":", 1)[1]), f[2])
     return not (p := models / f[0]).exists() or (f[2] and p.stat().st_size != f[2]) or (f[3] and done.get(f[0]) != f[3])
 
 
@@ -118,8 +119,9 @@ def shrink_timing(models=MODELS):
     smaller: its licence doesn't allow passing it on (CC-BY-NC), so it's made smaller on each computer."""
     done, p = record(models), models / TIMING
     sha = next(f[3] for f in FILES if f[0] == TIMING)
-    if done.get(TIMING) != sha or not p.is_file():
-        return
+    rec = done.get(TIMING, "")
+    if not (rec == sha or rec.startswith(f"fp16:{sha}:")) or not p.is_file() or p.stat().st_size != FULL_TIMING:
+        return  # only the file FILES names, checked when downloaded, still at full size
     import torch
     say(stage="models", text="Making the word timing model smaller. Only the first time")
     tmp = p.with_name(p.name + ".new")
@@ -129,13 +131,15 @@ def shrink_timing(models=MODELS):
         if any(not torch.equal(half[k].to(v.dtype), v) for k, v in full.items()):
             return  # a different file: kept as it is
         torch.save(half, tmp)
+        done[TIMING] = f"fp16:{sha}:{tmp.stat().st_size}"  # first: stale() takes either size meanwhile
+        save_record(models, done)
         tmp.replace(p)
-    except Exception as e:  # a full disk, the file in use: the full-size one still works, and it's tried next start
+    except Exception as e:  # a full disk, a file in use: the full-size one still works, and it's tried next start
         say(stage="models", text=f"The word timing model stays full size for now: {e}")
-        tmp.unlink(missing_ok=True)
-        return
-    done[TIMING] = f"fp16:{sha}:{p.stat().st_size}"
-    save_record(models, done)
+        try:
+            tmp.unlink(missing_ok=True)
+        except OSError:
+            pass
 
 
 def modes_here(models=MODELS):
@@ -172,7 +176,8 @@ def sha256_of(path):
 def missing_packages(mode=None):
     importlib.invalidate_caches()
     missing = [p for p in PACKAGES + ["mlx_audio_separator"] * mlx_wanted(mode) if importlib.util.find_spec(p) is None]
-    wait = not waited(NO_SWITCH) and not (sys.platform == "win32" and torch_mixed())
+    failed = not waited(NO_SWITCH) and NO_SWITCH.read_text(encoding="utf-8").startswith("Kept")
+    wait = not waited(NO_SWITCH) and not (failed and sys.platform == "win32" and torch_mixed())
     return missing + ["torch"] if "torch" not in missing and not wait and torch_args() else missing
 
 
@@ -444,6 +449,7 @@ def check():
         (tmp / TIMING).parent.mkdir(parents=True, exist_ok=True)
         (tmp / TIMING).write_bytes(b"x" * 5)
         assert stale(tmp, timing, {TIMING: f"fp16:{timing[3]}:10"}) and not stale(tmp, timing, {TIMING: f"fp16:{timing[3]}:5"}), "a cut file"
+        assert not stale(tmp, (TIMING, [], 5, timing[3], ""), {TIMING: f"fp16:{timing[3]}:3"}), "still full size: recorded, not yet replaced"
         lib = tmp / "torchlib"
         lib.mkdir()
         for name in ("dnnl.lib", "torch_cpu.lib", "c10.lib", "torch_cpu.dll"):
