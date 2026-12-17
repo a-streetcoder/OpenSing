@@ -14,6 +14,7 @@ import json
 import re
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 from make import HERE, KARAOKE, LIGHT, MODELS, MODES, UNMIXX, UNMIXX_FILES, VOCALS, VOICEPRINT
@@ -67,7 +68,13 @@ def record(models):
 def save_record(models, done):
     tmp = models / (RECORD + ".new")  # replaced whole, so --status never reads it half written
     tmp.write_text(json.dumps(done, indent=1), encoding="utf-8")
-    tmp.replace(models / RECORD)
+    for wait in (.05, .2, 1, None):  # Windows refuses while --status is reading it, for a moment
+        try:
+            return tmp.replace(models / RECORD)
+        except PermissionError:
+            if wait is None:
+                raise
+            time.sleep(wait)
 
 
 def mode_files(mode):
@@ -194,7 +201,8 @@ def download_models(models=MODELS, mode=None):
             if not sha or sha256_of(p) == sha:
                 done[name] = sha
                 save_record(models, done)
-    todo = missing_files(models, mode)
+    # Small files first: a mode's model is then the last of it to arrive, so a cut leaves no mode half there.
+    todo = sorted(missing_files(models, mode), key=lambda f: f[2] or 0)
     total = sum(f[2] or 0 for f in todo)
     before = 0
     for i, (name, urls, size, sha, what) in enumerate(todo, 1):
