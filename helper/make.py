@@ -222,10 +222,12 @@ def settings(mode, duet=False):
 
 
 def chosen(mode):
-    """The mode a song is made in: the one asked for if its models are here, else Standard (the downloads, #93)."""
+    """The mode a song is made in: the one asked for if its models are here, else one that is, Standard first. A new
+    install has only Fast's, and a mode whose download failed or hasn't finished leaves the one before in use (#93)."""
     mode = mode if mode in MODES else "standard"
-    model = MODES[mode][0]  # with its settings file: without it, the library would go and download it
-    return mode if (MODELS / model).is_file() and (MODELS / model).with_suffix(".yaml").is_file() else "standard"
+    here = [m for m in (mode, *MODES)  # each model with its settings file: without it, the library would download it
+            if (MODELS / MODES[m][0]).is_file() and (MODELS / MODES[m][0]).with_suffix(".yaml").is_file()]
+    return here[0] if here else mode
 
 
 def two_models(wav, folder, progress, mode="standard", duet=False):
@@ -1282,7 +1284,13 @@ def check():
     kept = MODELS
     with tempfile.TemporaryDirectory() as tmp:
         MODELS = Path(tmp)
+        (MODELS / LIGHT).touch()
+        (MODELS / LIGHT).with_suffix(".yaml").touch()
+        assert chosen("standard") == chosen(None) == "fast" and chosen("ultra") == "ultra", "a new install has Fast's only"
+        for p in (MODELS / LIGHT, MODELS / LIGHT.replace(".ckpt", ".yaml"), MODELS / VOCALS):
+            p.unlink(missing_ok=True)
         (MODELS / VOCALS).touch()
+        (MODELS / VOCALS).with_suffix(".yaml").touch()
         assert chosen("fast") == chosen("ultra") == chosen("best") == chosen(None) == "standard", "no light model here yet"
         (MODELS / LIGHT).touch()
         assert chosen("fast") == "standard", "its settings file isn't here"
