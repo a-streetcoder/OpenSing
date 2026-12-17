@@ -181,8 +181,9 @@ def torch_args(card=..., have=None):
         except importlib.metadata.PackageNotFoundError:
             have = ""
     card = nvidia() if card is ... else card
-    cuda = card is True if have and "+cu" not in have else card is not False
-    if have and ("+cu" in have) == cuda:
+    has_cuda = bool(re.search(r"\+cu\d", have))  # the processor's build can say +cpu
+    cuda = card is True if have and not has_cuda else card is not False
+    if have and has_cuda == cuda:
         return None
     pins = [p + "+cu126" for p in TORCH] if cuda else TORCH
     return [*CUDA * cuda, *(["--force-reinstall", "--no-deps"] if have else []), *pins]
@@ -372,7 +373,7 @@ def check():
         # Windows' PyTorch build (#134): CUDA for a card it runs, the processor's otherwise, and unsure keeps what's there.
         cu, cpu = "2.8.0+cu126", "2.8.0"
         assert torch_args(True, cu) is None and torch_args(None, cu) is None and torch_args(False, cpu) is None
-        assert torch_args(None, cpu) is None and torch_args(True, "") [:1] == ["--extra-index-url"], "unsure keeps it; new gets CUDA"
+        assert torch_args(False, "2.8.0+cpu") is None and torch_args(None, cpu) is None and torch_args(True, "") [:1] == ["--extra-index-url"], "unsure keeps it; new gets CUDA"
         assert torch_args(None, "")[:1] == ["--extra-index-url"], "a new PC that can't tell gets CUDA, as before"
         new = torch_args(False, "")
         assert new == ["torch==2.8.0", "torchaudio==2.8.0", "torchvision==0.23.0"], new
