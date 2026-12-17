@@ -30,6 +30,10 @@ MAKER = 2
 KARAOKE = "mel_band_roformer_karaoke_aufr33_viperx_sdr_10.1956.ckpt"  # takes out the lead, keeps backing vocals
 VOCALS = "model_bs_roformer_ep_317_sdr_12.9755.ckpt"  # takes out every voice
 OVERLAP = 2  # how many times each moment is processed. 4 is the karaoke model's own setting, but takes about twice as long
+LIGHT = "vocals_mel_band_roformer.ckpt"  # takes out every voice in about half the time (MIT); for Fast and Ultra fast
+# How songs are made (#83, #91): the every-voice model, how many times each moment is processed, and the crossfade at
+# the joins (seconds) when it is processed once. The lead model is the same in every mode, at the same settings.
+MODES = {"standard": (VOCALS, OVERLAP, 0), "fast": (LIGHT, OVERLAP, 0), "ultra": (LIGHT, 1, 1.0)}
 VOICEPRINT = (  # tells two singers apart (WeSpeaker ResNet34, CC BY 4.0): fixed version, SHA-256
     "https://huggingface.co/Wespeaker/wespeaker-voxceleb-resnet34-LM/resolve/"
     "f0c48c298fd835726c27956a5d617bad7115627e/voxceleb_resnet34_LM.onnx",
@@ -120,28 +124,33 @@ def ffmpeg(*args):
         raise SongError("Couldn't read that audio file")
 
 
-_separator = {"name": None, "sep": None}
+_separator = {"name": None, "sep": None}  # name: the model and its settings
 
 
-def separate(wav, model, folder):
-    """Writes vocals.wav in folder. The model stays loaded for the next song."""
+def separate(wav, model, folder, overlap=OVERLAP, fade=0):
+    """Writes vocals.wav in folder. overlap: how many times each moment is processed; with 1, fade is the crossfade at
+    the joins, in seconds. The model stays loaded, with its settings, for the next song."""
     import torch
     from audio_separator.separator import Separator
-    if _separator["name"] != model:
+    compiled = gpu() == "mps"  # 16 to 29% faster on the Mac with the same output; nothing gained with CUDA (#83)
+    if _separator["name"] != (model, overlap, fade, compiled):
         _separator.update(name=None, sep=None)
         free_gpu()
         # normalization 1.0: don't change the stem's volume, because we subtract it from the song.
         sep = Separator(log_level=logging.WARNING, model_file_dir=str(MODELS), output_dir=str(folder),
                         output_format="WAV", output_single_stem="Vocals", normalization_threshold=1.0,
-                        use_autocast=True,
+                        use_autocast=True, use_torch_compile=compiled,
                         mdxc_params={"segment_size": 256, "override_model_segment_size": False, "batch_size": 1,
-                                     "overlap": OVERLAP, "pitch_shift": 0})
+                                     "overlap": overlap, "pitch_shift": 0})
         if gpu() != "cuda" and sep.torch_device.type == "cuda":
             # audio_separator goes by torch.cuda.is_available() alone, so on a card this torch has no kernels for it
             # would fail the first split. It takes the device from this, so put it where the rest of the helper goes.
             sep.torch_device = torch.device("cpu")
         sep.load_model(model_filename=model)
-        _separator.update(name=model, sep=sep)
+        if overlap == 1 and fade:  # each moment once; the library's own windowed overlap-add fades the chunks together
+            starts = sep.model_instance._roformer_chunk_starts
+            sep.model_instance._roformer_chunk_starts = lambda n, chunk, _step: starts(n, chunk, chunk - int(fade * 44100))
+        _separator.update(name=(model, overlap, fade, compiled), sep=sep)
     sep = _separator["sep"]
     sep.output_dir = str(folder)
     if sep.model_instance:
@@ -205,13 +214,29 @@ def free_gpu():
         torch.mps.empty_cache()
 
 
-def two_models(wav, folder, progress):
+def settings(mode, duet=False):
+    """The settings for each model in a mode: {"voices": (model, overlap, fade), "lead": (...)}. A duet keeps the
+    lead model's double pass in Ultra fast: processed once, the two singers drift apart in the guide vocal (#83)."""
+    model, overlap, fade = MODES[mode]
+    return {"voices": (model, overlap, fade), "lead": (KARAOKE, OVERLAP, 0) if duet else (KARAOKE, overlap, fade)}
+
+
+def chosen(mode):
+    """The mode a song is made in: the one asked for if its models are here, else Standard (the downloads, #93)."""
+    mode = mode if mode in MODES else "standard"
+    return mode if (MODELS / MODES[mode][0]).is_file() else "standard"
+
+
+def two_models(wav, folder, progress, mode="standard", duet=False):
     """OpenSing's own separation step: voices.wav (every voice), then lead.wav (the lead singer), a model each."""
+    use = settings(mode, duet)
     progress("Separating all the voices")
-    separate(wav, VOCALS, folder)
+    model, overlap, fade = use["voices"]
+    separate(wav, model, folder, overlap, fade)
     (folder / "vocals.wav").replace(folder / "voices.wav")
     progress("Separating the lead vocal")
-    separate(wav, KARAOKE, folder)
+    model, overlap, fade = use["lead"]
+    separate(wav, model, folder, overlap, fade)
     (folder / "vocals.wav").replace(folder / "lead.wav")
 
 
@@ -1113,11 +1138,11 @@ def mark_duet(all_wav, lines, force=False):
 STEPS = ("audio", "separate", "lyrics", "timing", "duet", "save")
 
 
-def make(folder, progress, original, info=None, title="", artist="", duet=None, words=None, steps=None):
+def make(folder, progress, original, info=None, title="", artist="", duet=None, words=None, steps=None, mode="standard"):
     """Makes one song in folder from the audio file original. info is the banana's details for it (banana.download), or
     None for an uploaded file, named title and artist. words, if given, are its lines (timed the LRC way or not), and
     then they aren't looked for. steps: {name: (who, function)} for the steps an add-on does instead (only "separate"
-    so far). Returns its details, or raises SongError. Never picks a banana itself; the only internet it needs is
+    so far). mode: how OpenSing separates it, "standard", "fast" or "ultra" (MODES). Returns its details, or raises SongError. Never picks a banana itself; the only internet it needs is
     LRCLIB."""
     steps, who = steps or {}, {}
     took, t0 = {}, time.perf_counter()
@@ -1156,7 +1181,8 @@ def make(folder, progress, original, info=None, title="", artist="", duet=None, 
     if duration is None:  # outside the except, so the failed step's memory can go before the models load
         if who:
             progress(f"{who['separate']}: separating it on OpenSing's own")
-        duration = split(wav, folder, progress)
+        mode = chosen(mode)
+        duration = split(wav, folder, progress, functools.partial(two_models, mode=mode, duet=duet))
         built_in = True
     else:
         built_in = False
@@ -1210,7 +1236,7 @@ def make(folder, progress, original, info=None, title="", artist="", duet=None, 
     took["total"] = round(sum(took.values()), 1)
     shown, singer = clean_names(*video, info.get("track"), credits(info)[0] if info else None, hit, artists)
     return {"title": shown, "artist": singer, "duration": round(duration, 1), "lyrics": timed, "original": str(original),
-            "stats": {"audio": AUDIO, "models": [KARAOKE, VOCALS] if built_in else [],
+            "stats": {"audio": AUDIO, "models": [KARAOKE, MODES[mode][0]] if built_in else [], **({"mode": mode} if built_in else {}),
                       **({"steps": who} if who else {}), "credited_duet": duet, "backing_vocals": "bvox" in parts,
                       "seconds": took, **checks}}
 
@@ -1236,6 +1262,7 @@ def recheck(folder, duration, info):
 
 
 def check():
+    import tempfile
     import numpy as np
     # A duet with each singer alone for 5 s (100 samples a second here). The lead is loud, the backing vocals quiet.
     rate, quiet, loud = 100, np.full((1000, 2), 0.01, "float32"), np.full((1000, 2), 0.5, "float32")
@@ -1245,8 +1272,21 @@ def check():
     assert singers_in_lead(loud, quiet, rate, [{"t": 0, "e": 10, "who": 0}]), "a singer with no lines alone"
     assert is_duet({"artists": ["Gigi D'Alessio", "Anna Tatangelo"]})
     assert not is_duet({"artists": ["Queen", "Queen"]}) and not is_duet({})
+    # The modes: Standard is today's models and settings; Ultra fast processes once with a crossfade, except a duet's lead.
+    assert settings("standard") == {"voices": (VOCALS, 2, 0), "lead": (KARAOKE, 2, 0)}
+    assert settings("fast") == settings("fast", duet=True) == {"voices": (LIGHT, 2, 0), "lead": (KARAOKE, 2, 0)}
+    assert settings("ultra") == {"voices": (LIGHT, 1, 1.0), "lead": (KARAOKE, 1, 1.0)}
+    assert settings("ultra", duet=True) == {"voices": (LIGHT, 1, 1.0), "lead": (KARAOKE, 2, 0)}
+    global MODELS
+    kept = MODELS
+    with tempfile.TemporaryDirectory() as tmp:
+        MODELS = Path(tmp)
+        (MODELS / VOCALS).touch()
+        assert chosen("fast") == chosen("ultra") == chosen("best") == chosen(None) == "standard", "no light model here yet"
+        (MODELS / LIGHT).touch()
+        assert chosen("fast") == "fast" and chosen("ultra") == "ultra" and chosen("standard") == "standard"
+    MODELS = kept
     # An add-on's separation step: only voices.wav, in mono, and the rest is worked out from it.
-    import tempfile
     import soundfile as sf
     with tempfile.TemporaryDirectory() as tmp:
         tmp, mix = Path(tmp), np.stack([np.linspace(-0.5, 0.5, 4410), np.full(4410, 0.25)], 1).astype("float32")
