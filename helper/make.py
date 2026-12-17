@@ -205,31 +205,56 @@ def free_gpu():
         torch.mps.empty_cache()
 
 
-def split(wav, folder, progress):
+def two_models(wav, folder, progress):
+    """OpenSing's own separation step: voices.wav (every voice), then lead.wav (the lead singer), a model each."""
+    progress("Separating all the voices")
+    separate(wav, VOCALS, folder)
+    (folder / "vocals.wav").replace(folder / "voices.wav")
+    progress("Separating the lead vocal")
+    separate(wav, KARAOKE, folder)
+    (folder / "vocals.wav").replace(folder / "lead.wav")
+
+
+def split(wav, folder, progress, step=two_models):
     """Writes backing.wav (only music), lead.wav (the lead singer) and bvox.wav (backing vocals: the other voices),
     which together add up to the original, and voices.wav (every voice) for timing a duet and telling its singers apart.
 
-    It takes two models: one takes out every voice, the other only the lead."""
+    step(wav, folder, progress) is the separation itself: it writes voices.wav, and lead.wav if it can tell the lead
+    from the other voices (without it, every voice is the lead and there is no bvox.wav). It works in a folder of its
+    own, so whatever else it leaves there is not kept. The rest is worked out here from those, checked, at one shared
+    volume."""
+    import shutil
+    import tempfile
     import numpy as np
     import soundfile as sf
     mix, rate = sf.read(wav, dtype="float32", always_2d=True)
+    for name in ("backing.wav", "lead.wav", "bvox.wav", "voices.wav"):
+        (folder / name).unlink(missing_ok=True)
+    work = Path(tempfile.mkdtemp(prefix="separate-", dir=folder))   # a new one each time: an old one may be locked
+    try:
+        step(wav, work, progress)
 
-    def stem(model, message):
-        progress(message)
-        separate(wav, model, folder)
-        out, out_rate = sf.read(folder / "vocals.wav", dtype="float32", always_2d=True)
-        if out_rate != rate:
-            raise SongError("The vocal track came back at the wrong sample rate")
-        if abs(len(mix) - len(out)) > rate // 10:
-            raise SongError("The vocal track came back with the wrong length")
-        return out
+        def stem(name):
+            out, out_rate = sf.read(work / name, dtype="float32", always_2d=True)
+            if out_rate != rate:
+                raise SongError("The vocal track came back at the wrong sample rate")
+            if abs(len(mix) - len(out)) > rate // 10:
+                raise SongError("The vocal track came back with the wrong length")
+            if out.shape[1] not in (1, mix.shape[1]) or not np.isfinite(out).all():
+                raise SongError("The vocal track came back with the wrong channels, or broken")
+            return np.broadcast_to(out, (len(out), mix.shape[1])) if out.shape[1] == 1 else out
 
-    voices = stem(VOCALS, "Separating all the voices")
-    lead = stem(KARAOKE, "Separating the lead vocal")
-    (folder / "vocals.wav").unlink()
-    n = min(len(mix), len(voices), len(lead))
-    mix, voices, lead = mix[:n], voices[:n], lead[:n]
-    tracks = {"backing": mix - voices, "lead": lead, "bvox": voices - lead, "voices": voices}
+        if not (work / "voices.wav").is_file():
+            raise SongError("The separation wrote no voices.wav")
+        voices = stem("voices.wav")
+        lead = stem("lead.wav") if (work / "lead.wav").is_file() else None
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+    n = min(len(mix), len(voices), len(voices if lead is None else lead))
+    mix, voices = mix[:n], voices[:n]
+    tracks = {"backing": mix - voices, "lead": voices if lead is None else lead[:n], "voices": voices}
+    if lead is not None:
+        tracks["bvox"] = voices - lead[:n]
     # One shared gain keeps the tracks in balance and stops clipping.
     gain = 0.98 / max(0.98, *(float(np.abs(t).max()) for t in tracks.values()))
     for name, t in tracks.items():
@@ -1083,11 +1108,18 @@ def mark_duet(all_wav, lines, force=False):
 
 # ---------- everything together ----------
 
-def make(folder, progress, original, info=None, title="", artist="", duet=None, words=None):
+# The steps of making a song, in order, by name. OpenSing does each itself unless an add-on does it (opensing.step);
+# the song's details say who did which ("steps" in its stats).
+STEPS = ("audio", "separate", "lyrics", "timing", "duet", "save")
+
+
+def make(folder, progress, original, info=None, title="", artist="", duet=None, words=None, steps=None):
     """Makes one song in folder from the audio file original. info is the banana's details for it (banana.download), or
     None for an uploaded file, named title and artist. words, if given, are its lines (timed the LRC way or not), and
-    then they aren't looked for. Returns its details, or raises SongError. Never picks a banana itself; the only internet
-    it needs is LRCLIB."""
+    then they aren't looked for. steps: {name: (who, function)} for the steps an add-on does instead (only "separate"
+    so far). Returns its details, or raises SongError. Never picks a banana itself; the only internet it needs is
+    LRCLIB."""
+    steps, who = steps or {}, {}
     took, t0 = {}, time.perf_counter()
 
     def lap(name):
@@ -1113,7 +1145,21 @@ def make(folder, progress, original, info=None, title="", artist="", duet=None, 
     # Any song with more than one singer is timed on every voice. Only two singers are told apart.
     every_voice = duet is not False and (force_duet or len(singers_of(credited)) > 1)
     duet = duet is not False and (force_duet or is_duet(credited))
-    duration = split(wav, folder, progress)
+    duration = None
+    if "separate" in steps:
+        who["separate"], step = steps["separate"]
+        try:
+            duration = split(wav, folder, progress, step)
+        except Exception as e:  # an add-on's step that fails: OpenSing's own does it, and the details say so
+            logging.warning("%s couldn't separate the voices, so OpenSing will: %s", who["separate"], e)
+            who["separate"] = f"OpenSing ({who['separate']} failed)"
+    if duration is None:  # outside the except, so the failed step's memory can go before the models load
+        if who:
+            progress(f"{who['separate']}: separating it on OpenSing's own")
+        duration = split(wav, folder, progress)
+        built_in = True
+    else:
+        built_in = False
     lap("separate")
 
     if words:  # handed over with the audio, by an add-on's file type
@@ -1138,13 +1184,14 @@ def make(folder, progress, original, info=None, title="", artist="", duet=None, 
             lap("duet")
     (folder / "lyrics.json").write_text(json.dumps({"timing": TIMING, "lines": lines}, ensure_ascii=False), encoding="utf-8")
 
-    parts = ["backing", "lead", "bvox"]
+    parts = ["backing", "lead"] + (["bvox"] if (folder / "bvox.wav").is_file() else [])  # no bvox: the lead is every voice
     if checks.get("duet"):
         import soundfile as sf
-        lead, rate = sf.read(folder / "lead.wav", dtype="float32", always_2d=True)
-        bvox, _ = sf.read(folder / "bvox.wav", dtype="float32", always_2d=True)
-        checks["duet_lead"] = "karaoke" if singers_in_lead(lead, bvox, rate, lines) else "all voices"
-        if checks["duet_lead"] == "all voices":
+        if "bvox" in parts:
+            lead, rate = sf.read(folder / "lead.wav", dtype="float32", always_2d=True)
+            bvox, _ = sf.read(folder / "bvox.wav", dtype="float32", always_2d=True)
+        checks["duet_lead"] = "karaoke" if "bvox" in parts and singers_in_lead(lead, bvox, rate, lines) else "all voices"
+        if checks["duet_lead"] == "all voices" and "bvox" in parts:
             # The karaoke model put a singer in the backing vocals. Then the lead is every voice, as duets were made
             # before backing vocals had their own track, and there's no backing vocals track.
             (folder / "voices.wav").replace(folder / "lead.wav")
@@ -1163,7 +1210,8 @@ def make(folder, progress, original, info=None, title="", artist="", duet=None, 
     took["total"] = round(sum(took.values()), 1)
     shown, singer = clean_names(*video, info.get("track"), credits(info)[0] if info else None, hit, artists)
     return {"title": shown, "artist": singer, "duration": round(duration, 1), "lyrics": timed, "original": str(original),
-            "stats": {"audio": AUDIO, "models": [KARAOKE, VOCALS], "credited_duet": duet, "backing_vocals": "bvox" in parts,
+            "stats": {"audio": AUDIO, "models": [KARAOKE, VOCALS] if built_in else [],
+                      **({"steps": who} if who else {}), "credited_duet": duet, "backing_vocals": "bvox" in parts,
                       "seconds": took, **checks}}
 
 
@@ -1197,6 +1245,27 @@ def check():
     assert singers_in_lead(loud, quiet, rate, [{"t": 0, "e": 10, "who": 0}]), "a singer with no lines alone"
     assert is_duet({"artists": ["Gigi D'Alessio", "Anna Tatangelo"]})
     assert not is_duet({"artists": ["Queen", "Queen"]}) and not is_duet({})
+    # An add-on's separation step: only voices.wav, in mono, and the rest is worked out from it.
+    import tempfile
+    import soundfile as sf
+    with tempfile.TemporaryDirectory() as tmp:
+        tmp, mix = Path(tmp), np.stack([np.linspace(-0.5, 0.5, 4410), np.full(4410, 0.25)], 1).astype("float32")
+        sf.write(tmp / "mix.wav", mix, 44100, subtype="FLOAT")
+        sf.write(tmp / "lead.wav", mix, 44100, subtype="FLOAT")  # an older song's: not the step's
+
+        def mono_voices(wav, folder, progress):
+            progress("Peeling")
+            sf.write(folder / "voices.wav", np.full((4410, 1), 0.25, "float32"), 44100, subtype="FLOAT")
+        said = []
+        assert split(tmp / "mix.wav", tmp, said.append, mono_voices) == 0.1 and said == ["Peeling"]
+        back, lead = (sf.read(tmp / f"{n}.wav", dtype="float32", always_2d=True)[0] for n in ("backing", "lead"))
+        assert np.allclose(back + lead, mix, atol=1e-6) and np.allclose(lead, 0.25), "lead is every voice"
+        assert not (tmp / "bvox.wav").exists() and not list(tmp.glob("separate-*")), "no backing vocals, and its folder gone"
+        try:
+            split(tmp / "mix.wav", tmp, said.append, lambda wav, folder, progress: None)
+            raise AssertionError("a step that wrote nothing")
+        except SongError:
+            pass
     assert is_duet(tagged("RAYE feat. Al Green")) and is_duet(tagged("Mina, Celentano")) and is_duet(tagged("Eminem (ft. Rihanna)"))
     assert not is_duet(tagged("Earth, Wind & Fire")) and not is_duet(tagged("Sublime")) and not is_duet(tagged(""))
     assert not is_duet({"artists": ["http://www.example.com/", "Frank Sinatra"]})
@@ -1375,7 +1444,7 @@ def check():
         Path(path).write_bytes(saved[song, name])
         return Path(path)
 
-    def split(wav, folder, progress):  # no models: each track is the clip itself
+    def copied(wav, folder, progress, step=None):  # no models: each track is the clip itself
         for name in ("backing", "lead", "bvox", "voices"):
             shutil.copyfile(wav, folder / f"{name}.wav")
         return 1.0
@@ -1410,7 +1479,7 @@ def check():
     real = [(m, {k: getattr(m, k) for k in ("split", "lyrics_for", "time_words", "WORK", "DATA")}), (h.addons, {k: getattr(h.addons, k) for k in ("fetch", "original")}),
             (h, {k: getattr(h, k) for k in ("put", "get", "requests", "karaoke_video")}), (h.library, {k: getattr(h.library, k) for k in ("FORMATS", "path_of")})]
     try:
-        m.WORK, m.DATA, m.split, m.lyrics_for, m.time_words = tmp / "work", tmp, split, lookup, time_words
+        m.WORK, m.DATA, m.split, m.lyrics_for, m.time_words = tmp / "work", tmp, copied, lookup, time_words
         h.put, h.get, h.karaoke_video, h.addons.fetch = put, get, no_video, store
         h.addons.original = lambda song, folder: Path(shutil.copyfile(music / "Other.wav", folder / "kept.wav"))  # a store's original
         h.requests = types.SimpleNamespace(HTTPError=requests.HTTPError, delete=lambda url, **k: deleted.append(url) or types.SimpleNamespace(raise_for_status=lambda: None))

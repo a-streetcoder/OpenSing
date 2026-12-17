@@ -69,6 +69,17 @@
       }
     },
     {
+      "name": "banana-split",
+      "title": "Banana split",
+      "description": "Separates the voices in a second, the old way: whatever sits in the middle of the stereo is the voice. Rough, no download, for a computer without a graphics card in a hurry. Its music track is made of the two speakers' difference, so on a single speaker the music can vanish.",
+      "version": "1.0.0",
+      "path": "addons/banana-split",
+      "files": {
+        "addon.json": "f53e936bea78dd587a2b14c9800e409fb68ba7b7ce3f1075921f1de94ad046b2",
+        "addon.py": "df63e205e2635b7c043f6fc58588feb30a4aa1e038416261e9ee167f3d03a0d8"
+      }
+    },
+    {
       "name": "banana-welcome",
       "title": "Banana welcome",
       "description": "A banana on the TV for every new singer, and a count of the songs waiting in the bunch.",
