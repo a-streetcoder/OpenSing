@@ -18,6 +18,7 @@ models = modal.Volume.from_name("opensing-models", create_if_missing=True)
 image = (
     modal.Image.debian_slim(python_version="3.13")
     .apt_install("ffmpeg")
+    .pip_install_from_requirements(os.path.join(os.path.dirname(__file__), "requirements.txt"))  # PyTorch first
     .pip_install_from_requirements(os.path.join(os.environ.get("OPENSING_HELPER", "."), "requirements.txt"))
     .add_local_python_source("make", "firstrun")  # the same code as the host's computer runs
 )

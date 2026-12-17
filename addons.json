@@ -138,12 +138,13 @@
       "name": "modal-maker",
       "title": "Modal",
       "description": "Makes songs on Modal's graphics cards instead of this computer: faster, for a few cents a song, on your own Modal account.",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "path": "addons/modal-maker",
       "files": {
-        "addon.json": "0818fc6bbd45487c14fef5b4adca12cd6ac0a25e2748d3560370bce3f4cb4147",
-        "addon.py": "043ff1bc1da82d00a844e5a2f45d0d8e94698b12b55d49720013cf3017526bf6",
-        "modal_make.py": "c201b60ab8e9d0bb684c5fef968624f6e07ba338b28d68cde4c045df8c5e4de0"
+        "addon.json": "532de190d8dfb944ed83ef98563f6650b8feb3fb0de674b6e49b4b4223b361a8",
+        "addon.py": "175cc1ed25c2b029f4ec2ac5658e11a8e6543794e450084d586cfedfa049ec71",
+        "modal_make.py": "c12784cfb5758383d5d40ccdc84de7a8a727ebb847e64007d27d69df33538367",
+        "requirements.txt": "15bf1253b15731d17ebed81a206622ed858d26cc97189063a9e79832dc9c41e1"
       }
     },
     {

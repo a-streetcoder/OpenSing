@@ -25,7 +25,7 @@ def setup(opensing):
 
     def version():
         """Changes whenever an update (of OpenSing or of this add-on) changes what runs on Modal."""
-        h = hashlib.sha256((HERE / "modal_make.py").read_bytes())
+        h = hashlib.sha256((HERE / "modal_make.py").read_bytes() + (HERE / "requirements.txt").read_bytes())
         try:
             for name in SHIPPED:
                 h.update((opensing.helper / name).read_bytes())

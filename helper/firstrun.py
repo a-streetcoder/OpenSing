@@ -51,11 +51,16 @@ FILES = [
 # MLX only makes Standard faster (#92), so a Mac it won't install on carries on without it: why is kept here, and it's
 # tried again a day later (an update installed offline, a download that broke).
 NO_MLX = MODELS.parent / "mlx-not-installed.txt"
-MLX_RETRY = 24 * 3600
+NO_SWITCH = MODELS.parent / "pytorch-not-switched.txt"  # Windows' other PyTorch build failed to install (#134)
+RETRY = 24 * 3600  # either is tried again a day later, and meanwhile the app starts with what it has
+
+
+def waited(failed, now=None):
+    return not failed.exists() or (now or time.time()) - failed.stat().st_mtime > RETRY
 
 
 def mlx_wanted(now=None):
-    return MLX and (not NO_MLX.exists() or (now or time.time()) - NO_MLX.stat().st_mtime > MLX_RETRY)
+    return MLX and waited(NO_MLX, now)
 
 
 PACKAGES = ["torch", "torchaudio", "audio_separator", "keyring", "sounddevice"] + ["mlx_audio_separator"] * mlx_wanted()
@@ -134,13 +139,75 @@ def sha256_of(path):
 
 def missing_packages():
     importlib.invalidate_caches()
-    return [p for p in PACKAGES if importlib.util.find_spec(p) is None]
+    missing = [p for p in PACKAGES if importlib.util.find_spec(p) is None]
+    return missing + ["torch"] if "torch" not in missing and waited(NO_SWITCH) and torch_args() else missing
+
+
+def nvidia():
+    """True for an NVIDIA card the CUDA 12.6 build runs (6.1 to 9.0, as has_kernels in make.py), False when there's no
+    driver or no such card, None when the driver is there but doesn't answer."""
+    import shutil
+    exe = shutil.which("nvidia-smi")
+    if not exe:
+        return False
+    try:
+        out = subprocess.run([exe, "--query-gpu=compute_cap", "--format=csv,noheader"], capture_output=True, text=True,
+                             timeout=30, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).stdout
+        caps = [float(c) for c in out.split()]
+    except (OSError, subprocess.SubprocessError, ValueError):
+        return None
+    return any(6.1 <= c <= 9.0 for c in caps) if caps else None
+
+
+# Windows' PyTorch. torch 2.8 for CUDA 12.6 still supports older cards such as the GTX 1060; the processor's build is
+# the same versions from PyPI. torchvision comes with onnx2torch, and must be the same build as torch.
+TORCH = ["torch==2.8.0", "torchaudio==2.8.0", "torchvision==0.23.0"]
+CUDA = ["--extra-index-url", "https://download.pytorch.org/whl/cu126"]
+
+
+def torch_args(card=..., have=None):
+    """pip's arguments to give this Windows PC its PyTorch build, or None when it has it (#134): CUDA 12.6 for an NVIDIA
+    card it runs, else the processor's build, 6 GB smaller. A PC that can't tell keeps what it has, and a new one gets
+    CUDA, as before. pip replaces nothing until it has downloaded it all. card (... asks nvidia-smi) and have (the
+    installed version): for the checks."""
+    import importlib.metadata
+    if sys.platform != "win32" and card is ...:
+        return None
+    if have is None:
+        try:
+            have = importlib.metadata.version("torch")
+        except importlib.metadata.PackageNotFoundError:
+            have = ""
+    card = nvidia() if card is ... else card
+    cuda = card is True if have and "+cu" not in have else card is not False
+    if have and ("+cu" in have) == cuda:
+        return None
+    pins = [p + "+cu126" for p in TORCH] if cuda else TORCH
+    return [*CUDA * cuda, *(["--force-reinstall", "--no-deps"] if have else []), *pins]
+
+
+def prune_torch(lib=None):
+    """Deletes the libraries PyTorch keeps for building extensions, 2.6 GB on Windows (#134): OpenSing builds none, and
+    compiling runs only on the Mac. torch*.lib and c10*.lib stay, the ones an extension links first."""
+    if lib is None:
+        spec = importlib.util.find_spec("torch")
+        if not spec or not spec.submodule_search_locations:
+            return
+        lib = Path(spec.submodule_search_locations[0]) / "lib"
+    for f in lib.glob("*.lib"):
+        if not f.name.lower().startswith(("torch", "c10")):
+            try:
+                f.unlink()
+            except OSError:
+                pass  # in use or read-only: next time
 
 
 def install_packages():
     """pip, with progress. Mac and Windows need different PyTorch builds (requirements-mac.txt says why)."""
     mac = sys.platform == "darwin"
-    runs = [["-r", HERE / ("requirements-mac.txt" if mac else "requirements.txt")]]
+    torch = torch_args()
+    runs = [torch] if torch else []  # first, so the rest finds it and doesn't fetch another build
+    runs.append(["-r", HERE / ("requirements-mac.txt" if mac else "requirements.txt")])
     if mac:
         runs.append(["--no-deps", "audio-separator==0.49.0"])
     if "mlx_audio_separator" in PACKAGES:  # last, so it's the only one that can fail without stopping the setup
@@ -160,10 +227,15 @@ def install_packages():
         if p.wait() and args[-1] == HERE / "requirements-mlx.txt":
             NO_MLX.parent.mkdir(parents=True, exist_ok=True)
             NO_MLX.write_text("Standard is made with PyTorch, because installing MLX failed:\n" + "\n".join(tail), encoding="utf-8")
+        elif p.returncode and "--force-reinstall" in args:  # a switch: pip replaces nothing until it has it all
+            NO_SWITCH.parent.mkdir(parents=True, exist_ok=True)
+            NO_SWITCH.write_text("Kept this PyTorch build, because installing the other failed:\n" + "\n".join(tail), encoding="utf-8")
         elif p.returncode:
             raise RuntimeError("Installing the packages failed:\n" + "\n".join(tail))
         elif args[-1] == HERE / "requirements-mlx.txt":
             NO_MLX.unlink(missing_ok=True)
+        elif "--force-reinstall" in args:
+            NO_SWITCH.unlink(missing_ok=True)
 
 
 def download(urls, dest, size, sha256, report):
@@ -295,15 +367,35 @@ def check():
         finally:
             FILES = real
         assert not missing_packages(), "this computer has the packages"
+        # Windows' PyTorch build (#134): CUDA for a card it runs, the processor's otherwise, and unsure keeps what's there.
+        cu, cpu = "2.8.0+cu126", "2.8.0"
+        assert torch_args(True, cu) is None and torch_args(None, cu) is None and torch_args(False, cpu) is None
+        assert torch_args(None, cpu) is None and torch_args(True, "") [:1] == ["--extra-index-url"], "unsure keeps it; new gets CUDA"
+        assert torch_args(None, "")[:1] == ["--extra-index-url"], "a new PC that can't tell gets CUDA, as before"
+        new = torch_args(False, "")
+        assert new == ["torch==2.8.0", "torchaudio==2.8.0", "torchvision==0.23.0"], new
+        switch = torch_args(False, cu)
+        assert switch[:2] == ["--force-reinstall", "--no-deps"] and switch[2:] == new, switch
+        assert torch_args(True, cpu)[0] == "--extra-index-url" and "torch==2.8.0+cu126" in torch_args(True, cpu), "a card added"
+        failed = tmp / "pytorch-not-switched.txt"
+        assert waited(failed)
+        failed.write_text("offline")
+        assert not waited(failed) and waited(failed, time.time() + RETRY + 1), "a failed switch waits a day"
+        lib = tmp / "torchlib"
+        lib.mkdir()
+        for name in ("dnnl.lib", "torch_cpu.lib", "c10.lib", "torch_cpu.dll"):
+            (lib / name).write_text("x")
+        prune_torch(lib)
+        assert sorted(f.name for f in lib.iterdir()) == ["c10.lib", "torch_cpu.dll", "torch_cpu.lib"]
         global MLX, NO_MLX  # a failed MLX install is tried again a day later, and only on a Mac that can have it
         kept = MLX, NO_MLX
         try:
             MLX, NO_MLX = True, tmp / "mlx-not-installed.txt"
             assert mlx_wanted(), "never tried"
             NO_MLX.write_text("failed")
-            assert not mlx_wanted() and mlx_wanted(time.time() + MLX_RETRY + 1), "a day later"
+            assert not mlx_wanted() and mlx_wanted(time.time() + RETRY + 1), "a day later"
             MLX = False
-            assert not mlx_wanted(time.time() + MLX_RETRY + 1), "not on Windows or an Intel Mac"
+            assert not mlx_wanted(time.time() + RETRY + 1), "not on Windows or an Intel Mac"
         finally:
             MLX, NO_MLX = kept
         print("All setup checks passed")
@@ -317,7 +409,9 @@ if __name__ == "__main__":
     if "--check" in sys.argv:
         check()
     elif "--status" in sys.argv:
-        say(ready=not missing_packages() and not missing_files() and not old_files(), packages=missing_packages(),
+        prune_torch()  # installs from before #134 lose the build-only files at the next start
+        packages = missing_packages()
+        say(ready=not packages and not missing_files() and not old_files(), packages=packages,
             files=[f[0] for f in missing_files()], modes=modes_here())
     else:
         mode = sys.argv[sys.argv.index("--mode") + 1] if "--mode" in sys.argv[:-1] else None
@@ -327,6 +421,7 @@ if __name__ == "__main__":
             if missing_packages():
                 say(stage="packages", text="Getting ready to install the packages")
                 install_packages()
+                prune_torch()
             download_models(mode=mode)
             say(ready=True)
         except Exception as e:  # shown on the setup screen, with Try again
