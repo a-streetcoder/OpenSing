@@ -993,12 +993,18 @@ try {
   await inApp.shot('admin-whats-new');
   await inApp.click(`document.getElementById('whatsNewOk')`);
   await inApp.until(`document.getElementById('whatsNew').hidden && window.opensing.calls.some((c) => c[0] === 'dismissWhatsNew')`);
-  // How songs are made (#94). A new party makes them Fast; Standard's models are here, so choosing it needs no download.
-  // A way whose model isn't here says what it downloads.
+  // After updating, a party from before modes is told once that Fast is the new default (#95). Not now keeps Standard.
+  await inApp.until(`!document.getElementById('fastToast').hidden`);
+  assert.equal(await inApp.text('fastToastTitle'), 'Fast is the new default');
+  assert.ok(await inApp.js(`document.getElementById('addonToast').hidden`), 'the add-on box waits its turn');
+  await inApp.shot('admin-fast-notice');
+  await inApp.click(`document.getElementById('fastNo')`);
+  await inApp.until(`document.getElementById('fastToast').hidden && !document.getElementById('addonToast').hidden`);
+  // How songs are made (#94). Such a party still makes them Standard; a way whose model isn't here says what it downloads.
   await inApp.click(`document.getElementById('gear')`);
   const modes = () => inApp.js(`[...document.querySelectorAll('#modes button')].map((b) => [b.innerText.replace(/\\s+/g, ' ').trim(), b.getAttribute('aria-pressed'), b.disabled])`);
   await inApp.until(`document.querySelector('#modes [data-mode=fast] small').textContent.includes('Downloads')`);
-  assert.equal((await modes())[1][1], 'true', 'Fast for a new party');
+  assert.equal((await modes())[0][1], 'true', 'Standard for a party from before modes');
   await inApp.click(`document.querySelector('#modes [data-mode=standard]')`);
   await inApp.until(`document.querySelector('#modes [data-mode=standard]').getAttribute('aria-pressed') === 'true'`);
   assert.ok(!(await inApp.js(`window.opensing.calls.some((c) => c[0] === 'models')`)), 'nothing to download');
@@ -1031,6 +1037,21 @@ try {
   await inApp.click(`[...document.querySelectorAll('#remakeMenu button')].find((b) => b.textContent === 'Ultra fast')`);
   await inApp.until(`document.getElementById('status').textContent.includes('will be made again (Ultra fast)')`);
   assert.ok(!(await inApp.js(`document.getElementById('remakeMenu').matches(':popover-open')`)), 'the menu closes');
+  // The notice's Switch to Fast: back on Standard first, then Fast (its model is here by now, so no download).
+  await inApp.click(`document.getElementById('gear')`);
+  await inApp.click(`document.querySelector('#modes [data-mode=standard]')`);
+  await inApp.until(`document.querySelector('#modes [data-mode=standard]').getAttribute('aria-pressed') === 'true'`);
+  await inApp.js(`document.getElementById('fastToast').hidden = false; document.getElementById('fastYes').click(); 1`);
+  await inApp.until(`document.querySelector('#modes [data-mode=fast]').getAttribute('aria-pressed') === 'true' && document.getElementById('fastToast').hidden`);
+  await inApp.click(`document.getElementById('settingsDone')`);
+  // Once per install: after a reload, with Standard chosen again, it isn't shown.
+  await inApp.click(`document.getElementById('gear')`);
+  await inApp.click(`document.querySelector('#modes [data-mode=standard]')`);
+  await inApp.until(`document.querySelector('#modes [data-mode=standard]').getAttribute('aria-pressed') === 'true'`);
+  await inApp.cdp('Page.reload');
+  await inApp.until(`document.getElementById('code').textContent && document.querySelector('#modes [data-mode=standard]')?.getAttribute('aria-pressed') === 'true'`);
+  await sleep(1000);
+  assert.ok(await inApp.js(`document.getElementById('fastToast').hidden`), 'not shown again');
   await inApp.click(`document.getElementById('tab-addons')`);
   await inApp.until(`document.querySelectorAll('#addonList details.addon').length === 3`);
   const words = (find) => inApp.js(`${find}.innerText`).then((t) => t.split(/\s+/).join(' '));

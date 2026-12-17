@@ -183,8 +183,11 @@ export class Party extends DurableObject {
       seq: 0, current: null, queue: [], singers: {}, jobs: {}, pending: [], wishes: [], playing: false, take: 0, rest: null,
       ...ctx.storage.kv.get('state'),
     };
-    // A party from before modes keeps Standard, the models it has, until the host chooses (the update notice, #95).
-    this.s.set = { ...DEFAULTS, ...(this.s.set && { mode: 'standard' }), ...this.s.set };
+    // A party from before modes keeps Standard, the models it has, until the host chooses: admin tells it once that
+    // Fast is the new default (#95).
+    const before = ctx.storage.kv.get('state') && !this.s.set?.mode;
+    if (before) this.s.fastNotice = true;
+    this.s.set = { ...DEFAULTS, ...(before && { mode: 'standard' }), ...this.s.set };
     this.s.history ??= [];
     // The session guests join with its code. When requests are closed, only guests who have already joined get back in.
     this.s.session ??= { code: newCode(), started: Date.now() };
@@ -327,6 +330,7 @@ export class Party extends DurableObject {
         msg.casts = this.byRole('screen').filter((x) => this.who(x).cast).length;
         msg.machine = this.helper() && this.who(this.helper()).machine;
         msg.version = VERSION;
+        msg.fastNotice = !!this.s.fastNotice;
         const machine = helper ? this.who(this.helper()).machine : null;
         msg.hostCards = (machine?.host ?? []).map((c) => ({ ...c, shown: this.s.shown?.host?.[c.id] ?? '', on: this.s.shown?.switch?.[c.id] ?? c.on })); // add-ons' cards for the host, a switch on the side its add-on said
         msg.hostButtons = machine?.hostButtons ?? [];
@@ -937,6 +941,9 @@ export class Party extends DurableObject {
       this.editList(m);
     } else if (m.type === 'files') {
       this.files(ws, me, m);
+    } else if (m.type === 'fastNotice') { // admin has shown it: once per install
+      delete s.fastNotice;
+      this.commit();
     } else if (m.type === 'reloadHelper') {
       // After the app changed an add-on: the helper looks again and says hello again.
       const helper = this.helper();
