@@ -69,6 +69,17 @@
       }
     },
     {
+      "name": "banana-split",
+      "title": "Banana split",
+      "description": "Separates the voices in a second, the old way: whatever sits in the middle of the stereo is the voice. Rough, no download, for a computer without a graphics card in a hurry. Its music track is made of the two speakers' difference, so on a single speaker the music can vanish.",
+      "version": "1.0.0",
+      "path": "addons/banana-split",
+      "files": {
+        "addon.json": "f53e936bea78dd587a2b14c9800e409fb68ba7b7ce3f1075921f1de94ad046b2",
+        "addon.py": "df63e205e2635b7c043f6fc58588feb30a4aa1e038416261e9ee167f3d03a0d8"
+      }
+    },
+    {
       "name": "banana-welcome",
       "title": "Banana welcome",
       "description": "A banana on the TV for every new singer, and a count of the songs waiting in the bunch.",
@@ -105,11 +116,11 @@
       "name": "live-reactions",
       "title": "Live reactions",
       "description": "Guests tap an emoji on their phones while someone sings, and it floats up the TV for everyone.",
-      "version": "2.0.0",
+      "version": "2.0.1",
       "path": "addons/live-reactions",
       "files": {
-        "addon.json": "8d15ea55a28a7cb9f57c6f5aa697669be9c765702e1dceb04a020f41b860be97",
-        "addon.py": "aa649b1dafa88d1ec49eda34c8f6802d3a2f5fb4ea1bd1b5847b962c5cf73e67"
+        "addon.json": "f50d4da72b45022c74534005b5d5d435ae63785fcf88a9bdd133db713b064872",
+        "addon.py": "1ce35c4fed55006bfd84e1df64b36e37ffbb690117c6fe33b44e65a24d3e970a"
       }
     },
     {
@@ -139,11 +150,11 @@
       "name": "party-link",
       "title": "Party link",
       "description": "Lets guests join from anywhere, not only your Wi-Fi, through a Cloudflare Worker on your own account.",
-      "version": "0.5.1",
+      "version": "0.5.2",
       "path": "addons/party-link",
       "files": {
-        "addon.json": "c97c15e3248d2117f3c5514a83d628657bcddc0ad16f45d131da627d42529535",
-        "addon.py": "6a73824a200be25b009c2d2c29afaaba117ee1161b0d877adfbd6e641d9f9de7",
+        "addon.json": "a45bde34df7e7103ddb60152580ae7e18e6cbace0081a50925a1d5c05178ab1d",
+        "addon.py": "8316cc62c4b1720153eb4202da58b211d0ccbde98d726cc8dc29fd55c224ace6",
         "worker.js": "200b7e831a447bd31fbe89cac47f64d90f1d944ac17d09cea890e5b5e655d8cd"
       }
     },

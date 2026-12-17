@@ -116,7 +116,7 @@ try {
     request: [{ name: 'extras.note', label: 'A note for the host', placeholder: 'Anything to say?' }], colours: [{ name: 'Hot pink', c: '#ff4fa3', deep: '#3a0a22', pale: '#ffe6f2' }],
     queue: [{ id: 'hello', label: 'Vote' }], hostButtons: [{ id: 'hello', label: 'Star' }],
     host: [{ id: 'hello', title: 'Announce', note: 'Tell everyone something.', fields: [{ name: 'say', label: 'What to say' }], actions: [{ name: 'go', label: 'Announce', primary: true }] },
-      ...['two', 'three', 'four'].map((id) => ({ id, title: `Card ${id}`, note: 'Another add-on’s card, to crowd the page.', fields: [{ name: 'a', label: 'A' }], actions: [{ name: 'on', label: 'Switch on', primary: true }, { name: 'off', label: 'Switch off' }] }))],
+      ...['two', 'three', 'four'].map((id) => ({ id, title: `Card ${id}`, note: 'Another add-on’s card, to crowd the page.', fields: [{ name: 'a', label: 'A' }], actions: [{ name: 'on', label: 'Switch on', primary: true, ...(id === 'two' && { switch: 'on' }) }, { name: 'off', label: 'Switch off', ...(id === 'two' && { switch: 'off' }) }] }))],
     guest: [{ id: 'vote', title: 'Cheer', note: 'Cheer for whoever is singing.', fields: [{ name: 'for', label: 'Who for', placeholder: 'A name' }], actions: [{ name: 'cheer', label: 'Cheer', primary: true }] },
       ...['two', 'three'].map((id) => ({ id, title: `More ${id}`, note: 'Another add-on’s card.', fields: [], actions: [{ name: 'go', label: 'Go', primary: true }] }))],
     addons: { hello: { title: 'Hello', version: '1.0.0', error: '', look: true, note: 'An example.', adds: ['the effect Tremolo', 'XYZ files (.xyz)'],
@@ -868,6 +868,11 @@ try {
   await tv.shot('tv-extra');
   await admin.js(`document.getElementById('hostCards').scrollIntoView(); 1`);
   await admin.shot('admin-host-card');
+  // Card two's pair of actions is one switch: on at first, then on the side its add-on says.
+  assert.equal(await admin.js(`document.querySelector('[data-switch="two"]')?.getAttribute('aria-pressed')`), 'true', 'a switch starts on');
+  helper.send(JSON.stringify({ type: 'show', addon: 'two', where: 'switch', text: 'off' }));
+  await admin.until(`document.querySelector('[data-switch="two"]').getAttribute('aria-pressed') === 'false' && document.querySelector('[data-switch="two"]').textContent === 'OFF'`);
+  assert.equal(await admin.js(`[...document.querySelectorAll('#hostCards button')].filter((b) => /^Switch (on|off)$/.test(b.textContent)).length`), 4, 'the switch takes the place of its two buttons');
   // A crowd of add-ons: OpenSing lays out every place they share, so however many there are and however much they
   // say, their parts keep apart from each other and stay inside the page. The TV cuts what doesn't fit.
   const crowd = ['hello', 'two', 'three', 'four', 'five'];
@@ -961,9 +966,14 @@ try {
   await inApp.cdp('Emulation.setUserAgentOverride', { userAgent: 'Mozilla/5.0 Chrome/140 Electron/45' });
   await inApp.cdp('Page.addScriptToEvaluateOnNewDocument', { source: `(() => {
     const nothing = () => {}, ok = async () => ({ ok: true }), calls = [];
+    window.modelsHere = ['standard'];
     const did = (what) => async (...args) => { calls.push([what, ...args]); return { ok: true, text: 'Saved.' }; };
     window.opensing = { calls, chrome: false, restart: nothing, answer: nothing, playing: nothing, close: nothing, onClose: nothing, onConfirm: nothing,
       chooseFolder: async () => null, dismissWhatsNew: did('dismissWhatsNew'),
+      // Models: Standard's are here. A download says how far it is, then waits for the check's finishGet(true or false).
+      models: { status: async () => window.modelsHere, onProgress: (f) => { window.modelsSay = f; },
+        get: (mode) => new Promise((r) => { calls.push(['models', mode]); setTimeout(() => window.modelsSay({ mode, text: 'Downloading the lighter vocals model', done: 456e6, total: 913e6 }));
+          window.finishGet = (ok) => { if (ok) window.modelsHere = [...window.modelsHere, 'fast', 'ultra']; r(ok ? { ok: true } : { ok: false, error: 'Couldn’t download it.' }); }; }) },
       whatsNew: async () => ({ version: '0.3.1', notes: [{ version: '0.3.1', lines: ['One thing.'] }, { version: '0.3.0', lines: ['Two.', 'Three.'] }] }),
       addons: { run: did('run'), install: did('install'), remove: did('remove'), turn: did('turn'), folder: did('folder'), addMarket: did('addMarket'), removeMarket: did('removeMarket'),
         list: async () => ({
@@ -983,6 +993,65 @@ try {
   await inApp.shot('admin-whats-new');
   await inApp.click(`document.getElementById('whatsNewOk')`);
   await inApp.until(`document.getElementById('whatsNew').hidden && window.opensing.calls.some((c) => c[0] === 'dismissWhatsNew')`);
+  // After updating, a party from before modes is told once that Fast is the new default (#95). Not now keeps Standard.
+  await inApp.until(`!document.getElementById('fastToast').hidden`);
+  assert.equal(await inApp.text('fastToastTitle'), 'Fast is the new default');
+  assert.ok(await inApp.js(`document.getElementById('addonToast').hidden`), 'the add-on box waits its turn');
+  await inApp.shot('admin-fast-notice');
+  await inApp.click(`document.getElementById('fastNo')`);
+  await inApp.until(`document.getElementById('fastToast').hidden && !document.getElementById('addonToast').hidden`);
+  // How songs are made (#94). Such a party still makes them Standard; a way whose model isn't here says what it downloads.
+  await inApp.click(`document.getElementById('gear')`);
+  const modes = () => inApp.js(`[...document.querySelectorAll('#modes button')].map((b) => [b.innerText.replace(/\\s+/g, ' ').trim(), b.getAttribute('aria-pressed'), b.disabled])`);
+  await inApp.until(`document.querySelector('#modes [data-mode=fast] small').textContent.includes('Downloads')`);
+  assert.equal((await modes())[0][1], 'true', 'Standard for a party from before modes');
+  await inApp.click(`document.querySelector('#modes [data-mode=standard]')`);
+  await inApp.until(`document.querySelector('#modes [data-mode=standard]').getAttribute('aria-pressed') === 'true'`);
+  assert.ok(!(await inApp.js(`window.opensing.calls.some((c) => c[0] === 'models')`)), 'nothing to download');
+  assert.deepEqual(await modes(), [['Standard Today’s quality', 'true', false], ['Fast About half the time. Downloads 913 MB first', 'false', false],
+    ['Ultra fast (beta) About a quarter of the time, a little lower quality. Downloads 913 MB first', 'false', false]]);
+  // Choosing Fast downloads it first, in the first run's look; a failed download leaves Standard.
+  await inApp.click(`document.querySelector('#modes [data-mode=fast]')`);
+  await inApp.until(`!document.getElementById('modeGet').hidden && document.getElementById('modeAmount').textContent === '456 MB of 913 MB'`);
+  assert.equal(await inApp.text('modeStep'), 'Downloading the lighter vocals model');
+  assert.ok((await modes()).every((m) => m[2]), 'no other choice meanwhile');
+  await inApp.shot('admin-mode-download');
+  await inApp.js(`window.finishGet(false); 1`);
+  await inApp.until(`document.getElementById('modeGet').hidden && document.getElementById('modeText').textContent.startsWith('Couldn’t download it.')`);
+  assert.equal((await modes())[0][1], 'true', 'still Standard');
+  await inApp.click(`document.querySelector('#modes [data-mode=fast]')`);
+  await inApp.until(`window.finishGet && !document.getElementById('modeGet').hidden`);
+  await inApp.js(`window.finishGet(true); 1`);
+  await inApp.until(`document.querySelector('#modes [data-mode=fast]').getAttribute('aria-pressed') === 'true'`);
+  assert.equal((await modes())[2][0], 'Ultra fast (beta) About a quarter of the time, a little lower quality', 'its model is here now too');
+  await inApp.shot('admin-modes');
+  // Make again asks how, with the way the song was made marked: here songs made before modes, so "old version".
+  await inApp.click(`document.getElementById('settingsDone')`);
+  await tab(inApp, 'songs');
+  await inApp.until(`document.querySelector('#songs li.song [aria-haspopup=menu]')`);
+  await inApp.click(`document.querySelector('#songs li.song [aria-haspopup=menu]')`);
+  await inApp.until(`document.getElementById('remakeMenu').matches(':popover-open')`);
+  assert.deepEqual(await inApp.js(`[...document.getElementById('remakeMenu').children].map((x) => [x.textContent, x.getAttribute('aria-checked')])`),
+    [['Standard', 'false'], ['Fast', 'false'], ['Ultra fast', 'false'], ['old version', null]]);
+  await inApp.shot('admin-make-again');
+  await inApp.click(`[...document.querySelectorAll('#remakeMenu button')].find((b) => b.textContent === 'Ultra fast')`);
+  await inApp.until(`document.getElementById('status').textContent.includes('will be made again (Ultra fast)')`);
+  assert.ok(!(await inApp.js(`document.getElementById('remakeMenu').matches(':popover-open')`)), 'the menu closes');
+  // The notice's Switch to Fast: back on Standard first, then Fast (its model is here by now, so no download).
+  await inApp.click(`document.getElementById('gear')`);
+  await inApp.click(`document.querySelector('#modes [data-mode=standard]')`);
+  await inApp.until(`document.querySelector('#modes [data-mode=standard]').getAttribute('aria-pressed') === 'true'`);
+  await inApp.js(`document.getElementById('fastToast').hidden = false; document.getElementById('fastYes').click(); 1`);
+  await inApp.until(`document.querySelector('#modes [data-mode=fast]').getAttribute('aria-pressed') === 'true' && document.getElementById('fastToast').hidden`);
+  await inApp.click(`document.getElementById('settingsDone')`);
+  // Once per install: after a reload, with Standard chosen again, it isn't shown.
+  await inApp.click(`document.getElementById('gear')`);
+  await inApp.click(`document.querySelector('#modes [data-mode=standard]')`);
+  await inApp.until(`document.querySelector('#modes [data-mode=standard]').getAttribute('aria-pressed') === 'true'`);
+  await inApp.cdp('Page.reload');
+  await inApp.until(`document.getElementById('code').textContent && document.querySelector('#modes [data-mode=standard]')?.getAttribute('aria-pressed') === 'true'`);
+  await sleep(1000);
+  assert.ok(await inApp.js(`document.getElementById('fastToast').hidden`), 'not shown again');
   await inApp.click(`document.getElementById('tab-addons')`);
   await inApp.until(`document.querySelectorAll('#addonList details.addon').length === 3`);
   const words = (find) => inApp.js(`${find}.innerText`).then((t) => t.split(/\s+/).join(' '));

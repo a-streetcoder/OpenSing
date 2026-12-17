@@ -29,8 +29,10 @@ const MAX_HISTORY = 50; // songs sung, skipped or removed, newest first
 // gap is the break between songs in seconds, when they start automatically. screenDelay shows the words on TV pages
 // that much later or earlier, in ms, for a TV that shows the picture late, like a Chromecast.
 const RANGES = { lead: [0, 100], lead1: [0, 100], lead2: [0, 100], bvox: [0, 100], volume: [0, 100], sync: [-500, 500], gap: [0, 600], screenDelay: [0, 3000] };
-const CHOICES = { requests: ['open', 'ask', 'closed'], auto: [true, false], hold: [true, false], out: ['computer', 'tv'], maker: ['computer'], banana: [true, false] };
-const DEFAULTS = { lead: 15, lead1: 15, lead2: 15, bvox: 100, volume: 100, sync: 0, gap: 60, screenDelay: 0, requests: 'open', auto: true, hold: false, out: 'computer', maker: 'computer', folder: '', banana: false };
+// How songs are made (helper/make.py MODES, #94): the default for every new song. Fast for a new install.
+const MODES = ['standard', 'fast', 'ultra'];
+const CHOICES = { requests: ['open', 'ask', 'closed'], auto: [true, false], hold: [true, false], out: ['computer', 'tv'], maker: ['computer'], banana: [true, false], mode: MODES };
+const DEFAULTS = { lead: 15, lead1: 15, lead2: 15, bvox: 100, volume: 100, sync: 0, gap: 60, screenDelay: 0, requests: 'open', auto: true, hold: false, out: 'computer', maker: 'computer', folder: '', banana: false, mode: 'fast' };
 // OpenSing turns the host's own audio files into karaoke songs. Searching elsewhere (the banana) is a secret: hidden
 // everywhere until the host unlocks it in Settings, and only there if the helper has the add-on.
 const PHASES = ['locked', 'idle', 'loading', 'playing', 'paused', 'error'];
@@ -42,11 +44,11 @@ const addons = (all) => {
 // What add-ons put on the guests' phones (helper/addons.py: opensing.guest_card): a title, a note, a few fields and
 // buttons each. Only text gets through, and little of it.
 const guestCards = (cards) => (Array.isArray(cards) ? cards : []).slice(0, 4).filter((c) => /^[a-z0-9][a-z0-9-]{0,39}$/.test(c?.id)).map((c) => ({
-  id: c.id, title: clean(c.title, 40) || c.id, note: clean(c.note, 300),
+  id: c.id, title: clean(c.title, 40) || c.id, note: clean(c.note, 300), ...(['on', 'off'].includes(c.on) && { on: c.on }), // on: a host card's switch, as its add-on last said
   fields: (Array.isArray(c.fields) ? c.fields : []).slice(0, 6).filter((f) => /^[a-z0-9_-]{1,30}$/i.test(f?.name)).map((f) => ({
     name: f.name, label: clean(f.label, 60) || f.name, placeholder: clean(f.placeholder, 60), kind: f.kind === 'choice' ? 'choice' : 'text',
     options: (Array.isArray(f.options) ? f.options : []).slice(0, 12).map((o) => clean(typeof o === 'string' ? o : o?.value, 60)).filter(Boolean) })),
-  actions: (Array.isArray(c.actions) ? c.actions : []).slice(0, 4).filter((a) => /^[a-z0-9-]{1,30}$/.test(a?.name)).map((a) => ({ name: a.name, label: clean(a.label, 30) || a.name, primary: a.primary === true })),
+  actions: (Array.isArray(c.actions) ? c.actions : []).slice(0, 4).filter((a) => /^[a-z0-9-]{1,30}$/.test(a?.name)).map((a) => ({ name: a.name, label: clean(a.label, 30) || a.name, primary: a.primary === true, ...(['on', 'off'].includes(a.switch) ? { switch: a.switch, active: a.active === true } : {}) })),
 }));
 // A guest as add-ons know them: an id that is theirs for the whole party (not the key their phone holds), so "one vote
 // each" can be counted even when two guests share a name.
@@ -126,7 +128,12 @@ export default {
         try { stats = JSON.parse(text); } catch { /* none */ }
         const old = !!now && !['cdg', 'video'].includes(r.lyrics) && !(stats.maker >= now) && !(stats.maker === undefined && stats.models);
         const duet = stats.duet === true; // make.py's checks: the singers were told apart
-        return full ? { ...r, made_at, stats, old, ...(duet && { duet }) } : { ...r, ...(old && { old }), ...(duet && { duet }) };
+        // How it was made (#94): its mode, or 'old' if it was made before modes. None for a karaoke file or video, or a
+        // song an add-on separated (no models of ours). Only with its models: prototype songs had a mode of another kind.
+        const mode = ['cdg', 'video'].includes(r.lyrics) || stats.models?.length === 0 ? undefined
+          : MODES.includes(stats.mode) && Array.isArray(stats.models) ? stats.mode : 'old';
+        return full ? { ...r, made_at, stats, old, ...(duet && { duet }), ...(mode && { mode }) }
+          : { ...r, ...(old && { old }), ...(duet && { duet }), ...(mode && { mode }) };
       }));
     }
 
@@ -167,7 +174,7 @@ export default {
 };
 
 // Seconds spent so far, not a time of day, because the pages' clocks can be wrong.
-const jobView = (job) => job && { stage: job.stage, step: job.step, error: job.error, here: job.here, duet: job.duet, took: job.stage === 'working' && job.started ? (Date.now() - job.started) / 1000 : undefined };
+const jobView = (job) => job && { stage: job.stage, step: job.step, error: job.error, here: job.here, duet: job.duet, mode: job.mode, took: job.stage === 'working' && job.started ? (Date.now() - job.started) / 1000 : undefined };
 
 export class Party extends DurableObject {
   constructor(ctx, env) {
@@ -180,7 +187,11 @@ export class Party extends DurableObject {
       seq: 0, current: null, queue: [], singers: {}, jobs: {}, pending: [], wishes: [], playing: false, take: 0, lyricsRev: 0, rest: null,
       ...ctx.storage.kv.get('state'),
     };
-    this.s.set = { ...DEFAULTS, ...this.s.set };
+    // A party from before modes keeps Standard, the models it has, until the host chooses: admin tells it once that
+    // Fast is the new default (#95).
+    const before = ctx.storage.kv.get('state') && !this.s.set?.mode;
+    if (before) this.s.fastNotice = true;
+    this.s.set = { ...DEFAULTS, ...(before && { mode: 'standard' }), ...this.s.set };
     this.s.history ??= [];
     // The session guests join with its code. When requests are closed, only guests who have already joined get back in.
     this.s.session ??= { code: newCode(), started: Date.now() };
@@ -323,8 +334,9 @@ export class Party extends DurableObject {
         msg.casts = this.byRole('screen').filter((x) => this.who(x).cast).length;
         msg.machine = this.helper() && this.who(this.helper()).machine;
         msg.version = VERSION;
+        msg.fastNotice = !!this.s.fastNotice;
         const machine = helper ? this.who(this.helper()).machine : null;
-        msg.hostCards = (machine?.host ?? []).map((c) => ({ ...c, shown: this.s.shown?.host?.[c.id] ?? '' })); // add-ons' cards for the host
+        msg.hostCards = (machine?.host ?? []).map((c) => ({ ...c, shown: this.s.shown?.host?.[c.id] ?? '', on: this.s.shown?.switch?.[c.id] ?? c.on })); // add-ons' cards for the host, a switch on the side its add-on said
         msg.hostButtons = machine?.hostButtons ?? [];
         msg.cardWords = this.s.shown?.card ?? {}; // words an add-on put on its own row in the Add-ons tab
         msg.look = this.s.look ?? null; // which add-on's look the TV wears, and why it was taken off if it was
@@ -382,6 +394,7 @@ export class Party extends DurableObject {
         upload: !!jobs[next.song].upload,
         remake: !!jobs[next.song].remake,
         ...(typeof jobs[next.song].duet === 'boolean' && { duet: jobs[next.song].duet }),
+        mode: jobs[next.song].mode ?? set.mode, // the one chosen for a Make again, else the host's default
         folder: set.folder, // a song from the music folder is made from its file there
         where,
       });
@@ -493,6 +506,9 @@ export class Party extends DurableObject {
       // Words an add-on is showing stay only while that add-on is there.
       if (this.s.join && !Object.hasOwn(this.machine.addons, this.s.join.addon)) this.s.join = null; // its way in went with it
       for (const where of Object.values(this.s.shown ?? {})) for (const addon of Object.keys(where)) if (!Object.hasOwn(this.machine.addons, addon)) delete where[addon];
+      // The hello says where each switch and each add-on's buttons on the song stand now: it wins over the last helper's.
+      if (this.s.shown) delete this.s.shown.switch;
+      for (const b of Array.isArray(m.now) ? m.now : []) if (this.machine.now.some((x) => x.id === b.id) && typeof b.on === 'boolean') this.s.nowOff = { ...this.s.nowOff, [b.id]: !b.on };
       // Colours add-ons bring are kept for good, in the order they came: singers and songs remember a colour by its
       // place in the list, so one mustn't move or go when its add-on does.
       const hex = (v) => typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v);
@@ -832,7 +848,7 @@ export class Party extends DurableObject {
       // Closed requests would keep everyone out of the new session, so they open again.
       if (s.set.requests === 'closed') s.set.requests = 'open';
       Object.assign(s, { session: { code, started: Date.now() }, current: null, queue: [], pending: [], singers: {}, history: [], playing: false, rest: null,
-        labels: {}, shown: {}, started: null }); // what add-ons were showing belonged to the last party
+        labels: {}, shown: s.shown?.switch ? { switch: s.shown.switch } : {}, started: null }); // what add-ons were showing belonged to the last party; their switches stay as they are
       this.tell('party_started', {}); // so add-ons can start afresh too: scores, votes
       s.take++;
       // Phones from the last session must not add to this one. 4003 tells them to ask for the new code.
@@ -929,6 +945,9 @@ export class Party extends DurableObject {
       this.editList(m);
     } else if (m.type === 'files') {
       this.files(ws, me, m);
+    } else if (m.type === 'fastNotice') { // admin has shown it: once per install
+      delete s.fastNotice;
+      this.commit();
     } else if (m.type === 'reloadHelper') {
       // After the app changed an add-on: the helper looks again and says hello again.
       const helper = this.helper();
@@ -944,8 +963,10 @@ export class Party extends DurableObject {
       // What the host chose last time, duet or single singer, holds until they choose again. A duet this computer
       // found by itself isn't a choice: it is looked for again.
       const duet = typeof m.duet === 'boolean' ? m.duet : was.forced_duet;
+      // The way chosen in its Make again menu. Duet or single singer keeps the way it was made, if it has one.
+      const mode = [m.mode, Array.isArray(was.models) && was.mode].find((x) => MODES.includes(x));
       s.wishes = [...s.wishes.filter((w) => w.song !== m.id), { song: m.id, title: row.title, artist: row.artist }];
-      s.jobs[m.id] = { stage: 'waiting', remake: true, ...(typeof duet === 'boolean' && { duet }) };
+      s.jobs[m.id] = { stage: 'waiting', remake: true, ...(typeof duet === 'boolean' && { duet }), ...(mode && { mode }) };
       this.commit();
     } else if (m.type === 'setLineVoices' && typeof m.id === 'string' && ID.test(m.id)) {
       const refuse = (error) => this.send(ws, { type: 'lineVoicesSaved', id: m.id, ok: false, error, ...(Number.isInteger(m.seq) && { seq: m.seq }) });
@@ -979,8 +1000,8 @@ export class Party extends DurableObject {
       // maker: Try again, somewhere an add-on makes songs. A Make again is tried again as one, from what was saved,
       // unless the host uploads its audio instead.
       // The host's choice of duet or not is kept too.
-      const { remake, duet } = s.jobs[m.id];
-      s.jobs[m.id] = { stage: 'waiting', upload: !!m.upload, ...(remake && !m.upload && { remake: true }), ...(typeof duet === 'boolean' && { duet }), ...(typeof m.maker === 'string' && { maker: clean(m.maker, 40) }) };
+      const { remake, duet, mode } = s.jobs[m.id];
+      s.jobs[m.id] = { stage: 'waiting', upload: !!m.upload, ...(remake && !m.upload && { remake: true }), ...(typeof duet === 'boolean' && { duet }), ...(mode && { mode }), ...(typeof m.maker === 'string' && { maker: clean(m.maker, 40) }) };
       this.commit();
     }
   }
@@ -1087,7 +1108,8 @@ export class Party extends DurableObject {
     }
     if (m.type === 'show') { // an add-on's words for everybody: the guests, the TV, or the host's card
       const addon = clean(m.addon, 40), text = typeof m.text === 'string' ? m.text.replace(/[^\S\n]+/g, ' ').trim().slice(0, ['host', 'more'].includes(m.where) ? 1000 : 300) : '';
-      if (!['guests', 'tv', 'host', 'more', 'card'].includes(m.where) || !/^[a-z0-9][a-z0-9-]{0,39}$/.test(addon)) return;
+      if (!['guests', 'tv', 'host', 'more', 'card', 'switch'].includes(m.where) || !/^[a-z0-9][a-z0-9-]{0,39}$/.test(addon)) return;
+      if (m.where === 'switch' && !['on', 'off', ''].includes(text)) return; // which side of its card's switch is on
       this.s.shown ??= {};
       this.s.shown[m.where] ??= {};
       // The TV has room for six lines, the host's and the guests' cards for twenty; the rest are one line.
@@ -1124,7 +1146,7 @@ export class Party extends DurableObject {
     if (m.type === 'progress' && job) {
       job.step = clean(m.step, 60);
     } else if (m.type === 'failed' && job) {
-      this.s.jobs[m.id] = { stage: 'failed', error: clean(m.error, 200), ...(job.remake && { remake: true }), ...(typeof job.duet === 'boolean' && { duet: job.duet }), ...(m.here === true && { here: true }) };
+      this.s.jobs[m.id] = { stage: 'failed', error: clean(m.error, 200), ...(job.remake && { remake: true }), ...(typeof job.duet === 'boolean' && { duet: job.duet }), ...(job.mode && { mode: job.mode }), ...(m.here === true && { here: true }) };
     } else if (m.type === 'done') {
       const title = clean(m.title, 150);
       const artist = clean(m.artist, 100);

@@ -37,6 +37,7 @@ add-on as it starts and calls its setup(opensing) once. There the add-on says wh
     opensing.preset(name, amounts)               a ready-made mix of effects
     opensing.on(event, function)                 ready, song_made, song_requested, song_started, song_ended, singer_joined, queue_changed
     opensing.now_buttons(labels, run, title)     a few choices on the song being sung, on the guests' phones: a rating
+    opensing.step("separate", function)          does a step of making a song instead of OpenSing: separating the voices
     opensing.helper                              the folder of OpenSing's own helper, for a maker that runs its code elsewhere
     opensing.card(note, fields, actions, status) its card in the Add-ons tab, drawn by the app
 
@@ -256,9 +257,12 @@ class Addon:
         self._ready, self._waiting = False, []  # told "ready" yet (False, "sending", True), and events kept until then
         self._source, self._store, self._handlers, self._card = None, None, {}, None
         self._formats, self._lyrics, self._finish, self._effects, self._presets = [], [], [], [], {}
+        self._steps = {}   # steps of making a song it does instead of OpenSing (step())
         self._makers, self._cards, self._looks, self._guest, self._request, self._colours, self._queue = [], [], [], None, [], [], None
         self._styles, self._timers, self._lists, self._left_out = [], {}, [], 0
         self._host_button, self._host_card, self._now = None, None, None
+        self._switch, self._now_on = None, None   # what it last said: sent with every hello, so a restart or reconnect keeps it
+        self._pressing = __import__("threading").Lock()   # one switch press at a time, so its side matches what ran
         self._drivers = []
         self.audio_types = library.AUDIO  # the audio files the music folder takes, as .mp3, the preferred first
 
@@ -312,6 +316,18 @@ class Addon:
         if not NAME.fullmatch(str(name)) or name == "computer":
             raise Problem("A maker's name must be lower-case letters, digits and hyphens, and not computer")
         self._makers.append({"id": name, "label": str(label)[:30], "make": self._timed("make", make), "ready": ready})
+
+    def step(self, name, function):
+        """A step of making a song on this computer that this add-on does instead of OpenSing. Steps are named
+        (audio, separate, lyrics, timing, duet, save); "separate" is the one that can be replaced so far. The song's
+        details say who did each step. If it fails, OpenSing does the step itself.
+        "separate": function(wav, folder, progress) gets the song's audio (wav: a path, 44.1 kHz stereo) and writes
+        into folder voices.wav (every voice, the same length and rate) and, if it can tell the lead singer from the
+        others, lead.wav. OpenSing works out the music and the backing vocals from those. progress(text) says what
+        it is doing."""
+        if name != "separate":
+            raise Problem('step() can replace "separate" so far')
+        self._steps[name] = self._timed(name, function)
 
     def sound_card(self, match, inputs=None, outputs=None, latency=None, blocksize=None, rate=None):
         """How a sound card is laid out, for the voice mix. match: text in the card's name, in any case.
@@ -390,7 +406,10 @@ class Addon:
         """A card for the host to use during the party, on the Live tab, and so also in admin on their phone.
         (The add-on's card in the Add-ons tab is for setting it up, on the computer.) fields: "text" or "choice".
         actions: [{"name", "label", "run", "primary"}]; run(values) is called in the helper and returns a line to
-        show the host, or raises opensing.Problem. opensing.show("host", text) puts words on the card."""
+        show the host, or raises opensing.Problem. opensing.show("host", text) puts words on the card.
+        Two actions with "switch": "off" and "switch": "on" are shown as one switch. After a press of either that
+        works, its side shows as on; the add-on can also say so itself, with opensing.show("switch", "on" or "off"),
+        for example at "ready". Until something says, the side marked "active": True (else "on") shows."""
         self._host_card = {"title": str(title)[:40], "note": str(note)[:300], "fields": list(fields)[:6], "actions": list(actions)[:4]}
 
     def show(self, where, text, seconds=None):
@@ -403,8 +422,12 @@ class Addon:
         seconds: take it away again by itself after that long (an end-of-song total, a "well done").
         Text that is too long is cut. From anywhere in the helper once it is ready (an event, a press, a maker at
         work, a thread of the add-on's own); not from the Add-ons tab's card actions, which run elsewhere."""
-        if where not in ("guests", "tv", "host", "more", "card"):
-            raise Problem('show() goes to "guests", "tv", "more", "host" or "card"')
+        if where not in ("guests", "tv", "host", "more", "card", "switch"):
+            raise Problem('show() goes to "guests", "tv", "more", "host", "card" or "switch"')
+        if where == "switch" and text not in ("on", "off", ""):
+            raise Problem('show("switch", ...) takes "on" or "off"')
+        if where == "switch":
+            self._switch = text or None
         if old := self._timers.pop(where, None):
             old.cancel()
         if outbox:
@@ -471,6 +494,7 @@ class Addon:
 
     def now_buttons_on(self, on):
         """Shows or hides this add-on's now_buttons on the guests' phones, for a host's off switch."""
+        self._now_on = bool(on)
         if outbox:
             outbox({"type": "nowOn", "addon": self.name, "on": bool(on)})
 
@@ -709,9 +733,11 @@ def load_folder(folder, off=(), only=None):
         addon.error = str(e)[:200] or type(e).__name__
         addon._source = addon._store = addon._card = None
         addon._handlers, addon._formats, addon._lyrics, addon._finish, addon._effects, addon._presets = {}, [], [], [], [], {}
+        addon._steps = {}
         addon._makers, addon._cards, addon._looks, addon._guest, addon._request, addon._colours, addon._queue = [], [], [], None, [], [], None
         addon._styles, addon._lists = [], []
         addon._host_button, addon._host_card, addon._now = None, None, None
+        addon._switch, addon._now_on = None, None
         addon._drivers = []
         logging.warning("The %s add-on didn't load: %s", name, e)
     return addon
@@ -942,6 +968,16 @@ def maker_list():
     return found
 
 
+def making_steps():
+    """The steps of making a song that add-ons do instead of OpenSing: {name: (the add-on's title, function)}. The
+    first add-on to do a step has it."""
+    found = {}
+    for a in loaded.values():
+        for name, function in a._steps.items():
+            found.setdefault(name, (a.title, function))
+    return found
+
+
 def makers():
     """Every place add-ons can make songs, by id. The first add-on to use an id has it."""
     found = {}
@@ -958,7 +994,8 @@ def host_buttons():
 def host_cards():
     return [{"id": name, "title": a._host_card["title"], "note": a._host_card["note"],
              "fields": [{k: f[k] for k in ("name", "label", "placeholder", "kind", "options") if k in f} for f in a._host_card["fields"]],
-             "actions": [{k: x[k] for k in ("name", "label", "primary") if k in x} for x in a._host_card["actions"]]}
+             "actions": [{k: x[k] for k in ("name", "label", "primary", "switch", "active") if k in x} for x in a._host_card["actions"]],
+             **({"on": a._switch} if a._switch else {})}
             for name, a in loaded.items() if a._host_card]
 
 
@@ -969,8 +1006,15 @@ def host_run(name, action, values, entry):
     if addon and entry:
         todo = addon._host_button and (lambda: addon._host_button["run"](entry))
     elif addon and addon._host_card:
-        run = next((x["run"] for x in addon._host_card["actions"] if x["name"] == action), None)
-        todo = run and (lambda: run(values))
+        act = next((x for x in addon._host_card["actions"] if x["name"] == action), None)
+        if act and act.get("switch") in ("on", "off"):
+            def todo():
+                with addon._pressing:   # its side is shown only once its run has worked, one press at a time
+                    said = act["run"](values)
+                    addon.show("switch", act["switch"])
+                    return said
+        else:
+            todo = act and (lambda: act["run"](values))
     if not todo:
         return False, "That isn't there any more."
     try:
@@ -985,7 +1029,8 @@ def host_run(name, action, values, entry):
 
 
 def now_buttons():
-    return [{"id": name, "title": a._now["title"], "labels": a._now["labels"]} for name, a in loaded.items() if a._now]
+    return [{"id": name, "title": a._now["title"], "labels": a._now["labels"], **({"on": a._now_on} if a._now_on is not None else {})}
+            for name, a in loaded.items() if a._now]
 
 
 def now_run(name, entry, guest, choice):
@@ -1187,6 +1232,7 @@ def adds(a):
     return ([("somewhere to find songs")] if a._source else []) + (["somewhere to keep songs"] if a._store else []) \
         + [f"{f['name']} files ({', '.join(f['extensions'])})" for f in a._formats] + (["a place to find lyrics"] if a._lyrics else []) \
         + (["a last step when a song is made"] if a._finish else []) \
+        + (["a way to separate the voices when a song is made"] if a._steps.get("separate") else []) \
         + [f"{m['label']}, a place to make songs (choose it under Making songs, in Settings)" for m in a._makers] \
         + [f"the layout of sound cards named {c['match']}" for c in a._cards] \
         + [f"{d['name']}, a sound device for the voice mix (choose it in the Sound tab)" for d in a._drivers] \
@@ -1569,7 +1615,7 @@ def try_out(folder, what=None, arg=None, again=False, out=None):
         out.append("Try: " + ", ".join((["search <text>", "get <id>"] if addon._source else []) + (["find <text>", "fetch <id>"] if addon._store else [])
                                         + (["guest", "guest <action> field=value [as=Name]"] if addon._guest else []) + (["host", "host <action> field=value"] if addon._host_card else []) \
             + (["now <choice> [singer=Name] [qid=2] [as=Name]"] if addon._now else []) + (["queue [singer=Name] [qid=2] [as=Name]"] if addon._queue else []) \
-            + (["host-button [singer=Name] [qid=2]"] if addon._host_button else []) + [f"event {e} [singer=Name] " + ("[songs=3]" if e == "queue_changed" else "[qid=2]") for e in addon._handlers] + (["look"] if addon._looks else []) + (["make <audio file>"] if addon._makers else []) + (["read <file>"] if addon._formats else []) + (["lyrics <audio file>"] if addon._lyrics else []) + (["effect"] if addon._effects else []) + (["card"] + [f"{a} [field=value ...]" for a in actions] if addon._card else [])))
+            + (["host-button [singer=Name] [qid=2]"] if addon._host_button else []) + [f"event {e} [singer=Name] " + ("[songs=3]" if e == "queue_changed" else "[qid=2]") for e in addon._handlers] + (["look"] if addon._looks else []) + (["make <audio file>"] if addon._makers else []) + (["read <file>"] if addon._formats else []) + (["lyrics <audio file>"] if addon._lyrics else []) + (["separate <audio file>"] if addon._steps else []) + (["effect"] if addon._effects else []) + (["card"] + [f"{a} [field=value ...]" for a in actions] if addon._card else [])))
     elif what in ("search", "find"):
         have = addon._source if what == "search" else addon._store
         if not have:
@@ -1695,6 +1741,31 @@ def try_out(folder, what=None, arg=None, again=False, out=None):
             wrote = sorted(p.name for p in tmp.iterdir())
             faults = faults_in_song({**got, "files": [n for n in wrote if n.endswith((".m4a", ".json", ".mp4", ".cdg"))]} if isinstance(got, dict) else got, tmp)
             out.append("It wrote: " + ", ".join(wrote))
+    elif what == "separate":
+        path, mine = Path(text), addon._steps.get("separate")
+        if not mine or not path.is_file():
+            return ["There's no such audio file, or this add-on doesn't separate the voices"], False
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            refused = []
+
+            def asked(wav, folder, progress):  # a Problem from the add-on itself is a refusal; OpenSing's own checks aren't
+                try:
+                    return mine(wav, folder, progress)
+                except Problem as e:
+                    refused.append(e)
+                    raise
+
+            try:  # as OpenSing does it: the add-on's voices.wav (and lead.wav), and the rest worked out from them
+                make.ffmpeg("-i", path, "-map", "0:a:0", "-t", 60, "-ar", 44100, "-ac", 2, "-c:a", "pcm_f32le", tmp / "mix.wav")
+                seconds = make.split(tmp / "mix.wav", tmp, lambda step: out.append(f"progress: {step}"), asked)
+            except Exception as e:  # in a song, OpenSing would separate it itself
+                if refused:
+                    return out + [f"It passed, in its own words: {e}. OpenSing would separate this song itself.", "That has the right shape."], True
+                faults.append(f"it failed, so OpenSing would separate the song itself: {type(e).__name__}: {e}")
+            else:
+                out.append(f"It separated {seconds:.1f} seconds (the first minute at most). OpenSing made from it: "
+                           + ", ".join(sorted(p.name for p in tmp.iterdir() if p.name != "mix.wav")))
     elif what == "lyrics":
         if not addon._lyrics:
             return ["This add-on has no place to find lyrics"], False
@@ -2438,6 +2509,24 @@ def check():
         outbox = sent.append  # trying an add-on takes the outbox for itself, and gives it back empty
         assert host_buttons() == [{"id": "quiz", "label": "Star"}] and host_cards()[0]["actions"] == [{"name": "go", "label": "Announce", "primary": True}]
         assert host_run("quiz", None, None, {"qid": 1, "title": "T"}) == (True, "Starred T")
+        quiz = loaded["quiz"]  # a step of making a song: only "separate" so far, and it reaches the maker named
+        quiz.step("separate", print)
+        assert making_steps() == {"separate": ("Quiz", print)} and "a way to separate the voices when a song is made" in adds(quiz)
+        try:
+            quiz.step("lyrics", print)
+            raise AssertionError("only separate")
+        except Problem:
+            pass
+        quiz._steps.clear()
+        card = loaded["quiz"]._host_card  # a pair of actions marked as a switch reaches the page with its sides
+        kept, card["actions"] = card["actions"], [{"name": "a", "label": "Off", "run": str, "switch": "off", "active": True}, {"name": "b", "label": "On", "run": str, "switch": "on"}]
+        assert host_cards()[0]["actions"] == [{"name": "a", "label": "Off", "switch": "off", "active": True}, {"name": "b", "label": "On", "switch": "on"}]
+        assert host_run("quiz", "b", {}, None) == (True, "{}") and sent[-1] == {"type": "show", "addon": "quiz", "where": "switch", "text": "on"}  # a press that works shows its side
+        card["actions"][0]["run"] = lambda values: (_ for _ in ()).throw(Problem("Not now."))
+        assert host_run("quiz", "a", {}, None) == (False, "Not now.") and sent[-1]["text"] == "on"  # one turned down leaves it
+        assert host_cards()[0]["on"] == "on"  # and the next hello carries it, so a reconnect keeps it
+        sent.clear()
+        card["actions"] = kept
         assert host_run("quiz", "go", {"say": "Bar is open"}, None) == (True, "Everyone can see it.") and host_run("quiz", "go", {}, None) == (False, "Say what.")
         assert [(m["where"], m["text"]) for m in sent] == [("guests", "Bar is open"), ("tv", "Bar is open"), ("host", "Announced.")]
         outbox = None

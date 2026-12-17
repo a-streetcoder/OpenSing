@@ -31,6 +31,7 @@ Each of these is a complete add-on:
 |---|---|
 | `examples/addons/hello` | A card with a setting, a store with one short song, an event |
 | `addons/fireworks` | Applause when a song starts and fireworks when it ends: events, bursts, an animation of its own on the TV |
+| `addons/banana-split` | Separates the voices in a second, the old way: `opensing.step("separate", ...)` |
 | `addons/banana-welcome` | A banana for every new singer and a count of the songs waiting: `singer_joined`, `queue_changed`, words on the TV |
 | `addons/tremolo` | A voice effect, a preset that uses it, a slider on its card |
 | `addons/banana-limiter` | An effect on the whole mix: a limiter for everyone |
@@ -195,6 +196,7 @@ all around one idea. Its card says what it adds.
 | [A file type](#a-file-type-a-kind-of-file-in-the-music-folder) | What the music folder can hold |
 | [A place to find lyrics](#a-place-to-find-lyrics) | How a song is made |
 | [A last step](#a-last-step-when-a-song-is-made) | How a song is made |
+| [A step of making a song](#a-step-of-making-a-song-separating-the-voices) | How a song is made: separating the voices |
 | [A maker](#somewhere-else-to-make-songs) | Where songs are made |
 | [A sound card's layout](#a-sound-cards-layout) | Which inputs are microphones |
 | [A sound device of your own](#a-sound-device-of-your-own) | A device the sound library can't open |
@@ -308,6 +310,25 @@ Called when a song has been made on this computer and before it is saved, with i
 (`backing.m4a`, `lead.m4a`, `lyrics.json`, and `bvox.m4a` if it has one). It may change those files in place: write
 the new file beside the old one and swap it in, so a failure leaves the song whole. Not called for songs that a
 store or a file type supplied finished.
+
+### A step of making a song: separating the voices
+
+```python
+opensing.step("separate", split)
+def split(wav, folder, progress):   # wav: the song's audio, 44.1 kHz stereo; progress(text) says what it is doing
+    ...                             # writes folder / "voices.wav", and folder / "lead.wav" if it can
+```
+
+Making a song on this computer is a list of steps, each with a name: `audio`, `separate`, `lyrics`, `timing`, `duet`
+and `save`. OpenSing does each itself unless an add-on does it instead; `separate` is the one an add-on can do so far
+(the lyrics have their own part, above). The song's details say who did each step.
+
+`split` writes `voices.wav` (every voice: the same length and sample rate as `wav`, mono or stereo) and, if it can
+tell the lead singer from the others, `lead.wav`. OpenSing works out the music and the backing vocals from those and
+saves them all at one volume. Without `lead.wav`, every voice is the lead and the song has no backing vocals track.
+If `split` fails, or writes no `voices.wav`, OpenSing separates the song itself and its details say that too. The
+first add-on switched on that does a step has it. Try one with `python helper/addons.py try <folder> separate
+<audio file>` (the first minute).
 
 ### Somewhere else to make songs
 
@@ -510,6 +531,26 @@ def ask(values):
 A card for the host to use during the party. It is on the Live tab, so it is also in admin on the host's phone,
 which the add-on's card in the Add-ons tab is not: that one is for setting the add-on up, on the computer.
 
+Each card is one line: its title, the first line of what `opensing.show("host", ...)` says, and its fields and
+buttons. The note, and all the lines the add-on showed, open behind the (i) at the end of the line.
+
+```python
+opensing.host_card("Party link", note="Guests from outside your Wi-Fi come in through the cloud.",
+                   actions=[{"name": "close", "label": "Wi-Fi only", "run": close, "switch": "off"},
+                            {"name": "open", "label": "Open to anywhere", "run": open_up, "switch": "on"}])
+```
+
+Two actions marked `"switch": "off"` and `"switch": "on"` are shown as one switch between their two labels. When a
+press of either works (its `run` doesn't raise `opensing.Problem`), that side shows as on. The add-on can also say
+which side is on itself, at `"ready"` or whenever it changes by other means:
+
+```python
+opensing.show("switch", "off")
+```
+
+Until something says, the switch shows the side marked `"active": True`, else `"on"`. Older OpenSing shows the two
+actions as two buttons, as before.
+
 ### Words for everybody
 
 ```python
@@ -518,6 +559,7 @@ opensing.show("tv", "Votes\nNonna 3\nLuca 1")           # a box on the TV, six s
 opensing.show("host", "12 votes so far")                # words on this add-on's host card: up to twenty lines
 opensing.show("more", "Ann 14\nBob 9")                  # words on this add-on's guests' card, for every guest
 opensing.show("card", "3 songs made")                   # a line on this add-on's row in the Add-ons tab
+opensing.show("switch", "on")                           # which side of this add-on's host card switch is on
 opensing.show("tv", "")                                 # takes it away
 ```
 

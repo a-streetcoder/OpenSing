@@ -1,0 +1,3 @@
+# The cast page became the marketing page (2026-12-14).
+/cast /marketing/ 301
+/cast/* /marketing/:splat 301
