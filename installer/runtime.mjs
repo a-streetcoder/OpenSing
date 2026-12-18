@@ -1,4 +1,5 @@
-// Puts Python, Node and ffmpeg in installer/.cache/runtime, for the installer to carry as runtime/ (npm run dist). Each download is a fixed
+// Puts Python and ffmpeg in installer/.cache/runtime, for the installer to carry as runtime/ (npm run dist). Node isn't
+// one of them: the app runs start.mjs and Wrangler on Electron's own (#133). Each download is a fixed
 // version, checked against the SHA-256 its publisher lists, and kept in installer/.cache so a rebuild doesn't fetch it
 // again. When runtime/ exists, the app uses it instead of the developer's own tools (runtime-paths.mjs).
 //   node installer/runtime.mjs
@@ -14,8 +15,6 @@ const PARTS = {
     // Python 3.13, a build that installs anywhere (python-build-standalone), with pip.
     { name: 'python', url: 'https://github.com/astral-sh/python-build-standalone/releases/download/20261201/cpython-3.13.18%2B20261201-x86_64-pc-windows-msvc-install_only.tar.gz',
       sha256: 'f8d22ea1ca7274e0f48910911c0082b5b0562b1dd254d1aafa56887a2b4eee10', inside: 'python' },
-    { name: 'node', url: 'https://nodejs.org/dist/v22.23.5/node-v22.23.5-win-x64.zip',
-      sha256: '4a191082e9706866830379d577d2cc8a50c776fcd9436a8d061b063ed0d9a0e3', inside: 'node-v22.23.5-win-x64' },
     // The LGPL build: it has everything OpenSing uses, and fewer licence conditions than the GPL one.
     { name: 'ffmpeg', url: 'https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/autobuild-2026-11-30-12-45/ffmpeg-n9.1-7-gb19b76de55-win64-lgpl-9.1.zip',
       sha256: 'b6542fbb6d391bab3c52f77210e2403b3804b90241c3099f8497d8f4ca772536', inside: 'ffmpeg-n9.1-7-gb19b76de55-win64-lgpl-9.1/bin',
@@ -24,9 +23,6 @@ const PARTS = {
   darwin: [ // Apple silicon
     { name: 'python', url: 'https://github.com/astral-sh/python-build-standalone/releases/download/20261201/cpython-3.13.18%2B20261201-aarch64-apple-darwin-install_only.tar.gz',
       sha256: '2b0c3a141c5af9ea19383ecfc42fd52158e9ef74cfdaf5a18050534436bf27b1', inside: 'python' },
-    { name: 'node', url: 'https://nodejs.org/dist/v22.23.5/node-v22.23.5-darwin-arm64.tar.gz',
-      sha256: 'e7131995759b61a0170b646010d2ad35a5d37b4cb0d471f3e8317eac6f742f3d', inside: 'node-v22.23.5-darwin-arm64/bin',
-      into: 'node/bin', keep: ['node'] }, // only node itself: the rest is npm, which the app doesn't use
     // Martin Riedl's builds, signed by him: there's no LGPL build for Macs with published checksums, so this one is
     // GPL (v3, with x264 and x265). It's a separate program, so that's allowed: OpenSing ships its licence and says
     // where its source is. ffmpeg and ffprobe come in a zip each.

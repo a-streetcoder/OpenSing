@@ -12,7 +12,7 @@ module.exports = {
     hardenedRuntime: true, // Apple notarizes nothing without it
     gatekeeperAssess: false,
     entitlements: 'installer/mac.entitlements.plist',
-    entitlementsInherit: 'installer/mac.entitlements.plist', // the same for Python, Node and ffmpeg inside the app
+    entitlementsInherit: 'installer/mac.entitlements.plist', // the same for Python and ffmpeg inside the app
     notarize: true,
   },
 };
