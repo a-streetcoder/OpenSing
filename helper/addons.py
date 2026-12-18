@@ -28,6 +28,8 @@ add-on as it starts and calls its setup(opensing) once. There the add-on says wh
     opensing.colours(colours)                    more colours for singers to choose from
     opensing.queue_button(label, run)            a button on each song in the queue, on the guests' phones
     opensing.label(qid, text)                    a few words on a song in the queue, for the host and the guests
+    opensing.move_queue(qid, to, ask)            moves a song waiting in the queue, or asks the host to (move_answered)
+    opensing.swap_queue(qid_a, qid_b, ask)       swaps two songs waiting in the queue, or asks the host to
     opensing.host_button(label, run)             a button for the host on each song in the queue, in admin
     opensing.song_button(label, run, guests)     a button on each saved song and each song played, in admin; guests too if asked
     opensing.update_song(id, title, artist)      changes a saved song's title and artist
@@ -40,7 +42,7 @@ add-on as it starts and calls its setup(opensing) once. There the add-on says wh
     opensing.mix_effect(name, label, create, tip)  an effect on all the voices together: a limiter, a reverb for everyone
     opensing.preset(name, amounts)               a ready-made mix of effects
     opensing.on(event, function)                 ready, song_made, song_requested, song_started, song_ended, singer_joined, queue_changed,
-                                                 break_started, break_ended
+                                                 break_started, break_ended, move_answered
     opensing.now_buttons(labels, run, title)     a few choices on the song being sung, on the guests' phones: a rating
     opensing.step("separate", function)          does a step of making a song instead of OpenSing: separating the voices
     opensing.helper                              the folder of OpenSing's own helper, for a maker that runs its code elsewhere
@@ -395,6 +397,35 @@ class Addon:
         if outbox:
             outbox({"type": "label", "addon": self.name, "qid": qid, "text": str(text)[:30]})
 
+    def move_queue(self, qid, to, ask=False):
+        """Moves a song waiting in the queue to place to: 0 is next up, in the order the guests see (queue_changed's).
+        It joins the round it lands in, as when the host drags it, so turns stay fair. ask=True moves nothing yet:
+        the host sees the move in admin and accepts or turns it down; the move_answered event says which. Accepted, it
+        goes as many places as asked from where the song is then (songs ahead may have left). The host
+        sees on the song which add-on moved it. Raises opensing.Problem for a qid not waiting or a place the queue
+        hasn't got. From the helper, once it is ready."""
+        self._move({"qid": qid, "to": to}, ask)
+
+    def swap_queue(self, qid_a, qid_b, ask=False):
+        """Two songs waiting in the queue trade places and rounds; ask=True asks the host first, as for move_queue."""
+        self._move({"qid": qid_a, "with": qid_b}, ask)
+
+    def _move(self, how, ask):
+        whole = lambda v: isinstance(v, int) and not isinstance(v, bool)
+        if not whole(how["qid"]) or not whole(how.get("with", 0)):
+            raise Problem("There's no song waiting in the queue with that qid.")
+        if not whole(how.get("to", 0)) or how.get("to", 0) < 0 or how["qid"] == how.get("with"):
+            raise Problem("The queue has no such place.")
+        said = (f"swap_queue({how['qid']}, {how['with']}" if "with" in how else f"move_queue({how['qid']}, {how['to']}") + (", ask=True)" if ask else ")")
+        if TRY:  # no queue to move: what would be asked is printed
+            return outbox and outbox({"type": "note", "text": said})
+        import requests
+        r = requests.post(f"{self.server}/api/queue/{self.name}", json={**how, "ask": bool(ask)}, headers=self.auth, timeout=30)
+        if r.status_code in (400, 403, 404):
+            raise Problem({400: "The queue has no such place.", 403: "This add-on isn't on.", 404: "There's no song waiting in the queue with that qid."}[r.status_code])
+        r.raise_for_status()
+        self.log(r.json()["line"])  # the host can see in its log what it moved
+
     @property
     def helper(self):
         """The folder of OpenSing's own helper, as a path. For a maker that runs OpenSing's own song making somewhere
@@ -709,6 +740,9 @@ class Addon:
         when the helper starts, and it can come again with the same queue.
         song_requested(request): someone asked for a song. request is {"song", "title", "artist", "singer", "by",
         "notes": {field: text}}, with what they filled in for this add-on's request_fields.
+        move_answered(answer): a move this add-on asked the host for (move_queue or swap_queue with ask) is over.
+        answer is {"qid", "to" or "with", "accepted": True or False, "why": "accepted", "already there", "turned down" or "left the
+        queue"}. Only to the add-on that asked; not for one it replaced by asking again for the same song.
         ready(): the helper has started, and opensing.server and opensing.auth are set.
         song_made(song): a song was just made or added on this computer, also one a store supplied. song is
         {"id", "title", "artist", "duration", "lyrics"}, and its files can be read from opensing.server."""
@@ -1199,6 +1233,15 @@ def requested(request):
         now = [(a, args) for a, args in now if not hold_back(a, "song_requested", args)]
     for a, args in now:
         tell(a, "song_requested", args)
+
+
+def move_answered(name, answer):
+    """A move an add-on asked the host for is over (move_queue with ask): only that add-on is told."""
+    with loading:
+        a = loaded.get(name)
+        if not a or hold_back(a, "move_answered", (answer,)):
+            return
+    tell(a, "move_answered", (answer,))
 
 
 def gates():
@@ -1788,7 +1831,7 @@ def try_out(folder, what=None, arg=None, again=False, out=None):
         out.append("Try: " + ", ".join((["search <text>", "get <id>"] if addon._source else []) + (["find <text>", "fetch <id>"] if addon._store else [])
                                         + (["guest", "guest <action> field=value [as=Name]"] if addon._guest else []) + (["host", "host <action> field=value"] if addon._host_card else []) \
             + (["now <choice> [singer=Name] [qid=2] [as=Name]"] if addon._now else []) + (["queue [singer=Name] [qid=2] [as=Name]"] if addon._queue else []) \
-            + (["host-button [singer=Name] [qid=2]"] if addon._host_button else []) + (["gate title=Name singer=Name [queue=Title,Title] [sung=Title,Title]"] if addon._gate else []) + (["song-button [title=Name] [artist=Name] [as=Name]"] if addon._song_button else []) + [f"event {e} [singer=Name] " + ("[songs=3]" if e == "queue_changed" else "[qid=2]") for e in addon._handlers] + (["look"] if addon._looks else []) + (["make <audio file>"] if addon._makers else []) + (["read <file>"] if addon._formats else []) + (["lyrics <audio file>"] if addon._lyrics else []) + (["separate <audio file>"] if addon._steps else []) + (["effect"] if addon._effects else []) + (["card"] + [f"{a} [field=value ...]" for a in actions] if addon._card else [])))
+            + (["host-button [singer=Name] [qid=2]"] if addon._host_button else []) + (["gate title=Name singer=Name [queue=Title,Title] [sung=Title,Title]"] if addon._gate else []) + (["song-button [title=Name] [artist=Name] [as=Name]"] if addon._song_button else []) + (["move qid=2 to=0 [ask]"] if "move_answered" in addon._handlers else []) + [f"event {e} [singer=Name] " + ("[songs=3]" if e == "queue_changed" else "[qid=2]") for e in addon._handlers] + (["look"] if addon._looks else []) + (["make <audio file>"] if addon._makers else []) + (["read <file>"] if addon._formats else []) + (["lyrics <audio file>"] if addon._lyrics else []) + (["separate <audio file>"] if addon._steps else []) + (["effect"] if addon._effects else []) + (["card"] + [f"{a} [field=value ...]" for a in actions] if addon._card else [])))
     elif what in ("search", "find"):
         have = addon._source if what == "search" else addon._store
         if not have:
@@ -1860,6 +1903,16 @@ def try_out(folder, what=None, arg=None, again=False, out=None):
         answer, reason, note = gate_answer(request, party)
         out.append({"in": "Let in.", "host": "Sent to the host" + (f": {note}" if note else "."), "no": f"Turned down. The guest sees: {reason}"}[answer])
         faults, faulted[:] = list(faulted), []
+    elif what == "move":  # move qid=2 to=0 [ask]: as if it moved a song; with ask, the host accepts and it is told
+        more = given([w for w in words if "=" in w])
+        try:
+            addon.move_queue(more.get("qid", 1), int(more.get("to", 0)), ask="ask" in words)
+        except Problem as e:
+            return out + [f"OpenSing would refuse it: {e}"], False
+        if "ask" in words:
+            for function in addon._handlers.get("move_answered", []):
+                function({"qid": more.get("qid", 1), "to": int(more.get("to", 0)), "accepted": True, "why": "accepted"})
+            out.append("The host accepted it" + (": move_answered was sent to it" if "move_answered" in addon._handlers else ""))
     elif what in ("now", "queue", "host-button"):  # a press on a song: singer=Bob changes whose song it is
         part, runner = {"now": (addon._now, lambda: now_run(addon.name, entry, who, words[0] if words else "")),
                         "queue": (addon._queue, lambda: queue_run(addon.name, entry, who)),
@@ -1895,6 +1948,9 @@ def try_out(folder, what=None, arg=None, again=False, out=None):
         elif words[0] == "queue_changed":  # songs=3: that many waiting, all for singer=
             songs = int(more["songs"]) if str(more.get("songs", "")).isdigit() else 2
             data = [{**entry, "qid": n, "singer": more.get("singer", entry["singer"])} for n in range(1, songs + 1)]
+        elif words[0] == "move_answered":  # the host's answer to a move it asked for: accepted=no turns it down
+            no = more.get("accepted") in ("no", "false")
+            data = {"qid": more.get("qid", 1), "to": int(more.get("to", 0)), "accepted": not no, "why": "turned down" if no else "accepted"}
         elif words[0] in ("break_started", "break_ended"):  # seconds=30 left in the countdown
             between = 1 if words[0] == "break_started" else None
             data = {"next": {**entry, "singer_id": "g-" + str(more.get("singer", entry["singer"])).lower(), "singer": more.get("singer", entry["singer"])}}
@@ -2885,7 +2941,68 @@ def check():
         assert try_out(bouncer, "gate", ["title=Hello", "singer=Ann", "queue=Other,Fourth:Bob", "sung=Third:Bob"])[0][0] == "Let in."
         assert try_out(bouncer, "save", ["minutes=0"])[0][0] == "Saved. Only songs waiting are turned away."
         assert try_out(bouncer, "gate", ["title=Hello", "singer=Ann", "sung=Hello:Bob"])[0][0] == "Let in.", "0 minutes: a song sung may come back"
+        # banana-votes: one Ripe! each, not on your own song; enough move it up one place, asking the host first or not.
+        votes = Path(__file__).resolve().parent.parent / "addons" / "banana-votes"
+        steps = [("event", ["queue_changed", "songs=3"]), ("queue", ["qid=3", "as=Bob"]), ("queue", ["qid=3", "as=Bob"]), ("queue", ["qid=3", "as=Ann"]),
+                 ("queue", ["qid=3", "as=Cat"]), ("queue", ["qid=3", "as=Dan"]), ("save", ["votes=1", "ask=no"]), ("queue", ["qid=2", "as=Bob"]), ("queue", ["qid=1", "as=Bob"])]
+        said = [try_out(votes, what, words, again=n > 0)[0][:-1] for n, (what, words) in enumerate(steps)]
+        assert said[1:] == [["label(3): 🍌 1 ripe", "It answered: Ripe! 2 more and it moves up the bunch."], ["It answered: You called it ripe already. One banana each!"],
+                            ["It answered: No peeling your own banana! The others have to call it ripe."], ["label(3): 🍌 2 ripe", "It answered: Ripe! 1 more and it moves up the bunch."],
+                            ["label(3): ", "move_queue(3, 1, ask=True)", "It answered: Ripe! The host is asked to move it up the bunch."],
+                            ["Saved. 1 vote moves a song up, straight away."], ["label(2): ", "move_queue(2, 0)", "It answered: Ripe! It moved up the bunch."],
+                            ["label(1): 🍌 1 ripe", "It answered: Ripe! It's next up already."]], said
+        assert try_out(votes, "event", ["move_answered", "qid=3", "accepted=no"])[0][0] == "label(3): 🍌 not ripe yet, says the host"
+        assert try_out(votes, "move", ["qid=2", "to=0", "ask"])[0][:2] == ["move_queue(2, 0, ask=True)", "The host accepted it: move_answered was sent to it"]
+        assert try_out(votes, "move", ["qid=2", "to=-1"]) == (["OpenSing would refuse it: The queue has no such place."], False)
+        try_out(votes, "event", ["ready"])  # just started: its labels from before go, once it knows the queue
+        assert try_out(votes, "event", ["queue_changed", "songs=2"], again=True)[0][:2] == ["label(1): ", "label(2): "]
+        assert not try_out(votes, "event", ["queue_changed", "songs=2"], again=True)[0][0].startswith("label"), "only the first time"
         TRY, VERSION = was_trying, this
+        # Moving songs in the queue: the call reaches the party with the add-on's name, the song, the place and ask;
+        # what the party refuses is a Problem in the add-on's words, and the line it answers goes in the add-on's log.
+        # move_answered reaches only the add-on that asked (party.check has the rest).
+        posted, mover = [], Addon(tmp, {"name": "mover"}, built=True)
+        mover.server, mover.auth = "http://s", {}
+
+        def reply(url, json, headers, timeout):
+            posted.append((url, json))
+            status = {404: 404, 403: 403}.get(json["qid"], 400 if json.get("to") == 9 else 200)
+            return types.SimpleNamespace(status_code=status, raise_for_status=lambda: None, json=lambda: {"line": "Moved A Song (Ann) from place 3 to 1"})
+        real, sys.modules["requests"], TRY = sys.modules.get("requests"), types.SimpleNamespace(post=reply), False
+        try:
+            mover.move_queue(3, 0)
+            mover.swap_queue(3, 1, ask=True)
+            assert posted == [("http://s/api/queue/mover", {"qid": 3, "to": 0, "ask": False}), ("http://s/api/queue/mover", {"qid": 3, "with": 1, "ask": True})]
+            assert mover._log[-1].endswith(" Moved A Song (Ann) from place 3 to 1"), "its log says what it moved"
+            gone, place = "There's no song waiting in the queue with that qid.", "The queue has no such place."
+            for call, args, said in ((mover.move_queue, (404, 0), gone), (mover.move_queue, (403, 0), "This add-on isn't on."), (mover.move_queue, (3, 9), place),
+                                     (mover.move_queue, ("3", 0), gone), (mover.move_queue, (None, 0), gone), (mover.move_queue, (3, -1), place),
+                                     (mover.move_queue, (3, True), place), (mover.swap_queue, (3, 3), place), (mover.swap_queue, (3, "1"), gone)):
+                try:
+                    call(*args)
+                    raise AssertionError(args)
+                except Problem as e:
+                    assert str(e) == said, (args, e)
+            assert len(posted) == 5, "only those the party has to answer reach it"
+        finally:
+            TRY = was_trying
+            if real:
+                sys.modules["requests"] = real
+            else:
+                del sys.modules["requests"]
+        loaded.clear()
+        heard, answer = [], {"qid": 3, "to": 0, "accepted": True, "why": "accepted"}
+        for name in ("mover", "other"):
+            loaded[name] = Addon(tmp, {"name": name})
+            loaded[name]._ready = True
+            loaded[name].on("move_answered", lambda got, name=name: heard.append((name, got)))
+        move_answered("mover", answer)
+        move_answered("gone", answer)
+        assert heard == [("mover", answer)], heard
+        loaded["other"]._ready = False  # not told "ready" yet: it keeps the answer until then
+        move_answered("other", answer)
+        assert len(heard) == 1 and loaded["other"]._waiting == [("move_answered", (answer,))]
+        loaded.clear()
         outbox = None
         # A new add-on from the template, with every part, loads, and each part answers in the right shape.
         import addon_template

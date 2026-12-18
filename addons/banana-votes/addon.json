@@ -1,0 +1,8 @@
+{
+  "name": "banana-votes",
+  "title": "Banana votes",
+  "description": "Needs OpenSing 0.2.7. A Ripe! button on each song waiting in the queue, on the guests' phones: one vote each, and a song with enough votes moves up one place, once you accept it or straight away, as you choose on its card.",
+  "version": "1.0.0",
+  "opensing": "0.2.7",
+  "api": 1
+}

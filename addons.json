@@ -113,6 +113,17 @@
       }
     },
     {
+      "name": "banana-votes",
+      "title": "Banana votes",
+      "description": "Needs OpenSing 0.2.7. A Ripe! button on each song waiting in the queue, on the guests' phones: one vote each, and a song with enough votes moves up one place, once you accept it or straight away, as you choose on its card.",
+      "version": "1.0.0",
+      "path": "addons/banana-votes",
+      "files": {
+        "addon.json": "20633fc359448dd32409c666fb1e968aa71d92ab62200c1508f29e45d69ffeeb",
+        "addon.py": "df9a0055cc913b99eb1fdaefdb43a7fe335bd874293b3d56ed970c2826474965"
+      }
+    },
+    {
       "name": "banana-welcome",
       "title": "Banana welcome",
       "description": "A banana on the TV for every new singer, and a count of the songs waiting in the bunch.",

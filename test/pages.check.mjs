@@ -873,6 +873,23 @@ try {
   assert.match(await admin.js(`document.querySelector('#pending li').textContent`), /Wants to sing this · hello asked for your OK · A note for the host: For my nonna/);
   await admin.click(`document.querySelector('#pending li button.primary')`);
   await admin.until(`!document.querySelectorAll('#pending li').length && [...document.querySelectorAll('#queue li')].some((li) => li.textContent.includes('For my nonna'))`);
+  // An add-on asks the host to move a song (opensing.move_queue with ask): a row to accept or turn down, with the others.
+  const askMove = async () => {
+    const qid = Number(await admin.js(`document.querySelector('#queue li:last-child').dataset.qid`));
+    const r = await fetch(`${BASE}/api/queue/hello`, { method: 'POST', headers: { Authorization: `Bearer ${KEY}` }, body: JSON.stringify({ qid, to: 0, ask: true }) });
+    assert.equal(r.status, 200);
+    await admin.until(`document.querySelector('#pending li')?.textContent.includes('hello asks to move')`);
+  };
+  await askMove();
+  assert.deepEqual(await admin.js(`[...document.querySelectorAll('#pending li button')].map((b) => b.textContent)`), ['Accept', 'Turn down']);
+  assert.equal(await admin.js(`document.getElementById('liveCount').textContent`), '1', 'counted with what the host has to answer');
+  await admin.shot('admin-move-asked');
+  await admin.click(`[...document.querySelectorAll('#pending li button')].find((b) => b.textContent === 'Turn down')`);
+  await admin.until(`!document.querySelectorAll('#pending li').length`);
+  assert.ok(!(await admin.js(`document.getElementById('queue').textContent`)).includes('Moved by hello'), 'turned down: nothing moved');
+  await askMove();
+  await admin.click(`document.querySelector('#pending li button.primary')`);
+  await admin.until(`!document.querySelectorAll('#pending li').length && document.querySelector('#queue li').textContent.includes('Moved by hello')`);
 
   // The places for the host and for everybody. On the guests' phones each waiting song has the add-on's Vote button;
   // in admin each has its Star button, and the Live tab has its card. What it shows reaches the guests' page, the TV

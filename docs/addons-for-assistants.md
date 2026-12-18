@@ -342,6 +342,8 @@ opensing.request_gate(decide)             # a party rule: decide(request, party)
 opensing.colours([{"name": "Hot pink", "c": "#ff4fa3", "deep": "#3a0a22", "pale": "#ffe6f2"}])   # more singer colours, all #rrggbb, 6 at most
 opensing.queue_button("Vote", run)        # a button on each waiting song on guests' phones; run(entry, guest) -> a line for that guest
 opensing.label(qid, "3 votes")            # a few words (30 characters) on a queue entry, for host and guests; "" removes it
+opensing.move_queue(qid, 0, ask=False)    # moves a waiting song to a place (0: next up); ask=True: the host accepts or turns it down
+opensing.swap_queue(qid_a, qid_b, ask=False)   # two waiting songs change places; ask as for move_queue
 ```
 
 ```python
@@ -378,6 +380,15 @@ opensing.now_buttons(["1", "2", "3", "4", "5"], run, title="Rate")   # choices o
   gate stuck on an earlier request isn't asked again until it returns. Closed requests and
   the 5-songs limit are checked first; the host's own adds aren't asked about. `song_requested` follows only a request
   that got in or went to the host. Since 0.2.7.
+- `move_queue` / `swap_queue`: places count in the order guests see (`queue_changed`'s), 0 for next up; a moved song
+  joins the round it lands in, as when the host drags it; two swapped trade places and rounds. Both return at once, and raise `opensing.Problem` for a
+  `qid` not waiting (the song being sung isn't) or a place the queue hasn't got. Straight away (`ask=False`): done
+  now, and the host sees "Moved by <add-on>" on the song, and the line on the add-on's row in the Add-ons tab and in its log.
+  An accepted move goes as many places as asked from where the song is then, within the queue. `ask=True`: nothing moves
+  until the host accepts it in admin (or on their phone); turned down, or a song in it leaving the queue first (sung,
+  removed, a new party), changes nothing. One open move per song per add-on: asking again for the same song replaces
+  it, with no answer for the old one. The outcome comes as `move_answered`, to that add-on only. From the helper.
+  Since 0.2.7.
 - To rate or react to the song being sung, use `now_buttons` (the guest sees them while someone sings) with
   `song_started` / `song_ended` to open and close the count. `queue_button` is for songs still waiting.
   The buttons don't show which one a guest pressed, and the singer sees them too: say so in your answer, and
@@ -499,6 +510,7 @@ same way: it raises, returns the wrong length or a non-finite value, or is slow 
 | `"singer_joined"` | `singer`: `{"singer", "singer_id"}` | Someone new is at the party: a guest joining from their phone, or a name the host or a guest added a song for. Once per singer: not when a phone comes back. A new party starts the count again. |
 | `"queue_changed"` | `queue`: `[{"qid", "song", "title", "artist", "singer"}]` | A song was added, removed or moved, or left the queue to be sung. `queue` is the songs waiting, in order, without anyone's id. Also sent when the helper starts, and it can come again with the same queue. A name the host added who later joins from their phone is a second `singer_joined`; one that comes while the helper is off isn't sent later. These events from the party (with `party_started`, `song_started`, `song_ended` and the two break events) arrive one at a time, in order, so the last queue is the queue now. |
 | `"song_requested"` | `request`: `{"song", "title", "artist", "singer", "by", "notes"}` | A guest asked for a song, and any `request_gate` let it in or sent it to the host. `singer` and `by` (who asked) are names. It has no `qid` yet. `notes` has what was filled in for this add-on's `request_fields`. |
+| `"move_answered"` | `answer`: `{"qid", "to" or "with", "accepted": bool, "why"}` | A move this add-on asked the host for (`move_queue` / `swap_queue` with `ask=True`) is over. `why`: `"accepted"` (done: as many places as asked from where the song was then; `to` is where it went), `"already there"` (accepted, but it would stay where it is: nothing moved), `"turned down"`, or `"left the queue"` (a song in it was sung or removed, or a new party began: nothing changed). Only to the add-on that asked, after the `queue_changed` it caused. Not sent while the helper is off. Since 0.2.7. |
 | `"song_made"` | `song`: `{"id", "title", "artist", "duration", "lyrics"}` | A song was just made (here, or by an add-on's maker), or supplied by a store's `fetch` (your own included). Its files can be read from `opensing.server` now. It appears in `/api/songs` a moment later, so use the dict you are given. |
 
 Handlers are called from the helper's threads. Start your own `threading.Thread(daemon=True)` for anything slow or
@@ -672,6 +684,8 @@ python helper/addons.py try <your folder> event song_started singer=Ann qid=2   
 python helper/addons.py try <your folder> event break_started seconds=30          a break, so break_music can play
 python helper/addons.py try <your folder> gate title=Respect singer=Ann queue=Hello,Respect:Bob sung=Other
                                           its request gate on a request; queue= and sung= (a minute ago) are titles, Title:Name for another singer
+python helper/addons.py try <your folder> move qid=2 to=0 ask                    as if it called move_queue; with ask, the host's yes (move_answered)
+python helper/addons.py try <your folder> event move_answered qid=2 accepted=no  the host's no
 
 In these, `singer=`, `qid=` (default 1: give each song its own), `as=Name` (a guest; `id=` too, for two guests with
 one name) and, for `song_ended`, `how=skipped` change what the add-on is told.
@@ -706,7 +720,7 @@ the newest as fit in its share of about 12,000 characters, split among the add-o
 `examples/addons/hello` is the one to read first (a card, a setting, a store, an event). OpenSing's own add-ons,
 in the `addons` folder, are working examples of the rest:
 `fireworks` (events, bursts, and a scene of its own on the TV), `banana-welcome` (`singer_joined`, `queue_changed` and words on the TV), `banana-split` (a step of making a song: separating the voices), `tremolo` (an effect, a preset, a slider field), `banana-limiter` (an effect on the whole mix), `lrc-songs` (a file type, lyrics, a last step and two switches in
-one add-on), `banana-words` (a file type that hands over music and words to be made), `banana-folders` (a folder field and a list field on a card), `banana-lounge` (`break_started` and `break_music`) and `banana-bouncer` (`request_gate`). A last step (`finish`) and `song_made` can't be run by `try`: they need a song being made in the app.
+one add-on), `banana-words` (a file type that hands over music and words to be made), `banana-folders` (a folder field and a list field on a card), `banana-lounge` (`break_started` and `break_music`), `banana-bouncer` (`request_gate`) and `banana-votes` (`queue_button`, `move_queue` and `move_answered`). A last step (`finish`) and `song_made` can't be run by `try`: they need a song being made in the app.
 Under `try`, a switch is given as `name=yes` or `name=no`, a slider as `name=7`, and a list as `name=one,two`.
 
 ## Common mistakes

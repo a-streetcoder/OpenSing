@@ -865,6 +865,119 @@ try {
   await until(() => !admin.state.pending.length && !admin.state.queue.some((q) => q.singer === 'Eve'), 'Eve’s songs gone');
   eve.ws.close();
 
+  // An add-on moves songs waiting (opensing.move_queue, swap_queue), straight away or once the host accepts.
+  const hostAdd = async (name) => {
+    const was = new Set(admin.state.queue.map((q) => q.qid));
+    admin.send({ type: 'add', id: B, name });
+    await until(() => admin.state.queue.some((q) => !was.has(q.qid)), `a song for ${name}`);
+    return admin.state.queue.find((q) => !was.has(q.qid)).qid;
+  };
+  const mo1 = await hostAdd('Mo'), ned1 = await hostAdd('Ned'), mo2 = await hostAdd('Mo'), ned2 = await hostAdd('Ned');
+  const inLine = () => admin.state.queue.map((q) => q.qid);
+  const moveIt = (addon, body, headers = auth) => fetch(`${BASE}/api/queue/${addon}`, { method: 'POST', headers, body: JSON.stringify(body) });
+  assert.equal((await moveIt('quiz', { qid: mo2, to: 0 }, {})).status, 401, 'only the helper');
+  assert.equal((await moveIt('nobody', { qid: mo2, to: 0 })).status, 403, 'only an add-on the helper has');
+  assert.equal((await moveIt('quiz', { qid: 99999, to: 0 })).status, 404, 'only a song waiting');
+  assert.equal((await moveIt('quiz', { qid: mo2, to: inLine().length })).status, 400, 'only a place the queue has');
+  assert.equal((await moveIt('quiz', { qid: mo2, to: -1 })).status, 400);
+  assert.equal((await moveIt('quiz', { qid: mo2, with: mo2 })).status, 400, 'a song can’t swap with itself');
+  // Straight away, as the host's own move: Mo's next song comes in the round after where Mo2 landed, as Ned's does
+  // after the host moved Ned2 there (else Mo3 would come after Ned3).
+  let prior = inLine(), mark = newer.log.length;
+  let moved = await moveIt('quiz', { qid: mo2, to: 0 });
+  assert.equal(moved.status, 200);
+  assert.match((await moved.json()).line, new RegExp(`^Moved .+ \\(Mo\\) from place ${prior.indexOf(mo2) + 1} to 1$`), 'a line for its log');
+  await until(() => inLine()[0] === mo2, 'moved to the top');
+  assert.deepEqual(inLine(), [mo2, ...prior.filter((x) => x !== mo2)]);
+  assert.equal(admin.state.queue[0].moved, 'Moved by quiz', 'the host sees which add-on moved it');
+  assert.match(admin.state.cardWords.quiz, /^Moved .+ \(Mo\) from place \d+ to 1$/, 'and on its row in the Add-ons tab');
+  assert.ok(!('moved' in dan.state.queue[0]), 'guests don’t');
+  assert.ok(newer.log.slice(mark).some((m) => m.name === 'queue_changed') && !newer.log.slice(mark).some((m) => m.name === 'move_answered'), 'add-ons hear the queue, and nothing is answered');
+  admin.send({ type: 'move', qid: ned2, to: 1 });
+  await until(() => inLine()[1] === ned2, 'the host moved Ned2 after it');
+  const mo3 = await hostAdd('Mo'), ned3 = await hostAdd('Ned');
+  assert.equal(inLine().indexOf(ned3), inLine().indexOf(mo3) + 1, 'the same turns either way');
+  // Asking the host first: nothing changes until they answer, in admin. One open move per song per add-on.
+  prior = inLine();
+  const answers = () => newer.log.filter((m) => m.name === 'move_answered');
+  const askedMove = await moveIt('quiz', { qid: ned1, to: 1, ask: true });
+  assert.match((await askedMove.json()).line, new RegExp(`^Asked the host to move .+ \\(Ned\\) from place ${prior.indexOf(ned1) + 1} to 2$`));
+  await moveIt('quiz', { qid: ned1, to: 0, ask: true }); // replaces the last
+  await moveIt('hello', { qid: ned1, to: 3, ask: true });
+  await until(() => admin.state.proposals?.length === 2, 'two moves to answer');
+  assert.deepEqual(admin.state.proposals.map((p) => [p.addon, p.qid, p.swap, p.words]), [['quiz', ned1, false, `Two! (Ned) from place ${prior.indexOf(ned1) + 1} to 1`],
+    ['hello', ned1, false, `Two! (Ned) from place ${prior.indexOf(ned1) + 1} to 4`]]);
+  assert.deepEqual(inLine(), prior, 'nothing moved yet');
+  assert.ok(!('proposals' in dan.state), 'guests don’t see them');
+  admin.send({ type: 'answerMove', pid: admin.state.proposals[1].pid, yes: false });
+  await until(() => answers().length === 1, 'the add-on hears it was turned down');
+  assert.deepEqual([answers()[0].addon, answers()[0].data], ['hello', { qid: ned1, to: 3, accepted: false, why: 'turned down' }]);
+  assert.deepEqual(inLine(), prior, 'turned down: nothing changes');
+  mark = newer.log.length;
+  admin.send({ type: 'answerMove', pid: admin.state.proposals[0].pid, yes: true });
+  await until(() => answers().length === 2 && inLine()[0] === ned1, 'accepted');
+  assert.deepEqual([answers()[1].addon, answers()[1].data], ['quiz', { qid: ned1, to: 0, accepted: true, why: 'accepted' }]);
+  const after = newer.log.slice(mark);
+  assert.ok(after.findIndex((m) => m.name === 'queue_changed') < after.findIndex((m) => m.name === 'move_answered'), 'after the queue it changed');
+  assert.equal(admin.state.queue[0].moved, 'Moved by quiz');
+  assert.match(admin.state.cardWords.quiz, /^Moved Two! \(Ned\) from place \d+ to 1$/, 'an accepted move is on its row too');
+  assert.equal(admin.state.proposals.length, 0);
+  // A swap, asked for and accepted: the two change places.
+  prior = inLine();
+  await moveIt('quiz', { qid: mo1, with: ned3, ask: true });
+  await until(() => admin.state.proposals.length === 1, 'a swap to answer');
+  assert.deepEqual([admin.state.proposals[0].swap, admin.state.proposals[0].words], [true, `Two! (Mo) and Two! (Ned), places ${prior.indexOf(mo1) + 1} and ${prior.indexOf(ned3) + 1}`]);
+  admin.send({ type: 'answerMove', pid: admin.state.proposals[0].pid, yes: true });
+  await until(() => answers().length === 3, 'swapped');
+  assert.deepEqual(inLine(), prior.map((x) => (x === mo1 ? ned3 : x === ned3 ? mo1 : x)));
+  // An accepted move is as many places from where the song is then: songs ahead that left meanwhile can't turn "up
+  // one" into a move down. One that would now leave it where it is moves nothing.
+  const qa = await hostAdd('Qa'), qb = await hostAdd('Qb'), qc = await hostAdd('Qc');
+  await moveIt('quiz', { qid: qc, to: inLine().indexOf(qc) - 1, ask: true });
+  await until(() => admin.state.proposals.length === 1, 'up one, to answer');
+  admin.send({ type: 'remove', qid: qa });
+  admin.send({ type: 'remove', qid: qb });
+  await until(() => !inLine().includes(qa) && !inLine().includes(qb), 'two songs ahead left');
+  const qcAt = inLine().indexOf(qc);
+  assert.match(admin.state.proposals[0].words, new RegExp(`from place ${qcAt + 1} to ${qcAt}$`), 'admin shows the move from where it is now');
+  admin.send({ type: 'answerMove', pid: admin.state.proposals[0].pid, yes: true });
+  await until(() => answers().length === 4, 'accepted');
+  assert.equal(inLine().indexOf(qc), qcAt - 1, 'up one from where it was then');
+  assert.deepEqual(answers()[3].data, { qid: qc, to: qcAt - 1, accepted: true, why: 'accepted' });
+  await moveIt('quiz', { qid: qc, to: inLine().indexOf(qc) - 1, ask: true });
+  await until(() => admin.state.proposals.length === 1, 'up one again');
+  admin.send({ type: 'move', qid: qc, to: 0 });
+  await until(() => inLine()[0] === qc, 'the host put it first');
+  const movedBefore = admin.state.queue[0].moved;
+  admin.send({ type: 'answerMove', pid: admin.state.proposals[0].pid, yes: true });
+  await until(() => answers().length === 5, 'answered');
+  assert.deepEqual(answers()[4].data, { qid: qc, to: 0, accepted: true, why: 'already there' });
+  assert.equal(admin.state.queue[0].moved, movedBefore, 'nothing moved, nothing said');
+  admin.send({ type: 'remove', qid: qc });
+  // Left unanswered while the song leaves the queue: dropped, nothing changes, and the add-on hears so. An answer
+  // that comes after says so to the host.
+  await moveIt('quiz', { qid: mo3, to: 0, ask: true });
+  await until(() => admin.state.proposals.length === 1, 'a move to answer');
+  const stale = admin.state.proposals[0].pid;
+  admin.send({ type: 'remove', qid: mo3 });
+  await until(() => answers().length === 6, 'dropped');
+  assert.deepEqual(answers()[5].data, { qid: mo3, to: 0, accepted: false, why: 'left the queue' });
+  assert.equal(admin.state.proposals.length, 0);
+  admin.send({ type: 'answerMove', pid: stale, yes: true });
+  await until(() => admin.log.some((m) => m.type === 'note' && /That move isn’t there any more/.test(m.text)), 'an answer too late');
+  // An add-on switched off (the helper starts again without it) can't move songs, and its open moves go.
+  await moveIt('quiz', { qid: mo1, to: 0, ask: true });
+  await until(() => admin.state.proposals.length === 1, 'a move to answer');
+  newer.send({ type: 'label', addon: 'quiz', qid: mo1, text: '3 ripe' });
+  await until(() => admin.state.queue.find((q) => q.qid === mo1).labels?.includes('3 ripe'), 'a label from it');
+  await rehello({ addons: { hello: { title: 'Hello' } } });
+  await until(() => admin.state.proposals.length === 0, 'its moves went with it');
+  assert.ok(!admin.state.queue.find((q) => q.qid === mo1).labels, 'and its labels');
+  assert.equal((await moveIt('quiz', { qid: mo1, to: 0 })).status, 403);
+  await rehello();
+  for (const qid of [mo1, ned1, mo2, ned2, ned3]) admin.send({ type: 'remove', qid });
+  await until(() => !admin.state.queue.some((q) => ['Mo', 'Ned'].includes(q.singer)), 'their songs gone');
+
   // Lists: admin edits them, guests see the ones that aren't hidden, the TV gets none.
   const listed = (c) => c.state.lists?.map((l) => l.name);
   assert.equal(admin.state.lists.length, 4, 'the starting lists');
@@ -991,6 +1104,13 @@ try {
   pad.send({ type: 'set', volume: wasSet.volume === 37 ? 38 : 37, out: wasSet.out === 'tv' ? 'computer' : 'tv', banana: !wasSet.banana, folder: 'C:\\elsewhere' });
   await until(() => admin.state.set.volume !== wasSet.volume, 'the phone changes the volume');
   assert.deepEqual([admin.state.set.out, admin.state.set.banana, admin.state.set.folder], [wasSet.out, wasSet.banana, wasSet.folder], 'but not the settings');
+  // The phone answers the moves add-ons ask for, too.
+  const padSong = await hostAdd('Pia');
+  await moveIt('quiz', { qid: padSong, to: 0, ask: true });
+  await until(() => pad.state.proposals?.length === 1, 'the phone sees the move');
+  pad.send({ type: 'answerMove', pid: pad.state.proposals[0].pid, yes: false });
+  await until(() => !admin.state.proposals.length && answers().at(-1).data.qid === padSong, 'and turns it down');
+  admin.send({ type: 'remove', qid: padSong });
   pad.send({ type: 'newSession', code: 'PHONE1' });
   pad.send({ type: 'remote', password: 'taken-over' });
   admin.send({ type: 'set', volume: wasSet.volume });

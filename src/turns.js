@@ -15,3 +15,12 @@ export function move(queue, qid, to) {
   list.splice(at, 0, { ...q, round: (list[at - 1] ?? list[at] ?? q).round });
   return list;
 }
+
+// Two songs change places (an add-on's opensing.swap_queue), each taking the other's round, so a second turn moved
+// forward doesn't jump a newcomer's first.
+export function swap(queue, a, b) {
+  const list = ordered(queue), i = list.findIndex((q) => q.qid === a), j = list.findIndex((q) => q.qid === b);
+  if (i < 0 || j < 0 || i === j) return list;
+  [list[i], list[j]] = [{ ...list[j], round: list[i].round }, { ...list[i], round: list[j].round }];
+  return list;
+}
