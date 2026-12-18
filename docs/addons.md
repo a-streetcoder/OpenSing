@@ -33,6 +33,7 @@ Each of these is a complete add-on:
 | `addons/fireworks` | Applause when a song starts and fireworks when it ends: events, bursts, an animation of its own on the TV |
 | `addons/banana-split` | Separates the voices in a second, the old way: `opensing.step("separate", ...)` |
 | `addons/banana-credits` | Tidies a song's credits before it is made, so a duet is known for one: `opensing.step("credits", ...)` |
+| `addons/banana-smoothie` | Cleans up a song's separated tracks before they are kept: `opensing.step("tracks", ...)` |
 | `addons/banana-welcome` | A banana for every new singer and a count of the songs waiting: `singer_joined`, `queue_changed`, words on the TV |
 | `addons/tremolo` | A voice effect, a preset that uses it, a slider on its card |
 | `addons/banana-limiter` | An effect on the whole mix: a limiter for everyone |
@@ -333,8 +334,8 @@ def split(wav, folder, progress):   # wav: the song's audio, 44.1 kHz stereo; pr
 ```
 
 Making a song on this computer is a list of steps, each with a name: `audio`, `credits`, `separate`, `lyrics`,
-`timing`, `duet` and `save`. OpenSing does each itself unless an add-on does it instead; `credits` (below) and
-`separate` are the ones an add-on can do so far (the lyrics have their own part, above). The song's details say who
+`timing`, `duet`, `tracks` and `save`. OpenSing does each itself unless an add-on does it instead; `credits` and
+`tracks` (below) and `separate` are the ones an add-on can do so far (the lyrics have their own part, above). The song's details say who
 did each step.
 
 `split` writes `voices.wav` (every voice: the same length and sample rate as `wav`, mono or stereo) and, if it can
@@ -368,6 +369,25 @@ duet or one singer always wins: the step can change the names but not that.
 If `tidy` fails or returns something else, OpenSing carries on with its own credits and the song's details say so.
 Try one with `python helper/addons.py try <folder> credits title=.. artist=..` (also `singers=A,B` for what OpenSing
 reads, and `duet=yes` or `duet=no` for the host's choice).
+
+### A step of making a song: the tracks
+
+```python
+opensing.step("tracks", smooth)
+def smooth(tracks, song, progress):   # tracks: {"backing": path, "lead": path, ...}; song: {"title", "artist", "duet", "duration"}
+    ...                               # changes the WAV files where they are; may return a short note for the log
+```
+
+After the voices are separated and the words timed, and before the tracks are saved, `smooth` can change them: take
+out noise, even them out, fade them. `tracks` has the ones this song keeps, each a WAV file: `backing` (the music),
+`lead`, and if the song has them `bvox` (the backing vocals) and `lead1` and `lead2` (a duet's two singers, for the
+lines they sing together). It changes the files where they are and keeps each one's length, sample rate and channels.
+It works on copies, and OpenSing saves the song from them only if each is a plain file (not a link), still there, can
+be read, is the same length (to within 10 ms), rate and channels, and has no NaN, infinity or sample louder than 4.0.
+Otherwise, or if `smooth` fails, or the copies can't be saved, the song is saved from OpenSing's own tracks, which are
+never changed, and its details say so. A text it returns goes in the helper's log; anything else is ignored.
+The words were timed on the tracks as they were. Try one with `python helper/addons.py try <folder> tracks` (a
+few seconds of tracks made for it), or `tracks <audio file>` (its first minute as every track).
 
 ### Somewhere else to make songs
 

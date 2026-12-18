@@ -252,8 +252,8 @@ opensing.step("separate", split)
 def split(wav, folder, progress):   # wav: pathlib.Path, 44.1 kHz stereo float WAV; progress(text) -> None
 ```
 
-Steps, in order: `audio`, `credits`, `separate`, `lyrics`, `timing`, `duet`, `save`. Only `"credits"` (below) and
-`"separate"` can be replaced (another name raises `opensing.Problem`). `split` must write `folder / "voices.wav"` (every voice, same length and rate as
+Steps, in order: `audio`, `credits`, `separate`, `lyrics`, `timing`, `duet`, `tracks`, `save`. Only `"credits"`,
+`"tracks"` (below) and `"separate"` can be replaced (another name raises `opensing.Problem`). `split` must write `folder / "voices.wav"` (every voice, same length and rate as
 `wav`, 1 or 2 channels) and may write `folder / "lead.wav"` (the lead singer). OpenSing derives `backing` (song minus
 voices) and `bvox` (voices minus lead); without `lead.wav` the lead is every voice and there is no `bvox`. Any exception,
 or no `voices.wav`, makes OpenSing separate the song with its own models; the song's stats record `"steps":
@@ -277,6 +277,23 @@ only the lookup and singers change. A host's `duet` True/False is never overridd
 wrong shape: OpenSing keeps its own credits; stats record `"steps": {"credits": "<add-on title>"}` or `"OpenSing
 (<title> failed)"`. Example: `addons/banana-credits`. Try: `python helper/addons.py try <folder> credits title=..
 artist=.. [singers=A,B] [duet=yes|no]`.
+
+```python
+opensing.step("tracks", smooth)
+def smooth(tracks, song, progress):   # tracks: {name: pathlib.Path to a WAV}; song: {"title", "artist", "duet": bool, "duration": float}
+    ...                               # edits the files in place; returns None or a short str for the log
+```
+
+`"tracks"` runs after `duet`, just before the tracks are encoded to `.m4a`. `tracks` holds the parts this song keeps:
+`backing` and `lead` always, `bvox`, `lead1`, `lead2` when it has them (float WAVs at 44.1 kHz, as separated; a duet
+whose lead is every voice has no `bvox`). Timing is already done on the unedited tracks. The step gets copies in a
+folder of their own; the song is encoded from them only if every entry there is a regular file (no symlink or
+junction) and each copy still exists, opens with soundfile, has the same rate and channels, a length within 10 ms, is
+finite and has no |sample| > 4.0. Otherwise, on any exception, or if encoding the copies fails, it is encoded from the
+original tracks, which are never overwritten; a non-str return is ignored; stats
+record `"steps": {"tracks": "<add-on title>"}` or `"OpenSing (<title> failed)"`. Example: `addons/banana-smoothie`.
+Try: `python helper/addons.py try <folder> tracks [audio file]` (without a file, 4 seconds of made-up tracks; with
+one, its first minute as every track, nothing separated).
 
 ### `opensing.maker(name, label, make, ready=None)`: somewhere else songs are made
 

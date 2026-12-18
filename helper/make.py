@@ -376,6 +376,31 @@ def split(wav, folder, progress, step=two_models):
     return n / rate
 
 
+def edit_tracks(step, tracks, song, progress, work):
+    """An add-on's tracks step: step(tracks, song, progress) edits copies of the tracks ({name: path to a WAV}), made
+    in the folder work, in place. Returns ({name: path of its copy}, its note) if every entry in work is a regular
+    file and each copy is still there, readable, at the same rate and channels, within 10 ms of its length, with no
+    NaN or infinity and no sample past 4.0; else raises. The tracks themselves are never changed. The note is the
+    step's answer if it is text, else None."""
+    import shutil
+    import stat
+    import numpy as np
+    import soundfile as sf
+    copies = {name: Path(shutil.copyfile(path, work / path.name)) for name, path in tracks.items()}
+    note = step(dict(copies), song, progress)
+    for entry in work.iterdir():  # no links or junctions: what is encoded must be the copy itself
+        if not stat.S_ISREG(os.lstat(entry).st_mode):
+            raise SongError(f"{entry.name} isn't a plain file")
+    for name, path in tracks.items():
+        was, now = sf.info(str(path)), sf.info(str(copies[name]))  # raises for a file that is gone or unreadable
+        if (now.samplerate, now.channels) != (was.samplerate, was.channels) or abs(now.frames - was.frames) > was.samplerate // 100:
+            raise SongError(f"{name} came back with a different length, rate or channels")
+        for b in sf.blocks(str(copies[name]), blocksize=1 << 18, dtype="float32"):
+            if not np.isfinite(b).all() or (b.size and np.abs(b).max() > 4.0):  # far too loud breaks the encoder
+                raise SongError(f"{name} came back broken")
+    return copies, note if isinstance(note, str) else None
+
+
 def singers_in_lead(lead, bvox, rate, lines, margin=6):
     """In a duet, the singer sliders turn the lead track up and down line by line. That only works if the karaoke model
     kept both singers in the lead. It's checked on each singer's own lines: their voice must be at least margin dB
@@ -1224,15 +1249,15 @@ def mark_duet(all_wav, lines, force=False):
 
 # The steps of making a song, in order, by name. OpenSing does each itself unless an add-on does it (opensing.step);
 # the song's details say who did which ("steps" in its stats).
-STEPS = ("audio", "credits", "separate", "lyrics", "timing", "duet", "save")
+STEPS = ("audio", "credits", "separate", "lyrics", "timing", "duet", "tracks", "save")
 
 
 def make(folder, progress, original, info=None, title="", artist="", duet=None, words=None, steps=None, mode="standard"):
     """Makes one song in folder from the audio file original. info is the banana's details for it (banana.download), or
     None for an uploaded file, named title and artist. words, if given, are its lines (timed the LRC way or not), and
-    then they aren't looked for. steps: {name: (who, function)} for the steps an add-on does instead ("credits" and
-    "separate" so far). duet: the host's choice, True or False, which a credits step can't change; None to go by
-    the credits. mode: how OpenSing separates it, "standard", "fast" or "ultra" (MODES). Returns its details, or
+    then they aren't looked for. steps: {name: (who, function)} for the steps an add-on does instead ("credits",
+    "separate" and "tracks" so far). duet: the host's choice, True or False, which a credits step can't change;
+    None to go by the credits. mode: how OpenSing separates it, "standard", "fast" or "ultra" (MODES). Returns its details, or
     raises SongError. Never picks a banana itself; the only internet it needs is LRCLIB."""
     steps, who = steps or {}, {}
     took, t0 = {}, time.perf_counter()
@@ -1337,13 +1362,43 @@ def make(folder, progress, original, info=None, title="", artist="", duet=None, 
             for p in ("lead1.wav", "lead2.wav"):
                 (folder / p).unlink(missing_ok=True)
 
-    progress("Saving the song")
-    for part in parts:
-        ffmpeg("-i", folder / f"{part}.wav", "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", folder / f"{part}.m4a")
-    lap("encode")
-    took["total"] = round(sum(took.values()), 1)
     shown, singer = clean_names(*video, info.get("track"), credits(info)[0] if info else None, hit, artists)
     shown, singer = got.get("title", shown), got.get("artist", singer)  # a credits step's names win over any lyrics match
+    own = sources = {part: folder / f"{part}.wav" for part in parts}
+    work = None
+    try:
+        if "tracks" in steps:  # an add-on's touch on copies of the tracks about to be kept; if it goes wrong, OpenSing's
+            import tempfile
+            who["tracks"], step = steps["tracks"]
+            work = Path(tempfile.mkdtemp(prefix="tracks-", dir=folder))
+            try:
+                sources, note = edit_tracks(step, own, {"title": shown, "artist": singer, "duet": duet, "duration": duration}, progress, work)
+                if note:
+                    logging.info("%s on the tracks: %s", who["tracks"], note[:200])
+            except Exception as e:
+                logging.warning("%s couldn't work on the tracks, so OpenSing keeps its own: %s", who["tracks"], e)
+                who["tracks"] = f"OpenSing ({who['tracks']} failed)"
+            lap("tracks")
+
+        progress("Saving the song")
+
+        def encode(wavs):
+            for part, path in wavs.items():
+                ffmpeg("-i", path, "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", folder / f"{part}.m4a")
+        try:
+            encode(sources)
+        except Exception as e:  # the add-on's tracks can't be encoded: OpenSing's own, untouched, are
+            if sources is own:
+                raise
+            logging.warning("%s's tracks couldn't be saved, so OpenSing keeps its own: %s", who["tracks"], e)
+            who["tracks"] = f"OpenSing ({who['tracks']} failed)"
+            encode(own)
+    finally:
+        if work:
+            import shutil
+            shutil.rmtree(work, ignore_errors=True)
+    lap("encode")
+    took["total"] = round(sum(took.values()), 1)
     return {"title": shown, "artist": singer, "duration": round(duration, 1), "lyrics": timed, "original": str(original),
             "stats": {"audio": AUDIO, "models": [KARAOKE, MODES[mode][0]] if built_in else [], **({"mode": mode} if built_in else {}),
                       **({"steps": who} if who else {}), "credited_duet": duet, "backing_vocals": "bvox" in parts,
@@ -1740,6 +1795,48 @@ def check():
         assert made({"artist": "Ann ft. Bob"}, info=info)[:2] == ("Tune", "Ann ft. Bob") and asked[-1] == ("Tune", "Ann ft. Bob"), asked
         assert made({"title": "Tuned"}, info=info)[:2] == ("Tuned", "Me") and asked[-1] == ("Tuned", "Me MeVEVO"), asked
         assert made({"artist": "Bob"})[:2] == ("Tune", "Bob") and asked[-1] == ("Tune", "Bob"), "an upload's too"
+        # A tracks step: it gets the tracks about to be kept and the song; an edit is saved, and a bad one (another
+        # length, NaN, far too loud, a file gone or not a plain file, a failure, or tracks the encoder refuses) leaves
+        # OpenSing's own tracks saved, and the details say so. OpenSing's tracks are never changed.
+        import numpy as np
+        import soundfile as sf
+        given, m.lyrics_for, encoder = [], lookup, m.ffmpeg
+
+        def touched(edit, refuse=False):
+            def step(tracks, song, progress):
+                given.append((sorted(tracks), song))
+                lead, rate = sf.read(tracks["lead"], dtype="float32", always_2d=True)
+                return edit(tracks, lead, rate)
+
+            def picky(*args):  # an encoder that refuses the step's copies
+                if refuse and any("tracks-" in str(x) for x in args):
+                    raise SongError("Couldn't read that audio file")
+                return encoder(*args)
+            m.ffmpeg, song = picky, tmp / "tracks"
+            try:
+                done = m.make(song, lambda s: None, music / "Tune.wav", None, "Tune", "Me", steps={"tracks": ("Clean", step)})
+            finally:
+                m.ffmpeg = encoder
+            assert np.array_equal(sf.read(song / "lead.wav")[0], sf.read(song / "mix.wav")[0]), "OpenSing's own lead as it was"
+            assert not list(song.glob("tracks-*")), "the copies gone"
+            for part in ("lead", "backing"):
+                ffmpeg("-i", song / f"{part}.m4a", song / f"{part}-heard.wav")
+            lead, back = (sf.read(song / f"{p}-heard.wav")[0] for p in ("lead", "backing"))
+            return done["stats"]["steps"]["tracks"], round(float(np.sqrt(np.mean(lead ** 2) / np.mean(back ** 2))), 1)
+
+        assert touched(lambda tracks, lead, rate: sf.write(tracks["lead"], lead / 2, rate, subtype="FLOAT") or "halved") == ("Clean", 0.5)
+        assert given[-1] == (["backing", "bvox", "lead"], {"title": "Tune", "artist": "Me", "duet": False, "duration": 1.0}), given
+        assert touched(lambda tracks, lead, rate: sf.write(tracks["lead"], lead / 2, rate, subtype="FLOAT") or lead) == ("Clean", 0.5), "a note that isn't text"
+        for bad in (lambda tracks, lead, rate: sf.write(tracks["lead"], lead[:len(lead) // 2], rate),
+                    lambda tracks, lead, rate: sf.write(tracks["lead"], lead * np.nan, rate, subtype="FLOAT"),
+                    lambda tracks, lead, rate: sf.write(tracks["lead"], lead * 1e25, rate, subtype="FLOAT"),
+                    lambda tracks, lead, rate: sf.write(tracks["lead"], lead[:, :1], rate, subtype="FLOAT"),
+                    lambda tracks, lead, rate: sf.write(tracks["bvox"], lead, rate // 2, subtype="FLOAT"),
+                    lambda tracks, lead, rate: sf.write(tracks["lead"], lead / 2, rate, subtype="FLOAT") or tracks["bvox"].unlink(),
+                    lambda tracks, lead, rate: sf.write(tracks["lead"], lead / 2, rate, subtype="FLOAT") or (tracks["lead"].parent / "x").mkdir(),
+                    lambda tracks, lead, rate: sf.write(tracks["lead"], lead / 2, rate, subtype="FLOAT") or 1 / 0):
+            assert touched(bad) == ("OpenSing (Clean failed)", 1.0), bad
+        assert touched(lambda tracks, lead, rate: sf.write(tracks["lead"], lead / 2, rate, subtype="FLOAT"), refuse=True) == ("OpenSing (Clean failed)", 1.0)
     finally:
         for module, values in real:
             for k, v in values.items():
