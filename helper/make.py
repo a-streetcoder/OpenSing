@@ -5,6 +5,7 @@ Run the checks:    python make.py --check
 """
 import argparse
 import contextlib
+import errno
 import functools
 import importlib.util
 import json
@@ -38,6 +39,7 @@ LIGHT = "vocals_mel_band_roformer.ckpt"  # takes out every voice in about half t
 # the joins (seconds) when it is processed once. The lead model is the same in every mode, at the same settings.
 # Shown as High quality, Standard and Fast since 0.2.7 (admin.html MODES); the ids stay as songs and settings know them.
 MODES = {"standard": (VOCALS, OVERLAP, 0), "fast": (LIGHT, OVERLAP, 0), "ultra": (LIGHT, 1, 1.0)}
+LABELS = {"standard": "High quality", "fast": "Standard", "ultra": "Fast"}  # as admin.html names them
 # Standard on a Mac with Apple silicon runs the MLX port of the same models (#92): about 30% faster, the same backing
 # track. Its packages start at macOS 14. PyTorch everywhere else, and for any song MLX fails on.
 MLX = sys.platform == "darwin" and platform.machine() == "arm64" and int(platform.mac_ver()[0].split(".")[0] or 0) >= 14
@@ -262,10 +264,12 @@ def settings(mode, duet=False):
 def making(wait=True, lock=None):
     """Held while OpenSing's own models separate a song, and while firstrun.py frees a mode's models (#133), so neither
     happens during the other. A lock on a file: it goes with the process that held it, even one that crashed. wait=False
-    raises BlockingIOError when it's held."""
-    lock = Path(lock or DATA / "making.lock")
-    lock.parent.mkdir(parents=True, exist_ok=True)
-    with open(lock, "a+b") as f:
+    raises BlockingIOError when it's held, and OSError when it can't be taken at all (making carries on without it)."""
+    f = None
+    try:
+        lock = Path(lock or DATA / "making.lock")
+        lock.parent.mkdir(parents=True, exist_ok=True)
+        f = open(lock, "a+b")
         while True:
             try:
                 if sys.platform == "win32":
@@ -276,24 +280,42 @@ def making(wait=True, lock=None):
                     import fcntl
                     fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
                 break
-            except OSError:
+            except OSError as e:
+                if e.errno not in LOCKED:
+                    raise
                 if not wait:
                     raise BlockingIOError("held") from None
                 time.sleep(.2)  # freeing takes a moment
-        try:
-            yield
-        finally:
+    except OSError as e:
+        if f:
+            f.close()
+        if not wait:
+            raise
+        logging.warning("Making this song without the lock that keeps its models from being freed meanwhile: %s", e)
+        f = None
+    try:
+        yield
+    finally:
+        if f:
             if sys.platform == "win32":
                 f.seek(0)
                 msvcrt.locking(f.fileno(), msvcrt.LK_UNLCK, 1)
+            f.close()
 
 
-def chosen(mode):
+# What a lock someone else holds says: msvcrt's EACCES or EDEADLOCK, flock's EAGAIN (EWOULDBLOCK)
+LOCKED = {errno.EACCES, errno.EAGAIN, errno.EWOULDBLOCK, getattr(errno, "EDEADLOCK", errno.EDEADLK)}
+
+
+def chosen(mode, exact=False):
     """The mode a song is made in: the one asked for if its models are here, else one that is, Standard first. A new
-    install has only Fast's, and a mode whose download failed or hasn't finished leaves the one before in use (#93)."""
+    install has only Fast's, and a mode whose download failed or hasn't finished leaves the one before in use (#93).
+    exact (a Make again, which asked for this way): SongError rather than another, as its models were freed (#133)."""
     mode = mode if mode in MODES else "standard"
     here = [m for m in (mode, *MODES)  # each model with its settings file: without it, the library would download it
             if (MODELS / MODES[m][0]).is_file() and (MODELS / MODES[m][0]).with_suffix(".yaml").is_file()]
+    if exact and here[:1] != [mode]:
+        raise SongError(f"{LABELS[mode]}’s model was removed. Choose it in Settings to get it back")
     return here[0] if here else mode
 
 
@@ -342,6 +364,7 @@ def mlx_models(wav, folder, progress):
         found[0].replace(folder / ("voices.wav" if model == VOCALS else "lead.wav"))
 
 
+# ponytail: make() takes making() around this, so an add-on calling two_models directly runs outside it; none does.
 def two_models(wav, folder, progress, mode="standard", duet=False):
     """OpenSing's own separation step: voices.wav (every voice), then lead.wav (the lead singer), a model each."""
     if mode == "standard" and MLX and importlib.util.find_spec("mlx_audio_separator"):
@@ -1309,12 +1332,14 @@ def mark_duet(all_wav, lines, force=False):
 STEPS = ("audio", "credits", "separate", "lyrics", "timing", "duet", "tracks", "save")
 
 
-def make(folder, progress, original, info=None, title="", artist="", duet=None, words=None, steps=None, mode="standard"):
+def make(folder, progress, original, info=None, title="", artist="", duet=None, words=None, steps=None, mode="standard",
+         exact=False):
     """Makes one song in folder from the audio file original. info is the banana's details for it (banana.download), or
     None for an uploaded file, named title and artist. words, if given, are its lines (timed the LRC way or not), and
     then they aren't looked for. steps: {name: (who, function)} for the steps an add-on does instead ("credits",
     "separate" and "tracks" so far). duet: the host's choice, True or False, which a credits step can't change;
-    None to go by the credits. mode: how OpenSing separates it, "standard", "fast" or "ultra" (MODES). Returns its details, or
+    None to go by the credits. mode: how OpenSing separates it, "standard", "fast" or "ultra" (MODES); exact: only that
+    way (a Make again), else one whose models are here when its aren't (chosen). Returns its details, or
     raises SongError. Never picks a banana itself; the only internet it needs is LRCLIB."""
     steps, who = steps or {}, {}
     took, t0 = {}, time.perf_counter()
@@ -1372,7 +1397,7 @@ def make(folder, progress, original, info=None, title="", artist="", duet=None, 
         if "separate" in who:
             progress(f"{who['separate']}: separating it on OpenSing's own")
         with making():  # chosen inside it: a mode freed meanwhile (#133) is one that isn't here
-            mode = chosen(mode)
+            mode = chosen(mode, exact)
             duration = split(wav, folder, progress, functools.partial(two_models, mode=mode, duet=duet))
         built_in = True
     else:
@@ -1517,6 +1542,13 @@ def check():
         assert chosen("fast") == "standard", "its settings file isn't here"
         (MODELS / LIGHT).with_suffix(".yaml").touch()
         assert chosen("fast") == "fast" and chosen("ultra") == "ultra" and chosen("standard") == "standard"
+        assert chosen("standard", exact=True) == "standard"
+        (MODELS / VOCALS).unlink()
+        try:  # freed (#133): a Make again that asked for it fails, rather than overwrite the song made another way
+            chosen("standard", exact=True)
+            raise AssertionError("made another way than asked")
+        except SongError as e:
+            assert str(e).startswith("High quality’s model was removed") and chosen("standard") == "fast"
     MODELS = kept
     # Standard on an Apple-silicon Mac: MLX, and when it fails PyTorch makes the whole song (#92). Fast never uses it.
     global MLX, mlx_models, separate

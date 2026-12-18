@@ -1074,8 +1074,8 @@ try {
         get: (mode) => new Promise((r) => { calls.push(['models', mode]); setTimeout(() => window.modelsSay({ mode, text: 'Downloading the lighter vocals model', done: 456e6, total: 913e6 }));
           window.finishGet = (ok) => { if (ok) window.modelsHere = [...window.modelsHere, 'fast', 'ultra']; r(ok ? { ok: true } : { ok: false, error: 'Couldn’t download it.' }); }; }),
         // After a switch (#133): only High quality's model is the old mode's alone. The first Free is refused, as while a song is made.
-        spare: async (old, now) => (old === 'standard' ? 639333486 : 0),
-        free: async (old, now) => { calls.push(['free', old, now]); return calls.filter((c) => c[0] === 'free').length > 1 ? { ok: true, bytes: 639333486 } : { ok: false, error: 'A song is being made. Try again when it’s done.' }; } },
+        spare: async (old, now) => (old === 'standard' ? { bytes: 639333486, modes: ['standard'] } : { bytes: 913107844, modes: ['fast', 'ultra'] }),
+        free: async (old, now) => { calls.push(['free', old, now]); return calls.filter((c) => c[0] === 'free').length > 1 ? { ok: true, bytes: 639333486, modes: ['standard'] } : { ok: false, error: 'A song is being made. Try again when it’s done.' }; } },
       whatsNew: async () => ({ version: '0.3.1', notes: [{ version: '0.3.1', lines: ['One thing.'] }, { version: '0.3.0', lines: ['Two.', 'Three.'] }] }),
       addons: { run: did('run'), install: did('install'), remove: did('remove'), turn: did('turn'), folder: did('folder'), addMarket: did('addMarket'), removeMarket: did('removeMarket'),
         list: async () => ({
@@ -1140,6 +1140,7 @@ try {
   await inApp.click(`document.getElementById('freeOld')`);
   await inApp.until(`document.getElementById('freeRow').hidden && document.getElementById('modeText').textContent.startsWith('Freed 0.6 GB.')`);
   assert.deepEqual(await inApp.js(`window.opensing.calls.filter((c) => c[0] === 'free').at(-1)`), ['free', 'standard', 'fast']);
+  assert.ok(!(await modes()).some((m) => m[2]), 'the ways can be chosen again once it answers');
   // Make again asks how, with the way the song was made marked: here songs made before modes, so "old version".
   await inApp.click(`document.getElementById('settingsDone')`);
   await tab(inApp, 'songs');
@@ -1156,6 +1157,8 @@ try {
   await inApp.click(`document.getElementById('gear')`);
   await inApp.click(`document.querySelector('#modes [data-mode=standard]')`);
   await inApp.until(`document.querySelector('#modes [data-mode=standard]').getAttribute('aria-pressed') === 'true'`);
+  await inApp.until(`!document.getElementById('freeRow').hidden`);
+  assert.equal(await inApp.text('freeOld'), 'Free 0.9 GB from Standard and Fast?', 'one model for both');
   await inApp.js(`document.getElementById('fastToast').hidden = false; document.getElementById('fastYes').click(); 1`);
   await inApp.until(`document.querySelector('#modes [data-mode=fast]').getAttribute('aria-pressed') === 'true' && document.getElementById('fastToast').hidden`);
   await inApp.click(`document.getElementById('settingsDone')`);
