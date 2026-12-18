@@ -32,6 +32,17 @@ export function voices(lines) {
   });
 }
 
+// The lead tracks' volumes (0 to 1) at pos seconds into the song, as the TV plays them. Not a duet (no parts): the lead
+// at its slider. A duet goes line by line: the lead at the slider of whoever sings, or where both sing and the song has
+// a track for each (split), those two at their sliders and the lead silent. The helper's voice mix does the same for
+// outputs (song_gains); test/duet-gains.json checks both.
+export function leadGains(parts, split, set, pos) {
+  if (!parts.length) return { lead: set.lead / 100, lead1: 0, lead2: 0 };
+  const who = parts[Math.max(0, parts.filter(([t]) => t <= pos).length - 1)][1];
+  if (split && who.length > 1) return { lead: 0, lead1: set.lead1 / 100, lead2: set.lead2 / 100 };
+  return { lead: Math.max(...who.map((n) => set[`lead${n + 1}`])) / 100, lead1: 0, lead2: 0 };
+}
+
 export const $ = (id) => document.getElementById(id);
 
 // Saved in this browser. In a private window it may only last until reload.

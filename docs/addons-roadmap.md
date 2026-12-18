@@ -80,7 +80,7 @@ step is one fixed method today.
 | Effects on one song | Nothing | An **effect on one song's audio**, not only on the whole mix: the host chooses it on a song in the queue, such as its key. From outside pull requests | Built in 0.2.7 |
 | Effect presets | Six built-in | A **preset**, from code; as a pack with no code | Built; packs built in 0.2.6 |
 | Sound cards | The first four inputs, the first two outputs | A card's **layout**: which inputs are microphones, where the voices go. Then a **driver**, for cards the sound library can't open | Layout built; as a pack and the driver built in 0.2.6 |
-| Where the song plays | This computer, a TV | An **output**: other speakers, other rooms | 3 |
+| Where the song plays | This computer, a TV | An **output**: other speakers, other rooms. The voice mix makes the party's sound (the song at the TV's clock and sliders, and the voices) and hands it over | Built in 0.2.7 |
 | Music between songs | None | **Music between songs** on the TV: the add-on is told when a break starts and ends, and plays audio it brings. Suggested in #55 | 3 |
 | Listening to the singer | Nothing | A **listener**: pitch, scoring, applause. Effects can follow the song too (`song=True`): its clock and guide voice | Built in 0.2.7 |
 

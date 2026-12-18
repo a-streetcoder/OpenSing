@@ -11,6 +11,7 @@ import subprocess
 import sys
 import threading
 import time
+from collections import deque
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -277,13 +278,18 @@ SHOWN_FOR = 30  # seconds a listener's words stay on the TV after a song
 
 
 def song_parts():
-    """Whether an add-on listens to the singers, or has an effect that follows the song: then the voice mix is told it."""
-    return bool(addons.listeners()) or any(e["song"] for e in addons.effects() + addons.effects(mix=True))
+    """Whether an add-on listens to the singers, has an effect that follows the song, or an output for the party's sound:
+    then the voice mix is told the song."""
+    return bool(addons.listeners() or addons.outputs()) or any(e["song"] for e in addons.effects() + addons.effects(mix=True))
 
 
 def voice_clock(m):
-    """The party's clock message as the voice mix takes it: seconds, on this computer's clock."""
-    return {"playing": m.get("playing") is True, "pos": float(m.get("pos") or 0), "at": float(m.get("at") or 0) / 1000}
+    """The party's clock message (moved onto this computer's clock: Helper.here) as the voice mix takes it: seconds, the
+    TV's track sliders, where in the song the host ended it early (outputs fade out with the TV), and the queue entry it is
+    for (the voice mix keeps another song's tracks silent)."""
+    return {"playing": m.get("playing") is True, "pos": float(m.get("pos") or 0), "at": float(m.get("at") or 0) / 1000,
+            "vol": m.get("vol") if isinstance(m.get("vol"), dict) else {}, "qid": m.get("qid"),
+            "fade": float(m["fade"]) if isinstance(m.get("fade"), (int, float)) else None}
 
 
 def tell_voice(message):
@@ -294,11 +300,13 @@ def tell_voice(message):
     return r.json()
 
 
-def guide_for(entry, fx):
+def guide_for(entry, fx, rate=None):
     """Runs in a thread. The song the TV plays, as the voice mix's listeners and effects need it: its words, and its guide
     vocal (lead, and a duet's lead1 and lead2 where it has them) decoded once to mono float32 at 44.1 kHz in
     WORK/now/<id>, the folder of the song before removed. fx: a ready song effect's key, whose tracks the TV plays, so
-    the guide is the one the room hears. Returns the message for the voice mix."""
+    the guide is the one the room hears. rate: the sound card's, when an output or a listener wants the party's sound:
+    then every track the song has is decoded too, int16 stereo at that rate, so the voice mix plays them as they are
+    (about 105 MB for five tracks of four minutes at 48 kHz). Returns the message for the voice mix."""
     song = str(entry.get("song"))
     if not make.VIDEO_ID.fullmatch(song):
         raise make.SongError("That isn't a valid song ID")
@@ -307,21 +315,25 @@ def guide_for(entry, fx):
     folder = root / song
     folder.mkdir(parents=True)
     words = json.loads(get(song, "lyrics.json", folder / "lyrics.json").read_text(encoding="utf-8"))
-    guides = {}
-    for name in ("lead", "lead1", "lead2"):
+    guides, tracks = {}, {}
+    for name in TRACKS if rate else ("lead", "lead1", "lead2"):
         try:
             get(song, f"{name}.m4a", folder / f"{name}.m4a", fx=fx)
         except requests.HTTPError as e:
-            if name == "lead" or not missing(e):
+            if name in TRACKS[:2] or not missing(e):
                 raise
             continue
-        make.ffmpeg("-i", folder / f"{name}.m4a", "-ac", 1, "-ar", 44100, "-f", "f32le", folder / f"{name}.f32")
+        if name in ("lead", "lead1", "lead2"):
+            make.ffmpeg("-i", folder / f"{name}.m4a", "-ac", 1, "-ar", 44100, "-f", "f32le", folder / f"{name}.f32")
+            guides[name] = str(folder / f"{name}.f32")
+        if rate:
+            make.ffmpeg("-i", folder / f"{name}.m4a", "-ac", 2, "-ar", int(rate), "-f", "s16le", folder / f"{name}.s16")
+            tracks[name] = str(folder / f"{name}.s16")
         (folder / f"{name}.m4a").unlink()
-        guides[name] = str(folder / f"{name}.f32")
     # The names singing it, as the host or the guest wrote them: "Ann & Ben" is two.
     singers = [s for s in re.split(r"\s*(?:&|,|\+)\s*", str(entry.get("singer") or "")) if s]
     return {"song": {"id": song, "title": str(entry.get("title") or ""), "artist": str(entry.get("artist") or ""), "singers": singers,
-                     "lines": words.get("lines") or []}, "guides": guides}
+                     "lines": words.get("lines") or []}, "guides": guides, **({"tracks": tracks, "tracks_rate": float(rate)} if rate else {})}
 
 
 def karaoke_video(folder, progress, original, title, artist):
@@ -418,7 +430,20 @@ class Helper:
         self.held = {}  # add-ons' words and switches that came while offline: the latest of each, sent on connect
         self.tasks = set()
         self.song = self.clock = self.guided = None  # the song the TV plays, its latest clock, and the qid the voice mix has
+        self.tracked = None  # (qid, rate) of the tracks the voice mix has, for the party's sound
         self.retry = {"qid": None, "at": 0.0, "wait": 2.0}  # when to try a song's guide again after it failed, waiting longer each time
+        self.gaps = deque(maxlen=20)  # this computer's time less the party's, as each clock message arrived (here)
+
+    def here(self, m):
+        """A clock message moved onto this computer's clock. The party may run on another computer (a Worker of the
+        owner's own), whose clock is set differently: the smallest gap between when it sent one (sent) and when it got
+        here, over the last 20, is taken as the difference, as the network only ever adds to it. One from a party that
+        doesn't say when it sent it is taken as it is."""
+        if not isinstance(m.get("sent"), (int, float)):
+            return m
+        self.gaps.append(time.time() * 1000 - m["sent"])
+        gap = min(self.gaps)  # ponytail: a party's clock set again shows after 20 messages (40 s); start afresh if that matters
+        return {**m, "at": float(m.get("at") or 0) + gap}
 
     async def voice(self, message):
         """Tells the voice mix something, in turn (VOICE_LANE). Returns its answer, or None if it can't be reached."""
@@ -436,10 +461,10 @@ class Helper:
         if name == "song_started":
             self.song = data
         elif name == "song_ended":
-            self.song = self.guided = None
+            self.song = self.guided = self.tracked = None
             return {"song": None}
         elif name == "party_started":
-            self.song = self.clock = self.guided = None
+            self.song = self.clock = self.guided = self.tracked = None
             return {"reset": True}
         return None
 
@@ -463,14 +488,18 @@ class Helper:
                 addon.show("tv", str(r.get("text")), seconds=SHOWN_FOR)
                 addon.show("host", str(r.get("text")))
         song, clock = self.song, self.clock
-        if not (said.get("wanted") and song and self.guided != song.get("qid") and clock and clock.get("qid") == song.get("qid")):
+        # mix: the sound card's rate, while an output or a listener wants the party's sound: the tracks are decoded at it,
+        # and again if the card opens at another.
+        mix = said.get("mix") if isinstance(said.get("mix"), (int, float)) else None
+        wants = song and ((said.get("wanted") and self.guided != song.get("qid")) or (mix and self.tracked != (song.get("qid"), mix)))
+        if not (wants and clock and clock.get("qid") == song.get("qid")):
             return
         if self.retry["qid"] != song.get("qid"):
             self.retry = {"qid": song.get("qid"), "at": 0.0, "wait": 2.0}
         if time.monotonic() < self.retry["at"]:  # it failed a moment ago: tried again later, for as long as the song plays
             return
         try:
-            message = await asyncio.to_thread(guide_for, song, clock.get("fx"))
+            message = await asyncio.to_thread(guide_for, song, clock.get("fx"), mix)
         except Exception as e:
             message = None
             logging.warning("Couldn't get %s ready for the listeners: %s", song.get("title"), e)
@@ -478,7 +507,7 @@ class Helper:
         # voice mix tell a retry (the answer was lost, not the song) from a new song, and keep its listeners going.
         if message and self.song and self.song.get("qid") == song.get("qid") and \
                 await self.voice({**message, "qid": song.get("qid"), "clock": voice_clock(self.clock)}) is not None:
-            self.guided = song.get("qid")
+            self.guided, self.tracked = song.get("qid"), (song.get("qid"), mix) if mix else self.tracked
         elif self.song and self.song.get("qid") == song.get("qid"):
             self.retry.update(at=time.monotonic() + self.retry["wait"], wait=min(self.retry["wait"] * 2, 30.0))
 
@@ -700,7 +729,7 @@ class Helper:
                             if told and song_parts():
                                 self.spawn(self.voice(told))
                         elif m["type"] == "clock":  # where the TV is in the song, for the voice mix
-                            self.clock = m
+                            self.clock = m = self.here(m)
                             if song_parts():
                                 self.spawn(self.voice({"clock": voice_clock(m)}))
                         elif m["type"] == "event" and m.get("name") == "move_answered":  # only to the add-on that asked, after the queue it changed
@@ -761,18 +790,21 @@ def check():
     async def run():
         h, told, fails = Helper(), [], {"guide": 1, "voice": 1}
 
-        def guide(entry, fx):
+        rates, mix = [], {"rate": None}
+
+        def guide(entry, fx, rate=None):
+            rates.append(rate)
             if fails["guide"]:
                 fails["guide"] -= 1
                 raise make.SongError("Its tracks couldn't be fetched")
-            return {"song": {"id": entry["song"], "lines": []}, "guides": {}}
+            return {"song": {"id": entry["song"], "lines": []}, "guides": {}, **({"tracks": {}, "tracks_rate": rate} if rate else {})}
 
         async def voice(message):
             told.append(message)
             if "song" in message and fails["voice"]:
                 fails["voice"] -= 1
                 return None  # it couldn't be reached
-            return {"results": [], "wanted": True}
+            return {"results": [], "wanted": True, "mix": mix["rate"]}
         h.voice = voice
         globals()["guide_for"] = guide  # what listen_once calls
         handed = lambda: [t for t in told if "song" in t]
@@ -795,8 +827,32 @@ def check():
         await h.listen_once()
         h.follow("song_started", dict(entry))  # the same song, as after a reconnect
         await h.listen_once()
-        assert len(handed()) == 2, "handed over once"
-        assert h.follow("party_started", None) == {"reset": True} and h.song is h.clock is h.guided is None
+        assert len(handed()) == 2 and rates == [None, None, None], "handed over once, without the tracks while nothing wants them"
+        # An output switched on: the voice mix says its card's rate, and every track is decoded at it, once; again when
+        # the card opens at another rate. A failure is tried again as the guide is.
+        mix["rate"] = 48000.0
+        fails["guide"] = 1
+        await h.listen_once()
+        assert rates[-1] == 48000.0 and len(handed()) == 2 and h.tracked is None and h.retry["wait"] == 16.0
+        h.retry["at"] = 0
+        await h.listen_once()
+        await h.listen_once()
+        assert len(handed()) == 3 and handed()[-1]["tracks_rate"] == 48000.0 and h.tracked == (7, 48000.0) and rates.count(48000.0) == 2
+        mix["rate"] = 44100.0
+        await h.listen_once()
+        await h.listen_once()
+        assert len(handed()) == 4 and handed()[-1]["tracks_rate"] == 44100.0 and h.tracked == (7, 44100.0)
+        # The party's clock moved onto this computer's: the smallest gap between sending and arriving over the last 20.
+        sent = time.time() * 1000 - 60000  # a party whose clock is a minute slow
+        moved = h.here({"type": "clock", "at": sent - 1000, "sent": sent, "fade": 12.5, "qid": 7, "vol": {"lead": 40}})
+        assert abs(moved["at"] - (time.time() * 1000 - 1000)) < 500 and moved["fade"] == 12.5, "the fade is song time: not moved"
+        late = h.here({"type": "clock", "at": sent, "sent": sent - 3000})  # held up 3 s on the way: the smaller gap is kept
+        assert abs(late["at"] - moved["at"] - 1000) < 500
+        assert h.here({"type": "clock", "at": 5}) == {"type": "clock", "at": 5}, "a party that doesn't say when it sent it"
+        # The voice mix gets the queue entry too: tracks of another song (a change missed while away) stay silent.
+        assert voice_clock(moved)["vol"] == {"lead": 40} and voice_clock(moved)["fade"] == 12.5 and voice_clock(moved)["qid"] == 7
+        assert voice_clock({"at": 0, "fade": 0})["fade"] == 0.0 and voice_clock({"at": 0})["fade"] is None and voice_clock({"at": 0})["qid"] is None
+        assert h.follow("party_started", None) == {"reset": True} and h.song is h.clock is h.guided is h.tracked is None
         assert h.follow("song_ended", None) == {"song": None}
 
     try:

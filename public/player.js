@@ -2,7 +2,7 @@
 // on a TV page, for a TV with its own speakers or a Chromecast. The other pages follow this player's reports.
 // Only one page may play: it connects with the "tv" role, and a newer one takes over. Chrome only allows sound
 // after a click on the page, so it waits for one when it must (a cast page needs none).
-import { connect, voices } from '/party.js';
+import { connect, voices, leadGains } from '/party.js';
 
 export function soundPlayer(key, changed) {
   let party, state = null, ac, master, leadGain, lead1Gain, lead2Gain, bvoxGain, fader, sources = [], loadedBuffers = null, startAt = 0, length = 0, loading = 0;
@@ -55,20 +55,14 @@ export function soundPlayer(key, changed) {
       return gain.setTargetAtTime(state.set.lead / 100, now, 0.03);
     }
     // Hybrid duet: solo lines use full-quality lead.m4a; overlapping (who=[0,1]) lines switch to separated lead1/lead2.
-    const apply = (who, at) => {
-      if (splitDuet && who.length > 1) {
-        gain.setTargetAtTime(0, at, 0.03);
-        g1.setTargetAtTime(state.set.lead1 / 100, at, 0.03);
-        g2.setTargetAtTime(state.set.lead2 / 100, at, 0.03);
-      } else {
-        gain.setTargetAtTime(Math.max(...who.map((n) => state.set[`lead${n + 1}`])) / 100, at, 0.03);
-        g1.setTargetAtTime(0, at, 0.03);
-        g2.setTargetAtTime(0, at, 0.03);
-      }
+    const apply = (pos, at) => {
+      const g = leadGains(parts, splitDuet, state.set, pos);
+      gain.setTargetAtTime(g.lead, at, 0.03);
+      g1.setTargetAtTime(g.lead1, at, 0.03);
+      g2.setTargetAtTime(g.lead2, at, 0.03);
     };
-    const past = parts.filter(([t]) => startAt + t <= now).length;
-    apply(parts[Math.max(0, past - 1)][1], now);
-    for (const [t, who] of parts.slice(past)) apply(who, startAt + t);
+    apply(now - startAt, now);
+    for (const [t] of parts) if (startAt + t > now) apply(t, startAt + t);
   }
 
   function silence() {
@@ -167,6 +161,7 @@ export function soundPlayer(key, changed) {
     fader.gain.setValueAtTime(1, ac.currentTime);
     fader.gain.linearRampToValueAtTime(0, end);
     for (const s of sources) s.stop(end);
+    party?.send({ type: 'fading', take: myTake, pos: position() }); // where it began: the helper's outputs fade from there
   }
 
   const tellEnded = () => party.send({ type: 'ended', take: myTake });

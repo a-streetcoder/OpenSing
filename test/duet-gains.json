@@ -1,0 +1,22 @@
+{
+  "about": "The TV's lead volumes, line by line, checked against the page (test/turns.test.js) and the voice mix (helper/voice.py --check).",
+  "set": { "lead": 10, "lead1": 30, "lead2": 60 },
+  "songs": [
+    {
+      "lines": [{ "t": 1.0, "e": 3.0, "who": 0 }, { "t": 3.5, "e": 5.0, "who": 1 }, { "t": 5.5, "e": 7.0, "who": 2 }, { "t": 8.0, "e": 9.0 }],
+      "cases": [
+        { "pos": 0, "split": false, "lead": 0.3, "lead1": 0, "lead2": 0 },
+        { "pos": 2, "split": true, "lead": 0.3, "lead1": 0, "lead2": 0 },
+        { "pos": 3.2, "split": false, "lead": 0.3, "lead1": 0, "lead2": 0 },
+        { "pos": 4, "split": true, "lead": 0.6, "lead1": 0, "lead2": 0 },
+        { "pos": 6, "split": true, "lead": 0, "lead1": 0.3, "lead2": 0.6 },
+        { "pos": 6, "split": false, "lead": 0.6, "lead1": 0, "lead2": 0 },
+        { "pos": 8.5, "split": true, "lead": 0, "lead1": 0.3, "lead2": 0.6 }
+      ]
+    },
+    {
+      "lines": [{ "t": 1.0, "e": 3.0 }, { "t": 4.0, "e": 6.0 }],
+      "cases": [{ "pos": 2, "split": true, "lead": 0.1, "lead1": 0, "lead2": 0 }]
+    }
+  ]
+}

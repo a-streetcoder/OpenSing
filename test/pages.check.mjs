@@ -1289,6 +1289,21 @@ try {
   assert.deepEqual(await ears.js(`[window.sent.at(-1).ears, document.querySelector('[data-ear="ear-d"]').disabled, document.getElementById('tvDelayOut').textContent]`),
     [['ear-pitch', 'ear-b', 'ear-c'], true, '120 ms'], 'three switched on, the fourth waits, and the delay is sent');
   await ears.cdp('Page.close');
+  // Add-ons' outputs: a switch each, two at most, each with its song and voices volumes and its timing, sent and
+  // remembered; one switched off says so.
+  const outsPage = await voicePage(`(w) => ({ boot: 'again', on: true, device: 'Desk', outs: w.outputs ?? [],
+    outputs: [['out-room', 'Room', ''], ['out-b', 'Bee', 'it failed: no'], ['out-c', 'Sea', '']].map(([id, label, error]) => ({ id, label, tip: 'Plays.', error, dropped: 0 })) })`);
+  await outsPage.until(`!document.getElementById('outsRow').hidden && document.querySelectorAll('[data-output]').length === 3`);
+  assert.ok((await outsPage.js(`document.querySelector('[data-output="out-b"]').parentElement.textContent`)).includes('(switched off)'), 'an output switched off says so');
+  await outsPage.js(`(() => { for (const id of ['out-room', 'out-b']) document.querySelector('[data-output="' + id + '"]').click();
+    for (const [id, v] of [['out-room-song', 40], ['out-room-timing', -100]]) { const r = document.getElementById(id); r.value = v; r.dispatchEvent(new Event('input')); } return 1; })()`);
+  await outsPage.until(`window.sent.at(-1).outputs?.length === 2 && window.sent.at(-1).outputs[0].timing === -100`);
+  assert.deepEqual(await outsPage.js(`[window.sent.at(-1).outputs, document.querySelector('[data-output="out-c"]').disabled, document.getElementById('out-room-timingOut').textContent]`),
+    [[{ id: 'out-room', song: 40, voices: 100, timing: -100 }, { id: 'out-b', song: 100, voices: 100, timing: 150 }], true, '-100 ms'], 'two on, the third waits, each with its own settings');
+  assert.deepEqual(await outsPage.js(`JSON.parse(localStorage.getItem('mics')).outputs.map((o) => o.id)`), ['out-room', 'out-b'], 'remembered with the Sound settings');
+  await outsPage.cdp('Page.reload');
+  await outsPage.until(`document.querySelectorAll('[data-output]').length === 3 && document.getElementById('out-room-song').value === '40'`); // its volume, even while off
+  await outsPage.cdp('Page.close');
   await admin.cdp('Page.bringToFront');
 
   for (const [w, h] of [[1100, 700], [800, 900], [390, 844]]) {
