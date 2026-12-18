@@ -1207,12 +1207,15 @@ export class Party extends DurableObject {
   // TV (an older page), the moment it arrived. Kept in memory, for a helper that connects during the song.
   tellClock(ws, playing, pos, at) {
     const now = Date.now(), q = this.s.current;
-    if (this.skew?.ws !== ws) this.skew = { ws, gaps: [] };
+    if (this.skew?.ws !== ws) this.skew = { ws, gaps: [], odd: null };
     if (Number.isFinite(at)) {
-      // A gap more than 2 s from the one in use means the TV's clock was set again (or one report was very late):
-      // the history starts afresh rather than mapping its times by the old difference for up to 19 more reports.
-      if (this.skew.gaps.length && Math.abs(now - at - Math.min(...this.skew.gaps)) > 2000) this.skew.gaps = [];
-      this.skew.gaps = [...this.skew.gaps.slice(-19), now - at];
+      // A gap more than 2 s from the one in use is either one report held up on the Wi-Fi (left out) or the TV's clock
+      // set again: once two reports in a row agree on the new gap, the history starts afresh from them, rather than
+      // mapping by the old difference for up to 19 more reports.
+      const gap = now - at, odd = this.skew.gaps.length && Math.abs(gap - Math.min(...this.skew.gaps)) > 2000;
+      if (!odd) this.skew = { ...this.skew, gaps: [...this.skew.gaps.slice(-19), gap], odd: null };
+      else if (this.skew.odd !== null && Math.abs(gap - this.skew.odd) <= 2000) this.skew = { ...this.skew, gaps: [this.skew.odd, gap], odd: null };
+      else this.skew.odd = gap;
     }
     const when = Number.isFinite(at) ? at + Math.min(...this.skew.gaps) : now;
     this.clock = { type: 'clock', take: this.s.take, qid: q.qid, song: q.song, fx: q.fx?.state === 'ready' ? q.fx.key : null, playing, pos: Number.isFinite(pos) ? pos : 0, at: when };

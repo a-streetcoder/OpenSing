@@ -631,10 +631,18 @@ try {
   tv.send({ type: 'pos', take, pos: 7, at: Date.now() + 60000 });
   tv.send({ type: 'pos', take: take - 1, pos: 99, at: Date.now() });
   await until(() => clocks().at(-1).pos === 7, 'a heartbeat too');
-  // The TV's clock set back two minutes: the difference is worked out afresh at once, not after 19 more reports.
+  // One report held up 5 s on the Wi-Fi keeps the difference: it is mapped to when it was sent.
+  const heldUp = Date.now();
+  tv.send({ type: 'pos', take, pos: 8, at: heldUp + 60000 - 5000 });
+  await until(() => clocks().at(-1).pos === 8, 'a late report');
+  assert.ok(Math.abs(clocks().at(-1).at - (heldUp - 5000)) < 1000, `a late report keeps the difference: ${clocks().at(-1).at - heldUp} ms`);
+  // The TV's clock set back two minutes: once two reports in a row agree, the difference is worked out afresh, not
+  // after 19 more reports.
+  tv.send({ type: 'pos', take, pos: 9, at: Date.now() - 60000 });
+  await until(() => clocks().at(-1).pos === 9, 'the first after the TV’s clock moved');
   const setBack = Date.now();
-  tv.send({ type: 'pos', take, pos: 8, at: setBack - 60000 });
-  await until(() => clocks().at(-1).pos === 8, 'after the TV’s clock moved');
+  tv.send({ type: 'pos', take, pos: 10, at: setBack - 60000 });
+  await until(() => clocks().at(-1).pos === 10, 'the second');
   assert.ok(Math.abs(clocks().at(-1).at - setBack) < 1000, `still on this computer’s clock: ${clocks().at(-1).at - setBack} ms out`);
   tv.send({ type: 'pos', take, pos: 7, at: Date.now() - 60000 });
   await sleep(200);

@@ -12,7 +12,7 @@ apart that fade into each other, so it adds about 10 ms of delay. All its pitch 
 Try it:  python helper/addons.py try addons/banana-tune effect
 Check:   python addons/banana-tune/addon.py
 """
-import itertools
+import math
 
 WINDOW = 0.02  # seconds: the delay line each read point sweeps across
 EVERY = 0.01  # seconds between pitch measurements: the shift glides between them anyway
@@ -47,7 +47,10 @@ def coarse(x, by):
     return x[:len(x) // by * by].reshape(-1, by).mean(axis=1)
 
 
-made = itertools.count()  # each microphone's effect measures at its own moment, so four never measure in the same block
+# Each microphone's effect measures in its own block: the effects count the voice mix's blocks together (the first one
+# called in a block moves the count on) and each holds a slot of its own: the lowest not held by one called in this
+# block, so one made again takes over the slot of the one it replaces.
+blocks, slots = [0], {}  # slot: (its effect, the block it was last called in)
 
 
 def create(rate):
@@ -55,20 +58,25 @@ def create(rate):
     by = max(1, int(rate // 11025))
     width, heard = int(WINDOW * rate), int(HEARD * rate) // by * by  # samples looked at for the pitch
     size = 1 << int(np.ceil(np.log2(width + heard + 8192)))  # the delay line, room for the largest blocks too
-    turn = next(made) % 4
-    line, written, phase, ratio, want = np.zeros(size, np.float32), 0, 0.0, 1.0, 1.0
-    measured = int(turn * EVERY * rate / 4 - EVERY * rate)  # the first measurement: a quarter of EVERY after the last microphone's
+    me, slot = object(), None
+    line, written, phase, ratio, want, mine = np.zeros(size, np.float32), 0, 0.0, 1.0, 1.0, blocks[0]
     note = lambda hz: 12 * np.log2(hz / 440)
     for n in (2 * (heard // by), 2 * (int(HEARD * 44100) // 4)):  # numpy's first FFT of a size is slow: here, not in the first block
         np.fft.irfft(np.fft.rfft(np.zeros(n)))
 
     def process(samples, amount, now):
-        nonlocal written, phase, ratio, want, measured
+        nonlocal written, phase, ratio, want, mine, slot
         n = len(samples)
         line[(written + np.arange(n)) % size] = samples
         written += n
-        if written - measured >= EVERY * rate:  # where the voice is, and where it should be; between times, as it was
-            measured = written
+        if mine == blocks[0]:  # the first effect called in this block
+            blocks[0] += 1
+        mine = blocks[0]
+        if slot is None or slots[slot][0] is not me:  # new, or its slot taken over while it wasn't called
+            slot = next(s for s in range(len(slots) + 1) if s not in slots or slots[s][1] < mine)
+        slots[slot] = (me, mine)
+        every = math.ceil(EVERY * rate / n)  # blocks between measurements: 4 at 128 samples, so four microphones take turns
+        if blocks[0] % every == slot % every:  # where the voice is, and where it should be; between times, as it was
             hz = pitch(coarse(line[(written - heard + np.arange(heard)) % size], by), rate / by, np)
             want = 1.0
             if hz:
@@ -147,6 +155,22 @@ def check():
     assert not through(np.zeros(rate, np.float32), song(220))[0].any(), "silence stays silent"
     # Four microphones, all four effects together in each block (the voice mix watches each alone, so the sum is ours
     # to keep down): most blocks well under a quarter of their time, and hardly any over half.
+    # At 128 samples the four take turns: never two measuring the voice in one block, even after one is made again.
+    global coarse
+    real, voices = coarse, []
+    coarse = lambda x, by: (voices.append(blocks[0]), real(x, by))[1] if len(x) == int(HEARD * rate) // by * by else real(x, by)
+    try:
+        mics = [create(rate) for _ in range(4)]
+        x = sung(flat)
+        for k, at in enumerate(range(0, rate, 128)):
+            if k == 100:
+                mics[1] = create(rate)  # mic 2 switched off and on: a new one, in the slot it gave back
+            for process in mics:
+                process(x[at:at + 128], 1.0, None)
+    finally:
+        coarse = real
+    assert voices and max(voices.count(b) for b in set(voices)) == 1, "two microphones measured in one block"
+    del mics
     speed = []
     for block in (128, 512):
         _, shares = through(sung(flat, 4.0), song(233.08), block, mics=4)

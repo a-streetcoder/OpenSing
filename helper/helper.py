@@ -474,8 +474,10 @@ class Helper:
         except Exception as e:
             message = None
             logging.warning("Couldn't get %s ready for the listeners: %s", song.get("title"), e)
-        # Counted as handed over only once the voice mix has it, and only if it is still the song playing.
-        if message and self.song and self.song.get("qid") == song.get("qid") and await self.voice({**message, "clock": voice_clock(self.clock)}) is not None:
+        # Counted as handed over only once the voice mix has it, and only if it is still the song playing. Its qid lets the
+        # voice mix tell a retry (the answer was lost, not the song) from a new song, and keep its listeners going.
+        if message and self.song and self.song.get("qid") == song.get("qid") and \
+                await self.voice({**message, "qid": song.get("qid"), "clock": voice_clock(self.clock)}) is not None:
             self.guided = song.get("qid")
         elif self.song and self.song.get("qid") == song.get("qid"):
             self.retry.update(at=time.monotonic() + self.retry["wait"], wait=min(self.retry["wait"] * 2, 30.0))
@@ -789,6 +791,7 @@ def check():
         h.retry["at"] = 0
         await h.listen_once()
         assert h.guided == 7 and len(handed()) == 2 and handed()[-1]["clock"]["playing"] is True
+        assert [t["qid"] for t in handed()] == [7, 7], "each try carries the song's id, so the voice mix knows a retry"
         await h.listen_once()
         h.follow("song_started", dict(entry))  # the same song, as after a reconnect
         await h.listen_once()

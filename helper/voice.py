@@ -236,7 +236,7 @@ def song_pos(at):
     time since while it plays, less the TV set's own delay. None while paused, when no report has come, or when none has
     come for CLOCK_STALE seconds (the TV reports every 2 while playing: one that went away isn't followed for ever)."""
     c = clock
-    if not c or not c[0] or time.time() - c[3] > CLOCK_STALE:
+    if not c or not c[0] or time.time() - c[2] > CLOCK_STALE:
         return None
     return c[1] + (at - c[2]) - tv_delay
 
@@ -273,8 +273,9 @@ class Ear:
     def __init__(self, listener, rate, song):
         self.id, self.addon, self.rate, self.song = listener["id"], listener["addon"], rate, song
         self.blocks, self.over, self.dropped, self.hearing, self.ending = deque(maxlen=EAR_BLOCKS), 0, 0, False, None
-        self.broken = ear_broken  # this song's record of listeners switched off
-        self.thread = threading.Thread(target=self.run, args=(listener["create"], song["song"]), daemon=True)
+        self.broken, self.said = ear_broken, results  # this song's record of listeners switched off; this party's words
+        # The song goes in a holder that run() empties, so the thread's own arguments don't keep it (and its guide) alive.
+        self.thread = threading.Thread(target=self.run, args=(listener["create"], [song["song"]]), daemon=True)
         self.thread.start()
 
     def put(self, mics, pos):
@@ -303,7 +304,8 @@ class Ear:
             self.song, self.ended = None, time.monotonic()
             lingering.append(self)
 
-    def run(self, create, song):
+    def run(self, create, holder):
+        song = holder.pop()
         try:
             made = create(self.rate, {**song, "lines": copy.deepcopy(song["lines"])})
             del song  # the add-on keeps what it needs; this thread lets go of the rest
@@ -332,7 +334,7 @@ class Ear:
             try:
                 said = done()
                 if said:
-                    results.append({"addon": self.addon, "text": str(said)[:300]})
+                    self.said.append({"addon": self.addon, "text": str(said)[:300]})  # a party since reset doesn't get it
             except Exception as e:
                 self.broken[self.id] = f"it failed at the end of the song: {e}"[:150]
 
@@ -377,15 +379,19 @@ def from_helper(m):
     any listener is switched on or an effect follows the song (so the helper only gets a song's guide ready when
     something uses it), and, only when asked with {"poll": True}, what listeners said since the last poll: so words
     that come with any other message wait for the next poll instead of being lost."""
-    global now_song, clock, ear_broken
+    global now_song, clock, ear_broken, results
     if m.get("reset"):
         song_over("off")
-        clock = None
-        results.clear()
+        clock, results = None, []  # a new list: a listener of the last party still finishing writes to the old one
     if "clock" in m:
         c = m["clock"]
-        clock = (bool(c["playing"]), float(c["pos"]), float(c["at"]), time.time()) if isinstance(c, dict) else None
-    if "song" in m:
+        # Its age counts from the TV's report (at), not from when it got here: a clock handed over again (with a guide,
+        # after a reconnect) doesn't start a TV that has gone quiet again.
+        clock = (bool(c["playing"]), float(c["pos"]), float(c["at"])) if isinstance(c, dict) else None
+    # A song handed over again under the same id (the helper didn't hear the answer and tries again) is the song
+    # already playing: its listeners carry on.
+    again = isinstance(m.get("song"), dict) and m.get("qid") is not None and now_song and now_song.get("qid") == m["qid"]
+    if "song" in m and not again:
         song_over()
         if isinstance(m["song"], dict):
             import addons
@@ -394,7 +400,7 @@ def from_helper(m):
             details = {k: m["song"].get(k) for k in ("id", "title", "artist")} | {"singers": [str(s) for s in m["song"].get("singers") or []],
                                                                                  "lines": list(m["song"].get("lines") or [])}
             ear_broken = {}
-            now_song = {"details": details, "duet": any("who" in line for line in details["lines"] if isinstance(line, dict)),
+            now_song = {"qid": m.get("qid"), "details": details, "duet": any("who" in line for line in details["lines"] if isinstance(line, dict)),
                         "song": addons.song_for(details, guides)}
     tune_ears()
     said = []
@@ -990,14 +996,15 @@ def demo():
     # paused. Each report replaces the last.
     global clock, tv_delay, now_song, ears_on, heard_by, TOKEN
     import tempfile
-    from_helper({"clock": {"playing": True, "pos": 10.0, "at": 1000.0}})
-    assert song_pos(1001.5) == 11.5 and moment(11.5) is None, "no song: an effect with song=True hears None"
+    T = float(int(time.time()))  # reports from just now: an old one counts as stale
+    from_helper({"clock": {"playing": True, "pos": 10.0, "at": T}})
+    assert abs(song_pos(T + 1.5) - 11.5) < 1e-9 and moment(11.5) is None, "no song: an effect with song=True hears None"
     tv_delay = 0.2
-    assert abs(song_pos(1001.5) - 11.3) < 1e-9
-    from_helper({"clock": {"playing": True, "pos": 30.0, "at": 1001.0}})
-    assert abs(song_pos(1001.5) - 30.3) < 1e-9, "it follows the reports"
-    from_helper({"clock": {"playing": False, "pos": 31.0, "at": 1002.0}})
-    assert song_pos(1003) is None, "paused"
+    assert abs(song_pos(T + 1.5) - 11.3) < 1e-9
+    from_helper({"clock": {"playing": True, "pos": 30.0, "at": T + 1}})
+    assert abs(song_pos(T + 1.5) - 30.3) < 1e-9, "it follows the reports"
+    from_helper({"clock": {"playing": False, "pos": 31.0, "at": T + 2}})
+    assert song_pos(T + 3) is None, "paused"
     tv_delay = 0.0
     # A song, from the helper: its guide read into memory, sliced by guide() (silence outside it; a duet's own part).
     lead, part2 = (np.arange(44100 * 2, dtype=np.float32) / 88200), np.full(44100 * 2, 0.5, np.float32)
@@ -1048,10 +1055,35 @@ def demo():
     from_helper({"reset": True})
     time.sleep(0.2)
     assert now_song is None and clock is None and not ears and from_helper({"poll": True})["results"] == [], "nothing said, nothing kept"
-    # A clock the TV stopped sending (its page closed) counts as paused after CLOCK_STALE seconds.
-    clock = (True, 10.0, time.time(), time.time() - CLOCK_STALE - 1)
+    # A clock the TV stopped sending (its page closed) counts as paused after CLOCK_STALE seconds, counted from its
+    # report: handing the same clock over again (with a guide, after a reconnect) doesn't bring it back.
+    quiet = {"playing": True, "pos": 10.0, "at": time.time() - CLOCK_STALE - 1}
+    from_helper({"clock": quiet})
     assert song_pos(time.time()) is None
+    from_helper({"clock": quiet})
+    assert song_pos(time.time()) is None, "replayed, still stale"
+    from_helper({"clock": {**quiet, "at": time.time()}})
+    assert song_pos(time.time()) is not None
     clock = None
+    # The same song handed over again under the same id (its answer was lost) carries on: no done(), same listener.
+    got.clear()
+    first = {"song": {"id": "AAAAAAAAAAA", "singers": ["Ann", "Ben"], "lines": lines}, "guides": {}, "qid": 7}
+    from_helper(first)
+    same = ears[0]
+    from_helper(first)
+    time.sleep(0.2)
+    assert ears == [same] and same.song is not None and from_helper({"poll": True})["results"] == [], "not started again"
+    # A listener of the last party still in done() when the new party starts: what it says isn't shown at the new one.
+    late = threading.Event()
+    heard_by[:] = [{"id": "ear-count", "addon": "counter", "label": "Count", "tip": "", "create": lambda rate, song: {
+        "hear": lambda m, p: None, "done": lambda: (late.wait(5), "From the last party")[1]}}]
+    from_helper({"song": {"id": "BBBBBBBBBBB", "lines": []}, "guides": {}, "qid": 8})
+    ending = ears[0]
+    from_helper({"song": None})
+    from_helper({"reset": True})
+    late.set()
+    assert finished(lambda: not ending.thread.is_alive()) and from_helper({"poll": True})["results"] == [], "the old party's words are dropped"
+    heard_by[:] = [{"id": "ear-count", "addon": "counter", "label": "Count", "tip": "", "create": counting}]
     from_helper({"song": {"id": "AAAAAAAAAAA", "lines": []}, "guides": {}})
     stall, started = threading.Event(), threading.Event()
     heard_by[:] = [{"id": "ear-slow", "addon": "slow", "label": "Slow", "tip": "", "create": lambda rate, song: (started.set(), {"hear": lambda m, p: stall.wait(5), "done": lambda: "never"})[1]},
