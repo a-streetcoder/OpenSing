@@ -269,8 +269,9 @@ def tidy(song):   # {"title": str, "artist": str, "singers": [str], "duet": True
 `"credits"` runs before `separate`. `singers` are OpenSing's reading of the credits (normalised: lower case, no
 accents); `duet` is the host's explicit choice on Make again; `source` is `"search"` (a source add-on's song, with its
 details) or `"file"` (upload, music folder, Make again). The answer is applied as if the source said it: lyrics lookup
-and saved names use the new title and artist (then tidied as usual, e.g. a title's "feat. B" moves to the artist), and
-`singers` decide duet (exactly 2) or group (3+). Cleaned: title 150 chars, non-empty; artist 100; singers up to 10
+uses the new title and artist (a changed artist without the video's channel); the saved names are exactly the ones it
+returned, never replaced by a lyrics match (names it didn't return are tidied as usual); `singers`, counted as given
+(case-insensitively de-duplicated, not run through OpenSing's credit heuristics), decide duet (exactly 2) or group (3+). Cleaned: title 150 chars, non-empty; artist 100; singers up to 10
 names of 60, de-duplicated; other keys ignored. Make again keeps the song's saved names (the server does), so there
 only the lookup and singers change. A host's `duet` True/False is never overridden. Any exception or an answer of the
 wrong shape: OpenSing keeps its own credits; stats record `"steps": {"credits": "<add-on title>"}` or `"OpenSing

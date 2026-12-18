@@ -358,8 +358,9 @@ on Make again (`True` a duet, `False` one singer, `None` not chosen) and `song["
 from a source, with its details, or `"file"` for an uploaded file, a music-folder file or Make again.
 
 What it returns is used from then on as if the song's source had said it: the lyrics are looked up with the new
-names, the song is saved with them (tidied as any song's names are, such as a "feat." moved from the title to the
-artist), and two singers make it a duet, three or more a group. A title is up to 150 characters and may not be
+names (a new artist without the video's channel), the song is saved with the names it gave, as it gave them, even
+when a lyrics site names the song differently (names it didn't give are tidied as any song's are), and its singers
+are counted as it gave them, each once: two make it a duet, three or more a group. A title is up to 150 characters and may not be
 empty, an artist up to 100, and `singers` up to 10 names of up to 60. Make again keeps the names the song has (you or
 an add-on may have changed them since), so then only the lookup and the singers change. The host's own choice of a
 duet or one singer always wins: the step can change the names but not that.

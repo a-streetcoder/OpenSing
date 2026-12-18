@@ -15,12 +15,12 @@
     {
       "name": "banana-credits",
       "title": "Banana credits",
-      "description": "Needs OpenSing 0.2.7. Tidies a song's credits before it is made: \"A feat. B\", \"A & B\", \"A x B\" or \"A, B and C\" become its singers, so a duet is known for one; a \"(feat. B)\" leaves the title for the artist; and a TITLE IN CAPITALS gets small letters. A switch for each on its card. It splits bands with \"&\" too, such as Earth, Wind & Fire, which are then made as a group.",
+      "description": "Needs OpenSing 0.2.7. Tidies a song's credits before it is made: a featured singer (\"A feat. B\", or \"(feat. B)\" in the title) becomes one of its singers, so a duet is known for one, and a TITLE IN CAPITALS gets small letters. A switch for each on its card, and one more, off to start with, that also splits \"A & B\", \"A x B\" and \"A, B and C\" (bands such as Mumford & Sons too).",
       "version": "1.0.0",
       "path": "addons/banana-credits",
       "files": {
-        "addon.json": "d3e304112ddbe2f1dfe75021b53692522141fa659dd02d07ce1d256bfbddb3cc",
-        "addon.py": "648beb8aa4adaedf24a83225e9decdc271b1fa4e0b36ec877871c9c4ae7792ba"
+        "addon.json": "9403c37b85a30b61124ca7980eb03c779a1c6517eb8a6cca3c7e382eb5c9d59e",
+        "addon.py": "22e5b3828a821864ad75c4862f04d0d8c373a2591c7f990b1ee5e5e836dea8db"
       }
     },
     {

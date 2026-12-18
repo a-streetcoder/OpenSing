@@ -2094,10 +2094,10 @@ def try_out(folder, what=None, arg=None, again=False, out=None):
         except ValueError as e:
             faults.append(f"its answer can't be used, so OpenSing would keep its own credits: {e}")
         else:
-            n = len(make.singers_of({"artists": got["singers"]} if "singers" in got else make.tagged(got.get("artist", artist))))
+            n = make.how_many(got.get("singers", None if "artist" in got else named), make.tagged(got.get("artist", artist)))  # named: as OpenSing read them
             kind = "a duet" if duet is True or (duet is None and n == 2) else "a group" if duet is None and n > 2 else "one singer's"
             out.append(f"OpenSing would make {got.get('title', title)!r} by {got.get('artist', artist)!r} as {kind} song"
-                       + (" (the host's choice)" if duet is not None else "") + ". The saved names may still be tidied, as any song's are.")
+                       + (" (the host's choice)" if duet is not None else "") + ". Names it didn't give may still be tidied, as any song's are.")
     elif what == "lyrics":
         if not addon._lyrics:
             return ["This add-on has no place to find lyrics"], False
@@ -3084,16 +3084,23 @@ def check():
         try_out(votes, "event", ["ready"])  # just started: its labels from before go, once it knows the queue
         assert try_out(votes, "event", ["queue_changed", "songs=2"], again=True)[0][:2] == ["label(1): ", "label(2): "]
         assert not try_out(votes, "event", ["queue_changed", "songs=2"], again=True)[0][0].startswith("label"), "only the first time"
-        # banana-credits: singers from the artist and a (feat.) in the title, small letters for capitals; the host's
-        # choice of a duet or not is kept, and a switch turns a rule off.
+        # banana-credits: featured singers (in the artist or the title) become singers, and capitals small letters; groups
+        # are split only when switched on; a credit OpenSing left out stays out; the host's choice of a duet is kept.
         tidy = Path(__file__).resolve().parent.parent / "addons" / "banana-credits"
         said = lambda *words: try_out(tidy, "credits", list(words))[0][-2]
-        assert said("title=HELLO (feat. Bob)", "artist=Ann") == "OpenSing would make 'Hello' by 'Ann ft. Bob' as a duet song. The saved names may still be tidied, as any song's are."
-        assert said("artist=Ann x Bob & Cat").startswith("OpenSing would make 'A Song' by 'Ann x Bob & Cat' as a group song.")
-        assert said("artist=Ann & Bob", "duet=no").endswith("as one singer's song (the host's choice). The saved names may still be tidied, as any song's are.")
-        assert said("artist=Hootie and the Blowfish").startswith("OpenSing would make 'A Song' by 'Hootie and the Blowfish' as one singer's song.")
-        assert try_out(tidy, "save", ["split=no", "guests=yes", "caps=no"])[0][0] == "Saved. The bunch is in order."
-        assert said("title=HELLO", "artist=Ann & Bob").startswith("OpenSing would make 'HELLO' by 'Ann & Bob' as one singer's song.")
+        kind = lambda *words: said(*words).split(" song")[0].split(" as ")[-1]
+        assert said("title=HELLO (feat. Bob)", "artist=Ann") == "OpenSing would make 'Hello' by 'Ann ft. Bob' as a duet song. Names it didn't give may still be tidied, as any song's are."
+        assert kind("artist=Ann feat. Bob & Cat", "singers=Ann feat. Bob & Cat") == "a group", "read as one name by OpenSing"
+        assert try_out(tidy, "credits", ["artist=RAYE feat. Al Green"])[0][0] == "null" and kind("artist=RAYE feat. Al Green") == "a duet", "nobody new"
+        for one in ("Mumford & Sons", "Earth, Wind & Fire", "Malcolm X", "Ray Parker, Jr.", "Hank Williams, III", "Hootie and the Blowfish", "Of Monsters and Men"):
+            assert kind(f"artist={one}") == "one singer's", one
+        assert kind("artist=Oasis, Noel Gallagher", "singers=Oasis") == "one singer's", "a producer OpenSing left out"
+        assert said("title=Hi (feat. Bob)", "artist=Ann", "duet=no").endswith("as one singer's song (the host's choice). Names it didn't give may still be tidied, as any song's are.")
+        assert try_out(tidy, "save", ["featured=yes", "groups=yes", "guests=yes", "caps=no"])[0][0] == "Saved. The bunch is in order."
+        assert [kind(f"artist={a}") for a in ("Ann & Bob", "Ann x Bob", "Ann, Bob and Cat", "Of Monsters and Men", "Hank Williams, III")] == [
+            "a duet", "a duet", "a group", "one singer's", "one singer's"]
+        assert kind("artist=Oasis, Noel Gallagher", "singers=Oasis") == "one singer's", "still left out with groups on"
+        assert said("title=HELLO", "artist=Ann").startswith("OpenSing would make 'HELLO' by 'Ann'"), "capitals switched off"
         TRY, VERSION = was_trying, this
         # Moving songs in the queue: the call reaches the party with the add-on's name, the song, the place and ask;
         # what the party refuses is a Problem in the add-on's words, and the line it answers goes in the add-on's log.

@@ -144,6 +144,12 @@ def credits_from(got):
     return out
 
 
+def how_many(singers, credited):
+    """How many sing: a credits step's singers as it gave them (each once, whatever the case), or else OpenSing's
+    reading of the credits."""
+    return len({norm(x) for x in singers} - {""}) if singers is not None else len(singers_of(credited))
+
+
 # ---------- audio ----------
 
 def ffmpeg(*args):
@@ -1244,7 +1250,7 @@ def make(folder, progress, original, info=None, title="", artist="", duet=None, 
         raise SongError("Songs can be up to 10 minutes long")
     lap("audio")
 
-    singers = None
+    singers, got = None, {}
     if "credits" in steps:  # an add-on's names and singers, used from here on as if the song's source had said so
         who["credits"], step = steps["credits"]
         song = {"title": info["track"] if info else title, "artist": credits(info)[0] if info else artist,
@@ -1264,14 +1270,14 @@ def make(folder, progress, original, info=None, title="", artist="", duet=None, 
     if not info:
         info = {}
         video = wanted = (title, artist)
-    else:
-        video = (info.get("title") or title, info.get("channel") or artist)
-        wanted = (info["track"], f"{credits(info)[0]} {video[1]}")
+    else:  # names a credits step changed replace the video's too, and a changed artist goes without the old channel
+        video = (got.get("title", info.get("title") or title), got.get("artist", info.get("channel") or artist))
+        wanted = (info["track"], credits(info)[0] if "artist" in got else f"{credits(info)[0]} {video[1]}")
     # The host's own choice (duet True or False) wins over the credits, an add-on's too.
-    force_duet, credited = duet is True, {"artists": singers} if singers is not None else info or tagged(artist)
+    force_duet, n = duet is True, how_many(singers, info or tagged(artist))
     # Any song with more than one singer is timed on every voice. Only two singers are told apart.
-    every_voice = duet is not False and (force_duet or len(singers_of(credited)) > 1)
-    duet = duet is not False and (force_duet or is_duet(credited))
+    every_voice = duet is not False and (force_duet or n > 1)
+    duet = duet is not False and (force_duet or n == 2)
     duration = None
     if "separate" in steps:
         who["separate"], step = steps["separate"]
@@ -1337,6 +1343,7 @@ def make(folder, progress, original, info=None, title="", artist="", duet=None, 
     lap("encode")
     took["total"] = round(sum(took.values()), 1)
     shown, singer = clean_names(*video, info.get("track"), credits(info)[0] if info else None, hit, artists)
+    shown, singer = got.get("title", shown), got.get("artist", singer)  # a credits step's names win over any lyrics match
     return {"title": shown, "artist": singer, "duration": round(duration, 1), "lyrics": timed, "original": str(original),
             "stats": {"audio": AUDIO, "models": [KARAOKE, MODES[mode][0]] if built_in else [], **({"mode": mode} if built_in else {}),
                       **({"steps": who} if who else {}), "credited_duet": duet, "backing_vocals": "bvox" in parts,
@@ -1710,7 +1717,7 @@ def check():
             looked.clear()
             step = lambda song: seen.append(song) or (answer(song) if callable(answer) else answer)
             done = m.make(tmp / "credits", lambda s: None, music / "Tune.wav", info, "Tune", "Me", duet=duet, steps={"credits": ("Tidy", step)})
-            return done["title"], done["artist"], done["stats"]["credited_duet"], done["stats"]["steps"]["credits"], looked[0]
+            return done["title"], done["artist"], done["stats"]["credited_duet"], done["stats"]["steps"]["credits"], looked and looked[0]
 
         assert made({"title": "  New   Tune ", "singers": ["Ann", "Bob", "Ann"]}) == ("New Tune", "Me", True, "Tidy", "New Tune")
         assert seen[-1] == {"title": "Tune", "artist": "Me", "singers": ["me"], "duet": None, "source": "file"}, seen
@@ -1721,8 +1728,18 @@ def check():
         for junk in ("Tune", {"title": ""}, {"title": 3}, {"singers": "Ann, Bob"}, lambda song: 1 / 0):
             assert made(junk) == ("Tune", "Me", False, "OpenSing (Tidy failed)", "Tune"), junk
         info = {"track": "Tune", "artists": ["Me"], "title": "Me - Tune (Official Video)", "channel": "MeVEVO", "album": "", "duration": 1}
-        assert made({"title": "Tune (feat. Bob)"}, info=info)[:3] == ("Tune", "Me ft. Bob", False), "a source's song, renamed"
+        assert made({"title": "Tune (feat. Bob)"}, info=info)[:3] == ("Tune (feat. Bob)", "Me ft. Bob", False), "its title as it said; the artist tidied as ever"
         assert seen[-1]["source"] == "search" and seen[-1]["artist"] == "Me"
+        assert made({"singers": ["Cher", "Cher Lloyd", "cher"]})[2] is True, "its singers are counted as given, each once"
+        assert made({"title": "Right"}, info={**info, "artists": []})[:2] == ("Right", "Me"), "no artist: the new title still"
+        # With a lyrics match: a changed artist is looked up without the old channel, and the step's names are kept.
+        asked = []
+        m.lyrics_for = lambda info, wanted, duration, original=None: asked.append(wanted) or (
+            {"trackName": "Tune", "artistName": "Ann", "syncedLyrics": "[00:00.10]La la", "plainLyrics": "La la", "duration": 1}, False, ["Ann"])
+        assert m.make(tmp / "credits", lambda s: None, music / "Tune.wav", None, "Tune", "Me")["artist"] == "Ann", "a match renames it without a step"
+        assert made({"artist": "Ann ft. Bob"}, info=info)[:2] == ("Tune", "Ann ft. Bob") and asked[-1] == ("Tune", "Ann ft. Bob"), asked
+        assert made({"title": "Tuned"}, info=info)[:2] == ("Tuned", "Me") and asked[-1] == ("Tuned", "Me MeVEVO"), asked
+        assert made({"artist": "Bob"})[:2] == ("Tune", "Bob") and asked[-1] == ("Tune", "Bob"), "an upload's too"
     finally:
         for module, values in real:
             for k, v in values.items():
