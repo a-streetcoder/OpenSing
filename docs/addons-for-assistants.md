@@ -529,7 +529,7 @@ several guests at once: keep it fast and thread-safe, and never trust the values
 guest (standings, a table of scores), call `opensing.show("more", text)`: up to twenty lines.
 Try it: `try <folder> guest` (the card) and `try <folder> guest <action> field=value`.
 
-### `opensing.effect(name, label, create, tip="")`: a voice effect
+### `opensing.effect(name, label, create, tip="", song=False)`: a voice effect
 
 ```python
 opensing.effect("chorus", label="Chorus", create=create, tip="One sentence for the tooltip.")
@@ -554,6 +554,40 @@ def create(rate):                    # once per microphone, each time the microp
   starts again then.
 - The Sound tab shows "working" next to an effect that is turned up and changing the voice, and "no change heard"
   when its output equals its input.
+- **`song=True`** (since 0.2.7, needs `"opensing": "0.2.7"`): `process(samples, amount, now)`. `now` is `None` while
+  no song plays or it is paused, else `{"pos": song seconds at the block's first sample as the room hears it (TV
+  clock, TV sound delay allowed for; tens of ms out on Wi-Fi), "lines": as in lyrics.json, read only, "guide":
+  guide(start, end, part=None), "guide_rate": 44100, "part": 0 or 1 for microphones 1 and 2 in a duet, else None}`.
+  `guide` is the same as a listener's and only slices an array in memory: fine inside `process`. Without `song=True`,
+  `process(samples, amount)` as before. A tune effect brings its own pitch code, in its own folder, with numpy or
+  scipy only: OpenSing has no pitch helper and adds no library for it. Example: `addons/banana-tune`.
+
+### `opensing.listener(name, create, label="", tip="")`: listens to the microphones while a song plays
+
+```python
+opensing.listener("score", create, label="Score", tip="One sentence for the Sound tab.")
+def create(rate, song):              # a song started with the microphones on; runs on the listener's own thread
+    def hear(mics, pos):             # mics: (frames, microphones) float32 copy, before effects; pos: song seconds, None while paused
+        ...
+    def done():                      # the song ended or was stopped
+        return "Pitch: Ann 82"       # or None: nothing shown
+    return {"hear": hear, "done": done}   # or an object with hear and done
+```
+
+- `song`: `{"id", "title", "artist", "singers": [names, "Ann & Ben" split in two], "lines": as in lyrics.json (`t`, `e`,
+  `words`, `who` 0/1/2 in a duet), "guide": guide(start, end, part=None), "guide_rate": 44100}`. `guide` returns
+  mono float32 at 44.1 kHz between two song times, zeros outside the song; `part=0|1` is that singer's own part
+  where the song has one (lead1/lead2), else the lead. With a ready song effect it is the effect's lead.
+- Runs in the voice mix (like an effect), on its own thread, never in the sound card's callback. Blocks reach it
+  through a queue of 512 that drops the oldest; ten overflows in a row (counted from create on), or an exception, switch it off for the rest of
+  the song (the Sound tab says why). It can't change the sound.
+- The host switches it on under Listeners in the Sound tab; off by default, three at most at once.
+- `done()`'s text goes on the TV for 30 seconds and on the add-on's host card (declare one with `host_card` to have it
+  on the Live tab). Name singers only when the mics that sang are 1 to the number of singers (mic 1 is the first);
+  otherwise `"Mic 1: 82, Mic 2: 74"`.
+- `pos` comes from the TV's clock: allow ±150 ms. A song cut short by a helper restart may get no `done()`.
+- `try <folder> listener [singers=Ann,Ben] [recording] [guide]`: a made-up singer, or a recording (a microphone per
+  channel) with its guide. Example: `addons/banana-pitch`.
 
 ### `opensing.mix_effect(name, label, create, tip="")`: an effect on the whole mix
 
@@ -562,7 +596,8 @@ after each microphone's own effects (and the shared reverb and echo), before the
 per microphone. The host picks at most one in the Sound tab's Whole mix list, with one slider (`amount`). Watched the
 same way: it raises, returns the wrong length or a non-finite value, or is slow ten blocks running, and it is bypassed
 (the voices pass through unchanged) until its files change or OpenSing restarts. The song never goes through it.
-`try <folder> effect [name]` tries it like a voice effect. Example: `addons/banana-limiter`.
+`try <folder> effect [name]` tries it like a voice effect. `song=True` works the same, with `part` always `None`.
+Example: `addons/banana-limiter`.
 
 ### `opensing.preset(name, amounts)`: a ready-made mix of effects
 
@@ -747,6 +782,7 @@ python helper/addons.py try <your folder> lyrics <audio file>  a place to find l
 python helper/addons.py try <your folder> make <audio file>    a maker: what it writes and returns
 python helper/addons.py try <your folder> look                 a TV look: that its css is there
 python helper/addons.py try <your folder> effect [name]        a voice or whole-mix effect: shape, time per block, how much it changes
+python helper/addons.py try <your folder> listener [singers=Ann,Ben] [recording] [guide]   a listener: what done() says, how fast it hears
                                                                the sound, and a .wav to listen to (needs numpy)
 python helper/addons.py try <your folder> card                 the card and its status, as the app gets them
 python helper/addons.py try <your folder> guest <action> field=value as=Bob      a guest card's button, as the guest Bob
@@ -794,7 +830,7 @@ the newest as fit in its share of about 12,000 characters, split among the add-o
 `examples/addons/hello` is the one to read first (a card, a setting, a store, an event). OpenSing's own add-ons,
 in the `addons` folder, are working examples of the rest:
 `fireworks` (events, bursts, and a scene of its own on the TV), `banana-welcome` (`singer_joined`, `queue_changed` and words on the TV), `banana-split` (a step of making a song: separating the voices), `tremolo` (an effect, a preset, a slider field), `banana-limiter` (an effect on the whole mix), `lrc-songs` (a file type, lyrics, a last step and two switches in
-one add-on), `banana-words` (a file type that hands over music and words to be made), `banana-folders` (a folder field and a list field on a card), `banana-lounge` (`break_started` and `break_music`), `banana-key` (`song_effect`), `banana-bouncer` (`request_gate`) and `banana-votes` (`queue_button`, `move_queue` and `move_answered`). A last step (`finish`) and `song_made` can't be run by `try`: they need a song being made in the app.
+one add-on), `banana-words` (a file type that hands over music and words to be made), `banana-folders` (a folder field and a list field on a card), `banana-lounge` (`break_started` and `break_music`), `banana-key` (`song_effect`), `banana-tune` (an effect with `song=True`), `banana-pitch` (`listener`), `banana-bouncer` (`request_gate`) and `banana-votes` (`queue_button`, `move_queue` and `move_answered`). A last step (`finish`) and `song_made` can't be run by `try`: they need a song being made in the app.
 Under `try`, a switch is given as `name=yes` or `name=no`, a slider as `name=7`, and a list as `name=one,two`.
 
 ## Common mistakes

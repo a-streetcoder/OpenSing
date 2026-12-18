@@ -639,6 +639,7 @@ export class Party extends DurableObject {
       for (const g of [...(this.s.gating ?? [])]) this.gated(g, 'host', `${g.gates.join(', ')} didn’t answer: the helper started again`);
       // A helper that starts in the middle of a song is told who is singing, so its add-ons know too.
       if (this.s.current && this.s.playing) this.send(ws, { type: 'event', name: 'song_started', data: this.entry(this.s.current) });
+      if (this.s.current && this.clock?.take === this.s.take) this.send(ws, this.clock); // and where the TV is in it (tellClock)
       // Which break is on (null: none), so break_music works; and that it's a break, so an add-on can put music on:
       // not when some is on, or the host stopped it in this break.
       this.send(ws, { type: 'break', id: this.s.between?.id ?? null });
@@ -1199,6 +1200,29 @@ export class Party extends DurableObject {
     }
   }
 
+  // Where the TV is in the song, for the helper's voice mix (add-ons' listeners, effects that follow the song): its
+  // position and the moment it measured it (at: the TV's own Date.now(), so Wi-Fi's delay doesn't count), moved onto this
+  // computer's clock. The TV's clock may be set differently, so the smallest gap between its time and the time its
+  // reports arrive, over its last 20, is taken as the difference: the Wi-Fi only ever adds to it. With no time from the
+  // TV (an older page), the moment it arrived. Kept in memory, for a helper that connects during the song.
+  tellClock(ws, playing, pos, at) {
+    const now = Date.now(), q = this.s.current;
+    if (this.skew?.ws !== ws) this.skew = { ws, gaps: [], odd: null };
+    if (Number.isFinite(at)) {
+      // A gap more than 2 s from the one in use is either one report held up on the Wi-Fi (left out) or the TV's clock
+      // set again: once two reports in a row agree on the new gap, the history starts afresh from them, rather than
+      // mapping by the old difference for up to 19 more reports.
+      const gap = now - at, odd = this.skew.gaps.length && Math.abs(gap - Math.min(...this.skew.gaps)) > 2000;
+      if (!odd) this.skew = { ...this.skew, gaps: [...this.skew.gaps.slice(-19), gap], odd: null };
+      else if (this.skew.odd !== null && Math.abs(gap - this.skew.odd) <= 2000) this.skew = { ...this.skew, gaps: [this.skew.odd, gap], odd: null };
+      else this.skew.odd = gap;
+    }
+    const when = Number.isFinite(at) ? at + Math.min(...this.skew.gaps) : now;
+    this.clock = { type: 'clock', take: this.s.take, qid: q.qid, song: q.song, fx: q.fx?.state === 'ready' ? q.fx.key : null, playing, pos: Number.isFinite(pos) ? pos : 0, at: when };
+    const helper = this.helper();
+    if (helper) this.send(helper, this.clock);
+  }
+
   tv(ws, me, m) {
     if (m.type === 'player' && PHASES.includes(m.phase)) {
       const time = (v, low = 0) => (Number.isFinite(v) ? Math.max(low, v) : 0);
@@ -1211,11 +1235,13 @@ export class Party extends DurableObject {
         // Every measured position counts, in arrival order, so an older heartbeat can't undo a seek it answers.
         this.savePos(player.pos, m.phase !== 'paused' ? {} : wasPhase !== 'paused' ? { flush: true } : { trailing: true });
       }
+      if (this.s.current && m.take === this.s.take) this.tellClock(ws, m.phase === 'playing', player.pos, m.at);
       this.broadcast();
     } else if (m.type === 'pos' && this.s.current && m.take === this.s.take && Number.isFinite(m.pos)) {
       // Silent position heartbeat for mid-song restart recovery: don't broadcast or snap the TV clock.
       this.lastPos = { take: m.take, pos: Math.max(0, m.pos) };
       this.savePos(m.pos);
+      this.tellClock(ws, me.player?.phase === 'playing', m.pos, m.at);
     } else if (m.type === 'ended') {
       // The take stops a repeated message from skipping the next song.
       if (this.s.current && m.take === this.s.take) this.advance(false);
@@ -1674,6 +1700,12 @@ export class Party extends DurableObject {
     if (me?.role === 'tv' && me.player?.take === this.s.take && this.s.current && (me.player.phase === 'playing' || me.player.phase === 'paused')) {
       const pos = this.lastPos?.take === this.s.take ? this.lastPos.pos : me.player.pos;
       this.savePos(pos, { flush: true });
+    }
+    // The TV whose clock the voice mix follows went away: its clock stops where it had got to (tellClock).
+    if (me?.role === 'tv' && this.skew?.ws === ws && this.clock?.playing) {
+      const now = Date.now(), helper = this.helper();
+      this.clock = { ...this.clock, playing: false, pos: this.clock.pos + (now - this.clock.at) / 1000, at: now };
+      if (helper) this.send(helper, this.clock);
     }
     // Requests its add-ons' gates were deciding won't be answered: the host decides them.
     if (me?.role === 'helper') for (const g of [...(this.s.gating ?? [])]) this.gated(g, 'host', `${g.gates.join(', ')} didn’t answer: the helper went away`);

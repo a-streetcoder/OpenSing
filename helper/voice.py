@@ -24,9 +24,18 @@ An add-on may also open a sound device itself, one the sound library can't (open
 cards, and when it is chosen its stream is used in place of the sound library's, with the same callback. It is watched
 like a card (Driven): one that fails, hangs or stops calling back gets the same message a card would.
 
+The helper also tells this program which song the TV plays (its words and guide vocal, in memory) and the TV's clock,
+on a route of its own (/helper, with the token it started this program with). From them, add-ons' listeners
+(opensing.listener) hear the microphones while a song plays, each on a thread of its own: the sound card's callback only
+puts a copy of each block on a listener's queue, which drops the oldest when full and never waits. One that raises or
+falls too far behind is switched off for the rest of the song. What a listener says when the song ends goes back to the
+helper, which shows it. Effects made with song=True get the song's clock and guide with each block too.
+
 Check the echo:  python voice.py --check
 """
 import contextlib
+import copy
+import hmac
 import json
 import logging
 import os
@@ -34,10 +43,12 @@ import queue
 import sys
 import threading
 import time
+from collections import deque
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from urllib.parse import urlparse
 
 PORT = int(os.environ.get("OPENSING_VOICE_PORT", 8791))  # another port is for tests
+TOKEN = os.environ.get("OPENSING_VOICE_TOKEN", "")  # the helper's, for /helper: without one, that route is refused
 
 os.environ["SD_ENABLE_ASIO"] = "1"  # must be set before sounddevice loads
 try:
@@ -68,6 +79,15 @@ OPENING = 5.0  # seconds a driver may take to open, start or close
 seen, left, leaving = {}, "", threading.Lock()  # the cards last listed; what went wrong closing a driver, for the next answer
 working = None  # the card open now, and the settings it opened with, to go back to if another won't start
 BOOT = os.urandom(8).hex()  # in every answer: a new one tells the Sound tab the helper started again
+EARS, EAR_BLOCKS = 3, 512  # listeners on at once; blocks a listener's queue holds before it drops the oldest
+heard_by, ears_on = [], []  # add-ons' listeners, and the ids of those the host switched on (three at most)
+ears, ear_broken = [], {}  # the listeners hearing the song now (Ear), and why any was switched off for this song
+now_song = None  # the song the TV plays, from the helper: {"details", "guides" (arrays), "song" (as add-ons get it)}
+clock = None  # the TV's clock, from the helper: (playing, song time, when that was, as time.time())
+tv_delay = 0.0  # seconds the TV set itself adds before the room hears the song (its HDMI, a soundbar): the Sound tab's
+results = []  # what listeners said at the end of a song, for the helper: {"addon", "text"}
+lingering, held = [], set()  # listeners that ended or were switched off, until their threads return (Ear.let_go); ids held back
+CLOCK_STALE = 6.0  # seconds without a report from the TV before its clock counts as paused (a TV page closed, say)
 
 
 def keep(problem):
@@ -99,12 +119,13 @@ def plan(name, ins, outs, api):
 
 def load_extras():
     """Add-ons' effects and presets. An add-on that can't be loaded here is left out; the voices carry on."""
-    global extras, added, layouts, mixes, broken, drivers
+    global extras, added, layouts, mixes, broken, drivers, heard_by
     try:
         import addons
         addons.reload()
         layouts = addons.sound_cards()  # used the next time the microphones are turned on
         drivers = addons.drivers()  # listed at the next look; one in use carries on until the microphones are turned off
+        heard_by = addons.listeners()  # one hearing a song carries on as it was made until the song ends
         # Each effect comes with its load's own record of failures: one of the last load that fails late marks
         # that record, not the one loaded now.
         broken = {}
@@ -144,19 +165,20 @@ class Extra:
 
     def __init__(self, effect, rate):
         self.id, self.rate, self.slow, self.did, self.broken = effect["id"], rate, 0, 0.0, effect["broken"]  # its load's
+        self.song = effect.get("song", False)  # it is given the song too (song=True): process(x, amount, now)
         try:
             self.process = effect["create"](rate)
         except Exception as e:
             self.process = None
             self.broken[self.id] = f"it didn't start: {e}"[:150]
 
-    def __call__(self, x, amount):
+    def __call__(self, x, amount, now=None):
         broken = self.broken
         if self.id in broken or not self.process:
             return x
         began = time.perf_counter()
         try:  # it is given a copy, so one that changes the block and then fails leaves the voice as it was
-            y = np.asarray(self.process(x.copy(), amount), np.float32)
+            y = np.asarray(self.process(x.copy(), amount, now) if self.song else self.process(x.copy(), amount), np.float32)
             if y.shape != x.shape or not np.isfinite(y).all():
                 raise ValueError("it must return as many samples as it was given, all of them numbers")
         except Exception as e:
@@ -187,16 +209,16 @@ def pick(id=None):
             whole = made
 
 
-def mixed(voice):
+def mixed(voice, now=None):
     """All the voices together, through the whole-mix effect if one is picked and turned up. Watched like the others:
-    one that fails or is too slow gives the voices back as they were."""
+    one that fails or is too slow gives the voices back as they were. now: the song, for one made with song=True."""
     global heard_whole
     effect, amount = whole, levels["whole"]  # once: a change at this moment is for the next block, not half of this one
     on = bool(effect and amount)
     if not on and not (heard_whole and effect):
         heard_whole = False
         return voice
-    out = effect(voice, amount or heard_whole)  # fading out: at the last amount it had, as 0 isn't one it takes
+    out = effect(voice, amount or heard_whole, now)  # fading out: at the last amount it had, as 0 isn't one it takes
     if on != bool(heard_whole) and out is not voice:  # turned up from zero or down to it: faded across this block, as a jump would click
         fade = np.linspace(0, 1, len(voice), dtype=np.float32)
         out = voice + (out - voice) * (fade if on else 1 - fade)
@@ -207,6 +229,184 @@ def mixed(voice):
 def listed(effects):
     """Effects as the Sound tab gets them: with why any was switched off."""
     return [{"id": e["id"], "label": e["label"], "tip": e["tip"], "error": e["broken"].get(e["id"], "")} for e in effects]
+
+
+def song_pos(at):
+    """The song's time the room hears at `at` (as time.time()), from the TV's last report: its position then, plus the
+    time since while it plays, less the TV set's own delay. None while paused, when no report has come, or when none has
+    come for CLOCK_STALE seconds (the TV reports every 2 while playing: one that went away isn't followed for ever)."""
+    c = clock
+    if not c or not c[0] or time.time() - c[2] > CLOCK_STALE:
+        return None
+    return c[1] + (at - c[2]) - tv_delay
+
+
+def captured(info, frames, rate):
+    """When a block's first frame reached the microphones, as time.time(): the sound card says how long ago (its callback's
+    time), else a block's length is taken."""
+    lag = frames / rate
+    with contextlib.suppress(Exception):  # a driver's stream may give no times at all
+        took = info.currentTime - info.inputBufferAdcTime
+        if 0 <= took < 1:
+            lag = took
+    return time.time() - lag
+
+
+def moment(pos, part=None):
+    """What an effect made with song=True gets with a block: None while no song plays, else the song at pos. Built from
+    what is in memory: nothing here waits or reads a file."""
+    song = now_song
+    if pos is None or not song:
+        return None
+    s = song["song"]
+    return {"pos": pos, "lines": s["lines"], "guide": s["guide"], "guide_rate": s["guide_rate"], "part": part if song["duet"] and part in (0, 1) else None}
+
+
+class Ear:
+    """One add-on's listener for one song, on a thread of its own, so it holds up neither the sound nor the other
+    listeners. The sound card's callback only appends each block to its queue (put), which drops the oldest when full:
+    no lock, no wake-up, nothing that can wait; the thread looks at the queue every few milliseconds. It is switched
+    off for the rest of the song if it raises, or if its queue overflows ten blocks in a row, from the moment it is made
+    (a create() that takes too long counts). Once ended it lets go of the song; a thread still stuck in the add-on's
+    code is kept in `lingering`, and that listener isn't started again until it returns."""
+
+    def __init__(self, listener, rate, song):
+        self.id, self.addon, self.rate, self.song = listener["id"], listener["addon"], rate, song
+        self.blocks, self.over, self.dropped, self.hearing, self.ending = deque(maxlen=EAR_BLOCKS), 0, 0, False, None
+        self.broken, self.said = ear_broken, results  # this song's record of listeners switched off; this party's words
+        # The song goes in a holder that run() empties, so the thread's own arguments don't keep it (and its guide) alive.
+        self.thread = threading.Thread(target=self.run, args=(listener["create"], [song["song"]]), daemon=True)
+        self.thread.start()
+
+    def put(self, mics, pos):
+        """In the sound card's callback: mics is this listener's own copy. Nothing here waits."""
+        if self.ending or self.id in self.broken:
+            return
+        if len(self.blocks) == EAR_BLOCKS:  # the append below drops the oldest
+            self.dropped += 1
+            self.over += 1
+            if self.over >= 10:
+                self.broken[self.id] = "it is too slow to keep up with the singing" if self.hearing else "it took too long to start"
+                self.let_go()
+                return
+        else:
+            self.over = 0
+        self.blocks.append((mics, pos))
+
+    def end(self, how):
+        """how: "done" (the song is over: done() is called) or "off" (switched off: it isn't)."""
+        self.ending = self.ending or how
+        self.let_go()
+
+    def let_go(self):
+        """Drops what it holds of the song (its guide, in memory), and keeps its thread in mind until it returns."""
+        if self.song is not None:
+            self.song, self.ended = None, time.monotonic()
+            lingering.append(self)
+
+    def run(self, create, holder):
+        song = holder.pop()
+        try:
+            made = create(self.rate, {**song, "lines": copy.deepcopy(song["lines"])})
+            del song  # the add-on keeps what it needs; this thread lets go of the rest
+            hear, done = (made.get("hear"), made.get("done")) if isinstance(made, dict) else (getattr(made, "hear", None), getattr(made, "done", None))
+            if not callable(hear):
+                raise ValueError("it must return something with hear(mics, pos)")
+        except Exception as e:
+            self.broken[self.id] = f"it didn't start: {e}"[:150]
+            return
+        self.hearing = True
+        while self.id not in self.broken:
+            if not self.blocks:
+                if self.ending:
+                    break
+                time.sleep(0.005)
+                continue
+            try:
+                mics, pos = self.blocks.popleft()
+            except IndexError:  # cleared meanwhile
+                continue
+            try:
+                hear(mics, pos)
+            except Exception as e:
+                self.broken[self.id] = f"it failed: {e}"[:150]
+        if self.ending == "done" and self.id not in self.broken and callable(done):
+            try:
+                said = done()
+                if said:
+                    self.said.append({"addon": self.addon, "text": str(said)[:300]})  # a party since reset doesn't get it
+            except Exception as e:
+                self.broken[self.id] = f"it failed at the end of the song: {e}"[:150]
+
+
+def tune_ears():
+    """The listeners the host switched on hear the song now while the microphones are on; the others stop. One already
+    hearing it carries on through the microphones going off, and on again at the same rate."""
+    global ears
+    rate = stream.samplerate if stream else None
+    known = {e["id"]: e for e in heard_by}
+    keep = []
+    for ear in ears:
+        if ear.song is not None and ear.song is now_song and ear.id in ears_on and ear.id in known and rate in (None, ear.rate):
+            keep.append(ear)
+        else:
+            ear.end("off")
+    lingering[:] = [ear for ear in lingering if ear.thread.is_alive()]  # those that have returned are done with
+    # One still inside the add-on's code two seconds after it ended (a hear() or done() that hangs): no other is made
+    # for that listener until it returns, so each song doesn't leave another thread behind.
+    held.clear()
+    held.update(e.id for e in lingering if time.monotonic() - e.ended > 2)
+    if now_song and rate:
+        for id in ears_on:
+            if id in known and id not in ear_broken and id not in held and not any(e.id == id for e in keep):
+                keep.append(Ear(known[id], rate, now_song))
+    ears = keep  # a new list: the callback may be going through the old one
+
+
+def song_over(how="done"):
+    """The song ended or was stopped: each listener says what it heard (done), on its own thread. how="off": a new
+    party, so they say nothing."""
+    global ears, now_song
+    for ear in ears:
+        ear.end(how)
+    ears, now_song = [], None
+
+
+def from_helper(m):
+    """The helper's route: {"song": {...} and "guides": {name: path to raw mono float32 at 44.1 kHz}} when a song
+    starts, {"song": None} when it ends, {"clock": {"playing", "pos", "at"}} as the TV reports, {"reset": True} for a
+    new party (no song, no clock, listeners stopped and what they said dropped), any of them or none. Answers whether
+    any listener is switched on or an effect follows the song (so the helper only gets a song's guide ready when
+    something uses it), and, only when asked with {"poll": True}, what listeners said since the last poll: so words
+    that come with any other message wait for the next poll instead of being lost."""
+    global now_song, clock, ear_broken, results
+    if m.get("reset"):
+        song_over("off")
+        clock, results = None, []  # a new list: a listener of the last party still finishing writes to the old one
+    if "clock" in m:
+        c = m["clock"]
+        # Its age counts from the TV's report (at), not from when it got here: a clock handed over again (with a guide,
+        # after a reconnect) doesn't start a TV that has gone quiet again.
+        clock = (bool(c["playing"]), float(c["pos"]), float(c["at"])) if isinstance(c, dict) else None
+    # A song handed over again under the same id (the helper didn't hear the answer and tries again) is the song
+    # already playing: its listeners carry on.
+    again = isinstance(m.get("song"), dict) and m.get("qid") is not None and now_song and now_song.get("qid") == m["qid"]
+    if "song" in m and not again:
+        song_over()
+        if isinstance(m["song"], dict):
+            import addons
+            # Read into memory once, here, off the sound card's callback: guide() then only slices.
+            guides = {name: np.fromfile(path, np.float32) for name, path in (m.get("guides") or {}).items() if name in ("lead", "lead1", "lead2")}
+            details = {k: m["song"].get(k) for k in ("id", "title", "artist")} | {"singers": [str(s) for s in m["song"].get("singers") or []],
+                                                                                 "lines": list(m["song"].get("lines") or [])}
+            ear_broken = {}
+            now_song = {"qid": m.get("qid"), "details": details, "duet": any("who" in line for line in details["lines"] if isinstance(line, dict)),
+                        "song": addons.song_for(details, guides)}
+    tune_ears()
+    said = []
+    while m.get("poll") and results:
+        said.append(results.pop(0))
+    return {"results": said, "wanted": bool(ears_on) or any(e.get("song") for e in extras + mixes)}
 
 
 def cards(again=False):
@@ -461,11 +661,17 @@ def open_card(name, card, kept=None):
         plan(name, sd.query_devices(mic)["max_input_channels"], sd.query_devices(speakers)["max_output_channels"], api)
     ins, outs = layout["inputs"], layout["outputs"]
     count = len(ins)
-    mics, hall, repeat, tones, radios = count, None, None, None, None
+    mics, hall, repeat, tones, radios, rate = count, None, None, None, None, None
 
     def play(heard, out, frames, time, status):
         get = lambda name: np.array([levels[f"{name}{k + 1}"] for k in range(mics)], np.float32)
         vol, retro = get("mic") * (get("mute") == 0), get("retro")
+        listening = ears  # once: the list is replaced, never changed, when listeners come and go
+        pos = song_pos(captured(time, frames, rate)) if now_song else None  # where the song is, as the room hears it
+        if listening:  # each listener gets its own copy of the microphones before effects; it runs elsewhere
+            with contextlib.suppress(Exception):
+                for ear in listening:
+                    ear.put(heard[:, ins], pos)
         clean = np.empty((frames, mics), np.float32)
         for k in range(mics):
             x = heard[:, ins[k]]
@@ -476,21 +682,24 @@ def open_card(name, card, kept=None):
             for extra in (added[k] if k < len(added) else ()):  # add-ons' effects, each with its own slider
                 amount = levels[f"{extra.id}{k + 1}"]
                 if amount:
-                    x = extra(x, amount)
+                    x = extra(x, amount, moment(pos, k) if extra.song else None)
             clean[:, k] = x
         # One hall and one echo for everyone. Each microphone sends them its share.
-        voice = mixed(clean @ vol + hall(clean @ (vol * get("rev"))) + repeat(clean @ (vol * get("echo"))))
+        effect = whole
+        voice = mixed(clean @ vol + hall(clean @ (vol * get("rev"))) + repeat(clean @ (vol * get("echo"))), moment(pos) if effect and effect.song else None)
         out[:] = 0
         out[:, outs] = np.clip(voice, -1, 1)[:, None]  # the same in each of the outputs the voices go to
 
     def ready():  # the effects, at the rate it opened at, before it starts
-        nonlocal hall, repeat, tones, radios
+        nonlocal hall, repeat, tones, radios, rate
         global added
+        rate = stream.samplerate
         hall, repeat = Hall(stream.samplerate), Repeat(stream.samplerate)
         tones = [(Tone(stream.samplerate, False), Tone(stream.samplerate, True)) for _ in range(mics)]
         radios = [Radio(stream.samplerate) for _ in range(mics)]
         added = [[Extra(e, stream.samplerate) for e in extras] for _ in range(mics)]
         pick()
+        tune_ears()  # before it starts: a driver may call back at once
 
     if driver:  # the add-on opens it, at the rate it chooses
         stream = Driven(driver, play)
@@ -539,13 +748,21 @@ def apply(want):
     closes: a page asks that way when it loads."""
     if sd is None:
         return {"error": f"The sound library is missing ({missing}).", "boot": BOOT}
+    global ears_on, tv_delay
     for k in levels:
         if k in want:
             levels[k] = max(0.0, min(1.0, float(want[k]) / 100))
+    if "tv_delay" in want:  # milliseconds, as the Sound tab says it
+        tv_delay = max(0.0, min(2000.0, float(want["tv_delay"]))) / 1000
     error, found = None, {}
     def said(*parts):  # what went wrong, each thing in turn
         parts = [p for p in parts if p]
         return " ".join(p if p.endswith(".") or p is parts[-1] else p + "." for p in parts) or None
+    if isinstance(want.get("ears"), list):  # the listeners the host switched on
+        on = list(dict.fromkeys(str(x) for x in want["ears"]))
+        if len(on) > EARS:
+            error = f"Only {EARS} listeners can be on at once"
+        ears_on = on[:EARS]
     try:
         if "whole_fx" in want and want["whole_fx"] != picked:
             pick(str(want["whole_fx"] or ""))
@@ -579,6 +796,7 @@ def apply(want):
                                 error = said(error, f"{back[0]} didn't open again either: {again}", close())
     except Exception as e:  # the cards found are still listed, so another can be chosen
         error = said(error, str(e), close())
+    tune_ears()  # switched on or off, or the microphones came on
     global left
     with leaving:
         error, left = said(error, left), ""
@@ -597,6 +815,12 @@ def apply(want):
             "effects": listed(extras),
             "presets": PRESETS, "doing": doing, "whole_fx": picked,
             "mixes": listed(mixes),
+            # Add-ons' listeners, with why one was switched off for this song; those switched on; the TV's sound delay.
+            "listeners": [{"id": e["id"], "label": e["label"], "tip": e["tip"],
+                           "error": ear_broken.get(e["id"]) or ("it is stuck: the last one hasn't returned, so no other is started" if e["id"] in held else ""),
+                           "dropped": sum(x.dropped for x in ears if x.id == e["id"])} for e in heard_by],
+            "ears": ears_on, "tv_delay": round(tv_delay * 1000),
+            "follows": any(e.get("song") for e in extras + mixes),  # an effect follows the song: the TV's sound delay matters to it too
             # Which inputs are the microphones and where the voices go, counted from 1, and the add-on that said so.
             "layout": {"inputs": [n + 1 for n in layout["inputs"]], "outputs": [n + 1 for n in layout["outputs"]], "from": layout["from"],
                        "problem": layout["problem"]} if stream and layout else None,
@@ -623,14 +847,26 @@ class Page(BaseHTTPRequestHandler):
     def do_OPTIONS(self):
         self.answer(204)
 
+    # The helper's own route: only with the token it started this program with, which no web page can know.
+    def helper(self):
+        return bool(TOKEN) and hmac.compare_digest(self.headers.get("X-OpenSing-Token", "").encode(), TOKEN.encode())
+
     def do_POST(self):
-        if not self.local():
+        mine = urlparse(self.path).path == "/helper"
+        if not (self.helper() if mine else self.local()):
             return self.answer(403)
         try:
             want = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}")
-            self.answer(200, apply(want if isinstance(want, dict) else {}))
+            want = want if isinstance(want, dict) else {}
+            body = from_helper(want) if mine else apply(want)
         except ValueError:
-            self.answer(400)
+            return self.answer(400)
+        except (KeyError, TypeError, OSError) as e:  # the helper's message wasn't right, or a guide file couldn't be read
+            if not mine:
+                raise
+            logging.warning("The voice mix couldn't take the helper's message: %s", e)
+            return self.answer(400)
+        self.answer(200, body)
 
     def log_message(self, *a):
         pass
@@ -739,7 +975,7 @@ def demo():
             waiting.set()
             assert go.wait(5)
         return real(effect, rate)
-    sys.modules["addons"] = types.SimpleNamespace(reload=lambda: None, sound_cards=lambda: [], presets=lambda: {}, drivers=lambda: {},
+    sys.modules["addons"] = types.SimpleNamespace(reload=lambda: None, sound_cards=lambda: [], presets=lambda: {}, drivers=lambda: {}, listeners=lambda: [],
                                                   effects=lambda mix=False: list(offer) if mix else [])
     Extra, offer = paused, [{"id": "mix-late", "label": "Late", "tip": "", "create": old}]
     first = threading.Thread(target=load_extras, daemon=True)
@@ -756,6 +992,169 @@ def demo():
     pick()
     assert whole is None and picked == "", "an effect no add-on brings any more is Off"
     stream = None
+    # The clock: the TV's position plus the time since, while it plays, less the TV set's own delay; None while
+    # paused. Each report replaces the last.
+    global clock, tv_delay, now_song, ears_on, heard_by, TOKEN
+    import tempfile
+    T = float(int(time.time()))  # reports from just now: an old one counts as stale
+    from_helper({"clock": {"playing": True, "pos": 10.0, "at": T}})
+    assert abs(song_pos(T + 1.5) - 11.5) < 1e-9 and moment(11.5) is None, "no song: an effect with song=True hears None"
+    tv_delay = 0.2
+    assert abs(song_pos(T + 1.5) - 11.3) < 1e-9
+    from_helper({"clock": {"playing": True, "pos": 30.0, "at": T + 1}})
+    assert abs(song_pos(T + 1.5) - 30.3) < 1e-9, "it follows the reports"
+    from_helper({"clock": {"playing": False, "pos": 31.0, "at": T + 2}})
+    assert song_pos(T + 3) is None, "paused"
+    tv_delay = 0.0
+    # A song, from the helper: its guide read into memory, sliced by guide() (silence outside it; a duet's own part).
+    lead, part2 = (np.arange(44100 * 2, dtype=np.float32) / 88200), np.full(44100 * 2, 0.5, np.float32)
+    with tempfile.TemporaryDirectory() as tmp:
+        for name, track in (("lead", lead), ("lead2", part2)):
+            track.tofile(os.path.join(tmp, f"{name}.f32"))
+        lines = [{"t": 0.0, "e": 1.0, "who": 0}, {"t": 1.0, "e": 2.0, "who": 1}]
+        said = from_helper({"song": {"id": "AAAAAAAAAAA", "title": "A Song", "artist": "X", "singers": ["Ann", "Ben"], "lines": lines},
+                            "guides": {"lead": os.path.join(tmp, "lead.f32"), "lead2": os.path.join(tmp, "lead2.f32")}})
+    assert said == {"results": [], "wanted": False}, said
+    guide = now_song["song"]["guide"]
+    assert len(guide(0.5, 1.0)) == 22050 and guide(0.5, 1.0)[0] == lead[22050] and not guide(-1, -0.5).any() and not guide(5, 6).any()
+    assert guide(1.0, 1.5, part=1)[0] == 0.5 and guide(1.0, 1.5, part=0)[0] == lead[44100], "part 2's own; part 1 has none: the lead"
+    assert len(guide(1.9, 2.1)) == 8820 and not guide(1.9, 2.1)[4410:].any(), "past its end: silence"
+    # An effect with song=True gets the song with each block: where it is, its lines and guide, the microphone's part.
+    # One made the old way is called as before.
+    seen = []
+    tuned = Extra({"broken": broken, "id": "fx-tuned", "song": True, "create": lambda rate: lambda x, amount, now: (seen.append(now), x * 0.5)[1]}, rate)
+    old = Extra({"broken": broken, "id": "fx-old", "create": lambda rate: lambda x, amount: x * 0.5}, rate)
+    from_helper({"clock": {"playing": True, "pos": 1.25, "at": time.time()}})
+    assert np.allclose(tuned(block, 1.0, moment(1.25, 1)), block * 0.5) and np.allclose(old(block, 1.0), block * 0.5) and "fx-old" not in broken
+    assert seen[0]["pos"] == 1.25 and seen[0]["part"] == 1 and seen[0]["lines"] == lines and seen[0]["guide"](1.0, 1.5, seen[0]["part"])[0] == 0.5
+    # A listener: create() and hear() on its own thread, fed copies; done() at the end of the song, its words for the
+    # helper once. The queue drops the oldest and never waits; one that falls ten blocks behind, or raises, is off.
+    got, gone = [], threading.Event()
+
+    def counting(rate, song):
+        assert song["singers"] == ["Ann", "Ben"] and song["guide_rate"] == 44100 and song["lines"] == lines and song["lines"] is not lines
+        return {"hear": lambda mics, pos: got.append((mics, pos, threading.current_thread())), "done": lambda: f"Heard {len(got)}"}
+    heard_by[:] = [{"id": "ear-count", "addon": "counter", "label": "Count", "tip": "", "create": counting}]
+    ears_on[:] = ["ear-count"]
+    stream = type("Card", (), {"samplerate": rate})()
+    assert from_helper({})["wanted"] and len(ears) == 1
+    mine = np.ones((128, 2), np.float32)
+    for n in range(5):
+        ears[0].put(mine.copy(), n / 10)
+    finished = lambda check: any(check() or time.sleep(0.05) for _ in range(100))  # waits up to 5 seconds for it
+    assert finished(lambda: len(got) == 5) and got[0][2] is not threading.current_thread() and [g[1] for g in got] == [0, 0.1, 0.2, 0.3, 0.4]
+    assert from_helper({"song": None})["results"] == [], "words come only to a poll"
+    assert finished(lambda: results) and from_helper({"clock": {"playing": False, "pos": 0, "at": time.time()}})["results"] == []
+    assert from_helper({"poll": True})["results"] == [{"addon": "counter", "text": "Heard 5"}] and from_helper({"poll": True})["results"] == [], "kept for the poll, once"
+    # A new party: the listener stops without a word, and the song and clock go.
+    got.clear()
+    from_helper({"song": {"id": "AAAAAAAAAAA", "title": "A Song", "artist": "X", "singers": ["Ann", "Ben"], "lines": lines}, "guides": {},
+                 "clock": {"playing": True, "pos": 1, "at": time.time()}})
+    ears[0].put(mine.copy(), 1.0)
+    assert finished(lambda: got)
+    from_helper({"reset": True})
+    time.sleep(0.2)
+    assert now_song is None and clock is None and not ears and from_helper({"poll": True})["results"] == [], "nothing said, nothing kept"
+    # A clock the TV stopped sending (its page closed) counts as paused after CLOCK_STALE seconds, counted from its
+    # report: handing the same clock over again (with a guide, after a reconnect) doesn't bring it back.
+    quiet = {"playing": True, "pos": 10.0, "at": time.time() - CLOCK_STALE - 1}
+    from_helper({"clock": quiet})
+    assert song_pos(time.time()) is None
+    from_helper({"clock": quiet})
+    assert song_pos(time.time()) is None, "replayed, still stale"
+    from_helper({"clock": {**quiet, "at": time.time()}})
+    assert song_pos(time.time()) is not None
+    clock = None
+    # The same song handed over again under the same id (its answer was lost) carries on: no done(), same listener.
+    got.clear()
+    first = {"song": {"id": "AAAAAAAAAAA", "singers": ["Ann", "Ben"], "lines": lines}, "guides": {}, "qid": 7}
+    from_helper(first)
+    same = ears[0]
+    from_helper(first)
+    time.sleep(0.2)
+    assert ears == [same] and same.song is not None and from_helper({"poll": True})["results"] == [], "not started again"
+    # A listener of the last party still in done() when the new party starts: what it says isn't shown at the new one.
+    late = threading.Event()
+    heard_by[:] = [{"id": "ear-count", "addon": "counter", "label": "Count", "tip": "", "create": lambda rate, song: {
+        "hear": lambda m, p: None, "done": lambda: (late.wait(5), "From the last party")[1]}}]
+    from_helper({"song": {"id": "BBBBBBBBBBB", "lines": []}, "guides": {}, "qid": 8})
+    ending = ears[0]
+    from_helper({"song": None})
+    from_helper({"reset": True})
+    late.set()
+    assert finished(lambda: not ending.thread.is_alive()) and from_helper({"poll": True})["results"] == [], "the old party's words are dropped"
+    heard_by[:] = [{"id": "ear-count", "addon": "counter", "label": "Count", "tip": "", "create": counting}]
+    from_helper({"song": {"id": "AAAAAAAAAAA", "lines": []}, "guides": {}})
+    stall, started = threading.Event(), threading.Event()
+    heard_by[:] = [{"id": "ear-slow", "addon": "slow", "label": "Slow", "tip": "", "create": lambda rate, song: (started.set(), {"hear": lambda m, p: stall.wait(5), "done": lambda: "never"})[1]},
+                   {"id": "ear-fails", "addon": "fails", "label": "Fails", "tip": "", "create": lambda rate, song: {"hear": lambda m, p: 1 / 0, "done": lambda: "never"}}]
+    ears_on[:] = ["ear-slow", "ear-fails"]
+    from_helper({})
+    assert started.wait(5) and finished(lambda: ears[0].hearing and ears[1].hearing)
+    ears[1].put(mine.copy(), None)
+    assert finished(lambda: "ear-fails" in ear_broken) and ear_broken["ear-fails"] == "it failed: division by zero"
+    began = time.perf_counter()
+    for _ in range(EAR_BLOCKS + 20):
+        ears[0].put(mine.copy(), None)
+    assert time.perf_counter() - began < 0.5, "putting never waits"
+    assert ear_broken["ear-slow"] == "it is too slow to keep up with the singing" and ears[0].dropped >= 10
+    stall.set()
+    from_helper({"song": None})
+    time.sleep(0.2)
+    assert from_helper({"poll": True})["results"] == [], "one switched off says nothing at the end"
+    # One whose create() takes too long overflows like one that is slow, and is switched off. One that hangs in hear()
+    # lets go of the song when switched off; no other is started for it while its thread is still stuck, and once it
+    # returns, the next one is.
+    hang, release = threading.Event(), threading.Event()
+    heard_by[:] = [{"id": "ear-late", "addon": "late", "label": "Late", "tip": "", "create": lambda rate, song: (release.wait(5), {"hear": lambda m, p: None})[1]},
+                   {"id": "ear-hangs", "addon": "hangs", "label": "Hangs", "tip": "", "create": lambda rate, song: {"hear": lambda m, p: (hang.set(), release.wait(5))}}]
+    ears_on[:] = ["ear-late", "ear-hangs"]
+    from_helper({"song": {"id": "AAAAAAAAAAA", "lines": []}, "guides": {}})
+    for _ in range(EAR_BLOCKS + 10):
+        ears[0].put(mine.copy(), None)
+    assert ear_broken["ear-late"] == "it took too long to start" and ears[0].song is None
+    ears[1].put(mine.copy(), None)
+    assert hang.wait(5)
+    hung = ears[1]
+    from_helper({"song": {"id": "BBBBBBBBBBB", "lines": []}, "guides": {}})
+    assert hung.song is None and hung in lingering and [e.id for e in ears] == ["ear-late", "ear-hangs"], "within two seconds of ending, a new one is made"
+    ears[1].end("off")
+    from_helper({"song": None})
+    for ear in lingering:
+        ear.ended -= 3  # as if they ended three seconds ago
+    from_helper({"song": {"id": "CCCCCCCCCCC", "lines": []}, "guides": {}})
+    assert "ear-hangs" in held and not any(e.id == "ear-hangs" for e in ears), "still stuck: not another"
+    release.set()
+    assert finished(lambda: not hung.thread.is_alive())
+    from_helper({})
+    assert any(e.id == "ear-hangs" for e in ears) and "ear-hangs" not in held, "back once it returned"
+    song_over("off")
+    # In a duet only microphones 1 and 2 have a part.
+    now_song = {"duet": True, "song": {"lines": [], "guide": None, "guide_rate": 44100}}
+    assert [moment(1.0, k)["part"] for k in range(4)] == [0, 1, None, None]
+    now_song = None
+    ears_on[:], heard_by[:], tv_delay, clock, stream = [], [], 0.0, None, None
+    # The helper's route takes only its token; admin's route stays local only.
+    TOKEN = "check-token"
+    server = HTTPServer(("127.0.0.1", 0), Page)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        import urllib.error
+        import urllib.request
+
+        def post(path, headers):
+            try:
+                with urllib.request.urlopen(urllib.request.Request(f"http://127.0.0.1:{server.server_port}{path}", data=b"{}", headers=headers), timeout=5) as r:
+                    return r.status, json.loads(r.read())
+            except urllib.error.HTTPError as e:
+                return e.code, None
+        assert post("/helper", {})[0] == post("/helper", {"X-OpenSing-Token": "wrong"})[0] == post("/", {"X-OpenSing-Token": "check-token"})[0] == 403
+        assert post("/helper", {"X-OpenSing-Token": "check-token"}) == (200, {"results": [], "wanted": False})
+        TOKEN = ""
+        assert post("/helper", {"X-OpenSing-Token": ""})[0] == 403, "without a token of its own, nobody gets in"
+    finally:
+        server.shutdown()
+        server.server_close()
     # A driver: an add-on's own sound device. Here the marketplace's banana-mic, with a sound library that has no host
     # APIs and one mono speaker, which plays 40 blocks at once when started. The device is listed all the same, opened
     # through the driver, and its tune is heard; a look at the cards meanwhile leaves it playing; when it stops
@@ -798,16 +1197,36 @@ def demo():
                                OutputStream=remember, Stream=lambda **kw: native.append(Card(**kw)) or native[-1], WasapiSettings=lambda **kw: None,
                                PortAudioError=OSError)
     sys.modules["sounddevice"], STALL, OPENING = sd, 1.0, 1.0
-    finished = lambda check: any(check() or time.sleep(0.05) for _ in range(100))  # waits up to 5 seconds for it
     try:
         addons.loaded.clear()
         mic = addons.load_folder(Path(__file__).resolve().parent.parent / "addons" / "banana-mic")
         drivers = addons.drivers()
         addons.loaded.clear()
         assert not mic.error and list(drivers) == ["Banana mic (pretend)"], (mic.error, drivers)
+        # With a song playing: listeners hear the card's blocks off its callback, with where the song is, and one that
+        # raises is switched off while the voices carry on. An effect with song=True gets the song in the callback.
+        blocks, nows = [], []
+        heard_by[:] = [{"id": "ear-count", "addon": "counter", "label": "Count", "tip": "", "create": lambda rate, song: {"hear": lambda m, p: blocks.append((m.shape, p))}},
+                       {"id": "ear-fails", "addon": "fails", "label": "Fails", "tip": "", "create": lambda rate, song: {"hear": lambda m, p: 1 / 0}}]
+        ears_on[:] = ["ear-count", "ear-fails"]
+        from_helper({"song": {"id": "AAAAAAAAAAA", "lines": []}, "guides": {}, "clock": {"playing": True, "pos": 10.0, "at": time.time()}})
+        extras[:] = [{"id": "fx-now", "label": "Now", "tip": "", "song": True, "broken": broken, "create": lambda rate: lambda x, amount, now: (nows.append(now), x)[1]}]
+        levels["fx-now1"] = 1.0
         said = apply({"on": True})
         assert said["devices"] == ["Banana mic (pretend)"] and said["on"] and said["device"] == "Banana mic (pretend)" and not said["error"], said
         assert said["mics"] == 1 and said["peaks"][0] > 0.1 and said["ms"] == 10, "it heard the tune, through the driver's stream"
+        assert finished(lambda: len(blocks) == 40) and all(s == (480, 1) and 9.9 < p < 10.5 for s, p in blocks), blocks[:3]
+        assert finished(lambda: ear_broken.get("ear-fails") == "it failed: division by zero")
+        assert [x["error"] for x in apply({})["listeners"]] == ["", "it failed: division by zero"]
+        assert len(nows) == 40 and all(9.9 < n["pos"] < 10.5 and n["part"] is None and n["lines"] == [] for n in nows), nows[:2]
+        song_over()
+        extras[:], heard_by[:], ears_on[:] = [], [], []
+        added[:] = [[] for _ in added]
+        del levels["fx-now1"]
+        # Three listeners at most: a fourth is refused, and the Sound tab told. The TV's sound delay is in milliseconds.
+        said = apply({"ears": ["a", "b", "c", "d", "a"], "tv_delay": 120})
+        assert ears_on == ["a", "b", "c"] and said["error"] == "Only 3 listeners can be on at once" and said["tv_delay"] == 120 and tv_delay == 0.12, said
+        ears_on[:], tv_delay, clock = [], 0.0, None
         voices = np.concatenate(every[0].blocks)
         assert voices.shape[1] == 1 and np.abs(voices).max() > 0.1, "the tune reached the voices, mixed down for one speaker"
         assert apply({})["on"], "a look at the cards, which the sound library can't list, leaves it playing"

@@ -1278,6 +1278,17 @@ try {
   await restarted.until(`window.sent.some((w) => w.on)`);
   assert.equal(await restarted.js(`window.sent.find((w) => w.on).device`), 'Desk', 'the helper started again: the microphones come back on the card that worked');
   await restarted.cdp('Page.close');
+  // Add-ons' listeners: a switch each, sent with the TV's sound delay; one switched off for this song says why, and a
+  // fourth can't be switched on while three are.
+  const ears = await voicePage(`(w) => ({ boot: 'again', on: true, device: 'Desk', ears: w.ears ?? [], tv_delay: w.tv_delay ?? 0,
+    listeners: [['ear-pitch', 'Pitch', ''], ['ear-b', 'Bee', 'it failed: no'], ['ear-c', 'Sea', ''], ['ear-d', 'Dee', '']].map(([id, label, error]) => ({ id, label, tip: 'Listens.', error })) })`);
+  await ears.until(`!document.getElementById('earsRow').hidden && document.querySelectorAll('[data-ear]').length === 4`);
+  assert.ok((await ears.js(`document.querySelector('[data-ear="ear-b"]').parentElement.textContent`)).includes('switched off for this song'), 'a listener switched off says so');
+  await ears.js(`(() => { for (const id of ['ear-pitch', 'ear-b', 'ear-c']) document.querySelector('[data-ear="' + id + '"]').click(); const d = document.getElementById('tvDelay'); d.value = 120; d.dispatchEvent(new Event('input')); return 1; })()`);
+  await ears.until(`window.sent.at(-1).tv_delay === 120 && window.sent.at(-1).ears.length === 3`);
+  assert.deepEqual(await ears.js(`[window.sent.at(-1).ears, document.querySelector('[data-ear="ear-d"]').disabled, document.getElementById('tvDelayOut').textContent]`),
+    [['ear-pitch', 'ear-b', 'ear-c'], true, '120 ms'], 'three switched on, the fourth waits, and the delay is sent');
+  await ears.cdp('Page.close');
   await admin.cdp('Page.bringToFront');
 
   for (const [w, h] of [[1100, 700], [800, 900], [390, 844]]) {

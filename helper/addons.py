@@ -41,6 +41,7 @@ add-on as it starts and calls its setup(opensing) once. There the add-on says wh
     opensing.join_address(url), opensing.door    another way in for guests than this Wi-Fi, which the add-on brings
     opensing.effect(name, label, create, tip)    an effect on the microphones, with a slider of its own
     opensing.mix_effect(name, label, create, tip)  an effect on all the voices together: a limiter, a reverb for everyone
+    opensing.listener(name, create, label, tip)  listens to the microphones while a song plays: a pitch score
     opensing.preset(name, amounts)               a ready-made mix of effects
     opensing.on(event, function)                 ready, song_made, song_requested, song_started, song_ended, singer_joined, queue_changed,
                                                  break_started, break_ended, move_answered
@@ -282,6 +283,7 @@ class Addon:
         self._music = None   # the digest of the music it last put on the server (break_music), so the same file isn't sent again
         self._pressing = __import__("threading").Lock()   # one switch press at a time, so its side matches what ran
         self._drivers = []
+        self._listeners = []   # listener(): what listens to the microphones while a song plays
         self.audio_types = library.AUDIO  # the audio files the music folder takes, as .mp3, the preferred first
 
     def source(self, search, get, details=None):
@@ -739,22 +741,46 @@ class Addon:
             raise Problem(f"{file} isn't a picture OpenSing can use (png, jpg, svg, webp or gif)")
         return f"data:{kind};base64,{base64.b64encode(path.read_bytes()).decode()}"
 
-    def effect(self, name, label, create, tip="", _mix=False):
+    def effect(self, name, label, create, tip="", song=False, _mix=False):
         """An effect on the microphones. It gets a slider on every microphone, under Effects in the Sound tab.
         name: lower-case letters, digits and hyphens. create(rate) is called once for each microphone and returns
         process(samples, amount): samples is a numpy float32 array, one small block of that microphone's sound,
         and amount is the slider, above 0 and up to 1. It returns an array of the same length. It runs many times a
-        second while people sing, so it must be quick: one that fails or is too slow is switched off."""
+        second while people sing, so it must be quick: one that fails or is too slow is switched off.
+        song=True (since 0.2.7): process is called as process(samples, amount, now), now being None while no song
+        plays, else {"pos": the song's time at the block's first sample as the room hears it, "lines": the song's
+        lines as in lyrics.json (don't change them), "guide": guide(start, end, part=None) as a listener's,
+        "guide_rate": 44100, "part": this microphone's singer in a duet (0 or 1), else None}. All in memory: guide()
+        only slices an array."""
         if not NAME.fullmatch(str(name)):
             raise Problem("An effect's name must be lower-case letters, digits and hyphens")
-        self._effects.append({"name": name, "label": str(label)[:30], "tip": str(tip)[:200], "create": create, "mix": _mix})
+        self._effects.append({"name": name, "label": str(label)[:30], "tip": str(tip)[:200], "create": create, "mix": _mix, "song": song is True})
 
-    def mix_effect(self, name, label, create, tip=""):
+    def mix_effect(self, name, label, create, tip="", song=False):
         """An effect on all the voices together, after each microphone's own effects: a limiter, a reverb for everyone.
         The host picks one in the Sound tab, under Whole mix, with a slider. create(rate) is called once, and process
-        is as for effect(), with the voices mixed into one block. Watched the same way: one that fails or is too slow
-        is switched off, and the voices go on without it."""
-        self.effect(name, label, create, tip, _mix=True)
+        is as for effect(), with the voices mixed into one block (song=True as for effect(), "part" always None).
+        Watched the same way: one that fails or is too slow is switched off, and the voices go on without it."""
+        self.effect(name, label, create, tip, song=song, _mix=True)
+
+    def listener(self, name, create, label="", tip=""):
+        """Listens to the microphones while a song plays, in the voice mix: a pitch score, say. The host switches it on
+        in the Sound tab (three at most at once). name: lower-case letters, digits and hyphens.
+        create(rate, song) is called when a song starts with the microphones on, on a thread of the listener's own.
+        song is {"id", "title", "artist", "singers": the names singing it, "lines": as in lyrics.json ("t", "e",
+        "words", and "who" in a duet: 0, 1, or 2 for both), "guide": guide(start, end, part=None), "guide_rate": 44100}.
+        guide returns the guide vocal between two song times (seconds) as mono float32 at guide_rate, silence outside
+        the song; part=0 or 1 gives that singer's own part in a duet that has one, else the lead.
+        It returns an object, or a dict, with hear(mics, pos) and done(). hear gets each block: mics a (frames,
+        microphones) float32 copy of every microphone before effects, pos the song's time at its first frame as the
+        room hears it (the TV's clock, its sound delay allowed for; tens of milliseconds out on Wi-Fi), None while
+        paused. done() is called when the song ends or is stopped, and returns a line to show on the TV and on its
+        host card, or None. One that raises, or falls too far behind, is switched off for the rest of the song."""
+        if not NAME.fullmatch(str(name)):
+            raise Problem("A listener's name must be lower-case letters, digits and hyphens")
+        if not callable(create):
+            raise Problem("listener needs a create function")
+        self._listeners.append({"name": name, "label": str(label or name)[:30], "tip": str(tip)[:200], "create": create})
 
     def preset(self, name, amounts):
         """A ready-made mix for the Sound tab's preset list. amounts: {effect: 0 to 100}, with the built-in effects
@@ -904,7 +930,7 @@ def load_folder(folder, off=(), only=None):
         addon._styles, addon._lists = [], []
         addon._host_button, addon._host_card, addon._now, addon._song_button, addon._gate = None, None, None, None, None
         addon._switch, addon._now_on, addon._song_effect = None, None, None
-        addon._drivers = []
+        addon._drivers, addon._listeners = [], []
         logging.warning("The %s add-on didn't load: %s", name, e)
     return addon
 
@@ -1454,8 +1480,41 @@ def effects(mix=False):
     for a in loaded.values():
         for e in a._effects:
             if e["mix"] == mix:
-                found.setdefault(e["name"], {"id": f"{'mix' if mix else 'fx'}-{e['name']}", "label": e["label"], "tip": e["tip"], "create": e["create"]})
+                found.setdefault(e["name"], {"id": f"{'mix' if mix else 'fx'}-{e['name']}", "label": e["label"], "tip": e["tip"], "create": e["create"],
+                                             "song": e.get("song", False)})
     return list(found.values())
+
+
+def listeners():
+    """Every listener add-ons offer, as {"id", "addon", "label", "tip", "create"}. The first add-on to use a name has it."""
+    found = {}
+    for a in loaded.values():
+        for e in a._listeners:
+            found.setdefault(e["name"], {"id": f"ear-{e['name']}", "addon": a.name, "label": e["label"], "tip": e["tip"], "create": e["create"]})
+    return list(found.values())
+
+
+GUIDE_RATE = 44100  # the guide vocal's rate, as listeners and effects with song=True get it
+
+
+def song_for(details, guides):
+    """The song as listeners and effects with song=True get it: details ({"id", "title", "artist", "singers", "lines"})
+    with guide(start, end, part=None) and guide_rate. guides: {"lead", and "lead1", "lead2" in a duet that has them}, each
+    mono float32 at GUIDE_RATE, in memory, so guide() only slices: it is quick enough for the sound card's callback."""
+    import numpy as np
+
+    def guide(start, end, part=None):
+        track = (guides.get(f"lead{part + 1}") if part in (0, 1) else None)
+        track = guides.get("lead") if track is None else track
+        first, n = int(round(float(start) * GUIDE_RATE)), int(round((float(end) - float(start)) * GUIDE_RATE))
+        out = np.zeros(max(0, min(n, 15 * 60 * GUIDE_RATE)), np.float32)  # 15 minutes at most: a mistake, not a song
+        if track is None or not len(out):
+            return out
+        a, b = max(0, first), min(len(track), first + len(out))
+        if a < b:
+            out[a - first:b - first] = track[a:b]
+        return out
+    return {**details, "guide": guide, "guide_rate": GUIDE_RATE}
 
 
 def presets():
@@ -1550,6 +1609,7 @@ def adds(a):
         + ([f"{a._now['title'] or 'buttons'} on the song being sung, on the guests' phones ({', '.join(a._now['labels'])})"] if a._now else []) \
         + ([f"{a._song_effect['label']} ({', '.join(a._song_effect['choices'])}), a choice for you on each song in the queue"] if a._song_effect else []) \
         + ([f"{a._host_card['title']}, a card for you on the Live tab"] if a._host_card else []) + [f"the effect {e['label']} (in the Sound tab, " + ("under Whole mix)" if e["mix"] else "under each microphone's Effects)") for e in a._effects] \
+        + [f"the listener {e['label']} (switch it on in the Sound tab)" for e in a._listeners] \
         + ([f"the preset{'s' if len(a._presets) > 1 else ''} {', '.join(a._presets)} (in the Sound tab's preset list)" if len(a._presets) <= 3
             else f"{len(a._presets)} presets (in the Sound tab's preset list)"] if a._presets else []) \
         + ([f"{len(a._lists)} song list{'s' if len(a._lists) > 1 else ''} (under Songs)"] if a._lists else []) \
@@ -1922,7 +1982,7 @@ def try_out(folder, what=None, arg=None, again=False, out=None):
         out.append("Try: " + ", ".join((["search <text>", "get <id>"] if addon._source else []) + (["find <text>", "fetch <id>"] if addon._store else []) + (["browse [page]"] if addon._store and addon._store.get("browse") else [])
                                         + (["guest", "guest <action> field=value [as=Name]"] if addon._guest else []) + (["host", "host <action> field=value"] if addon._host_card else []) \
             + (["now <choice> [singer=Name] [qid=2] [as=Name]"] if addon._now else []) + (["queue [singer=Name] [qid=2] [as=Name]"] if addon._queue else []) \
-            + (["host-button [singer=Name] [qid=2]"] if addon._host_button else []) + (["gate title=Name singer=Name [queue=Title,Title] [sung=Title,Title]"] if addon._gate else []) + (["song-button [title=Name] [artist=Name] [as=Name]"] if addon._song_button else []) + (["move qid=2 to=0 [ask]"] if "move_answered" in addon._handlers else []) + [f"event {e} [singer=Name] " + ("[songs=3]" if e == "queue_changed" else "[qid=2]") for e in addon._handlers] + (["look"] if addon._looks else []) + (["make <audio file>"] if addon._makers else []) + (["read <file>"] if addon._formats else []) + (["lyrics <audio file>"] if addon._lyrics else []) + (["credits [title=Name] [artist=Name] [singers=Name,Name] [duet=yes|no]"] if "credits" in addon._steps else []) + (["separate <audio file>"] if "separate" in addon._steps else []) + (["tracks [audio file]"] if "tracks" in addon._steps else []) + ([f"song-effect [{'|'.join(addon._song_effect['choices'])}] [audio file]"] if addon._song_effect else []) + (["effect"] if addon._effects else []) + (["card"] + [f"{a} [field=value ...]" for a in actions] if addon._card else [])))
+            + (["host-button [singer=Name] [qid=2]"] if addon._host_button else []) + (["gate title=Name singer=Name [queue=Title,Title] [sung=Title,Title]"] if addon._gate else []) + (["song-button [title=Name] [artist=Name] [as=Name]"] if addon._song_button else []) + (["move qid=2 to=0 [ask]"] if "move_answered" in addon._handlers else []) + [f"event {e} [singer=Name] " + ("[songs=3]" if e == "queue_changed" else "[qid=2]") for e in addon._handlers] + (["look"] if addon._looks else []) + (["make <audio file>"] if addon._makers else []) + (["read <file>"] if addon._formats else []) + (["lyrics <audio file>"] if addon._lyrics else []) + (["credits [title=Name] [artist=Name] [singers=Name,Name] [duet=yes|no]"] if "credits" in addon._steps else []) + (["separate <audio file>"] if "separate" in addon._steps else []) + (["tracks [audio file]"] if "tracks" in addon._steps else []) + ([f"song-effect [{'|'.join(addon._song_effect['choices'])}] [audio file]"] if addon._song_effect else []) + (["effect"] if addon._effects else []) + (["listener [singers=Name,Name] [recording] [guide]"] if addon._listeners else []) + (["card"] + [f"{a} [field=value ...]" for a in actions] if addon._card else [])))
     elif what in ("search", "find"):
         have = addon._source if what == "search" else addon._store
         if not have:
@@ -2217,6 +2277,14 @@ def try_out(folder, what=None, arg=None, again=False, out=None):
             return ["Trying an effect needs numpy in this Python:  pip install numpy"], False
         import time
         rate, block = 48000, 128  # the smallest blocks the voice mix uses, so the hardest case
+        # An effect with song=True hears a made-up song: one long line, its guide a steady note a semitone above the
+        # made-up voice (165 Hz), so an effect that follows the guide has something to do.
+        t = np.arange(GUIDE_RATE * 4) / GUIDE_RATE
+        tune = song_for({"lines": [{"i": 0, "t": 0.0, "e": 4.0, "words": [{"w": "La", "t": 0.0, "e": 4.0}]}]},
+                        {"lead": (0.3 * np.sin(2 * np.pi * 165 * 2 ** (1 / 12) * t)).astype(np.float32)})
+        now = {"pos": 1.0, "lines": tune["lines"], "guide": tune["guide"], "guide_rate": GUIDE_RATE, "part": None}
+        mine = [{**e, "create": (lambda make: lambda rate: (lambda p: lambda x, amount: p(x, amount, now))(make(rate)))(e["create"])}
+                if e.get("song") else e for e in mine]
         for e in mine:
             worst = 0.0
             try:
@@ -2246,6 +2314,55 @@ def try_out(folder, what=None, arg=None, again=False, out=None):
                 faults += heard["faults"]
             if share > 0.5:
                 faults.append(f"{e['name']}: too slow for live sound. A block must take under half the time it lasts, or the effect is switched off")
+    elif what == "listener":  # [singers=Ann,Ben] [recording] [guide]: a recording as the microphones (a channel each, four
+        # at most), its guide another file or the recording itself, all in one line; without files, a made-up singer
+        if not addon._listeners:
+            return ["This add-on has no listener"], False
+        import time
+        import numpy as np
+        rate, block = 48000, 480
+        more = values_from([w for w in words if "=" in w])
+        files = [Path(w) for w in words if "=" not in w][:2]
+        if any(not f.is_file() for f in files):
+            return ["There's no such audio file"], False
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            if files:
+                import soundfile as sf
+                make.ffmpeg("-i", files[0], "-map", "0:a:0", "-t", 60, "-ar", rate, "-c:a", "pcm_f32le", tmp / "mics.wav")
+                mics = sf.read(tmp / "mics.wav", dtype="float32", always_2d=True)[0][:, :4]
+                make.ffmpeg("-i", files[-1], "-map", "0:a:0", "-t", 60, "-ac", 1, "-ar", GUIDE_RATE, "-f", "f32le", tmp / "lead.f32")
+                lead = np.fromfile(tmp / "lead.f32", np.float32)
+            else:  # a sung note, then a gap, then another, on microphone 1; the guide sings the same
+                t = np.arange(rate * 4) / rate
+                sung = sum(np.sin(2 * np.pi * f * n * t) / n for n in (1, 2, 3) for f in [np.where(t < 2, 220.0, 247.0)])
+                mics = (0.2 * np.where((t > 1.8) & (t < 2.2), 0, sung)).astype(np.float32)[:, None]
+                g = np.arange(GUIDE_RATE * 4) / GUIDE_RATE
+                lead = (0.2 * sum(np.sin(2 * np.pi * np.where(g < 2, 220.0, 247.0) * n * g) / n for n in (1, 2, 3))).astype(np.float32)
+            seconds = len(mics) / rate
+            song = song_for({"id": "AAAAAAAAAAA", "title": "A Song", "artist": "An Artist",
+                             "singers": [s.strip() for s in more.get("singers", "Ann").split(",") if s.strip()],
+                             "lines": [{"i": 0, "t": 0.0, "e": round(seconds, 2), "words": [{"w": "La", "t": 0.0, "e": round(seconds, 2)}]}]}, {"lead": lead})
+            for e in addon._listeners:
+                began = time.perf_counter()
+                try:
+                    made = e["create"](rate, song)
+                    hear, done = (made.get("hear"), made.get("done")) if isinstance(made, dict) else (getattr(made, "hear", None), getattr(made, "done", None))
+                    if not callable(hear):
+                        raise ValueError("create must return something with hear(mics, pos)")
+                    for at in range(0, len(mics) - block + 1, block):
+                        hear(mics[at:at + block].copy(), at / rate)
+                    took = time.perf_counter() - began
+                    said = done() if callable(done) else None
+                except Exception as err:
+                    faults.append(f"{e['name']}: it failed: {err!r}")
+                    continue
+                out.append(f"{e['label']}: it heard {seconds:.1f} seconds of {mics.shape[1]} microphone{'s' if mics.shape[1] > 1 else ''} in {took:.2f} seconds.")
+                out.append(f"done() said: {said}" if said is not None else "done() said nothing (None), so nothing would be shown")
+                if said is not None and not isinstance(said, str):
+                    faults.append(f"{e['name']}: done() must return text or None, not {type(said).__name__}")
+                if took > seconds * 0.5:
+                    faults.append(f"{e['name']}: it takes more than half the time the song lasts, so with other work at a party it would fall behind and be switched off")
     elif what == "card":
         said = report()[addon.name]
         show(said)
@@ -3325,6 +3442,42 @@ def check():
             raise AssertionError("no key 0")
         except Problem:
             pass
+        # Listeners (opensing.listener), as the voice mix lists them. try feeds a made-up singer, or a recording (a
+        # microphone per channel) and a guide. banana-pitch scores whoever sings with the guide high, a semitone off low,
+        # and names them only when microphones 1 to the number of singers sang.
+        ears = Path(__file__).resolve().parent.parent / "addons" / "banana-pitch"
+        lines, ok = try_out(ears, "listener")
+        assert ok and lines[0].startswith("Banana pitch: it heard 4.0 seconds of 1 microphone in ") and lines[1].startswith("done() said: Pitch: Ann "), lines
+        assert int(lines[1].rsplit(" ", 1)[1]) >= 80, lines
+        assert [(e["id"], e["addon"], e["label"]) for e in listeners()] == [("ear-banana-pitch", "banana-pitch", "Banana pitch")]
+        assert "the listener Banana pitch (switch it on in the Sound tab)" in adds(loaded["banana-pitch"])
+        t = np.arange(48000 * 3) / 48000
+        sf.write(tmp / "duo.wav", np.stack([0.3 * np.sin(2 * np.pi * 220 * t), 0.3 * np.sin(2 * np.pi * 233.08 * t)], axis=1).astype("float32"), 48000, subtype="FLOAT")
+        sf.write(tmp / "guide.wav", (0.3 * np.sin(2 * np.pi * 220 * t)).astype("float32"), 48000, subtype="FLOAT")
+        lines, ok = try_out(ears, "listener", ["singers=Ann,Ben", str(tmp / "duo.wav"), str(tmp / "guide.wav")])
+        said = dict(x.rsplit(" ", 1) for x in lines[1].removeprefix("done() said: Pitch: ").split(", "))
+        assert ok and lines[0].startswith("Banana pitch: it heard 3.0 seconds of 2 microphones") and int(said["Ann"]) >= 80 and int(said["Ben"]) <= 20, lines
+        lines, ok = try_out(ears, "listener", ["singers=Ann", str(tmp / "duo.wav"), str(tmp / "guide.wav")])
+        assert ok and lines[1].startswith("done() said: Pitch: Mic 1: ") and ", Mic 2: " in lines[1], lines
+        assert try_out(ears, "listener", [str(tmp / "nowhere.wav")]) == (["There's no such audio file"], False)
+        # One that fails, or says something that isn't text, is wrong; a listener needs a name and a create function.
+        (tmp / "deaf").mkdir()
+        (tmp / "deaf" / "addon.json").write_text('{"name": "deaf", "api": 1}')
+        (tmp / "deaf" / "addon.py").write_text("def setup(o):\n    o.listener('deaf', lambda rate, song: {'hear': lambda m, p: 1 / 0})\n"
+                                               "    o.listener('counts', lambda rate, song: {'hear': lambda m, p: None, 'done': lambda: 7})\n")
+        lines, ok = try_out(tmp / "deaf", "listener")
+        assert not ok and "WRONG: deaf: it failed: ZeroDivisionError('division by zero')" in lines and "WRONG: counts: done() must return text or None, not int" in lines, lines
+        for bad in (("Bad Name", repr), ("fine", "not a function")):
+            try:
+                loaded["deaf"].listener(*bad)
+                raise AssertionError(f"{bad} was taken")
+            except Problem:
+                pass
+        # An effect with song=True: listed so, and tried with a made-up song whose guide is a semitone above the voice.
+        # banana-tune pulls the voice up to it. One made the old way (tremolo, above) is called as before.
+        tuner = Path(__file__).resolve().parent.parent / "addons" / "banana-tune"
+        lines, ok = try_out(tuner, "effect")
+        assert ok and [(e["id"], e["song"]) for e in effects()] == [("fx-banana-tune", True)], lines
         TRY, VERSION = was_trying, this
         # Moving songs in the queue: the call reaches the party with the add-on's name, the song, the place and ask;
         # what the party refuses is a Problem in the add-on's words, and the line it answers goes in the add-on's log.

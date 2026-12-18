@@ -620,8 +620,36 @@ try {
   // The host controls playback, and admin sees what the TV is doing.
   const { take, current } = tv.state;
   assert.equal(tv.state.playing, true);
-  tv.send({ type: 'player', phase: 'playing', take, pos: 5, dur: 10 });
+  // Where the TV is in the song also reaches the helper, for its voice mix, on this computer's clock: a TV whose own clock
+  // is a minute fast is moved back by the smallest gap between its times and their arrival, leaving only the Wi-Fi's delay.
+  const clocks = () => newer.log.filter((m) => m.type === 'clock'), clocked = clocks().length, sentAt = Date.now();
+  tv.send({ type: 'player', phase: 'playing', take, pos: 5, at: sentAt + 60000, dur: 10 });
   await until(() => admin.state.player?.phase === 'playing' && admin.state.player.pos >= 5, 'admin sees the TV');
+  await until(() => clocks().length > clocked, 'the helper hears the clock');
+  assert.deepEqual((({ take: t, qid, song, playing, pos, fx }) => ({ t, qid, song, playing, pos, fx }))(clocks().at(-1)), { t: take, qid: current.qid, song: current.song, playing: true, pos: 5, fx: null });
+  assert.ok(Math.abs(clocks().at(-1).at - sentAt) < 1000, 'on this computer’s clock, not the TV’s');
+  tv.send({ type: 'pos', take, pos: 7, at: Date.now() + 60000 });
+  tv.send({ type: 'pos', take: take - 1, pos: 99, at: Date.now() });
+  await until(() => clocks().at(-1).pos === 7, 'a heartbeat too');
+  // One report held up 5 s on the Wi-Fi keeps the difference: it is mapped to when it was sent.
+  const heldUp = Date.now();
+  tv.send({ type: 'pos', take, pos: 8, at: heldUp + 60000 - 5000 });
+  await until(() => clocks().at(-1).pos === 8, 'a late report');
+  assert.ok(Math.abs(clocks().at(-1).at - (heldUp - 5000)) < 1000, `a late report keeps the difference: ${clocks().at(-1).at - heldUp} ms`);
+  // The TV's clock set back two minutes: once two reports in a row agree, the difference is worked out afresh, not
+  // after 19 more reports.
+  tv.send({ type: 'pos', take, pos: 9, at: Date.now() - 60000 });
+  await until(() => clocks().at(-1).pos === 9, 'the first after the TV’s clock moved');
+  const setBack = Date.now();
+  tv.send({ type: 'pos', take, pos: 10, at: setBack - 60000 });
+  await until(() => clocks().at(-1).pos === 10, 'the second');
+  assert.ok(Math.abs(clocks().at(-1).at - setBack) < 1000, `still on this computer’s clock: ${clocks().at(-1).at - setBack} ms out`);
+  tv.send({ type: 'pos', take, pos: 7, at: Date.now() - 60000 });
+  await sleep(200);
+  assert.ok(clocks().every((c) => c.pos !== 99), 'not an older take’s');
+  await rehello();
+  const helloLog = newer.log.slice(newer.log.findLastIndex((m) => m.name === 'song_started'));
+  assert.equal(helloLog.find((m) => m.type === 'clock')?.pos, 7, 'a helper that connects during the song gets the latest clock with song_started');
   admin.send({ type: 'play', on: false, qid: current.qid });
   await until(() => tv.state.playing === false, 'paused');
   admin.send({ type: 'restart', qid: current.qid });
@@ -1494,11 +1522,18 @@ try {
   const savedTake = admin.state.take;
   const tv3 = await client({ role: 'tv', key: KEY });
   await until(() => tv3.state, 'tv3 connected');
-  tv3.send({ type: 'player', phase: 'playing', take: savedTake, pos: 30, dur: 180 });
+  const clockHelper = await client({ role: 'helper', key: KEY, busy: null }); // hears the voice mix's clock
+  tv3.send({ type: 'player', phase: 'playing', take: savedTake, pos: 30, at: Date.now(), dur: 180 });
   await until(() => admin.state.player?.pos >= 30, 'playing at 30 s');
-  tv3.send({ type: 'pos', take: savedTake, pos: 30 });
+  tv3.send({ type: 'pos', take: savedTake, pos: 30, at: Date.now() });
+  await until(() => clockHelper.log.some((m) => m.type === 'clock' && m.playing), 'the helper follows tv3');
   tv3.ws.close();
   await until(() => admin.state.player === null, 'tv3 closed and flushed 30 s');
+  // The TV playing the sound went away: the clock stops where it had got to, rather than running on for ever.
+  await until(() => clockHelper.log.findLast((m) => m.type === 'clock')?.playing === false, 'its clock stops');
+  const stopped = clockHelper.log.findLast((m) => m.type === 'clock');
+  assert.ok(stopped.playing === false && stopped.pos >= 30 && stopped.pos < 32, JSON.stringify(stopped));
+  clockHelper.ws.close();
   admin.ws.close();
   const oldStopped = new Promise((r) => dev.once('exit', r));
   if (process.platform === 'win32') execFileSync('taskkill', ['/PID', String(dev.pid), '/T', '/F'], { stdio: 'ignore' });
