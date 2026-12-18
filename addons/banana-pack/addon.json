@@ -3,6 +3,7 @@
   "title": "Banana pack",
   "description": "No code, only bananas: three banana presets for the microphones, and a banana song list that fills itself from the songs you already have.",
   "version": "1.0.0",
+  "category": "examples",
   "api": 1,
   "pack": true,
   "presets": {

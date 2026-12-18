@@ -3,6 +3,7 @@
   "title": "Modal",
   "description": "Makes songs on Modal's graphics cards instead of this computer: faster, for a few cents a song, on your own Modal account.",
   "version": "1.0.1",
+  "category": "core",
   "api": 1,
   "needs": ["modal==1.7.0"]
 }

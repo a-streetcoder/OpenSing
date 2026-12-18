@@ -1080,7 +1080,9 @@ try {
             { name: 'sleepy', title: 'Sleepy', description: 'One that is switched off.', version: '0.1.0', folder: 'C:/sleepy', off: true },
             { name: 'banana-welcome', title: 'Banana welcome', description: 'A banana for every new singer.', version: '1.0.0', folder: 'C:/banana-welcome', off: false }],
           markets: [{ source: 'someone/addons', name: 'Someone’s add-ons', addons: [{ name: 'hello', title: 'Hello', description: 'An example.', version: '1.1.0' },
-            { name: 'other', title: 'Other', description: 'Another one.', version: '2.0.0' }] }] }) } };
+            { name: 'other', title: 'Other', description: 'Another one.', version: '2.0.0', category: 'core' },
+            { name: 'peel', title: 'Peel', description: 'An example banana.', version: '1.0.0', category: 'examples' },
+            { name: 'odd', title: 'Odd', description: 'A banana from nowhere.', version: '1.0.0', category: 'other' }] }] }) } };
   })()` });
   await inApp.cdp('Page.navigate', { url: `${BASE}/admin#key=${KEY}&join=127.0.0.1:8798` });
   // The page's own script has run (it writes the join address) and the party has said hello, so a click is heard.
@@ -1161,6 +1163,9 @@ try {
   has(await words(`document.querySelectorAll('#addonList .group')[0]`), ['On their own', 'Sleepy', '0.1.0', 'Switched off.'], 'the single add-ons, closed');
   has(await words(`document.querySelectorAll('#addonList .group')[1]`), ['Someone’s add-ons', 'someone/addons', 'Remove', 'Hello', '1.0.0', 'It says: <b>Hello</b>', 'Other', '2.0.0', 'Another one.', 'Add'], 'a marketplace: what is installed from it and what it offers');
   assert.ok(!(await words(`document.getElementById('addonList')`)).includes('Greeting'), 'a closed row keeps its settings to itself');
+  // What it offers, in sections that open and close: Core and Other open, Examples closed; what is installed sits above them.
+  assert.deepEqual(await inApp.js(`[...document.querySelectorAll('#addonList .group')[1].querySelectorAll('details.cat')].map((d) => [d.querySelector('summary').textContent, d.open, d.previousElementSibling.matches('details.addon, details.cat')])`),
+    [['Core (1)', true, true], ['Examples (1)', false, true], ['Other (1)', true, true]]);
   await inApp.click(`[...document.querySelectorAll('#addonList summary')].find((s) => s.textContent.startsWith('Hello'))`);
   await inApp.click(`[...document.querySelectorAll('#addonList summary')].find((s) => s.textContent.startsWith('Sleepy'))`);
   has(await words(`document.querySelector('#addonList details.addon[data-name=hello]')`), ['An example.', 'It adds: the effect Tremolo', 'Greeting', 'Save', 'On', 'Update to 1.1.0', 'Remove'], 'an open row: its settings and managing it');

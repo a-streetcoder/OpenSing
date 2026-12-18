@@ -403,7 +403,8 @@
   details.addon form { display: grid; gap: 10px; }
   details.addon form label:not(.check) { display: grid; gap: 6px; font-weight: 600; }
   details.addon details.more { display: grid; gap: 10px; padding-top: 10px; border-top: 2px solid #000; }
-  details.addon details.more > summary { cursor: pointer; font-weight: 700; color: var(--muted); }
+  details.addon details.more > summary, details.cat > summary { cursor: pointer; font-weight: 700; color: var(--muted); }
+  details.cat { display: grid; gap: 10px; min-width: 0; } /* a marketplace's section of what it offers */
   details.addon details.more[open] > summary { margin-bottom: 4px; }
   details.addon details.more > * + * { margin-top: 10px; }
   details.addon details.more label { display: grid; gap: 6px; font-weight: 600; }
@@ -1829,6 +1830,7 @@ function showAddons() {
   addonDrawn = drawn;
   const open = new Set([...$('addonList').querySelectorAll('details.addon[open]')].map((d) => d.dataset.name));
   const openMore = new Set([...$('addonList').querySelectorAll('details.more[open]')].map((d) => d.dataset.more));
+  const openCat = new Map([...$('addonList').querySelectorAll('details.cat')].map((d) => [d.dataset.cat, d.open]));
   const rows = {};
   for (const a of here) {
     const l = a.off ? null : live[a.name], status = l?.status ?? {}, hide = status.hide ?? [];
@@ -1957,14 +1959,25 @@ function showAddons() {
     const drop = part('button', { type: 'button', textContent: 'Remove', title: 'Forget this marketplace. What is installed from it stays.' });
     drop.onclick = () => appTask('addonsNote', [drop], 'Removing…', () => window.opensing.addons.removeMarket(m.source)).finally(loadAddons);
     const from = here.filter((a) => a.source === m.source);
+    const offer = (x) => {
+      const get = part('button', { type: 'button', className: 'primary', textContent: 'Add' });
+      get.onclick = () => appTask('addonsNote', [get], 'Adding it. This can take a minute…', () => window.opensing.addons.install(m.source, x.name)).finally(loadAddons);
+      return part('div', { className: 'offer' }, part('span', {}, part('strong', { textContent: x.title }), part('small', { textContent: ` ${x.version}` }), part('br'), part('span', { className: 'note', textContent: x.description })), get);
+    };
+    // What else it offers: a section for each category (the app makes an unknown one "other") that opens and closes,
+    // Examples closed to start, and as the host left it when the list is drawn again. What is installed stays above them.
+    const offers = m.addons.filter((x) => !here.some((a) => a.name === x.name));
+    const sections = [['core', 'Core'], ['examples', 'Examples'], ['other', 'Other']].map(([cat, label]) => {
+      const these = offers.filter((x) => x.category === cat), key = `${m.source} ${cat}`;
+      if (!these.length) return null;
+      const d = part('details', { className: 'cat', open: openCat.has(key) ? openCat.get(key) : cat !== 'examples' }, part('summary', { textContent: `${label} (${these.length})` }), ...these.map(offer));
+      d.dataset.cat = key;
+      return d;
+    }).filter(Boolean);
     groups.push(group(m.name, m.name === m.source ? 'marketplace' : m.source, [drop],
       ...(m.error ? [part('p', { className: 'note', textContent: m.error })] : []),
       ...from.map((a) => rows[a.name]),
-      ...m.addons.filter((x) => !here.some((a) => a.name === x.name)).map((x) => {
-        const get = part('button', { type: 'button', className: 'primary', textContent: 'Add' });
-        get.onclick = () => appTask('addonsNote', [get], 'Adding it. This can take a minute…', () => window.opensing.addons.install(m.source, x.name)).finally(loadAddons);
-        return part('div', { className: 'offer' }, part('span', {}, part('strong', { textContent: x.title }), part('small', { textContent: ` ${x.version}` }), part('br'), part('span', { className: 'note', textContent: x.description })), get);
-      }),
+      ...sections,
       ...(!m.error && !from.length && !m.addons.length ? [part('p', { className: 'note', textContent: 'This marketplace has no add-ons.' })] : [])));
   }
   $('addonList').replaceChildren(...groups);

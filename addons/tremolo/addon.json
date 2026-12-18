@@ -3,5 +3,6 @@
   "title": "Tremolo",
   "description": "A voice effect: the voice wobbles in loudness. It adds a slider to every microphone, a preset, and a setting for how fast.",
   "version": "1.0.1",
+  "category": "core",
   "api": 1
 }
