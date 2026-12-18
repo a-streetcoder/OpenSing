@@ -258,9 +258,10 @@ try {
   ann.send({ type: 'files', browse: '-folder', page: 2 });
   await until(() => browsed().length === 3, 'the helper is asked for a page of the folder');
   assert.deepEqual([browsed()[2].browse, browsed()[2].page, browsed()[2].folder], ['-folder', 2, 'C:\\Music']);
-  newer.send({ type: 'files', rid: browsed()[2].rid, browse: '-folder', page: 2, items: [{ id: B, title: 'Mine' }] });
+  newer.send({ type: 'files', rid: browsed()[2].rid, browse: '-folder', page: 2, items: [{ id: B, title: 'Mine' }], reading: 'Reading your music folder' });
   await until(() => ann.log.filter((m) => m.type === 'files').length === 2, 'the guest gets the folder’s page');
-  // How far a big folder's reading has got goes to admin only.
+  assert.equal(ann.log.findLast((m) => m.type === 'files').reading, 'Reading your music folder', 'and that it is still being read');
+  // How far a big folder's reading has got goes with a search's songs too: pages ask again while it does.
   const searched = () => newer.log.filter((m) => m.type === 'files' && m.q);
   for (const who of [admin, ann]) {
     const before = searched().length;
@@ -270,7 +271,8 @@ try {
     await until(() => who.log.some((m) => m.type === 'files' && m.q === 'love'), 'the answer comes back');
   }
   assert.equal(admin.log.findLast((m) => m.type === 'files' && m.q === 'love').reading, 'Reading your music: 5 of 9 new files');
-  assert.equal(ann.log.findLast((m) => m.type === 'files' && m.q === 'love').reading, undefined, 'not to guests');
+  assert.equal(ann.log.findLast((m) => m.type === 'files' && m.q === 'love').reading, 'Reading your music: 5 of 9 new files', 'to guests too');
+  assert.equal(ann.log.findLast((m) => m.type === 'files' && m.q === 'love').missing, undefined, 'but not the folders');
   admin.send({ type: 'set', folder: '' });
   await until(() => ann.state.browse.length === 1, 'and leaves with it');
   // Add-ons can also sit inside the pages: more to fill in when asking for a song, and more colours to choose.

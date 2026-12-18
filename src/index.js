@@ -1553,12 +1553,12 @@ export class Party extends DurableObject {
       if (!ws) return; // they have typed again since, or gone
       const items = Array.isArray(m.items) ? m.items.filter((i) => ID.test(i?.id)).slice(0, m.browse ? 50 : 20)
         .map((i) => ({ id: i.id, title: clean(i.title, 150), artist: clean(i.artist, 100), duration: Number(i.duration) || 0, kind: i.kind === 'audio' ? undefined : clean(i.kind, 30) || undefined })) : null;
-      if (m.browse) return this.send(ws, { type: 'files', browse: clean(m.browse, 40), page: Number.isInteger(m.page) ? m.page : 0, items: items ?? [], more: m.more === true, error: clean(m.error, 200) || undefined });
+      // How far the helper has got reading the music folder: while it says, the page asks again for what it shows.
+      const reading = clean(m.reading, 120) || undefined;
+      if (m.browse) return this.send(ws, { type: 'files', browse: clean(m.browse, 40), page: Number.isInteger(m.page) ? m.page : 0, items: items ?? [], more: m.more === true, error: clean(m.error, 200) || undefined, reading });
       // Admin is told which music folders can't be found. Guests never see the host's paths.
-      // And how far the helper has got reading the music folder.
-      const admin = this.who(ws)?.role === 'admin';
-      const missing = admin && Array.isArray(m.missing) ? m.missing.slice(0, 20).map((f) => clean(f, 400)) : undefined;
-      return this.send(ws, { type: 'files', q: clean(m.q, 120), items, missing, reading: admin ? clean(m.reading, 120) || undefined : undefined });
+      const missing = this.who(ws)?.role === 'admin' && Array.isArray(m.missing) ? m.missing.slice(0, 20).map((f) => clean(f, 400)) : undefined;
+      return this.send(ws, { type: 'files', q: clean(m.q, 120), items, missing, reading });
     }
     if (m.type === 'results') {
       const ws = [...this.byRole('guest'), ...this.byRole('admin')].find((w) => this.who(w).rid === m.rid);
