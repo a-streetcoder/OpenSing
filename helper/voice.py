@@ -100,7 +100,9 @@ sent_by, outs_on, sending = [], [], []  # add-ons' outputs; those switched on ({
 out_broken = {}  # why an output was switched off, by id: (why, the open() it was made with): one loaded again may work
 TRACKS = ("backing", "lead", "bvox", "lead1", "lead2")  # a song's tracks, as the TV plays them
 tv_vols = {"lead": 15, "lead1": 15, "lead2": 15, "bvox": 100}  # the TV's sliders (0 to 100), from the clock
-fade_at = None  # when the host ended the song early (time.time()): the song fades out over FADE seconds, as on the TV
+fade_pos = None  # where in the song the host ended it early (song seconds): it fades out over FADE seconds of song, as on the TV
+clock_qid = None  # the queue entry the clock is for: tracks of another (a song change missed) are silent until the right ones come
+retired = []  # (when, things holding a song's tracks) let go of here, a second later, never in the sound card's callback
 FADE, FOLLOW, XFADE = 4.0, 0.04, 0.02  # seconds: the early end's fade; how far out a song may be before it jumps; the jump's crossfade
 
 
@@ -359,6 +361,7 @@ def tune_ears():
     """The listeners the host switched on hear the song now while the microphones are on; the others stop. One already
     hearing it carries on through the microphones going off, and on again at the same rate."""
     global ears
+    retired[:] = [r for r in retired if time.monotonic() - r[0] < 1]  # tracks let go a second ago are freed here
     rate = stream.samplerate if stream else None
     known = {e["id"]: e for e in heard_by}
     keep = []
@@ -382,11 +385,21 @@ def tune_ears():
 
 def song_over(how="done"):
     """The song ended or was stopped: each listener says what it heard (done), on its own thread. how="off": a new
-    party, so they say nothing. The song's tracks are let go: new readers, so none keeps them."""
-    global ears, now_song, fade_at, ear_reader
+    party, so they say nothing. The song's tracks are let go (retire_tracks)."""
+    global ears, now_song, fade_pos
     for ear in ears:
         ear.end(how)
-    ears, now_song, fade_at, ear_reader = [], None, None, Reader()
+    retire_tracks()
+    ears, now_song, fade_pos = [], None, None
+
+
+def retire_tracks():
+    """The song's tracks are about to change or go: every reader is new, and what held the old ones is kept in `retired`
+    for a second, so the last reference goes here (tune_ears), never in the sound card's callback, where freeing a
+    hundred megabytes could hold up a block."""
+    global ear_reader
+    retired.append((time.monotonic(), [ear_reader, now_song, now_song and now_song.get("play")] + [o.reader for o in sending]))
+    ear_reader = Reader()
     for out in sending:
         out.reader = Reader()
 
@@ -428,21 +441,27 @@ class Reader:
 
     def __init__(self):
         self.play = self.at = self.was = None
-        self.left, self.gains = 0, {}
+        self.left, self.gains, self.was_gains = 0, {}, {}
 
-    def __call__(self, play, target, frames, gains):
+    def __call__(self, play, target, frames, gains_at):
         """play: the song's tracks (now_song["play"]) or None; target: the sample this block starts at by the clock, or None
-        for silence; gains: each track's volume (song_gains). Returns a (frames, 2) float32 block."""
+        for silence; gains_at(song seconds): each track's volume there (song_gains), asked where it actually reads, so a
+        gap it leaves alone can't unmute the wrong singer early. Returns a (frames, 2) float32 block."""
         if play is not self.play:  # another song, or none: it comes in from silence
             self.play, self.at, self.left = play, None, 0
-        if (target is None) != (self.at is None) or (target is not None and abs(target - self.at) > FOLLOW * play["rate"]):
-            self.was, self.at, self.left = self.at, target, int(XFADE * play["rate"])
-        before, self.gains = self.gains, gains
-        out = self.read(self.at, frames, before, gains)
+        jumped = (target is None) != (self.at is None) or (target is not None and abs(target - self.at) > FOLLOW * play["rate"])
+        if jumped:  # what it leaves fades out at the volumes it had
+            self.was, self.at, self.left, self.was_gains = self.at, target, int(XFADE * play["rate"]), self.gains
+        before = self.gains
+        if self.at is not None:
+            self.gains = gains_at(self.at / play["rate"])
+            if jumped:  # where it lands fades in at its own volumes, not ramped from where it was
+                before = self.gains
+        out = self.read(self.at, frames, before, self.gains)
         if self.left:
             total, n = int(XFADE * play["rate"]), min(frames, self.left)
             fade = ((total - self.left + np.arange(n, dtype=np.float32)) / total)[:, None]
-            out[:n] = out[:n] * fade + self.read(self.was, n, before, gains) * (1 - fade)
+            out[:n] = out[:n] * fade + self.read(self.was, n, self.was_gains, self.was_gains) * (1 - fade)
             self.left -= n
             self.was = None if self.was is None else self.was + frames
         if self.at is not None:
@@ -472,7 +491,7 @@ ear_reader = Reader()  # where the listeners' mix (mix=True) is in the song
 def song_block(reader, play, pos, frames, rate):
     """The song's part of the party's sound for one block: its tracks at the song time pos (None: silence), through reader."""
     target = None if pos is None or play is None else int(round(pos * rate))
-    return reader(play, target, frames, song_gains(play, pos) if target is not None else reader.gains)
+    return reader(play, target, frames, lambda at: song_gains(play, at))
 
 
 class Out:
@@ -550,11 +569,17 @@ def tune_outs():
         if out.rate == rate and out.id in want and not out.ending and out.id not in out_broken and known.get(out.id, {}).get("open") is out.open:
             out.want = want[out.id]  # its volumes and timing, as the host set them now
             keep.append(out)
-        else:
+        else:  # retired: a thread stuck in the add-on's code mustn't keep the song (its reader) or its queue
             out.end()
+            retired.append((time.monotonic(), [out.reader]))
+            out.reader = Reader()
+            out.blocks.clear()
+    # One is opened again only once the last thread for it has returned (its close() done): never two at a time on a
+    # device that may take only one.
+    busy = {x.id for x in lingering if isinstance(x, Out) and x.thread.is_alive()}
     if rate:
         for id, w in want.items():
-            if id in known and id not in out_broken and id not in held and not any(o.id == id for o in keep):
+            if id in known and id not in out_broken and id not in busy and not any(o.id == id for o in keep):
                 keep.append(Out(known[id], rate, w))
     sending = keep  # a new list: the callback may be going through the old one
 
@@ -566,18 +591,10 @@ def from_helper(m):
     any listener is switched on or an effect follows the song (so the helper only gets a song's guide ready when
     something uses it), and, only when asked with {"poll": True}, what listeners said since the last poll: so words
     that come with any other message wait for the next poll instead of being lost."""
-    global now_song, clock, ear_broken, results, fade_at
+    global now_song, clock, ear_broken, results, fade_pos, clock_qid
     if m.get("reset"):
         song_over("off")
-        clock, results = None, []  # a new list: a listener of the last party still finishing writes to the old one
-    if "clock" in m:
-        c = m["clock"]
-        # Its age counts from the TV's report (at), not from when it got here: a clock handed over again (with a guide,
-        # after a reconnect) doesn't start a TV that has gone quiet again.
-        clock = (bool(c["playing"]), float(c["pos"]), float(c["at"])) if isinstance(c, dict) else None
-        if isinstance(c, dict):  # the TV's sliders, and when the host ended the song early (outputs fade out with the TV)
-            tv_vols.update({k: max(0.0, min(100.0, float(v))) for k, v in (c.get("vol") or {}).items() if k in tv_vols})
-            fade_at = float(c["fade"]) if c.get("fade") else None
+        clock, results, clock_qid = None, [], None  # a new list: a listener of the last party still finishing writes to the old one
     # A song handed over again under the same id (the helper didn't hear the answer and tries again) is the song
     # already playing: its listeners carry on.
     again = isinstance(m.get("song"), dict) and m.get("qid") is not None and now_song and now_song.get("qid") == m["qid"]
@@ -593,10 +610,23 @@ def from_helper(m):
             duet = any("who" in line for line in details["lines"] if isinstance(line, dict))
             now_song = {"qid": m.get("qid"), "details": details, "duet": duet, "song": addons.song_for(details, guides),
                         "parts": duet_parts([x for x in details["lines"] if isinstance(x, dict)]) if duet else []}
+    # The clock after the song: a new song (song_over) doesn't undo an early end that comes with its first clock.
+    if "clock" in m:
+        c = m["clock"]
+        # Its age counts from the TV's report (at), not from when it got here: a clock handed over again (with a guide,
+        # after a reconnect) doesn't start a TV that has gone quiet again.
+        clock = (bool(c["playing"]), float(c["pos"]), float(c["at"])) if isinstance(c, dict) else None
+        if isinstance(c, dict):  # the TV's sliders, where the host ended the song early (outputs fade with the TV), its entry
+            tv_vols.update({k: max(0.0, min(100.0, float(v))) for k, v in (c.get("vol") or {}).items() if k in tv_vols})
+            fade_pos = float(c["fade"]) if isinstance(c.get("fade"), (int, float)) else None
+            clock_qid = c.get("qid")
     # The song's tracks for the party's sound, int16 stereo at the card's rate, read into memory here: with the song, or
-    # afterwards under its id (an output switched on later, or the card opened at another rate).
-    if isinstance(m.get("tracks"), dict) and now_song and now_song.get("qid") == m.get("qid"):
+    # afterwards under its id (an output switched on later, or the card opened at another rate). The same ones again (a
+    # retried delivery) are left as they are.
+    have = now_song and now_song.get("play")
+    if isinstance(m.get("tracks"), dict) and now_song and now_song.get("qid") == m.get("qid") and not (have and have["rate"] == float(m["tracks_rate"])):
         tracks = {name: np.fromfile(path, np.int16).reshape(-1, 2) for name, path in m["tracks"].items() if name in TRACKS}
+        retire_tracks()  # the ones at the old rate, let go off the callback
         parts = now_song["parts"]
         now_song["play"] = {"rate": float(m["tracks_rate"]), "tracks": tracks, "parts": parts, "times": [t for t, _ in parts],
                             "split": "lead1" in tracks and "lead2" in tracks}
@@ -891,15 +921,19 @@ def open_card(name, card, kept=None):
             with contextlib.suppress(Exception):
                 hearing = [ear for ear in listening if ear.mix]
                 tracks = song.get("play") if song else None
-                tracks = tracks if tracks and tracks["rate"] == rate else None  # at another rate: the song is silent until new ones come
-                fading = 1.0 if fade_at is None or when is None else max(0.0, 1 - (when - fade_at) / FADE)
-                mixed_in = song_block(ear_reader, tracks, pos, frames, rate) * fading + voice[:, None] if hearing else None
+                # At another rate, or another song's (a song change the helper missed): silent until the right ones come.
+                tracks = tracks if tracks and tracks["rate"] == rate and (clock_qid is None or song.get("qid") == clock_qid) else None
+                # The host's early end, by song time, so a pause mid-fade pauses it, as on the TV.
+                ending = fade_pos
+                fading = lambda at: 1.0 if ending is None or at is None else max(0.0, 1 - (at - ending) / FADE)
+                mixed_in = np.clip(song_block(ear_reader, tracks, pos, frames, rate) * fading(pos) + voice[:, None], -1, 1) if hearing else None
                 for ear in listening:  # each gets its own copy of the microphones before effects
                     ear.put(heard[:, ins], pos, mixed_in.copy() if ear.mix else None)
                 for o in feeding:  # each at its own volumes, the song as far ahead as its timing says
                     w = o.want
-                    song_part = song_block(o.reader, tracks, None if pos is None else pos + w["lead"], frames, rate)
-                    o.put(np.clip(song_part * (w["song"] * fading) + voice[:, None] * w["voices"], -1, 1))
+                    at = None if pos is None else pos + w["lead"]
+                    song_part = song_block(o.reader, tracks, at, frames, rate)
+                    o.put(np.clip(song_part * (w["song"] * fading(at)) + voice[:, None] * w["voices"], -1, 1))
 
     def ready():  # the effects, at the rate it opened at, before it starts
         nonlocal hall, repeat, tones, radios, rate
@@ -1376,7 +1410,7 @@ def demo():
     where = (np.arange(48000 * 4) % 30000).astype(np.int16)
     play = {"rate": 48000.0, "tracks": {"backing": np.stack([where, where], axis=1)}, "parts": [], "times": [], "split": False}
     at = lambda block: np.round(block[:, 0] * 32768).astype(int)  # which samples a block came from
-    r, one = Reader(), {"backing": 1.0}
+    r, one = Reader(), lambda at: {"backing": 1.0}
     first = r(play, 1000, 128, one)
     assert abs(first[0, 0]) < 1e-6 and abs(first[-1, 0] - 1127 / 32768 * 127 / 960) < 1e-6, "in from silence, over 20 ms"
     for _ in range(8):
@@ -1398,8 +1432,26 @@ def demo():
     assert abs(r(other, 5000, 128, one)[0, 0]) < 1e-6, "another song: in from silence"
     for _ in range(8):
         r(other, r.at, 128, one)
-    loud = r(other, r.at, 128, {"backing": 0.5})
+    loud = r(other, r.at, 128, lambda at: {"backing": 0.5})
     assert abs(loud[0, 0] - (r.at - 128) / 32768) < 1e-4 and abs(loud[-1, 0] - (r.at - 1) / 32768 * (1 - 0.5 * 127 / 128)) < 1e-4, "a volume ramped, no step"
+    # A duet whose first singer's slider is at 0 and the second's at 100, the lead changing hands at 1 s. The volumes are
+    # those where the reader actually is: 30 ms short of the change, asked for just past it, it stays silent. A jump from
+    # the muted singer to the other crossfades with the outgoing part at its own (muted) volume: nothing leaks.
+    tv_vols.update(lead1=0, lead2=100)
+    duet = {"rate": 48000.0, "tracks": {"lead": np.full((48000 * 3, 2), 16384, np.int16)}, "parts": [(0.0, [0]), (1.0, [1])], "times": [0.0, 1.0], "split": False}
+    gains = lambda at: song_gains(duet, at)
+    r = Reader()
+    for k in range(10):
+        r(duet, 46000 + 128 * k, 128, gains)  # in from silence, settled
+    short = r.at
+    held_back = r(duet, short + int(0.03 * 48000), 128, gains)
+    assert short + 128 < 48000 and not held_back.any(), "short of the change, the first singer stays muted"
+    r = Reader()
+    for k in range(10):
+        r(duet, 24000 + 128 * k, 128, gains)  # half a second in: the first singer, muted
+    landed = r(duet, 96000, 128, gains)  # two seconds in: the second singer
+    assert np.allclose(landed[:, 0], 0.5 * np.arange(128) / 960, atol=1e-6), "only the incoming part, fading in at its own volume"
+    tv_vols.update(lead=15, lead1=15, lead2=15, bvox=100)
     # The helper's route takes only its token; admin's route stays local only.
     TOKEN = "check-token"
     server = HTTPServer(("127.0.0.1", 0), Page)
@@ -1710,23 +1762,55 @@ def demo():
         from_helper({"clock": {"playing": False, "pos": 20.0, "at": time.time()}})
         settle()
         assert np.allclose(last("room"), 0.05, atol=1e-4), last("room")[0]
-        from_helper({"clock": {"playing": True, "pos": 20.0, "at": time.time(), "fade": time.time() - 2}})
+        # The fade counts in song time from where it started: paused two seconds into it and played again, it carries on
+        # from there, as on the TV, whose fade pauses with its sound.
+        from_helper({"clock": {"playing": True, "pos": 20.0, "at": time.time(), "fade": 18.0}})
         settle()
         assert np.allclose(last("room"), [[0.5 * 0.6 * 0.5 + 0.05, 0.5 * 0.4 * 0.5 + 0.05]], atol=0.02), last("room")[0]
+        from_helper({"clock": {"playing": False, "pos": 20.0, "at": time.time() - 5, "fade": 18.0}})
+        from_helper({"clock": {"playing": True, "pos": 20.0, "at": time.time(), "fade": 18.0}})
+        settle()
+        assert np.allclose(last("room"), [[0.5 * 0.6 * 0.5 + 0.05, 0.5 * 0.4 * 0.5 + 0.05]], atol=0.02), last("room")[0]
+        # A clock for another queue entry (the helper missed a song change): this song's tracks stay silent.
+        from_helper({"clock": {"playing": True, "pos": 20.0, "at": time.time(), "qid": 10}})
+        settle()
+        assert np.allclose(last("room"), 0.05, atol=1e-4), last("room")[0]
+        from_helper({"clock": {"playing": True, "pos": 20.0, "at": time.time(), "qid": 9}})
+        settle()
+        assert np.allclose(last("room"), [[0.5 * 0.6 + 0.05, 0.5 * 0.4 + 0.05]], atol=1e-4), last("room")[0]
+        # The same tracks delivered again (a retry) are left as they are; replaced ones are let go a second later, here.
+        with tempfile.TemporaryDirectory() as tmp:
+            backing.tofile(os.path.join(tmp, "backing.s16"))
+            from_helper({"qid": 9, "tracks": {"backing": os.path.join(tmp, "backing.s16")}, "tracks_rate": 48000.0})
+        assert now_song["play"] is playing
         # Tracks at another rate than the card's (it opened again elsewhere): silent until the helper decodes them again.
         with tempfile.TemporaryDirectory() as tmp:
             backing.tofile(os.path.join(tmp, "backing.s16"))
             said = from_helper({"qid": 9, "tracks": {"backing": os.path.join(tmp, "backing.s16")}, "tracks_rate": 44100.0,
                                 "clock": {"playing": True, "pos": 20.0, "at": time.time()}})
-        assert said["mix"] == 48000.0 and now_song["play"]["rate"] == 44100.0
+        kept = lambda: any(x is playing for r in retired for x in r[1])
+        assert said["mix"] == 48000.0 and now_song["play"]["rate"] == 44100.0 and kept()
         settle()
         assert np.allclose(last("room"), 0.05, atol=1e-4), last("room")[0]
+        retired[:] = [(time.monotonic() - 2, r[1]) for r in retired]
+        tune_ears()
+        assert not retired and not kept(), "let go here, off the callback"
+        # A song whose first clock already says the host ended it early (the helper was away): it fades, not full volume.
+        with tempfile.TemporaryDirectory() as tmp:
+            backing.tofile(os.path.join(tmp, "backing.s16"))
+            np.tile(np.array([[8192, -8192]], np.int16), (n, 1)).tofile(os.path.join(tmp, "lead.s16"))
+            from_helper({"song": {"id": "BBBBBBBBBBB", "lines": []}, "qid": 12, "guides": {}, "tracks_rate": 48000.0,
+                         "tracks": {name: os.path.join(tmp, f"{name}.s16") for name in ("backing", "lead")},
+                         "clock": {"playing": True, "pos": 20.0, "at": time.time(), "fade": 18.0, "qid": 12}})
+        assert fade_pos == 18.0
+        settle()
+        assert np.allclose(last("room"), [[0.5 * 0.6 * 0.5 + 0.05, 0.5 * 0.4 * 0.5 + 0.05]], atol=0.02), last("room")[0]
         ears_on[:], heard_by[:] = [], []
         # Its add-on loaded again (its settings changed): opened again as it is now.
         sent_by[:] = [output("room"), output("ahead")]
         opened.clear()
-        apply({})
-        assert finished(lambda: sorted(opened) == [("ahead", 48000.0, 2), ("room", 48000.0, 2)] and len(sending) == 2 and all(o.playing for o in sending)), opened
+        # Each only once its last thread has returned, at the next request after that (the Sound tab's poll, a clock).
+        assert finished(lambda: apply({}) and sorted(opened) == [("ahead", 48000.0, 2), ("room", 48000.0, 2)] and len(sending) == 2 and all(o.playing for o in sending)), opened
         # One that is too slow, and one that raises, are switched off with why; the voices carry on. Three at once are too many.
         sent_by[:] = [output("room"), output("slow", play=lambda b: time.sleep(0.05)), output("raises", play=lambda b: 1 / 0)]
         said = apply({"outputs": [{"id": "out-slow"}, {"id": "out-raises"}, {"id": "out-room"}]})
@@ -1746,7 +1830,9 @@ def demo():
         sticky = next(o for o in sending if o.id == "out-sticky")
         apply({"outputs": []})
         assert sticky.ending and sticky in lingering and "out-late" not in out_broken, "switched off: why is forgotten"
-        sticky.ended -= 3  # as if it had been stuck for three seconds
+        assert sticky.reader.play is None and not sticky.blocks, "stuck, it keeps neither the song nor its queue"
+        assert not any(o.id == "out-sticky" for o in apply({"outputs": [{"id": "out-sticky"}]}) and sending), "not opened again while its close() runs"
+        sticky.ended -= 3  # as if it had been stuck for three seconds: the Sound tab says so
         said = apply({"outputs": [{"id": "out-sticky"}]})
         assert said["outputs"][1]["error"].startswith("it is stuck") and not sending, said["outputs"]
         gate["close"].set()
@@ -1789,7 +1875,7 @@ def demo():
         for second, interval in (("copying", 0.001), ("busy", 0.005), ("busy", 0.001)):
             sent_by[:] = [output("room"), output(second, play=copying if second == "copying" else busy)]
             apply({"outputs": [{"id": "out-room"}, {"id": f"out-{second}"}]})
-            assert finished(lambda: len(sending) == 2 and all(o.playing for o in sending))
+            assert finished(lambda: apply({}) and len(sending) == 2 and all(o.playing for o in sending))
             sys.setswitchinterval(interval)
             done_in = {}
             t = threading.Thread(target=lambda: done_in.setdefault("late", realtime(750)))

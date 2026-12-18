@@ -5,7 +5,7 @@ speakers in another room, say. It opens that device itself with the sound librar
 voice mix's rate, and fills a ring that the device reads from. play() only copies into the ring, so it never waits for
 the device; the device's callback only reads from it, and plays silence when the ring runs dry. The voice mix and the
 device each have a clock of their own, which never quite agree, so the ring is kept near TARGET seconds full by dropping
-or repeating a single frame now and then, spread out. How early or late it plays is the output's Timing, in the Sound tab.
+or repeating a frame in every 128 of a block now and then, spread out. How early or late it plays is the output's Timing, in the Sound tab.
 
 Try it:  python helper/addons.py try addons/banana-room output    (plays a chord on the speakers chosen on its card)
 Check:   python addons/banana-room/addon.py                        (a pretend device: nothing is played)
@@ -44,11 +44,13 @@ class Room:
         np = self.np
         fill = self.wrote - self.read
         self.level += (fill - self.level) * 0.01  # how full the ring has been lately: a device reads in bursts
-        middle = len(block) // 2
-        if self.primed and self.level > self.target + self.slack and len(block) > 1:  # the device plays slower: a frame less
-            block, self.fixed = np.delete(block, middle, axis=0), self.fixed + 1
-        elif self.primed and self.level < self.target - self.slack:  # quicker: a frame again
-            block, self.fixed = np.insert(block, middle, block[middle], axis=0), self.fixed + 1
+        # A frame in every 128, spread across the block: enough for any drift a sound device has, at any block length.
+        k = -(-len(block) // 128)
+        spread = (np.arange(k) * 2 + 1) * len(block) // (2 * k)
+        if self.primed and self.level > self.target + self.slack and len(block) > k:  # the device plays slower: frames less
+            block, self.fixed = np.delete(block, spread, axis=0), self.fixed + k
+        elif self.primed and self.level < self.target - self.slack and len(block):  # quicker: frames again
+            block, self.fixed = np.insert(block, spread, block[spread], axis=0), self.fixed + k
         n, size = len(block), len(self.ring)
         if fill + n > size:  # full: the device has stopped reading. Dropped, never waited for
             self.dropped += n
@@ -79,8 +81,10 @@ class Room:
 
     def close(self):
         if self.stream is not None:
-            self.stream.stop()
-            self.stream.close()
+            try:
+                self.stream.stop()
+            finally:
+                self.stream.close()
 
 
 def open_room(rate, name, sd):
@@ -98,7 +102,11 @@ def open_room(rate, name, sd):
     room.stream = sd.OutputStream(device=device, samplerate=rate, channels=room.channels, dtype="float32",
                                   callback=lambda out, frames, time, status: room.pull(out),
                                   extra_settings=sd.WasapiSettings(auto_convert=True) if apis[api]["name"] == "Windows WASAPI" else None)
-    room.stream.start()
+    try:
+        room.stream.start()
+    except BaseException:
+        room.stream.close()  # opened but not started: let the device go
+        raise
     return room
 
 
@@ -151,24 +159,26 @@ def check():
     for _ in range(rate // 480 + 2):  # read it all, and past the end
         room.pull(out)
     assert room.short == 1 and not out.any() and not room.primed, "run dry: silence, and it waits to fill again"
-    # Two clocks: the voice mix hands over 128 frames every 128/48000 s, the device reads 480 at a time, 0.2% quicker or
+    # Two clocks: the voice mix hands over 128 (or 1024) frames a block, the device reads 480 at a time, 0.2% quicker or
     # slower. Ten minutes of it, as numbers: after the first seconds the ring stays near TARGET and never runs dry.
     kept = []
-    for drift in (1.002, 0.998):
-        room, t_play, t_pull, fills = Room(rate, 2), 0.0, 0.0, []
-        while t_play < 600:
-            if t_play <= t_pull:
-                room.play(block)
-                t_play += 128 / rate
-            else:
-                room.pull(out)
-                t_pull += 480 / (rate * drift)
-                if t_pull > 10:
-                    fills.append(room.wrote - room.read)
-        low, high = min(fills) / rate, max(fills) / rate
-        assert room.short == 0 and TARGET - SLACK - 0.02 < low and high < TARGET + SLACK + 0.02 and room.fixed > 0, (drift, low, high, room.short)
-        assert abs(out[0, 0] - 0.5) < 1e-6, "the sound itself"
-        kept.append(f"device {drift - 1:+.1%}: ring {low * 1000:.0f}-{high * 1000:.0f} ms, {room.fixed} frames dropped or repeated in 10 minutes")
+    for size in (128, 1024):
+        big = np.full((size, 2), 0.5, np.float32)
+        for drift in (1.002, 0.998):
+            room, t_play, t_pull, fills = Room(rate, 2), 0.0, 0.0, []
+            while t_play < 600:
+                if t_play <= t_pull:
+                    room.play(big)
+                    t_play += size / rate
+                else:
+                    room.pull(out)
+                    t_pull += 480 / (rate * drift)
+                    if t_pull > 10:
+                        fills.append(room.wrote - room.read)
+            low, high, give = min(fills) / rate, max(fills) / rate, 0.02 + size / rate
+            assert room.short == 0 and TARGET - SLACK - give < low and high < TARGET + SLACK + give and room.fixed > 0, (size, drift, low, high, room.short)
+            assert abs(out[0, 0] - 0.5) < 1e-6, "the sound itself"
+            kept.append(f"{size}-frame blocks, device {drift - 1:+.1%}: ring {low * 1000:.0f}-{high * 1000:.0f} ms, {room.fixed} frames dropped or repeated in 10 minutes")
     # The device, chosen by name among WASAPI's (not MME's), at the voice mix's rate; a mono one; one that's gone.
     opened = []
 
@@ -207,6 +217,20 @@ def check():
         raise AssertionError("a device that isn't there")
     except RuntimeError as e:
         assert "isn't there" in str(e)
+    # A device that opens but won't start is closed again; one whose stop() raises is closed all the same.
+    Stream.start = lambda self: 1 / 0
+    try:
+        open_room(48000.0, "", sd)
+        raise AssertionError("a device that won't start")
+    except ZeroDivisionError:
+        assert opened[-1].closed
+    Stream.start, Stream.stop = lambda self: None, lambda self: 1 / 0
+    room = open_room(48000.0, "", sd)
+    try:
+        room.close()
+    except ZeroDivisionError:
+        pass
+    assert opened[-1].closed
     print("ok | " + " | ".join(kept))
 
 

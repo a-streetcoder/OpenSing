@@ -285,9 +285,11 @@ def song_parts():
 
 def voice_clock(m):
     """The party's clock message (moved onto this computer's clock: Helper.here) as the voice mix takes it: seconds, the
-    TV's track sliders, and when the host ended the song early (outputs fade out with the TV)."""
+    TV's track sliders, where in the song the host ended it early (outputs fade out with the TV), and the queue entry it is
+    for (the voice mix keeps another song's tracks silent)."""
     return {"playing": m.get("playing") is True, "pos": float(m.get("pos") or 0), "at": float(m.get("at") or 0) / 1000,
-            "vol": m.get("vol") if isinstance(m.get("vol"), dict) else {}, "fade": float(m["fade"]) / 1000 if m.get("fade") else None}
+            "vol": m.get("vol") if isinstance(m.get("vol"), dict) else {}, "qid": m.get("qid"),
+            "fade": float(m["fade"]) if isinstance(m.get("fade"), (int, float)) else None}
 
 
 def tell_voice(message):
@@ -441,7 +443,7 @@ class Helper:
             return m
         self.gaps.append(time.time() * 1000 - m["sent"])
         gap = min(self.gaps)  # ponytail: a party's clock set again shows after 20 messages (40 s); start afresh if that matters
-        return {**m, "at": float(m.get("at") or 0) + gap, "fade": m["fade"] + gap if isinstance(m.get("fade"), (int, float)) else None}
+        return {**m, "at": float(m.get("at") or 0) + gap}
 
     async def voice(self, message):
         """Tells the voice mix something, in turn (VOICE_LANE). Returns its answer, or None if it can't be reached."""
@@ -842,12 +844,14 @@ def check():
         assert len(handed()) == 4 and handed()[-1]["tracks_rate"] == 44100.0 and h.tracked == (7, 44100.0)
         # The party's clock moved onto this computer's: the smallest gap between sending and arriving over the last 20.
         sent = time.time() * 1000 - 60000  # a party whose clock is a minute slow
-        moved = h.here({"type": "clock", "at": sent - 1000, "sent": sent, "fade": sent, "vol": {"lead": 40}})
-        assert abs(moved["at"] - (time.time() * 1000 - 1000)) < 500 and abs(moved["fade"] - time.time() * 1000) < 500
+        moved = h.here({"type": "clock", "at": sent - 1000, "sent": sent, "fade": 12.5, "qid": 7, "vol": {"lead": 40}})
+        assert abs(moved["at"] - (time.time() * 1000 - 1000)) < 500 and moved["fade"] == 12.5, "the fade is song time: not moved"
         late = h.here({"type": "clock", "at": sent, "sent": sent - 3000})  # held up 3 s on the way: the smaller gap is kept
-        assert abs(late["at"] - moved["at"] - 1000) < 500 and late["fade"] is None
+        assert abs(late["at"] - moved["at"] - 1000) < 500
         assert h.here({"type": "clock", "at": 5}) == {"type": "clock", "at": 5}, "a party that doesn't say when it sent it"
-        assert voice_clock(moved)["vol"] == {"lead": 40} and abs(voice_clock(moved)["fade"] - time.time()) < 0.5 and voice_clock({"at": 0})["fade"] is None
+        # The voice mix gets the queue entry too: tracks of another song (a change missed while away) stay silent.
+        assert voice_clock(moved)["vol"] == {"lead": 40} and voice_clock(moved)["fade"] == 12.5 and voice_clock(moved)["qid"] == 7
+        assert voice_clock({"at": 0, "fade": 0})["fade"] == 0.0 and voice_clock({"at": 0})["fade"] is None and voice_clock({"at": 0})["qid"] is None
         assert h.follow("party_started", None) == {"reset": True} and h.song is h.clock is h.guided is h.tracked is None
         assert h.follow("song_ended", None) == {"song": None}
 

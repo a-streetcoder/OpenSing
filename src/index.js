@@ -1218,7 +1218,7 @@ export class Party extends DurableObject {
       else this.skew.odd = gap;
     }
     const when = Number.isFinite(at) ? at + Math.min(...this.skew.gaps) : now;
-    const fade = this.clock?.take === this.s.take ? this.clock.fade ?? null : null; // the host ended this take early (admin's next)
+    const fade = this.clock?.take === this.s.take ? this.clock.fade ?? null : null; // where the host ended this take early (admin's next), song seconds
     this.clock = { type: 'clock', take: this.s.take, qid: q.qid, song: q.song, fx: q.fx?.state === 'ready' ? q.fx.key : null, playing, pos: Number.isFinite(pos) ? pos : 0, at: when, fade };
     const helper = this.helper();
     if (helper) this.clockTo(helper);
@@ -1290,9 +1290,11 @@ export class Party extends DurableObject {
       const tv = this.byRole('tv')[0], player = tv && this.who(tv).player;
       if (m.fade && s.playing && player?.phase === 'playing' && player.take === s.take) {
         this.send(tv, { type: 'fade', take: s.take });
-        // The helper's outputs fade out with the TV, from now (tellClock keeps it for the rest of this take).
-        if (this.clock?.take === s.take && !this.clock.fade) {
-          this.clock = { ...this.clock, fade: Date.now() };
+        // The helper's outputs fade out with the TV, from where the song is now, in song time: a pause mid-fade pauses it
+        // there too, as on the TV (tellClock keeps it for the rest of this take).
+        if (this.clock?.take === s.take && this.clock.fade == null) {
+          const { playing, pos, at } = this.clock;
+          this.clock = { ...this.clock, fade: playing ? pos + (Date.now() - at) / 1000 : pos };
           if (this.helper()) this.clockTo(this.helper());
         }
       } else this.advance(!s.current);
