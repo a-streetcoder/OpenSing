@@ -2684,11 +2684,13 @@ const meters = (r) => {
   if (!mics.whole_fx || !mics.whole || r.doing?.whole === undefined) $('wholeDoing').textContent = '';
   else if (r.peaks?.some((p) => p > 0.01)) $('wholeDoing').textContent = r.doing.whole > 0.02 ? ' working' : ' no change heard';
 };
-let micsAgain, micsTurn = 0, polling = false, micsProblem = '', micsProblemAt = 0, micsBoot = store.get('micsBoot');
-// A problem told while the microphones are on goes with a later answer that has none, once it has been read: the
-// helper tells each problem once, so the next look (300 ms on) would wipe it at once.
+let micsAgain, micsTurn = 0, polling = false, micsProblem = '', micsProblemAt = 0, micsBoot = store.get('micsBoot'); // micsTurn counts the requests, so an answer a newer one has overtaken is dropped
+// A problem told while the microphones are on goes with a later answer that has none, once it has been on screen a
+// while (micsProblemAt: since when; 0 until then): the helper tells each problem once, so the next look (300 ms on)
+// would wipe it at once.
 const PROBLEM_SHOWN = 10000;
-const problemRead = () => !!micsProblem && Date.now() - micsProblemAt >= PROBLEM_SHOWN; // micsTurn counts the requests, so an answer a newer one has overtaken is dropped
+const onScreen = () => !$('voicePanel').hidden && !document.hidden;
+const problemRead = () => !!micsProblem && !!micsProblemAt && Date.now() - micsProblemAt >= PROBLEM_SHOWN;
 // Whether an answer comes from a helper that started again (an add-on was added, say), which has the microphones off:
 // a new boot id, after a known one, that neither this tab nor another (the stored one, read now) has seen. Records it.
 // Never by "off" alone. The id is kept in memory too, for when the browser can't store it.
@@ -2721,7 +2723,7 @@ async function voice(send = mics, got = null) { // got: an answer already asked 
   } else if (mics.on) { mics.on = false; store.set('mics', JSON.stringify(mics)); } // stopped or wouldn't start: off until the host turns them on
   if (send === mics || (r.on && !r.error && problemRead())) micsProblem = ''; // the host acted, or all is well since: an older problem is done with
   const line = r.error && (send.on && !r.on ? `Couldn’t turn the microphones on: ${r.error}` : r.error);
-  if (line && !micsProblem.includes(line)) { micsProblem = micsProblem ? `${micsProblem} ${line}` : line; micsProblemAt = Date.now(); } // kept until the host acts, or a while on without one
+  if (line && !micsProblem.includes(line)) { micsProblem = micsProblem ? `${micsProblem} ${line}` : line; micsProblemAt = onScreen() ? Date.now() : 0; } // kept until the host acts, or a while on without one
   $('micsOn').checked = mics.on;
   $('micsMix').hidden = !mics.on;
   $('micsDevice').hidden = !r.devices?.length; // also while off, to choose another before turning them on
@@ -2775,6 +2777,7 @@ if (!remote) {
       addEffects(r.effects, r.presets, r.mixes);
       addEars(r.listeners, r.follows); // one switched off for this song says so
       addOuts(r.outputs); // and an output switched off
+      if (micsProblem && !micsProblemAt) micsProblemAt = Date.now(); // the tab is on screen now: it counts from here
       if (!r.on || r.error || problemRead()) return voice({}, r); // stopped, a problem to tell, or one told that's over: says so (and records its boot id)
       newBoot(r);
       meters(r);

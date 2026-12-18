@@ -207,6 +207,8 @@ def run_job(job, progress):
             else:  # a song made again may have had one before
                 requests.delete(f"{SERVER}/api/files/{song}/{name}", timeout=60, headers=AUTH).raise_for_status()
         put(song, "original", done.pop("original"))
+        if not words:  # made without words handed over: any saved (from a failed try of a file type) aren't its own now
+            requests.delete(f"{SERVER}/api/files/{song}/words.txt", timeout=60, headers=AUTH).raise_for_status()
         done.pop("timingOnly", None)  # only a timing recheck says so: a maker's song is new audio
         return {"type": "done", "id": song, **done}
     except make.SongError as e:

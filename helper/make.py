@@ -930,7 +930,8 @@ def by_line(rows, duration):
         if not text:
             continue
         t = min(max(0.0, t), duration)
-        e = round(min(duration, t + 8, max(rows[k + 1][0] if k + 1 < len(rows) else t + 8, t + 0.5)), 2)
+        # Until the next row, however soon; the last line half a second at least, even past the end of the song.
+        e = round(max(t, min(duration, t + 8, rows[k + 1][0])) if k + 1 < len(rows) else min(t + 8, max(duration, t + 0.5)), 2)
         t = round(max(t, out[-1]["t"] if out else 0), 2)  # the TV needs lines in order
         out.append({"t": t, "e": e, "words": [{"w": w, "t": t, "e": e, "all": True} for w in text.split()]})
     return out
@@ -1628,6 +1629,8 @@ def check():
         assert [(x["t"], x["e"], " ".join(w["w"] for w in x["words"])) for x in lines] == \
             [(1.0, 3.5, "Sing a line"), (3.5, 5.0, "and another"), (9.0, 10, "last one")], lines
         assert all(w["all"] for x in lines for w in x["words"]), "lit whole: no word is timed"
+        assert [(x["t"], x["e"]) for x in by_line([(1.0, "a"), (1.25, "b"), (9.8, "c")], 10)] == [(1.0, 1.25), (1.25, 9.25), (9.8, 10.3)], \
+            "a supplied end, however soon, and 8 s at most; the last line half a second"
         placed = [{"t": 1.0, "e": 2.0, "words": []}] * 3  # every line placed (a short song): kept as the voice timed it
         globals()["time_words"] = lambda *a: (placed, "aligned", {"lrclib_agrees": 0.0})
         assert time_song("lead", "mix", own, True, 10)[:2] == (placed, "aligned")
@@ -1796,6 +1799,12 @@ def check():
         m.split = copied
         saved["fTimed00000", "upload"] = other
         assert run({"id": "fTimed00000", "upload": True})[1] == [(0.2, "Sing a line"), (0.6, "and another one")] and looked == []
+        # Made later as plain audio (its file type switched off): the saved words aren't its own any more.
+        paths, h.library.path_of = h.library.path_of, lambda folder, song: music / "Tune.wav"
+        deleted.clear()
+        assert run({"id": "fTimed00000"})[0]["type"] == "done" and looked == ["Tune"] and deleted[-1].endswith("/fTimed00000/words.txt"), deleted
+        h.library.path_of = paths
+        looked.clear()
         done = run({"id": "sStore00000", "upload": True})[0]
         assert done["title"] == "Tune" and looked == ["Tune"] and ("sStore00000", "words.txt") not in saved, done
         # Make again of a song whose original only its store keeps.

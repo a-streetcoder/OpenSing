@@ -1660,21 +1660,20 @@ def newest(items, limit):
 
 HELLO_ROOM = 31_000  # characters of the helper's hello for its add-ons, leaving room for its own few inside 32,000
 LEFT_OUT = "left out: too long to send"  # on a pack's card, kept however short the hello must be
-EXTRAS = ("now", "guest", "queue", "hostButtons", "songButtons", "host", "effects", "request")  # the hello's parts by add-on
+EXTRAS = ("browse", "makers", "now", "guest", "queue", "hostButtons", "songButtons", "host", "effects", "request", "gates", "colours")  # by add-on
 EXTRAS_LEFT_OUT = "Its cards and buttons for the party are left out: too much to send."
 
 
 def hello_parts():
     """What the helper's hello says about the add-ons (helper.py adds the rest). If it is too long to send: first the
     longest lists of what an add-on adds are left off its card (but not how many of a pack's lists were left out),
-    then every card's title, note and error are cut short, then the add-on with the most guest and host parts (its
-    cards, buttons, request fields, effect) loses them, one add-on at a time, and last whole cards are left out from the end, with one
-    entry ("-left-out", never an add-on's name) saying how many."""
+    then every card's title, note and error are cut short, then whole add-ons go, the biggest first (its card and its
+    parts for the party: cards, buttons, request fields, effect, makers, store pages, gate, colours): first its parts,
+    which its card says, then its card, with one entry ("-left-out", never an add-on's name) saying how many cards."""
     said = {"search": "on" if sources() else "", "stores": stores(), "browse": browsable(), "makers": maker_list(), "now": now_buttons(),
             "guest": guest_cards(), "queue": queue_buttons(), "hostButtons": host_buttons(), "songButtons": song_buttons(), "host": host_cards(), "effects": song_effects(),
             "request": request_fields(), "gates": gates(), "colours": colours(), "addons": report()}
     cards, fits = said["addons"], lambda: len(json.dumps(said)) <= HELLO_ROOM
-    total = len(cards)
     # ponytail: measures the whole hello once per card changed; fine for the hundreds of add-ons the check tries
     for card in sorted(cards.values(), key=lambda c: -len(json.dumps(c.get("adds", [])))):
         if fits():
@@ -1683,26 +1682,37 @@ def hello_parts():
     if not fits():
         for card in cards.values():
             card.update({k: card[k][:n] for k, n in (("title", 40), ("note", 80), ("error", 80)) if isinstance(card.get(k), str)})
-    # Then what code add-ons put before guests and the host, the add-on with the most first: its card says so.
-    owner = lambda key, x: x["name"].split(".", 1)[0] if key == "request" else x["id"]
+    # Then whole add-ons, the biggest (its card and its parts for the party) first: its parts go (its card says so),
+    # then its card. With every add-on gone the rest is a few characters, so the hello always fits.
+    makers_of = {}
+    for name, a in loaded.items():
+        for m in a._makers:
+            makers_of.setdefault(m["id"], name)  # the first add-on with a maker's id has it, as makers()
+    owners = {**{k: [x["id"] for x in said[k]] for k in EXTRAS if k not in ("makers", "request", "gates", "colours")},
+              "makers": [makers_of.get(x["id"]) for x in said["makers"]], "request": [x["name"].split(".", 1)[0] for x in said["request"]],
+              "gates": list(said["gates"]), "colours": [name for name, a in loaded.items() for _ in a._colours]}
+    left_out = 0
     while not fits():
-        sizes = {}
+        sizes, has = {name: len(json.dumps(card)) for name, card in cards.items() if name != "-left-out"}, set()
         for key in EXTRAS:
-            for x in said[key]:
-                sizes[owner(key, x)] = sizes.get(owner(key, x), 0) + len(json.dumps(x))
+            for x, who in zip(said[key], owners[key]):
+                sizes[who] = sizes.get(who, 0) + len(json.dumps(x))
+                has.add(who)
         if not sizes:
             break
         name = max(sizes, key=sizes.get)
-        for key in EXTRAS:
-            said[key] = [x for x in said[key] if owner(key, x) != name]
-        logging.warning("%s: what it puts before guests and the host is left out of the party: too much to send (%d characters)", name, sizes[name])
-        if name in cards:
-            cards[name]["error"] = f"{cards[name].get('error') or ''} {EXTRAS_LEFT_OUT}".strip()
-    names = list(cards)
-    while not fits() and names:
-        del cards[names.pop()]
-        cards["-left-out"] = {"title": f"{total - len(names)} more add-ons", "version": "", "adds": [],
-                              "error": "Left out of this list: too much to send", "look": False}
+        if name in has:
+            for key in EXTRAS:
+                kept = [(x, who) for x, who in zip(said[key], owners[key]) if who != name]
+                said[key], owners[key] = [x for x, _ in kept], [who for _, who in kept]
+            logging.warning("%s: what it puts before guests and the host is left out of the party: too much to send (%d characters)", name, sizes[name])
+            if name in cards:
+                cards[name]["error"] = f"{cards[name].get('error') or ''} {EXTRAS_LEFT_OUT}".strip()
+        else:
+            del cards[name]
+            left_out += 1
+            cards["-left-out"] = {"title": f"{left_out} more add-ons", "version": "", "adds": [],
+                                  "error": "Left out of this list: too much to send", "look": False}
     return said
 
 
@@ -3209,6 +3219,29 @@ def check():
         told = json.loads(sent_hello())
         assert len(sent_hello()) <= 32_000 and [c["id"] for k in ("guest", "hostButtons") for c in told[k]] == ["kind", "kind"] and told["request"] == [], told["request"]
         assert told["addons"]["huge"]["error"] == EXTRAS_LEFT_OUT and not told["addons"]["kind"]["error"], told["addons"]
+        # Twenty makers with long banana names and readiness lines are too much on their own: they go, not another's
+        # button. One card too big on its own goes too (after its parts), and the other add-on keeps its button.
+        loaded.clear()
+        factory, wordy = Addon(tmp, {"name": "factory"}), Addon(tmp, {"name": "wordy"})
+        factory._makers = [{"id": f"m{n}", "label": "🍌" * 30, "make": None, "ready": lambda: "🍌" * 200} for n in range(20)]
+        factory._colours = [{"name": "🍌" * 24, "c": "#ffffff", "deep": "#000000", "pale": "#eeeeee"}] * 6
+        wordy._card = {"note": "", "fields": [{"name": "pick", "label": "Pick", "kind": "choice", "options": ["🍌" * 20] * 2000}], "actions": [], "status": None}
+        wordy._host_button = {"label": "Wordy", "run": None}
+        for big, says in ((factory, "makers"), (wordy, "card")):
+            loaded.clear()
+            loaded.update({big.name: big, "kind": kind})
+            told = json.loads(sent_hello())
+            assert len(sent_hello()) <= 32_000 and told["hostButtons"] == [{"id": "kind", "label": "Cheer"}] and told["guest"][0]["id"] == "kind", (says, told["hostButtons"])
+            if says == "makers":
+                assert told["makers"] == [] and told["colours"] == [] and told["addons"]["factory"]["error"] == EXTRAS_LEFT_OUT
+            else:
+                assert "wordy" not in told["addons"] and told["addons"]["-left-out"]["title"] == "1 more add-ons" and "kind" in told["addons"]
+        # However many add-ons have too much, the hello fits: each one's makers go.
+        loaded.clear()
+        for n in range(50):
+            a = loaded[f"all-{n}"] = Addon(tmp, {"name": f"all-{n}"})
+            a._makers = [{"id": f"x{n}-{k}", "label": "🍌" * 30, "make": None, "ready": lambda: "🍌" * 200} for k in range(20)]
+        assert len(sent_hello()) <= 32_000 and len(json.dumps(hello_parts())) <= HELLO_ROOM
         loaded.clear()
         loaded.update(before)
         # A maker and a sound card's layout, from an add-on made here.

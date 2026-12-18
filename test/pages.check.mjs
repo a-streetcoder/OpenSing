@@ -1310,15 +1310,17 @@ try {
   await outsPage.until(`document.querySelectorAll('[data-output]').length === 3 && document.getElementById('out-room-song').value === '40'`); // its volume, even while off
   await outsPage.cdp('Page.close');
   // A problem told while the microphones are on stays while it is read, then goes with a later look that has none.
+  // Time before the Sound tab is opened doesn't count.
   const warned = await voicePage(`(w) => ({ boot: 'again', on: true, device: 'Desk', error: 'on' in w ? 'Sticky didn’t close: stuck.' : null })`);
   await warned.until(`document.getElementById('micsOn').checked`);
-  await warned.click(`document.getElementById('tab-voice')`);
   await warned.js(`(() => { const d = document.getElementById('micsDevice'); d.value = 'S4'; d.dispatchEvent(new Event('change')); return 1; })()`);
   await warned.until(`document.getElementById('micsNote').textContent.includes('Sticky')`);
+  await warned.js(`(() => { const real = Date.now; Date.now = () => real() + 20000; return 1; })()`); // unseen meanwhile
+  await warned.click(`document.getElementById('tab-voice')`);
   const asked = await warned.js(`window.sent.length`);
   await warned.until(`window.sent.length >= ${asked} + 3`); // the level meter's looks, each without a problem
   assert.ok((await warned.text('micsNote')).includes('Sticky'), 'a problem just told is still there to be read');
-  await warned.js(`(() => { const real = Date.now; Date.now = () => real() + 20000; return 1; })()`);
+  await warned.js(`(() => { const real = Date.now; Date.now = () => real() + 20000; return 1; })()`); // on screen 20 s more
   await warned.until(`!document.getElementById('micsNote').textContent.includes('Sticky')`);
   await warned.cdp('Page.close');
   // Two admin tabs after the helper starts again: the one that learns of it first turns the microphones back on, and
