@@ -186,7 +186,7 @@ try {
     hostButtons: [{ id: 'quiz', label: 'Star' }], host: [{ id: 'quiz', title: 'Announce', note: 'Tell everyone.', fields: [{ name: 'say', label: 'What' }], actions: [{ name: 'go', label: 'Announce', primary: true }] }], makers: [{ id: 'far-away', label: 'Far away' }, { id: 'Bad Id', label: 'x' }, { id: 'asleep', label: 'Asleep', ready: false, why: 'Paste your key first' }],
     now: [{ id: 'quiz', title: 'Rate', labels: ['1', '2', '3'] }],
     request: [{ name: 'extras.note', label: 'A note for the host' }], colours: [{ name: 'Hot pink', c: '#ff4fa3', deep: '#3a0a22', pale: '#ffe6f2' }, { name: 'Bad', c: 'red' }],
-    queue: [{ id: 'votes', label: 'Vote' }],
+    queue: [{ id: 'votes', label: 'Vote' }], songButtons: [{ id: 'quiz', label: 'Peel' }, { id: 'votes', label: 'Like', guests: true }, { id: 'Bad Id', label: 'x' }],
     guest: [{ id: 'vote', title: 'Cheer', note: 'Cheer for a singer.', fields: [{ name: 'for', label: 'Who' }], actions: [{ name: 'cheer', label: 'Cheer', primary: true, run: 'no' }] }] });
   await until(() => helper.closed === 4000, 'old helper replaced');
   await until(() => newer.log.some((m) => m.type === 'job' && m.id === A), 'job handed over');
@@ -284,6 +284,42 @@ try {
   assert.equal(newer.log.filter((m) => m.type === 'guest').length, hostBefore + 2, 'a guest can’t press the host’s buttons, and a button that isn’t there does nothing');
   newer.send({ type: 'show', addon: 'quiz', where: 'guests', text: '' });
   await until(() => ann.state.news.length === 0, 'taken away again');
+  // An add-on's button on each saved song: the host's on every one, a guest's only where the add-on lets them. A press
+  // reaches the helper with the song as it is saved.
+  assert.deepEqual(admin.state.songButtons, [{ id: 'quiz', label: 'Peel', guests: false }, { id: 'votes', label: 'Like', guests: true }]);
+  assert.deepEqual(ann.state.songButtons, [{ id: 'votes', label: 'Like', guests: true }], 'guests get only those meant for them');
+  const songBefore = newer.log.filter((m) => m.type === 'guest').length;
+  admin.send({ type: 'songPress', addon: 'quiz', id: B });
+  await until(() => newer.log.filter((m) => m.type === 'guest').length === songBefore + 1, 'the host’s press on a saved song');
+  const peel = newer.log.findLast((m) => m.type === 'guest');
+  assert.deepEqual([peel.addon, peel.host, peel.song], ['quiz', true, { id: B, title: 'Two!', artist: 'Y' }]);
+  ann.send({ type: 'songPress', addon: 'quiz', id: B }); // not for guests
+  admin.send({ type: 'songPress', addon: 'quiz', id: 'ccccccccccc' }); // not a saved song: the host is told
+  await until(() => admin.log.some((m) => m.type === 'extra' && m.toast && !m.ok && m.text === 'That song isn’t saved any more.'), 'a song deleted since');
+  admin.send({ type: 'songPress', addon: 'hello', id: B }); // no such button
+  ann.send({ type: 'songPress', addon: 'votes', id: B });
+  await until(() => newer.log.filter((m) => m.type === 'guest').length === songBefore + 2, 'a guest’s press where it is allowed');
+  const liked = newer.log.findLast((m) => m.type === 'guest');
+  assert.deepEqual([liked.addon, liked.host, liked.name, liked.song.id], ['votes', undefined, 'Ann', B]);
+  // opensing.update_song: the helper changes a saved song's names, cleaned as a made song's are.
+  const rename = (id, body, headers = auth) => fetch(`${BASE}/api/songs/${id}`, { method: 'POST', headers, body: JSON.stringify(body) }).then((r) => r.status);
+  assert.equal(await rename(B, { title: 'x' }, {}), 401, 'only the host');
+  assert.equal(await rename(B, { title: ' \n ' }), 400, 'a title is needed');
+  assert.equal(await rename('ccccccccccc', { title: 'x' }), 404, 'only a saved song');
+  const catalogues = admin.log.filter((m) => m.type === 'catalogue').length;
+  assert.equal(await rename(B, { title: `  Two \n  again ${'!'.repeat(200)}`, artist: 7 }), 204);
+  const renamed = (await (await fetch(`${BASE}/api/songs`, { headers: auth })).json()).find((x) => x.id === B);
+  assert.deepEqual([renamed.title, renamed.artist], [`Two again ${'!'.repeat(140)}`, ''], 'cleaned and cut as a made song is');
+  await until(() => tv.state.current.title === renamed.title, 'the song being sung takes the new name');
+  assert.ok(admin.log.filter((m) => m.type === 'catalogue').length > catalogues, 'the pages load the songs again');
+  const playedB = () => admin.state.history.filter((h) => h.song === B);
+  assert.ok(playedB().length && playedB().every((h) => h.title === renamed.title), 'and so do the songs played and removed');
+  // A timing recheck (or a Make again) that ends after the rename keeps the new names; a store's copy brings its own.
+  newer.send({ type: 'done', id: B, title: 'Two!', artist: 'Y', duration: 10, lyrics: 'aligned', stats: { rechecked: true } });
+  await sleep(300);
+  assert.equal((await (await fetch(`${BASE}/api/songs`, { headers: auth })).json()).find((x) => x.id === B).title, renamed.title, 'a recheck doesn’t put the old name back');
+  newer.send({ type: 'done', id: B, title: 'Two!', artist: 'Y', duration: 10, lyrics: 'aligned', stats: {} });
+  await until(() => tv.state.current.title === 'Two!', 'a store’s copy brings its names, and so it is back');
   // The song being sung: add-ons are told when it starts and ends, and guests get an add-on's choices on it.
   const singingNow = admin.state.current;
   assert.ok(newer.log.some((m) => m.type === 'event' && m.name === 'song_started'), 'add-ons were told a song started');

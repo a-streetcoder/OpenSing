@@ -28,6 +28,8 @@ add-on as it starts and calls its setup(opensing) once. There the add-on says wh
     opensing.queue_button(label, run)            a button on each song in the queue, on the guests' phones
     opensing.label(qid, text)                    a few words on a song in the queue, for the host and the guests
     opensing.host_button(label, run)             a button for the host on each song in the queue, in admin
+    opensing.song_button(label, run, guests)     a button on each saved song and each song played, in admin; guests too if asked
+    opensing.update_song(id, title, artist)      changes a saved song's title and artist
     opensing.host_card(title, note, fields, actions)  a card for the host on the Live tab, also on their phone
     opensing.show(where, text)                   words for everybody: "guests", "tv", or "host"
     opensing.burst(text, by)                     something that floats up the TV and fades: a reaction
@@ -260,7 +262,7 @@ class Addon:
         self._steps = {}   # steps of making a song it does instead of OpenSing (step())
         self._makers, self._cards, self._looks, self._guest, self._request, self._colours, self._queue = [], [], [], None, [], [], None
         self._styles, self._timers, self._lists, self._left_out = [], {}, [], 0
-        self._host_button, self._host_card, self._now = None, None, None
+        self._host_button, self._host_card, self._now, self._song_button = None, None, None, None
         self._switch, self._now_on = None, None   # what it last said: sent with every hello, so a restart or reconnect keeps it
         self._pressing = __import__("threading").Lock()   # one switch press at a time, so its side matches what ran
         self._drivers = []
@@ -401,6 +403,30 @@ class Addon:
         the helper with entry = {"qid", "song", "title", "artist", "singer"} and returns a line to show the host,
         or raises opensing.Problem."""
         self._host_button = {"label": str(label)[:20], "run": run}
+
+    def song_button(self, label, run, guests=False):
+        """A button on each saved song, in admin: under Songs and in Played and removed. guests=True puts
+        it on the songs guests can pick on their phones too. run(song, guest) is called in the helper with
+        song = {"id", "title", "artist"} and guest = {"name", "id"}, or None when the host pressed it. It returns a line
+        to show whoever pressed, or raises opensing.Problem. opensing.update_song can change the song's names."""
+        self._song_button = {"label": str(label)[:20], "run": run, "guests": bool(guests)}
+
+    def update_song(self, id, title, artist=""):
+        """Changes a saved song's title and artist. OpenSing cleans them as it does a made song's, and the pages and the
+        queue show them at once. Raises opensing.Problem for a song that isn't saved or an empty title.
+        From the helper, once it is ready."""
+        if not isinstance(title, str) or not title.strip():
+            raise Problem("A song needs a title.")
+        if not SONG_ID.fullmatch(str(id)):
+            raise Problem("There's no saved song with that id.")
+        if TRY:  # nothing to save it in: what would be saved is printed
+            return outbox and outbox({"type": "note", "text": f"update_song({id!r}, {title!r}, {artist if isinstance(artist, str) else ''!r})"})
+        import requests
+        artist = artist if isinstance(artist, str) else ""  # as the server takes it
+        r = requests.post(f"{self.server}/api/songs/{id}", json={"title": title, "artist": artist}, headers=self.auth, timeout=30)
+        if r.status_code in (400, 404):  # the server's cleaning left no title, or there's no such song
+            raise Problem("A song needs a title." if r.status_code == 400 else "There's no saved song with that id.")
+        r.raise_for_status()
 
     def host_card(self, title, note="", fields=(), actions=()):
         """A card for the host to use during the party, on the Live tab, and so also in admin on their phone.
@@ -736,7 +762,7 @@ def load_folder(folder, off=(), only=None):
         addon._steps = {}
         addon._makers, addon._cards, addon._looks, addon._guest, addon._request, addon._colours, addon._queue = [], [], [], None, [], [], None
         addon._styles, addon._lists = [], []
-        addon._host_button, addon._host_card, addon._now = None, None, None
+        addon._host_button, addon._host_card, addon._now, addon._song_button = None, None, None, None
         addon._switch, addon._now_on = None, None
         addon._drivers = []
         logging.warning("The %s add-on didn't load: %s", name, e)
@@ -1051,6 +1077,26 @@ def now_run(name, entry, guest, choice):
         return False, "That didn't work."
 
 
+def song_buttons():
+    return [{"id": name, "label": a._song_button["label"], "guests": a._song_button["guests"]} for name, a in loaded.items() if a._song_button]
+
+
+def song_run(name, song, guest):
+    """Someone pressed an add-on's button on a saved song: the host (guest None) or a guest, if it lets them."""
+    addon = loaded.get(name)
+    if not addon or not addon._song_button or (guest is not None and not addon._song_button["guests"]):
+        return False, "That isn't there any more."
+    try:
+        return True, str(addon._song_button["run"](song, guest) or "Done.")[:300]
+    except Problem as e:
+        return False, str(e)[:300]
+    except Exception as e:
+        logging.warning("%s: a press on a saved song failed: %s", addon.title, e)
+        if TRY:
+            faulted.append(f"it failed: {e!r}")
+        return False, "That didn't work."
+
+
 def queue_buttons():
     return [{"id": name, "label": a._queue["label"]} for name, a in loaded.items() if a._queue]
 
@@ -1242,6 +1288,7 @@ def adds(a):
         + ([f"the colours {', '.join(c['name'] for c in a._colours)}"] if a._colours else []) \
         + ([f"a {a._queue['label']} button on each song in the queue, on the guests' phones"] if a._queue else []) \
         + ([f"a {a._host_button['label']} button for you on each song in the queue"] if a._host_button else []) \
+        + ([f"a {a._song_button['label']} button on each saved song" + (", for you and the guests" if a._song_button["guests"] else ", for you")] if a._song_button else []) \
         + ([f"{a._now['title'] or 'buttons'} on the song being sung, on the guests' phones ({', '.join(a._now['labels'])})"] if a._now else []) \
         + ([f"{a._host_card['title']}, a card for you on the Live tab"] if a._host_card else []) + [f"the effect {e['label']} (in the Sound tab, " + ("under Whole mix)" if e["mix"] else "under each microphone's Effects)") for e in a._effects] \
         + ([f"the preset{'s' if len(a._presets) > 1 else ''} {', '.join(a._presets)} (in the Sound tab's preset list)" if len(a._presets) <= 3
@@ -1270,7 +1317,7 @@ def hello_parts():
     then every card's title, note and error are cut short, and last whole cards are left out from the end, with one
     entry ("-left-out", never an add-on's name) saying how many."""
     said = {"search": "on" if sources() else "", "stores": stores(), "makers": maker_list(), "now": now_buttons(),
-            "guest": guest_cards(), "queue": queue_buttons(), "hostButtons": host_buttons(), "host": host_cards(),
+            "guest": guest_cards(), "queue": queue_buttons(), "hostButtons": host_buttons(), "songButtons": song_buttons(), "host": host_cards(),
             "request": request_fields(), "colours": colours(), "addons": report()}
     cards, fits = said["addons"], lambda: len(json.dumps(said)) <= HELLO_ROOM
     total = len(cards)
@@ -1593,7 +1640,8 @@ def try_out(folder, what=None, arg=None, again=False, out=None):
                                   else f"join_address: {m['url']} (shown as {m['shown'] or 'the address'})" if m["type"] == "join" else str(m))
     words = [arg] if isinstance(arg, str) else list(arg or [])
     who = {"name": "A guest", "id": "g1"}
-    for w in [w for w in words if w.startswith(("as=", "id="))]:  # try it as another guest:  as=Bob  (id=... for a namesake)
+    named = [w for w in words if w.startswith(("as=", "id="))]
+    for w in named:  # try it as another guest:  as=Bob  (id=... for a namesake)
         who = {"name": w[3:], "id": "g-" + w[3:].lower()} if w.startswith("as=") else {**who, "id": w[3:]}
         words.remove(w)
     arg, text = words, " ".join(words)
@@ -1615,7 +1663,7 @@ def try_out(folder, what=None, arg=None, again=False, out=None):
         out.append("Try: " + ", ".join((["search <text>", "get <id>"] if addon._source else []) + (["find <text>", "fetch <id>"] if addon._store else [])
                                         + (["guest", "guest <action> field=value [as=Name]"] if addon._guest else []) + (["host", "host <action> field=value"] if addon._host_card else []) \
             + (["now <choice> [singer=Name] [qid=2] [as=Name]"] if addon._now else []) + (["queue [singer=Name] [qid=2] [as=Name]"] if addon._queue else []) \
-            + (["host-button [singer=Name] [qid=2]"] if addon._host_button else []) + [f"event {e} [singer=Name] " + ("[songs=3]" if e == "queue_changed" else "[qid=2]") for e in addon._handlers] + (["look"] if addon._looks else []) + (["make <audio file>"] if addon._makers else []) + (["read <file>"] if addon._formats else []) + (["lyrics <audio file>"] if addon._lyrics else []) + (["separate <audio file>"] if addon._steps else []) + (["effect"] if addon._effects else []) + (["card"] + [f"{a} [field=value ...]" for a in actions] if addon._card else [])))
+            + (["host-button [singer=Name] [qid=2]"] if addon._host_button else []) + (["song-button [title=Name] [artist=Name] [as=Name]"] if addon._song_button else []) + [f"event {e} [singer=Name] " + ("[songs=3]" if e == "queue_changed" else "[qid=2]") for e in addon._handlers] + (["look"] if addon._looks else []) + (["make <audio file>"] if addon._makers else []) + (["read <file>"] if addon._formats else []) + (["lyrics <audio file>"] if addon._lyrics else []) + (["separate <audio file>"] if addon._steps else []) + (["effect"] if addon._effects else []) + (["card"] + [f"{a} [field=value ...]" for a in actions] if addon._card else [])))
     elif what in ("search", "find"):
         have = addon._source if what == "search" else addon._store
         if not have:
@@ -1665,6 +1713,12 @@ def try_out(folder, what=None, arg=None, again=False, out=None):
                 show(got)
                 faults = faults_in_song(got, tmp)
                 out.append("It wrote: " + ", ".join(sorted(f"{p.name} ({p.stat().st_size} bytes)" for p in tmp.iterdir())))
+    elif what == "song-button":  # a press on a saved song: the host's, or a guest's with as=Name
+        if not addon._song_button:
+            return ["This add-on has no button on saved songs"], False
+        song = {"id": "AAAAAAAAAAA", "title": "A Song", "artist": "An Artist", **values_from([w for w in words if "=" in w])}
+        ok, said = song_run(addon.name, song, who if named else None)  # without as=, the host pressed it
+        out.append(("It answered: " if ok else "It refused, in its own words: ") + said)
     elif what in ("now", "queue", "host-button"):  # a press on a song: singer=Bob changes whose song it is
         part, runner = {"now": (addon._now, lambda: now_run(addon.name, entry, who, words[0] if words else "")),
                         "queue": (addon._queue, lambda: queue_run(addon.name, entry, who)),
@@ -2529,6 +2583,46 @@ def check():
         card["actions"] = kept
         assert host_run("quiz", "go", {"say": "Bar is open"}, None) == (True, "Everyone can see it.") and host_run("quiz", "go", {}, None) == (False, "Say what.")
         assert [(m["where"], m["text"]) for m in sent] == [("guests", "Bar is open"), ("tv", "Bar is open"), ("host", "Announced.")]
+        # A button on each saved song, for the host and the guests if it says so; and changing a song's names, which
+        # the server cleans (test/party.check.mjs).
+        (tmp / "addons" / "fixer").mkdir()
+        (tmp / "addons" / "fixer" / "addon.json").write_text('{"name": "fixer", "title": "Fixer", "api": 1}')
+        (tmp / "addons" / "fixer" / "addon.py").write_text(
+            "def setup(o):\n"
+            "    def fix(song, guest):\n"
+            "        o.update_song(song['id'], song['title'].upper(), song['artist'])\n"
+            "        return 'Fixed for ' + guest['name'] if guest else 'Fixed'\n"
+            "    o.song_button('Fix', fix)\n")
+        assert "a Fix button on each saved song, for you" in try_out(tmp / "addons" / "fixer")[0][0]
+        assert try_out(tmp / "addons" / "fixer", "song-button", ["title=abc"])[0] == ["update_song('AAAAAAAAAAA', 'ABC', 'An Artist')", "It answered: Fixed", "That has the right shape."]
+        assert try_out(tmp / "addons" / "fixer", "song-button", ["as=Ann"])[0][0] == "It refused, in its own words: That isn't there any more."
+        assert song_buttons() == [{"id": "fixer", "label": "Fix", "guests": False}] and hello_parts()["songButtons"] == song_buttons()
+        global TRY
+        was_trying, posted, fixer = TRY, [], loaded["fixer"]
+        reply = lambda url, json, headers, timeout: posted.append((url, json)) or types.SimpleNamespace(status_code=404 if "BBBBBBBBBBB" in url else 204, raise_for_status=lambda: None)
+        real, sys.modules["requests"], TRY, fixer.server = sys.modules.get("requests"), types.SimpleNamespace(post=reply), False, "http://s"
+        try:
+            song, ann = {"id": "AAAAAAAAAAA", "title": "abc", "artist": "A"}, {"name": "Ann", "id": "g1"}
+            assert song_run("fixer", song, None) == (True, "Fixed") and song_run("fixer", song, ann) == (False, "That isn't there any more.")  # not for guests
+            fixer._song_button["guests"] = True
+            assert song_run("fixer", song, ann) == (True, "Fixed for Ann") and song_buttons()[0]["guests"] is True
+            assert posted == [("http://s/api/songs/AAAAAAAAAAA", {"title": "ABC", "artist": "A"})] * 2
+            fixer.update_song("AAAAAAAAAAA", "T", 7)
+            assert posted.pop() == ("http://s/api/songs/AAAAAAAAAAA", {"title": "T", "artist": ""})  # as the server takes an artist that isn't text
+            for args, said in ((("BBBBBBBBBBB", "T"), "There's no saved song with that id."), (("AAAAAAAAAAA", " \n "), "A song needs a title."),
+                               (("AAAAAAAAAAA", None), "A song needs a title."), (("../x", "T"), "There's no saved song with that id.")):
+                try:
+                    fixer.update_song(*args)
+                    raise AssertionError(args)
+                except Problem as e:
+                    assert str(e) == said, (args, e)
+            assert len(posted) == 3  # only the unknown id reached the server
+        finally:
+            TRY = was_trying
+            if real:
+                sys.modules["requests"] = real
+            else:
+                del sys.modules["requests"]
         outbox = None
         # A new add-on from the template, with every part, loads, and each part answers in the right shape.
         import addon_template

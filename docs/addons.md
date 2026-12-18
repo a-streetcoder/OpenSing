@@ -517,6 +517,22 @@ def run(entry):      # {"qid", "song", "title", "artist", "singer"}
 
 In admin, each song in the queue gets the button, next to the host's own. What `run` returns is shown to the host.
 
+### A button on each saved song
+
+```python
+opensing.song_button("Peel", peel)              # guests=True puts it on the guests' phones too
+def peel(song, guest):     # song: {"id", "title", "artist"}; guest: {"name", "id"}, or None when the host pressed it
+    opensing.update_song(song["id"], song["title"].replace(" (Official Video)", ""), song["artist"])
+    return "Peeled."
+```
+
+In admin, each saved song gets the button: under Songs and in Played and removed. With `guests=True`,
+the songs guests can pick on their phones get it too. What `run` returns is shown to whoever pressed it.
+
+`opensing.update_song(id, title, artist)` changes a saved song's names. OpenSing cleans them as it does a made song's
+(spaces, length), and the pages and the queue show them at once. It raises `opensing.Problem` for a song that isn't
+saved or an empty title. From the helper, once it is ready; under `try` it prints what it would save.
+
 ### A card for the host, on the Live tab
 
 ```python
@@ -818,6 +834,7 @@ add-on uses whichever it needs. OpenSing draws what goes there, in its own look 
 | | The colours to choose from | [More colours](#more-colours) | Built |
 | | Each song in the queue | [A button](#a-button-on-each-song-in-the-queue): a vote, a cheer | Built |
 | | Each song in the queue | [A label](#a-label-on-a-song-in-the-queue): "3 votes" | Built |
+| | Each saved song | [A button](#a-button-on-each-saved-song), if the add-on lets guests have it | Built |
 | | A tab of its own, More | [A card](#something-more-for-guests-to-do): anything else to do, and [words it keeps there](#words-for-everybody) | Built |
 | | The top of the page | [A line for everybody](#words-for-everybody) | Built |
 | | The song lists | A list of songs | Later |
@@ -828,7 +845,7 @@ add-on uses whichever it needs. OpenSing draws what goes there, in its own look 
 | | The Sound tab, the whole mix | [An effect on the whole mix](#an-effect-on-the-whole-mix), picked from a list | Built |
 | | Each song in the queue | [A button for the host](#a-button-for-the-host-on-each-song) | Built |
 | | The Live tab, and admin on a phone | [A card for the host](#a-card-for-the-host-on-the-live-tab) to use during the party | Built |
-| | Each song in Songs | A button | Later |
+| | Each saved song: Songs, and Played and removed | [A button](#a-button-on-each-saved-song) | Built |
 | The TV | The whole page but the join code | [A look](#a-look-for-the-tv) | Built |
 | | The join address and its QR code | [Another way in](#another-way-in-for-guests), written as the add-on likes | Built |
 | | Colours of the singers | [More colours](#more-colours) | Built |

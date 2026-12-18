@@ -341,7 +341,9 @@ class Helper:
 
     async def guest(self, m):
         who = {"name": str(m.get("name") or ""), "id": str(m.get("id") or "")}
-        if m.get("now"):  # a choice on the song being sung
+        if m.get("song"):  # a button on a saved song: the host's, or a guest's
+            ok, text = await asyncio.to_thread(addons.song_run, str(m.get("addon")), m["song"], None if m.get("host") else who)
+        elif m.get("now"):  # a choice on the song being sung
             ok, text = await asyncio.to_thread(addons.now_run, str(m.get("addon")), m.get("entry") or {}, who, str(m.get("choice")))
         elif m.get("host"):  # the host's own press: a button on a song, or on an add-on's card on the Live tab
             ok, text = await asyncio.to_thread(addons.host_run, str(m.get("addon")), str(m.get("action")), m.get("values") or {}, m.get("entry"))
@@ -349,7 +351,7 @@ class Helper:
             ok, text = await asyncio.to_thread(addons.queue_run, str(m.get("addon")), m["entry"], who)
         else:  # a button on an add-on's card
             ok, text = await asyncio.to_thread(addons.guest_run, str(m.get("addon")), str(m.get("action")), m.get("values") or {}, who)
-        await self.send({"type": "guestDone", "rid": m["rid"], "addon": m.get("addon"), "ok": ok, "text": text, "toast": bool(m.get("entry") or m.get("host") or m.get("now"))})
+        await self.send({"type": "guestDone", "rid": m["rid"], "addon": m.get("addon"), "ok": ok, "text": text, "toast": bool(m.get("entry") or m.get("host") or m.get("now") or m.get("song"))})
 
     async def files(self, m):
         """Admin's Add song, as the host types: songs in the music folder, found by their tags."""
