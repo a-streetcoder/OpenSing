@@ -360,6 +360,9 @@ class Helper:
 
     async def files(self, m):
         """Admin's Add song, as the host types: songs in the music folder, found by their tags."""
+        if m.get("browse"):  # or, with nothing typed, a page of one add-on's store
+            items, more, error = await asyncio.to_thread(addons.browse, str(m["browse"]), int(m.get("page") or 0))
+            return await self.send({"type": "files", "rid": m["rid"], "browse": m["browse"], "page": m.get("page"), "items": items, "more": more, "error": error})
         try:
             items = await asyncio.to_thread(library.search, str(m["folder"]), str(m["q"]))
             # Then what add-ons' stores have, without the songs this computer has already.

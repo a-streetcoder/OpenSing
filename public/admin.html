@@ -1505,6 +1505,16 @@ function resultRow(s) {
 
 // Saved songs and the music folder show as you type. The external search only runs when asked.
 let fileHits = [], fileQ = '', fileGone = [], filesTimer, folderReach;
+// With nothing typed, an add-on's store can be looked through a page at a time: which one and page, and what came.
+let browsing = null, browsed = null;
+const browseStore = (id, page) => { browsing = { id, page }; browsed = null; send({ type: 'files', browse: id, page }); showFiles(); };
+function browseRow(x) { // a song, or the line on top: which store and page, Previous and Next
+  if (!x.nav) return resultRow(x);
+  const prev = button('Previous', () => browseStore(x.id, x.page - 1)), next = button('Next', () => browseStore(x.id, x.page + 1));
+  prev.disabled = !x.page;
+  next.disabled = !x.more;
+  return line({ title: `${x.title}, page ${x.page + 1}`, detail: x.words, bad: x.bad, acts: [prev, next, button('Close', () => { browsing = browsed = null; showFiles(); })] });
+}
 function showFiles() {
   const q = $('q').value.trim();
   $('filesGone').hidden = true;
@@ -1516,7 +1526,16 @@ function showFiles() {
   // With no music folder, this part is what the add-ons keep.
   $('filesTitle').textContent = state.set.folder ? 'In your music folder' : 'Kept by your add-ons';
   if (!state.helper) return fill('files', [], resultRow, 'The helper is off, so this can’t be searched.');
-  if (q.length < 2) return fill('files', [], resultRow, state.set.folder ? 'Type to search your music folder.' : 'Type to search.');
+  const stores = state.machine?.browse ?? [];
+  const store = browsing && stores.find((b) => b.id === browsing.id);
+  if (browsing && !store) browsing = browsed = null; // its add-on has gone
+  if (!q && store) {
+    const words = browsed ? browsed.error || (browsed.items.length ? '' : 'No songs on this page.') : 'Loading…';
+    return fill('files', [{ nav: true, ...browsing, title: store.title, more: !!browsed?.more, words, bad: !!browsed?.error }, ...(browsed?.items ?? [])], browseRow);
+  }
+  // With nothing typed, each store that can be browsed has a button.
+  if (q.length < 2) return fill('files', q ? [] : stores, (b) => line({ title: `Browse ${b.title}`, detail: 'Its songs, a page at a time.', acts: [button('Browse', () => browseStore(b.id, 0), `Browse ${b.title}`)] }),
+    state.set.folder ? 'Type to search your music folder.' : 'Type to search.');
   if (fileQ !== q) return; // still waiting for the helper
   fill('files', fileHits ?? [], resultRow, fileHits ? (state.set.folder ? 'No songs in your music folder match.' : 'No songs match.') : 'Your music folder can’t be found on this computer. Choose it again in Settings.');
   // Some folders there and some not (an unplugged drive, say): the songs found, and which folders can't be.
@@ -1543,6 +1562,7 @@ function showHits() {
 }
 
 function type() { // the search has changed, so the external results no longer match it
+  browsing = browsed = null; // and browsing a store stops: cleared again, the box shows the Browse buttons afresh
   askFiles();
   $('found').hidden = true;
   $('results').replaceChildren();
@@ -2262,6 +2282,10 @@ function receive(m) {
   else if (m.type === 'extra') say(m.text); // an add-on's answer to a button the host pressed
   else if (m.type === 'added') {
     say(`${m.title} is in the queue for ${m.name}.`);
+  } else if (m.type === 'files' && m.browse) {
+    if (browsing?.id !== m.browse || browsing.page !== m.page) return; // the host moved on since
+    browsed = m;
+    if ($('find').open) showHits();
   } else if (m.type === 'files') {
     fileQ = m.q;
     fileHits = m.items;

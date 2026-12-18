@@ -14,7 +14,7 @@ are switched off and which folders are loaded straight from disk while someone b
 add-on as it starts and calls its setup(opensing) once. There the add-on says what it offers:
 
     opensing.source(search, get, details=None)   somewhere songs come from
-    opensing.store(find, fetch)                  somewhere finished songs are kept
+    opensing.store(find, fetch, browse=None)     somewhere finished songs are kept, and browsed a page at a time
     opensing.format(extensions, read, name)      a kind of file in the music folder that OpenSing can then play
     opensing.lyrics(find)                        somewhere a song's words come from, when one is made
     opensing.finish(function)                    a last step when a song is made, before it is saved
@@ -289,14 +289,18 @@ class Addon:
         details(id) returns those details alone: what make.py reads to find the song's lyrics."""
         self._source = {"search": self._timed("search", search), "get": self._timed("get", get), "details": self._timed("details", details)}
 
-    def store(self, find, fetch, original=None):
+    def store(self, find, fetch, original=None, browse=None):
         """Somewhere finished songs are kept. find(text) returns songs it has that this computer may not:
         {"id", "title", "artist", "duration", "kind"}, kind being audio, cdg or video.
         fetch(id, folder, progress) writes one song's finished files into folder and returns
         {"title", "artist", "duration", "lyrics", "stats", "files": [their names]}, or None if it hasn't got it.
         original(id, folder), if the store keeps original recordings: writes that song's into folder and returns its
-        path, or None. It is asked when the host presses Make again on a song whose original isn't on this computer."""
-        self._store = {"find": self._timed("find", find), "fetch": self._timed("fetch", fetch), "original": self._timed("original", original)}
+        path, or None. It is asked when the host presses Make again on a song whose original isn't on this computer.
+        browse(page), optional, lists everything it has a page at a time (page 0 first), for Add a song with nothing
+        typed: {"items": songs as find returns them, "more": True if there's another page}, or a plain list for the last.
+        At most 50 of a page are shown."""
+        self._store = {"find": self._timed("find", find), "fetch": self._timed("fetch", fetch), "original": self._timed("original", original),
+                       "browse": self._timed("browse", browse)}
 
     def format(self, extensions, read, name, about=None):
         """A kind of file in the host's music folder. extensions: [".xyz"]. name: what to call it in the list.
@@ -993,6 +997,40 @@ def find(query):
     return items
 
 
+BROWSE_PAGE = 50  # songs of a store's page shown, at most
+BROWSE_ROOM = 30_000  # characters of a page's songs as sent, inside the 32,000 a message to the party may have
+
+
+def browsable():
+    """The stores that can be browsed a page at a time, for Add a song: [{"id": the add-on's name, "title"}]."""
+    return [{"id": a.name, "title": a.title} for a in loaded.values() if a._store and a._store.get("browse")]
+
+
+def browse(name, page):
+    """A page of one add-on's store: (its songs, whether there's another page, words for the host if it failed).
+    A song without an id OpenSing can use, or a title, is left out; names are cut to what the party keeps. A page too
+    long to send loses songs from its end and says there's more: those songs are skipped, as Next asks for the next page."""
+    a = loaded.get(name)
+    if not (a and a._store and a._store.get("browse")):
+        return [], False, "That store isn't there any more."
+    try:
+        got = a._store["browse"](page)
+    except Problem as e:
+        return [], False, str(e)[:200]
+    except Exception as e:
+        logging.warning("%s: its browse failed: %s", a.title, e)
+        return [], False, f"{a.title} can't show its songs right now. Try again soon."
+    items, more = (got.get("items"), got.get("more") is True) if isinstance(got, dict) else (got, False)
+    items = [{"id": x["id"], "title": x["title"].strip()[:150], "artist": str(x.get("artist") or "").strip()[:100],
+              "duration": x.get("duration") if isinstance(x.get("duration"), (int, float)) else 0, "kind": str(x.get("kind") or "audio")[:30]}
+             for x in items if isinstance(x, dict) and isinstance(x.get("id"), str) and SONG_ID.fullmatch(x["id"])
+             and isinstance(x.get("title"), str) and x["title"].strip()][:BROWSE_PAGE] if isinstance(items, list) else []
+    while len(json.dumps(items)) > BROWSE_ROOM:  # as the helper sends it: json.dumps, so other scripts count six times
+        items.pop()
+        more = True
+    return items, more, ""
+
+
 def fetch(song, folder, progress):
     """The first store that has this song supplies its files. None if no store has it."""
     for a in loaded.values():
@@ -1484,7 +1522,7 @@ def hello_parts():
     longest lists of what an add-on adds are left off its card (but not how many of a pack's lists were left out),
     then every card's title, note and error are cut short, and last whole cards are left out from the end, with one
     entry ("-left-out", never an add-on's name) saying how many."""
-    said = {"search": "on" if sources() else "", "stores": stores(), "makers": maker_list(), "now": now_buttons(),
+    said = {"search": "on" if sources() else "", "stores": stores(), "browse": browsable(), "makers": maker_list(), "now": now_buttons(),
             "guest": guest_cards(), "queue": queue_buttons(), "hostButtons": host_buttons(), "songButtons": song_buttons(), "host": host_cards(),
             "request": request_fields(), "gates": gates(), "colours": colours(), "addons": report()}
     cards, fits = said["addons"], lambda: len(json.dumps(said)) <= HELLO_ROOM
@@ -1828,7 +1866,7 @@ def try_out(folder, what=None, arg=None, again=False, out=None):
             + adds(addon)[bool(addon._source) + bool(addon._store):] + [f"a handler for {e}" for e in addon._handlers]) or "nothing yet"))
         for m in maker_list():  # whether each maker can be used now, as admin would be told
             out.append(f"The maker {m['label']} says it is ready." if m["ready"] else f"The maker {m['label']} says it isn't ready: {m['why']}")
-        out.append("Try: " + ", ".join((["search <text>", "get <id>"] if addon._source else []) + (["find <text>", "fetch <id>"] if addon._store else [])
+        out.append("Try: " + ", ".join((["search <text>", "get <id>"] if addon._source else []) + (["find <text>", "fetch <id>"] if addon._store else []) + (["browse [page]"] if addon._store and addon._store.get("browse") else [])
                                         + (["guest", "guest <action> field=value [as=Name]"] if addon._guest else []) + (["host", "host <action> field=value"] if addon._host_card else []) \
             + (["now <choice> [singer=Name] [qid=2] [as=Name]"] if addon._now else []) + (["queue [singer=Name] [qid=2] [as=Name]"] if addon._queue else []) \
             + (["host-button [singer=Name] [qid=2]"] if addon._host_button else []) + (["gate title=Name singer=Name [queue=Title,Title] [sung=Title,Title]"] if addon._gate else []) + (["song-button [title=Name] [artist=Name] [as=Name]"] if addon._song_button else []) + (["move qid=2 to=0 [ask]"] if "move_answered" in addon._handlers else []) + [f"event {e} [singer=Name] " + ("[songs=3]" if e == "queue_changed" else "[qid=2]") for e in addon._handlers] + (["look"] if addon._looks else []) + (["make <audio file>"] if addon._makers else []) + (["read <file>"] if addon._formats else []) + (["lyrics <audio file>"] if addon._lyrics else []) + (["separate <audio file>"] if addon._steps else []) + (["effect"] if addon._effects else []) + (["card"] + [f"{a} [field=value ...]" for a in actions] if addon._card else [])))
@@ -1839,6 +1877,15 @@ def try_out(folder, what=None, arg=None, again=False, out=None):
         found = have[what](text)
         show(found)
         faults = faults_in_songs(found["items"] if what == "search" and isinstance(found, dict) and "items" in found else found, kinds=what == "find")
+    elif what == "browse":
+        if not (addon._store and addon._store.get("browse")):
+            return ["This add-on's store can't be browsed, so there's no browse"], False
+        found = addon._store["browse"](int(text) if text.isdigit() else 0)
+        show(found)
+        items = found.get("items") if isinstance(found, dict) else found
+        faults = faults_in_songs(items, kinds=True) + ([] if not isinstance(found, dict) or isinstance(found.get("more", False), bool) else ["\"more\" must be True or False"])
+        if isinstance(items, list) and len(items) > BROWSE_PAGE:
+            out.append(f"Note: only the first {BROWSE_PAGE} songs of a page are shown")
     elif what in ("get", "fetch"):
         have = addon._source if what == "get" else addon._store
         if not have:
@@ -2134,6 +2181,30 @@ def check():
         (tmp / "song").mkdir()
         got = fetch("hello-addon", tmp / "song", lambda text: None)
         assert got["files"] == ["backing.m4a", "lead.m4a", "lyrics.json"] and faults_in_song(got, tmp / "song") == [], "the example's song is a whole song"
+        # A store browsed a page at a time: pages and "more", at most 50 shown, a plain list for the last page, a bad
+        # song left out, a failure in its own words or in OpenSing's.
+        crate = loaded["crate"] = Addon(tmp, {"name": "crate", "title": "Crate"})
+        crated = [{"id": f"crate{n:06d}", "title": f"Song {n}", "artist": "", "duration": 1, "kind": "audio"} for n in range(60)]
+
+        def pages(page):
+            if page > 2:
+                raise Problem("The crate is locked") if page == 3 else RuntimeError("down")
+            if page == 2:
+                return [crated[0], {"id": "short", "title": "x"}, "junk", {"id": "crate000001"}, {"id": "crate000002", "title": " 	 "}]
+            return {"items": crated[page * 55:page * 55 + 55], "more": page == 0}
+        crate.store(lambda q: [], lambda s, f, p: None, browse=pages)
+        assert browsable() == [{"id": "hello", "title": "Hello"}, {"id": "crate", "title": "Crate"}] and hello_parts()["browse"] == browsable()
+        assert browse("hello", 0) == ([find("hello")[0]], False, "") and browse("hello", 1) == ([], False, ""), "the example's one song"
+        assert browse("crate", 0) == (crated[:50], True, "") and browse("crate", 1) == (crated[55:], False, "")
+        assert browse("crate", 2) == ([crated[0]], False, ""), "a plain list is the last page, without its bad songs"
+        assert browse("crate", 3) == ([], False, "The crate is locked") and browse("crate", 4) == ([], False, "Crate can't show its songs right now. Try again soon.")
+        # A page too long to send: names cut as the party keeps them, then songs dropped from its end, with more pages.
+        crated[:] = [{"id": f"crate{n:06d}", "title": "🍌" * 200, "artist": "é" * 200, "duration": 1, "kind": "audio", "junk": "x" * 9000} for n in range(50)]
+        long, more, _ = browse("crate", 0)
+        assert 0 < len(long) < 50 and more and len(json.dumps(long)) <= BROWSE_ROOM and long[0] == {
+            "id": "crate000000", "title": "🍌" * 150, "artist": "é" * 100, "duration": 1, "kind": "audio"}, (len(long), long[0])
+        assert browse("gone", 0)[2] == "That store isn't there any more." and browse("nameless", 0)[2], "an add-on without a store to browse"
+        del loaded["crate"]
         said = report()["hello"]
         assert said["title"] == "Hello" and said["fields"][0]["name"] == "greeting" and said["actions"][0] == {"name": "save", "label": "Save", "primary": True}
         assert said["status"]["text"].startswith("It says: Hello.") and "run" not in json.dumps(report())
@@ -2258,7 +2329,8 @@ def check():
         emit("song_made", {"id": "AAAAAAAAAAA", "title": "A", "artist": "B", "duration": 1, "lyrics": "none"})
         assert hello.server == "http://127.0.0.1:1" and hello.settings.get("made") == 1
         # Trying an add-on from its folder says what's right and what's wrong with its answers.
-        for args, right, has in [((example,), True, "It offers: a store, a card, a handler for song_made"), ((example, "find", "hello"), True, "right shape"),
+        for args, right, has in [((example,), True, "It offers: a store, a card, a handler for song_made"), ((example, "find", "hello"), True, "right shape"), ((example, "browse"), True, "right shape"),
+                                 ((example, "browse", "1"), True, "right shape"), ((tmp / "addons" / "sloppy", "browse"), False, "can't be browsed"),
                                  ((example, "fetch", "hello-addon"), True, "It wrote: backing.m4a"), ((example, "fetch", "AAAAAAAAAAA"), True, "OpenSing would make it"),
                                  ((example, "save", '{"greeting": ""}'), True, "Type a greeting first."), ((example, "search", "x"), False, "no source"),
                                  ((example, "save", ["greeting=Ciao bella"]), True, "Saved."), ((example, "save", "{greeting: x}"), False, "field=value"),
@@ -3009,7 +3081,7 @@ def check():
         assert addon_template.write(tmp / "My New One", list(addon_template.PARTS))[1] and not addon_template.write(tmp / "x", ["nonsense"])[1]
         fresh = tmp / "My New One"
         assert "Fuzz" in try_out(fresh)[0][0] and json.loads((fresh / "addon.json").read_text())["name"] == "my-new-one"
-        for args in (("search", "x"), ("find", "x"), ("fetch", "AAAAAAAAAAA"), ("lyrics", "a.mp3"), ("card",), ("save", ["note=hi"])):
+        for args in (("search", "x"), ("find", "x"), ("browse",), ("fetch", "AAAAAAAAAAA"), ("lyrics", "a.mp3"), ("card",), ("save", ["note=hi"])):
             assert try_out(fresh, *args)[1], args
         try:
             import numpy

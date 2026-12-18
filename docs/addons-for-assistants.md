@@ -157,11 +157,12 @@ def details(song_id):        # optional; -> {"title", "artist", "album", "durati
 OpenSing then removes the vocals from that audio and finds and times the lyrics. Only the first source loaded is used.
 `search` gets what the person typed, at least 2 characters, when they press the search button.
 
-### `opensing.store(find, fetch, original=None)`: somewhere finished songs are kept
+### `opensing.store(find, fetch, original=None, browse=None)`: somewhere finished songs are kept
 
 ```python
 def find(text):                       # -> [{"id", "title", "artist", "duration", "kind"}]   kind: "audio", "cdg" or "video"
 def fetch(song_id, folder, progress): # write the song's files into folder; -> the dict below, or None if this store hasn't got it
+def browse(page):                     # optional; page 0, 1, ... -> {"items": songs as find's, "more": True if there's another page}, or a plain list for the last page
 ```
 
 `fetch` returns `{"title", "artist", "duration", "lyrics", "stats", "files"}`. `files` is the list of names it wrote.
@@ -176,6 +177,11 @@ About `find`:
 - You may return songs this computer already has: OpenSing leaves those out itself.
 - `kind` is `"cdg"` for a song whose `lyrics` word is `cdg`, `"video"` for `video`, and `"audio"` for everything else.
 - Several stores can be installed at once. All are searched, and for `fetch` the first that has the song supplies it.
+- `browse(page)` (since 0.2.7) is asked when someone presses Browse in Add a song with nothing typed (admin, the
+  host's phone, guests' phones): one store's songs a page at a time, Previous and Next. Page size is yours; at most 50
+  of a page are shown (fewer if their names add up to more than about 30,000 characters: the end of the page is cut), songs without a valid `id` or a non-blank `title` are dropped, and songs this computer has stay in (shown
+  as ready). Order is yours too: alphabetical is what people expect. An exception shows a short line; an
+  `opensing.Problem` shows its text. Test it with `python helper/addons.py try <folder> browse 1`.
 - `original(song_id, folder)`, if you keep original recordings: write that song's into `folder` and return its path,
   or `None`. It is asked when the host presses Make again on a song whose original isn't on this computer.
 - A song's `stats` may carry `"maker"`, the generation of song making that made it. Pass a song's `stats` on

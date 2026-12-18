@@ -114,7 +114,7 @@ try {
   await new Promise((r) => { helper.onopen = r; });
   const helperHello = { type: 'hello', role: 'helper', key: KEY, busy: null, search: 'on',
     request: [{ name: 'extras.note', label: 'A note for the host', placeholder: 'Anything to say?' }], colours: [{ name: 'Hot pink', c: '#ff4fa3', deep: '#3a0a22', pale: '#ffe6f2' }],
-    queue: [{ id: 'hello', label: 'Vote' }], hostButtons: [{ id: 'hello', label: 'Star' }], songButtons: [{ id: 'hello', label: 'Peel', guests: true }], gates: ['hello'],
+    queue: [{ id: 'hello', label: 'Vote' }], browse: [{ id: 'hello', title: 'Hello' }], hostButtons: [{ id: 'hello', label: 'Star' }], songButtons: [{ id: 'hello', label: 'Peel', guests: true }], gates: ['hello'],
     host: [{ id: 'hello', title: 'Announce', note: 'Tell everyone something.', fields: [{ name: 'say', label: 'What to say' }], actions: [{ name: 'go', label: 'Announce', primary: true }] },
       ...['two', 'three', 'four'].map((id) => ({ id, title: `Card ${id}`, note: 'Another add-on’s card, to crowd the page.', fields: [{ name: 'a', label: 'A' }], actions: [{ name: 'on', label: 'Switch on', primary: true, ...(id === 'two' && { switch: 'on' }) }, { name: 'off', label: 'Switch off', ...(id === 'two' && { switch: 'off' }) }] }))],
     guest: [{ id: 'vote', title: 'Cheer', note: 'Cheer for whoever is singing.', fields: [{ name: 'for', label: 'Who for', placeholder: 'A name' }], actions: [{ name: 'cheer', label: 'Cheer', primary: true }] },
@@ -132,7 +132,9 @@ try {
   // Its answers, on whichever connection asked: a helper that starts again has a new one.
   const answers = (ws) => (e) => {
     const m = JSON.parse(e.data);
-    if (m.type === 'files') ws.send(JSON.stringify({ type: 'files', rid: m.rid, q: m.q, items: m.q === 'zombie' ? [{ id: 'fAbCdEfGhIj', title: 'Zombie', artist: 'The Cranberries', duration: 306 }] : m.q === 'the' ? SITE_SONGS : [] }));
+    // Its store, browsed: two pages, the second with a saved song.
+    if (m.type === 'files' && m.browse) ws.send(JSON.stringify({ type: 'files', rid: m.rid, browse: m.browse, page: m.page, items: m.page ? [respect] : SITE_SONGS, more: !m.page }));
+    else if (m.type === 'files') ws.send(JSON.stringify({ type: 'files', rid: m.rid, q: m.q, items: m.q === 'zombie' ? [{ id: 'fAbCdEfGhIj', title: 'Zombie', artist: 'The Cranberries', duration: 306 }] : m.q === 'the' ? SITE_SONGS : [] }));
     // Its request gate lets everything in, but sends a request with a note to the host.
     if (m.type === 'gate') ws.send(JSON.stringify({ type: 'gated', rid: m.rid, ...(m.request.notes['extras.note'] ? { answer: 'host', note: 'hello asked for your OK' } : { answer: 'in' }) }));
     if (m.type === 'job') ws.send(JSON.stringify({ type: 'progress', id: m.id, step: 'Removing the lead vocal' }));
@@ -215,6 +217,29 @@ try {
   await admin.until(`document.querySelectorAll('#files li').length === 4`);
   await sleep(4000); // the falling bananas have gone
   await admin.shot('site-folder');
+  // With nothing typed, the add-on's store can be browsed a page at a time, and its songs added as a search's are.
+  const inFiles = (label) => `[...document.querySelectorAll('#files button')].find((b) => (b.getAttribute('aria-label') || b.textContent).startsWith(${JSON.stringify(label)}))`;
+  await admin.js(`document.getElementById('q').value = ''; document.getElementById('q').dispatchEvent(new Event('input')); 1`);
+  await admin.click(inFiles('Browse Hello'));
+  await admin.until(`document.querySelectorAll('#files li').length === 5 && document.querySelector('#files li').textContent.startsWith('Hello, page 1') && ${inFiles('Previous')}.disabled`);
+  await admin.shot('admin-browse');
+  await admin.click(inFiles('Next'));
+  await admin.until(`document.querySelectorAll('#files li').length === 2 && document.querySelector('#files li').textContent.startsWith('Hello, page 2') && ${inFiles('Next')}.disabled`);
+  await admin.click(inFiles('Add: Respect'));
+  await admin.until(`document.getElementById('ask').open && document.getElementById('askSong').textContent.startsWith('Respect')`);
+  await admin.type('#askName', 'Browser');
+  await admin.click(`document.querySelector('#askForm .primary')`);
+  await admin.until(`!document.getElementById('ask').open && document.getElementById('queue').textContent.includes('Browser')`);
+  host.send(JSON.stringify({ type: 'remove', qid: Number(await admin.js(`[...document.querySelectorAll('#queue li')].find((li) => li.textContent.includes('Browser')).dataset.qid`)) }));
+  await admin.until(`!document.getElementById('queue').textContent.includes('Browser')`);
+  await admin.click(`document.getElementById('openFind')`);
+  // Typing leaves the store's pages; cleared again, the Browse buttons are back, with no page or Loading left behind.
+  await admin.click(inFiles('Browse Hello'));
+  await admin.until(`document.querySelector('#files li').textContent.startsWith('Hello, page 1')`);
+  await admin.type('#q', 'the');
+  await admin.until(`document.querySelectorAll('#files li').length === 4 && !${inFiles('Next')}`);
+  await admin.js(`document.getElementById('q').value = ''; document.getElementById('q').dispatchEvent(new Event('input')); 1`);
+  await admin.until(`document.querySelectorAll('#files li').length === 1 && ${inFiles('Browse Hello')} && !document.getElementById('files').textContent.includes('Loading')`);
   host.send(JSON.stringify({ type: 'set', banana: true }));
   await admin.until(`!document.getElementById('bananaState').hidden`);
   host.send(JSON.stringify({ type: 'set', folder: '' }));
@@ -781,8 +806,18 @@ try {
   await phone.shot('phone-music-folder');
   host2.send(JSON.stringify({ type: 'set', folder: '' }));
   host2.close();
+  // With nothing typed, phones can look through the host's store a page at a time.
   await phone.js(`document.getElementById('q').value = ''; document.getElementById('q').dispatchEvent(new Event('input')); 1`);
+  await phone.until(`document.getElementById('folderTitle').textContent === 'Look through the host’s songs' && !document.getElementById('files').textContent.includes('The Cranberries')`);
+  await phone.click(btn('Browse Hello'));
+  await phone.until(`document.querySelectorAll('#files li').length === 5 && document.querySelector('#files li').textContent.startsWith('Hello, page 1')`);
+  await phone.click(`[...document.querySelectorAll('#files button')].find((b) => b.textContent === 'Next')`);
+  await phone.until(`document.querySelectorAll('#files li').length === 2 && document.getElementById('files').textContent.includes('Respect')`);
+  await phone.shot('phone-browse');
+  await phone.type('#q', 'zo');
   await phone.until(`document.getElementById('folder').hidden`);
+  await phone.js(`document.getElementById('q').value = ''; document.getElementById('q').dispatchEvent(new Event('input')); 1`);
+  await phone.until(`document.querySelectorAll('#files li').length === 1 && ${btn('Browse Hello')}`);
   await phone.click(`document.getElementById('tabQueue')`);
   // Searching from a phone. The button appears after typing. Saved songs come first, then other versions underneath.
   assert.equal(await phone.js(`getComputedStyle(document.getElementById('go')).display`), 'none');

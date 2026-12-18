@@ -91,6 +91,7 @@
   li small { font-size: .9rem; }
   #songs li:not(.note), #results li, #files li { padding: 14px 4px 14px 0; border-top: 2px solid color-mix(in srgb, var(--pale) 28%, transparent); }
   .note { display: block; }
+  #files .pager { display: flex; gap: 8px; grid-column: 1 / -1; } /* Previous, Next and Close under the store's name */
 
   /* Full colour blocks, like Warm up on the TV. Your own songs have a border and a shadow. */
   #queue { display: grid; gap: 10px; }
@@ -167,7 +168,7 @@
         <input id="q" type="search" maxlength="120" autocomplete="off" enterkeyhint="search" aria-label="Song or artist" placeholder="Song or artist">
       </form>
       <section><h2 id="songsTitle">Ready to sing</h2><div id="chips" role="group" aria-label="Song lists" hidden></div><ul id="songs"></ul></section>
-      <section id="folder" hidden><h2>In the host’s music folder</h2><p>A new song takes a few minutes to make, and keeps its place in the queue.</p><ul id="files"></ul></section>
+      <section id="folder" hidden><h2 id="folderTitle">In the host’s music folder</h2><p>A new song takes a few minutes to make, and keeps its place in the queue.</p><ul id="files"></ul></section>
       <button form="search" id="go" hidden>Search externally</button>
       <section id="found" hidden><h2 id="foundTitle"></h2><p>A new song takes a few minutes to make, and keeps its place in the queue.</p><ul id="results"></ul></section>
     </section>
@@ -366,6 +367,7 @@ function endSearch() {
 
 function type() { // the search has changed, so the external results no longer match it
   const q = $('q').value.trim();
+  browsing = null; // and browsing a store stops: cleared again, the box shows the Browse buttons afresh
   if (searching) say('');
   endSearch();
   $('found').hidden = true;
@@ -374,6 +376,7 @@ function type() { // the search has changed, so the external results no longer m
   $('go').hidden = q.length < 2 || !state?.external; // searching elsewhere is the host's secret
   // The host's music folder, searched as they type.
   clearTimeout(filesTimer);
+  if (!q && state?.browse?.length) return showBrowse(null);
   if (q.length < 2 || !state?.folder) return showFiles(null);
   filesTimer = setTimeout(() => party.send({ type: 'files', q }), 250);
 }
@@ -381,13 +384,44 @@ let filesTimer;
 function showFiles(m) {
   const q = $('q').value.trim();
   if (m && m.q !== q) return; // the search has changed since
-  const items = m?.items ?? [], have = new Set(saved.songs.map((s) => s.id));
+  const items = m?.items ?? [];
   $('folder').hidden = !m;
+  $('folderTitle').textContent = 'In the host’s music folder';
   $('files').replaceChildren(...(items.length
-    ? items.map((s) => row(s, have.has(s.id) ? `${mins(s.duration)}, saved` : mins(s.duration), have.has(s.id) ? 'Add' : 'Make it'))
+    ? items.map(fileRow)
     : [Object.assign(document.createElement('li'), { className: 'note', textContent: m?.items ? 'No songs in the music folder match.' : 'The host’s music folder can’t be read right now.' })]));
 }
+function fileRow(s) {
+  const have = saved.songs.some((x) => x.id === s.id);
+  return row(s, have ? `${mins(s.duration)}, saved` : mins(s.duration), have ? 'Add' : 'Make it');
+}
 $('q').addEventListener('input', type);
+
+// With nothing typed, the host's add-ons' stores can be looked through a page at a time: { id, page, got: the page }.
+let browsing = null;
+function browse(id, page) {
+  browsing = { id, page };
+  if (!party.send({ type: 'files', browse: id, page })) offline();
+  showBrowse(null);
+}
+function showBrowse(m) {
+  if ($('q').value.trim()) return;
+  const stores = state?.browse ?? [], store = browsing && stores.find((b) => b.id === browsing.id);
+  if (m && (m.browse !== store?.id || m.page !== browsing.page)) return; // they moved on since
+  if (m) browsing.got = m;
+  if (!store) browsing = null;
+  $('folder').hidden = !stores.length;
+  $('folderTitle').textContent = 'Look through the host’s songs';
+  if (!store) return $('files').replaceChildren(...stores.map((b) => { const li = el('li'); li.append(el('b', b.title), button('Browse', () => browse(b.id, 0), `Browse ${b.title}`)); return li; }));
+  const { page, got } = browsing, top = el('li'), prev = button('Previous', () => browse(store.id, page - 1)), next = button('Next', () => browse(store.id, page + 1));
+  prev.disabled = !page;
+  next.disabled = !got?.more;
+  const text = el('div'), pager = el('div', null, 'pager');
+  text.append(el('b', `${store.title}, page ${page + 1}`), el('small', got ? got.error || (got.items.length ? '' : 'No songs on this page.') : 'Loading…'));
+  pager.append(prev, next, button('Close', () => { browsing = null; showBrowse(null); }));
+  top.append(text, pager);
+  $('files').replaceChildren(top, ...(got?.items ?? []).map(fileRow));
+}
 
 function receive(m) {
   if (m.type === 'burst') {
@@ -431,6 +465,8 @@ function receive(m) {
     saved.setLists(m.lists);
     const buttons = JSON.stringify(m.songButtons ?? []); // add-ons' buttons on saved songs came or went
     if (buttons !== $('songs').dataset.buttons) { $('songs').dataset.buttons = buttons; saved.show(); }
+    const stores = JSON.stringify(m.browse ?? []); // stores to look through came or went
+    if (stores !== $('files').dataset.stores) { $('files').dataset.stores = stores; if (!$('q').value.trim()) type(); }
   }
   else if (m.type === 'catalogue') saved.load();
   else if (m.type === 'added') {
@@ -444,7 +480,7 @@ function receive(m) {
   else if (m.type === 'extra') { const said = !m.toast && $(`said-${m.addon}`); if (said) said.textContent = m.text; else say(m.text); }
   else if (m.type === 'error') say(m.text);
   else if (m.type === 'refused') say(m.text, true);
-  else if (m.type === 'files') showFiles(m);
+  else if (m.type === 'files') m.browse ? showBrowse(m) : showFiles(m);
   else if (m.type === 'results') {
     if (!searching || $('q').value.trim() !== asked) return; // the search has changed since
     endSearch();
