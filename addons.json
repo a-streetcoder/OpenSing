@@ -13,6 +13,17 @@
       }
     },
     {
+      "name": "banana-credits",
+      "title": "Banana credits",
+      "description": "Needs OpenSing 0.2.7. Tidies a song's credits before it is made: a featured singer (\"A feat. B\", or \"(feat. B)\" in the title) becomes one of its singers, so a duet is known for one, and a TITLE IN CAPITALS gets small letters. A switch for each on its card, and one more, off to start with, that also splits \"A & B\", \"A x B\" and \"A, B and C\" (bands such as Mumford & Sons too).",
+      "version": "1.0.0",
+      "path": "addons/banana-credits",
+      "files": {
+        "addon.json": "9403c37b85a30b61124ca7980eb03c779a1c6517eb8a6cca3c7e382eb5c9d59e",
+        "addon.py": "22e5b3828a821864ad75c4862f04d0d8c373a2591c7f990b1ee5e5e836dea8db"
+      }
+    },
+    {
       "name": "banana-desk",
       "title": "Banana desk",
       "description": "Needs OpenSing 0.2.6. No code: the layout of a Focusrite Scarlett 2i2, for the voice mix. Its two front inputs are the microphones, the voices go out of outputs 1 and 2, and it opens with a low delay at 48 kHz. It knows the card by the name Scarlett 2i2, as a Mac shows it; on Windows the card is called Focusrite USB, so the usual settings are used there instead. On a Mac, make the Scarlett the system's sound output: the voices go to that device.",
