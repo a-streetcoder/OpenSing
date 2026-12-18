@@ -628,6 +628,13 @@ try {
   await until(() => clocks().length > clocked, 'the helper hears the clock');
   assert.deepEqual((({ take: t, qid, song, playing, pos, fx }) => ({ t, qid, song, playing, pos, fx }))(clocks().at(-1)), { t: take, qid: current.qid, song: current.song, playing: true, pos: 5, fx: null });
   assert.ok(Math.abs(clocks().at(-1).at - sentAt) < 1000, 'on this computer’s clock, not the TV’s');
+  // With the TV's track sliders, so an output plays the song as the TV does, and when the Worker sent it.
+  assert.deepEqual([clocks().at(-1).vol, clocks().at(-1).fade], [{ lead: tv.state.set.lead, lead1: tv.state.set.lead1, lead2: tv.state.set.lead2, bvox: tv.state.set.bvox }, null]);
+  assert.ok(Math.abs(clocks().at(-1).sent - Date.now()) < 1000, 'sent by the Worker’s clock');
+  admin.send({ type: 'set', bvox: 37 });
+  await until(() => clocks().at(-1).vol.bvox === 37, 'a slider moved reaches the helper at once');
+  admin.send({ type: 'set', bvox: 100 });
+  await until(() => clocks().at(-1).vol.bvox === 100, 'and back');
   tv.send({ type: 'pos', take, pos: 7, at: Date.now() + 60000 });
   tv.send({ type: 'pos', take: take - 1, pos: 99, at: Date.now() });
   await until(() => clocks().at(-1).pos === 7, 'a heartbeat too');
@@ -861,6 +868,13 @@ try {
   admin.send({ type: 'next', from: qid, fade: true });
   await until(() => tv.log.some((m) => m.type === 'fade' && m.take === fading), 'the TV is asked to fade');
   assert.equal(tv.state.current.qid, qid);
+  // The helper's outputs fade with it: its clock says when, and keeps saying it for the rest of the take.
+  await until(() => newer.log.findLast((m) => m.type === 'clock')?.fade, 'the helper hears when the fade began');
+  const faded = newer.log.findLast((m) => m.type === 'clock').fade;
+  assert.ok(Math.abs(faded - Date.now()) < 2000);
+  tv.send({ type: 'pos', take: fading, pos: 3, at: Date.now() });
+  await until(() => newer.log.findLast((m) => m.type === 'clock')?.pos === 3, 'a heartbeat during the fade');
+  assert.equal(newer.log.findLast((m) => m.type === 'clock').fade, faded, 'still fading');
   // If the TV isn't playing, the song ends straight away.
   tv.send({ type: 'player', phase: 'error', take: fading });
   await until(() => admin.state.player?.phase === 'error', 'the TV has stopped');

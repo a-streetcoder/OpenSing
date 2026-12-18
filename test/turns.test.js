@@ -1,8 +1,17 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { roundFor, ordered, nextReady, move, swap } from '../src/turns.js';
-import { voices } from '../public/party.js';
+import { readFileSync } from 'node:fs';
+import { voices, leadGains } from '../public/party.js';
 import { cdg } from '../public/cdg.js';
+
+test('the TV sets a duet’s lead volumes line by line, as the voice mix does for outputs (test/duet-gains.json)', () => {
+  const { set, songs } = JSON.parse(readFileSync(new URL('./duet-gains.json', import.meta.url), 'utf8'));
+  for (const { lines, cases } of songs) {
+    const parts = lines.some((l) => l.who !== undefined) ? voices(lines) : []; // as player.js does
+    for (const { pos, split, ...want } of cases) assert.deepEqual(leadGains(parts, split, set, pos), want, `at ${pos} s${split ? ', split' : ''}`);
+  }
+});
 
 test('a newcomer sings before anyone gets a second turn', () => {
   const last = {};

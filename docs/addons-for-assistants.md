@@ -588,6 +588,34 @@ def create(rate, song):              # a song started with the microphones on; r
 - `pos` comes from the TV's clock: allow ±150 ms. A song cut short by a helper restart may get no `done()`.
 - `try <folder> listener [singers=Ann,Ben] [recording] [guide]`: a made-up singer, or a recording (a microphone per
   channel) with its guide. Example: `addons/banana-pitch`.
+- `opensing.listener(..., mix=True)` (0.2.7): `hear(mics, pos, mix)`, `mix` a (frames, 2) float32 copy of the party's
+  sound (the song as the TV plays it plus the voices after every effect, as an output gets it at full volumes).
+
+### `opensing.output(name, open, label="", tip="")`: somewhere else the party's sound plays
+
+```python
+opensing.output("room", open, label="Another room", tip="One sentence for the Sound tab.")
+def open(rate, channels):            # switched on, microphones on; on the output's own thread; channels is 2
+    def play(block):                 # (frames, 2) float32 copy of the party's sound: hand it on quickly (a ring), never wait
+        ...
+    def close():                     # switched off, microphones off, or the add-on loaded again
+        ...
+    return {"play": play, "close": close}   # or an object with play and close
+```
+
+- The block: the song's tracks at the TV's clock and sliders (lead, backing vocals, a duet's line-by-line rule; not the
+  master volume), plus the voices after every effect, each at the output's own volume (Song, Voices in the Sound tab).
+  Between songs, the voices alone; break music is not included. An early end fades the song out over 4 s, as the TV does.
+- Timing (Sound tab, -500 to +500 ms, default +150): the song is read that far ahead, as an output is always behind the TV.
+- `rate` is the voice mix's. Your own device's clock drifts from it: keep your buffer near a fill by dropping or repeating
+  a sample now and then (`addons/banana-room` does). Open devices with `sounddevice` (OpenSing ships it); add no library.
+- Runs in the voice mix on its own thread, never in the sound card's callback: a queue of 256 blocks that drops the
+  oldest. `open`, `play` or `close` raising, or ten overflows in a row (a slow `open` counts), switch it off with the
+  reason in the Sound tab until the host switches it off and on, or the add-on is loaded again. Two on at most.
+- Only while the microphones are on (the voice mix's card drives it). If the card opens at another rate, the song is
+  silent on outputs until the helper decodes it again.
+- `try <folder> output [recording]`: plays a recording (or a chord) through `play`, then `close`; it opens what `open`
+  opens. Example: `addons/banana-room` (its own check uses a pretend device).
 
 ### `opensing.mix_effect(name, label, create, tip="")`: an effect on the whole mix
 
@@ -784,6 +812,7 @@ python helper/addons.py try <your folder> look                 a TV look: that i
 python helper/addons.py try <your folder> effect [name]        a voice or whole-mix effect: shape, time per block, how much it changes
 python helper/addons.py try <your folder> listener [singers=Ann,Ben] [recording] [guide]   a listener: what done() says, how fast it hears
                                                                the sound, and a .wav to listen to (needs numpy)
+python helper/addons.py try <your folder> output [recording]   an output: a recording through play(), then close(); how fast it takes them
 python helper/addons.py try <your folder> card                 the card and its status, as the app gets them
 python helper/addons.py try <your folder> guest <action> field=value as=Bob      a guest card's button, as the guest Bob
 python helper/addons.py try <your folder> host <action> field=value              a host card's button
@@ -830,7 +859,7 @@ the newest as fit in its share of about 12,000 characters, split among the add-o
 `examples/addons/hello` is the one to read first (a card, a setting, a store, an event). OpenSing's own add-ons,
 in the `addons` folder, are working examples of the rest:
 `fireworks` (events, bursts, and a scene of its own on the TV), `banana-welcome` (`singer_joined`, `queue_changed` and words on the TV), `banana-split` (a step of making a song: separating the voices), `tremolo` (an effect, a preset, a slider field), `banana-limiter` (an effect on the whole mix), `lrc-songs` (a file type, lyrics, a last step and two switches in
-one add-on), `banana-words` (a file type that hands over music and words to be made), `banana-folders` (a folder field and a list field on a card), `banana-lounge` (`break_started` and `break_music`), `banana-key` (`song_effect`), `banana-tune` (an effect with `song=True`), `banana-pitch` (`listener`), `banana-bouncer` (`request_gate`) and `banana-votes` (`queue_button`, `move_queue` and `move_answered`). A last step (`finish`) and `song_made` can't be run by `try`: they need a song being made in the app.
+one add-on), `banana-words` (a file type that hands over music and words to be made), `banana-folders` (a folder field and a list field on a card), `banana-lounge` (`break_started` and `break_music`), `banana-key` (`song_effect`), `banana-tune` (an effect with `song=True`), `banana-pitch` (`listener`), `banana-room` (`output`), `banana-bouncer` (`request_gate`) and `banana-votes` (`queue_button`, `move_queue` and `move_answered`). A last step (`finish`) and `song_made` can't be run by `try`: they need a song being made in the app.
 Under `try`, a switch is given as `name=yes` or `name=no`, a slider as `name=7`, and a list as `name=one,two`.
 
 ## Common mistakes

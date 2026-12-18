@@ -39,6 +39,7 @@ Each of these is a complete add-on:
 | `addons/banana-limiter` | An effect on the whole mix: a limiter for everyone |
 | `addons/banana-tune` | A voice effect that follows the song (`song=True`): it pulls each note toward the guide voice's |
 | `addons/banana-pitch` | A listener: scores each singer's pitch against the guide voice, shown on the TV after the song |
+| `addons/banana-room` | An output: the song and the singers on another of this computer's speakers |
 | `addons/lrc-songs` | Several parts in one: a file type, a place to find lyrics, a last step, two switches |
 | `addons/banana-pack` | [A pack](#a-pack-an-add-on-with-no-code): presets and a song list, with no code |
 | `addons/banana-desk` | A pack with a sound card's layout: a Focusrite Scarlett 2i2 |
@@ -215,6 +216,7 @@ all around one idea. Its card says what it adds.
 | [A voice effect](#a-voice-effect) and [a preset](#a-preset) | The microphones |
 | [An effect on the whole mix](#an-effect-on-the-whole-mix) | All the voices together |
 | [A listener](#a-listener) | What is heard while a song plays: a score at the end |
+| [An output](#an-output) | Where else the party's sound plays: another room |
 | [Events](#events) | Things that happen at the party |
 | [A card](#a-card) | Its own settings |
 
@@ -941,6 +943,49 @@ The host switches it on in the Sound tab, under Listeners (off until they do, th
 `try <folder> listener` feeds it a made-up singer who sings with the guide; `listener [singers=Ann,Ben] <recording>
 [<guide>]` feeds it a recording, a microphone per channel (four at most), with the guide from another file or the same
 one, the whole recording as one line. `addons/banana-pitch` scores each singer's notes against the guide. Since 0.2.7.
+
+`opensing.listener(..., mix=True)` also hears the party's sound: `hear(mics, pos, mix)`, `mix` a (frames, 2) float32
+copy of the song as the TV plays it with the voices after every effect, as [an output](#an-output) gets it at full
+volumes. Listeners without it are called as before.
+
+### An output
+
+```python
+opensing.output("room", open, label="Another room", tip="The song and the singers on other speakers.")
+
+def open(rate, channels):          # switched on, with the microphones on; on the output's own thread
+    ring = []                      # a device of your own reads from here
+    def play(block):               # (frames, 2) float32: the party's sound
+        ring.append(block)         # hand it on quickly: never wait for a device here
+    def close():                   # switched off, the microphones off, or the add-on loaded again
+        ring.clear()
+    return {"play": play, "close": close}
+```
+
+An output sends the party's sound somewhere else: speakers in another room, a recorder. The host switches it on in the
+Sound tab, under Outputs (off until they do, two at most at once), and gives each its own volume for the song and for
+the voices, and its timing.
+
+- `play(block)` gets every block, as a copy: the song's tracks where the TV's clock says, at the TV's sliders (lead,
+  backing vocals, a duet's singers line by line, as the TV does) but not its master volume, plus the voices after every
+  effect, each part at the output's volume. Between songs, the voices alone (music between songs plays on the TV page,
+  not here). When the host ends a song early it fades out over 4 seconds, as on the TV.
+- Timing is how far ahead of the TV the output plays the song (-500 to +500 ms, +150 to start with), because an output is
+  always a little behind: its queue, its thread, its own device's delay, more over Bluetooth. The voices can't be early,
+  so they come as they are.
+- `rate` is the voice mix's, the sound card's rate. A device of your own has a clock of its own, and the two drift apart
+  (a few samples a minute): keep your device's buffer near a fill you choose by dropping or repeating a sample now and
+  then, as `addons/banana-room` does.
+- It runs in the voice mix, on a thread of its own, never in the sound card's callback: each block is put on its queue,
+  which drops the oldest when full. If `open`, `play` or `close` raises, or it falls ten blocks behind (a slow `open`
+  counts), it is switched off and the Sound tab says why, until the host switches it off and on again or your add-on is
+  loaded again. One still stuck in `close` isn't opened again until it returns. The voices carry on either way.
+- The song comes to the voice mix decoded at the card's rate. If the card opens at another rate, the song is silent on
+  outputs for a few seconds while the helper decodes it again.
+
+`try <folder> output [recording]` hands `play` a recording (or a made-up chord) block by block, as fast as it takes them,
+then calls `close`: it opens what your `open` opens. `addons/banana-room` plays on another of this computer's speakers,
+chosen on its card, and its own check (`python addons/banana-room/addon.py`) uses a pretend device. Since 0.2.7.
 
 ### An effect on the whole mix
 

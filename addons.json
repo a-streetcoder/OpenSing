@@ -135,6 +135,17 @@
       }
     },
     {
+      "name": "banana-room",
+      "title": "Banana room",
+      "description": "Needs OpenSing 0.2.7. Another room: sends the whole bunch, the song as the TV plays it and the singers, to another of this computer's speakers, so the party ripens next door too. Choose the speakers on its card, then switch it on under Outputs in the Sound tab, where it has its own volumes and timing.",
+      "version": "1.0.0",
+      "path": "addons/banana-room",
+      "files": {
+        "addon.json": "967473d66aca0c8a3f41f8a029831f325d66077c56a6b5481af823ff2d167fa8",
+        "addon.py": "738e17bc5052a6cc053be35ab4facae125b9187514228bb4217acf7eeb3c4f8c"
+      }
+    },
+    {
       "name": "banana-smoothie",
       "title": "Banana smoothie",
       "description": "Needs OpenSing 0.2.7. A gentle clean-up of a song's separated tracks before they are kept: the music that bleeds into the voices is turned down where nobody sings, and every track fades in and out in a moment, so nothing starts or stops with a click. A switch for each on its card and a slider for how strong.",

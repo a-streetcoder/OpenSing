@@ -639,7 +639,7 @@ export class Party extends DurableObject {
       for (const g of [...(this.s.gating ?? [])]) this.gated(g, 'host', `${g.gates.join(', ')} didn’t answer: the helper started again`);
       // A helper that starts in the middle of a song is told who is singing, so its add-ons know too.
       if (this.s.current && this.s.playing) this.send(ws, { type: 'event', name: 'song_started', data: this.entry(this.s.current) });
-      if (this.s.current && this.clock?.take === this.s.take) this.send(ws, this.clock); // and where the TV is in it (tellClock)
+      if (this.s.current && this.clock?.take === this.s.take) this.clockTo(ws); // and where the TV is in it (tellClock)
       // Which break is on (null: none), so break_music works; and that it's a break, so an add-on can put music on:
       // not when some is on, or the host stopped it in this break.
       this.send(ws, { type: 'break', id: this.s.between?.id ?? null });
@@ -1218,9 +1218,17 @@ export class Party extends DurableObject {
       else this.skew.odd = gap;
     }
     const when = Number.isFinite(at) ? at + Math.min(...this.skew.gaps) : now;
-    this.clock = { type: 'clock', take: this.s.take, qid: q.qid, song: q.song, fx: q.fx?.state === 'ready' ? q.fx.key : null, playing, pos: Number.isFinite(pos) ? pos : 0, at: when };
+    const fade = this.clock?.take === this.s.take ? this.clock.fade ?? null : null; // the host ended this take early (admin's next)
+    this.clock = { type: 'clock', take: this.s.take, qid: q.qid, song: q.song, fx: q.fx?.state === 'ready' ? q.fx.key : null, playing, pos: Number.isFinite(pos) ? pos : 0, at: when, fade };
     const helper = this.helper();
-    if (helper) this.send(helper, this.clock);
+    if (helper) this.clockTo(helper);
+  }
+
+  // The clock as the helper gets it: with the TV's track sliders (an output plays the song as the TV does) and when it was
+  // sent, by this Worker's clock, so a helper on another computer can move it onto its own (helper.py, Helper.here).
+  clockTo(ws) {
+    const { lead, lead1, lead2, bvox } = this.s.set;
+    this.send(ws, { ...this.clock, vol: { lead, lead1, lead2, bvox }, sent: Date.now() });
   }
 
   tv(ws, me, m) {
@@ -1280,8 +1288,14 @@ export class Party extends DurableObject {
       if ((s.current?.qid ?? null) !== (m.from ?? null)) return;
       // The TV fades the song out, then says it has ended. If it isn't playing, there's nothing to fade.
       const tv = this.byRole('tv')[0], player = tv && this.who(tv).player;
-      if (m.fade && s.playing && player?.phase === 'playing' && player.take === s.take) this.send(tv, { type: 'fade', take: s.take });
-      else this.advance(!s.current);
+      if (m.fade && s.playing && player?.phase === 'playing' && player.take === s.take) {
+        this.send(tv, { type: 'fade', take: s.take });
+        // The helper's outputs fade out with the TV, from now (tellClock keeps it for the rest of this take).
+        if (this.clock?.take === s.take && !this.clock.fade) {
+          this.clock = { ...this.clock, fade: Date.now() };
+          if (this.helper()) this.clockTo(this.helper());
+        }
+      } else this.advance(!s.current);
     } else if (m.type === 'play') {
       this.play(m);
     } else if (m.type === 'moreTime' && s.rest?.until && m.take === s.take) {
@@ -1333,6 +1347,8 @@ export class Party extends DurableObject {
       // A path too long to be one is left out whole, never cut short, and so is any folder past the 20th.
       if (typeof m.folder === 'string') s.set.folder = [...new Set(m.folder.split(/\r?\n/).map((f) => f.trim()).filter((f) => f && f.length <= 400))].slice(0, 20).join('\n');
       if (s.rest && (s.set.auto !== auto || s.set.gap !== gap)) this.rest(); // starts, stops or restarts the countdown
+      // A track slider moved: the helper's outputs follow it now, not at the TV's next report.
+      if (['lead', 'lead1', 'lead2', 'bvox'].some((k) => Number.isFinite(m[k])) && s.current && this.clock?.take === s.take && this.helper()) this.clockTo(this.helper());
       this.commit();
     } else if (m.type === 'move') {
       const q = s.queue.find((x) => x.qid === m.qid);
@@ -1705,7 +1721,7 @@ export class Party extends DurableObject {
     if (me?.role === 'tv' && this.skew?.ws === ws && this.clock?.playing) {
       const now = Date.now(), helper = this.helper();
       this.clock = { ...this.clock, playing: false, pos: this.clock.pos + (now - this.clock.at) / 1000, at: now };
-      if (helper) this.send(helper, this.clock);
+      if (helper) this.clockTo(helper);
     }
     // Requests its add-ons' gates were deciding won't be answered: the host decides them.
     if (me?.role === 'helper') for (const g of [...(this.s.gating ?? [])]) this.gated(g, 'host', `${g.gates.join(', ')} didn’t answer: the helper went away`);
