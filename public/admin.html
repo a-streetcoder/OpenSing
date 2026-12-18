@@ -2322,7 +2322,7 @@ function receive(m) {
     browsed = m;
     if ($('find').open) showHits();
     // The music folder still being read: the same page again in a moment, with what has been read by then.
-    if (m.reading) setTimeout(() => { if (browsed === m && $('find').open) send({ type: 'files', browse: m.browse, page: m.page }); }, 3000);
+    if (m.reading) setTimeout(() => { if (browsed === m && $('find').open && !document.hidden) send({ type: 'files', browse: m.browse, page: m.page }); }, 3000);
   } else if (m.type === 'files') {
     fileQ = m.q;
     fileHits = m.items;
@@ -2330,7 +2330,7 @@ function receive(m) {
     fileReading = m.reading ?? '';
     if ($('find').open) showHits();
     clearTimeout(rereadTimer); // and the same search
-    if (fileReading) rereadTimer = setTimeout(() => { if ($('find').open && $('q').value.trim() === fileQ) send({ type: 'files', q: fileQ }); }, 3000);
+    if (fileReading) rereadTimer = setTimeout(() => { if ($('find').open && !document.hidden && $('q').value.trim() === fileQ) send({ type: 'files', q: fileQ }); }, 3000);
   } else if (m.type === 'results') {
     if (!searching || $('q').value.trim() !== asked) return; // the search has changed since
     endSearch();

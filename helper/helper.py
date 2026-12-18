@@ -591,10 +591,12 @@ class Helper:
 
     async def files(self, m):
         """Admin's Add song, as the host types: songs in the music folder, found by their tags."""
+        # How far a listing of the music folder has got, asked before its list is used (library.reading).
+        reading = library.reading(str(m.get("folder") or ""))
         if m.get("browse") == library.BROWSE_ID:  # or, with nothing typed, a page of the music folder
             items, more, error = await asyncio.to_thread(folder_page, str(m.get("folder") or ""), int(m.get("page") or 0))
             return await self.send({"type": "files", "rid": m["rid"], "browse": m["browse"], "page": m.get("page"), "items": items, "more": more, "error": error,
-                                    "reading": library.reading(str(m.get("folder") or ""))})
+                                    "reading": reading})
         if m.get("browse"):  # or of one add-on's store
             items, more, error = await asyncio.to_thread(addons.browse, str(m["browse"]), int(m.get("page") or 0))
             return await self.send({"type": "files", "rid": m["rid"], "browse": m["browse"], "page": m.get("page"), "items": items, "more": more, "error": error})
@@ -608,9 +610,9 @@ class Helper:
         except Exception as e:  # a folder that's gone or can't be read
             logging.warning("Couldn't search the music folder: %s", e)
             items = None
-        # Songs from the folders, which can't be found (an unplugged drive, say), and how far a listing has got.
+        # Songs from the folders, and which can't be found (an unplugged drive, say).
         gone = await asyncio.to_thread(library.missing, str(m["folder"])) if items is not None else []
-        await self.send({"type": "files", "rid": m["rid"], "q": m["q"], "items": items, "missing": gone, "reading": library.reading(str(m["folder"]))})
+        await self.send({"type": "files", "rid": m["rid"], "q": m["q"], "items": items, "missing": gone, "reading": reading})
 
     async def job(self, m):
         loop = asyncio.get_running_loop()

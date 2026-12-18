@@ -391,10 +391,23 @@ function showFiles(m) {
     ? items.map(fileRow)
     : [Object.assign(document.createElement('li'), { className: 'note', textContent: m?.reading ? `${m.reading}…` : m?.items ? 'No songs in the music folder match.' : 'The host’s music folder can’t be read right now.' })]));
   // The music folder still being read: the same search again in a moment, with what has been read by then.
-  clearTimeout(rereadTimer);
-  if (m?.reading) rereadTimer = setTimeout(() => { if ($('q').value.trim() === m.q) party.send({ type: 'files', q: m.q }); }, 3000);
+  again(m?.reading && (() => { if ($('q').value.trim() === m.q) party.send({ type: 'files', q: m.q }); }));
 }
-let rereadTimer;
+// Asked again in a moment while the music folder is being read, but only while Add a song is on screen: else when
+// it's back.
+let rereadTimer, reask = null;
+function again(ask) {
+  clearTimeout(rereadTimer);
+  reask = ask || null;
+  if (ask) rereadTimer = setTimeout(askAgain, 3000);
+}
+function askAgain() {
+  if (!reask || $('viewAdd').hidden || document.hidden) return;
+  const ask = reask;
+  reask = null;
+  ask();
+}
+document.addEventListener('visibilitychange', askAgain);
 function fileRow(s) {
   const have = saved.songs.some((x) => x.id === s.id);
   return row(s, have ? `${mins(s.duration)}, saved` : mins(s.duration), have ? 'Add' : 'Make it');
@@ -415,7 +428,7 @@ function showBrowse(m) {
   if (m) browsing.got = m;
   if (!store) browsing = null;
   // The music folder still being read: the same page again in a moment.
-  if (m?.reading && store) setTimeout(() => { if (browsing?.got === m && !$('q').value.trim()) party.send({ type: 'files', browse: m.browse, page: m.page }); }, 3000);
+  if (m) again(m.reading && store && (() => { if (browsing?.got === m && !$('q').value.trim()) party.send({ type: 'files', browse: m.browse, page: m.page }); }));
   $('folder').hidden = !stores.length;
   $('folderTitle').textContent = 'Look through the host’s songs';
   if (!store) return $('files').replaceChildren(...stores.map((b) => { const li = el('li'); li.append(el('b', b.title), button('Browse', () => browse(b.id, 0), `Browse ${b.title}`)); return li; }));
@@ -582,6 +595,7 @@ function tab(which) {
   $('tabQueue').setAttribute('aria-pressed', which === 'queue');
   $('tabMore').setAttribute('aria-pressed', which === 'more');
   scrollTo(0, 0);
+  askAgain(); // a search or page waiting to be asked again
 }
 
 $('tabAdd').onclick = () => tab('add');

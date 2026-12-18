@@ -39,7 +39,7 @@ BROWSE_ID = "-folder"  # the music folder among the stores to browse: no add-on 
 FORMATS = {}  # the helper sets this: kinds of file that add-ons can read, by extension (addons.py formats)
 _lock = threading.Lock()  # guards starting a listing and choosing the list
 _index = {"folder": None, "listed": 0, "songs": [], "hidden": [], "missing": [], "partial": False}  # replaced whole, never changed
-_scan = {"thread": None, "folder": None, "done": 0, "total": 0, "next": None}  # the listing under way: files read of those to read; the folders to list after it
+_scan = {"thread": None, "folder": None, "done": 0, "total": 0, "next": None, "failed": None}  # the listing under way: files read of those to read; the folders to list after it; the last that failed
 _unsaved = {"cache": None}  # the cache, when the last save failed
 
 
@@ -184,14 +184,18 @@ def _kind(path):
 def _walk(d, seen, exts):
     """One music folder's files: {path: (stamp, the folder's time for an add-on's file, kind)}. Raises OSError if the
     folder can't be listed: unplugged (even halfway through), moved, or from another computer. Links to folders
-    aren't followed; a file is listed once, however many links lead to it (seen: the real paths listed so far)."""
-    top, mine, reals = str(Path(d)), {}, set()
+    aren't followed (junctions are, as before, each folder once); a file is listed once, however many links lead to
+    it (seen: the real paths listed so far)."""
+    top, mine, reals, visited = str(Path(d)), {}, set(), set()
     if not os.path.isdir(top):
         raise FileNotFoundError(d)
     todo = [top]
     while todo:
         here = todo.pop()
         real = os.path.realpath(here)
+        if os.path.normcase(real) in visited:  # a junction back into a folder already listed (it would loop)
+            continue
+        visited.add(os.path.normcase(real))
         try:
             with os.scandir(here) as found:
                 entries = list(found)
@@ -295,9 +299,10 @@ def _scan_now(key, dirs):
     cache, files, gone, seen = _load(), {}, [], set()
     if "ready" in _index and _index["folder"] == key:  # nothing to show yet: what the cache has, while they are listed
         ix = _build(cache, _kept(cache, dirs))
+        absent = [d for d in dirs if not Path(d).is_dir()]  # here, not under the lock: a network folder can take its time
         with _lock:
             if "ready" in _index and _index["folder"] == key:
-                ready, _index = _index["ready"], {**ix, "folder": key, "listed": 0, "missing": _index["missing"], "partial": True}
+                ready, _index = _index["ready"], {**ix, "folder": key, "listed": 0, "missing": absent, "partial": True}
                 ready.set()
     exts = _exts()
     for d in dirs:
@@ -347,9 +352,10 @@ def _scan_now(key, dirs):
 
     def tried(p):
         """A file's tags, or None if it can't be read: but not when it went while being read (its disk unplugged),
-        which is left out of the cache, to be read again."""
+        which is left out of the cache, to be read again. Not even with tags from its name, as an add-on's file
+        whose about() failed has."""
         tags = read_tags(Path(p))
-        return missing_tags if tags is None and not os.path.exists(p) else tags
+        return missing_tags if not os.path.exists(p) else tags
 
     kept = lambda: {k: v for k, v in cache.items() if k in files or was_there(k)}  # a folder that's gone keeps its tags
     _scan.update(done=0, total=len(new))
@@ -363,12 +369,16 @@ def _scan_now(key, dirs):
                 if tags is not missing_tags:
                     stamp, near, kind = files[p]
                     cache[p] = {"stamp": stamp, "tags": tags, "kind": kind, **({"near": near} if near is not None else {})}
+            if _index["folder"] != key:  # other folders chosen meanwhile: this one saves and drops nothing
+                return
             cache = kept()
             _save(cache)
             _scan["done"] = at + len(lot)
             if time.time() - shown > 5:  # a first listing: the songs read so far can be found already
                 publish(True)
                 shown = time.time()
+    if _index["folder"] != key:
+        return
     if not new and (changed or len(kept()) != len(cache) or _unsaved["cache"] is not None):  # kinds, files deleted
         cache = kept()
         _save(cache)
@@ -380,8 +390,11 @@ def _scan_now(key, dirs):
 def _listing(key, dirs):
     try:
         _scan_now(key, dirs)
+        _scan["failed"] = None
     except Exception:
         logging.exception("Couldn't list the music folder")
+        was = _scan["failed"] if _scan["failed"] and _scan["failed"]["folder"] == key else {"count": 0}
+        _scan["failed"] = {"folder": key, "at": time.time(), "count": was["count"] + 1}
     finally:
         with _lock:
             if "ready" in _index and _index["folder"] == key:  # it failed: a path_of waiting for it doesn't wait for ever
@@ -399,8 +412,10 @@ def _spawn(key, dirs):
 
 def _start(key, dirs):
     """Lists the folders in a thread of its own; other folders than those being listed, once that's done. Call with
-    _lock held."""
-    t = _scan["thread"]
+    _lock held. After a listing of the same folders failed, not again for 30 s, then a minute, and so on (10 at most)."""
+    t, failed = _scan["thread"], _scan["failed"]
+    if failed and failed["folder"] == key and time.time() - failed["at"] < min(30 * 2 ** (failed["count"] - 1), 600):
+        return
     if not (t and t.is_alive()):
         _spawn(key, dirs)
     elif _scan["folder"] != key:
@@ -416,14 +431,17 @@ def _ready(folder, wait=False):
     key = "\n".join(dirs)
     with _lock:
         if _index["folder"] != key:
-            _index = {**_build({}, {}), "folder": key, "listed": 0, "missing": [d for d in dirs if not Path(d).is_dir()],
-                      "partial": True, "ready": threading.Event()}
+            if "ready" in _index:  # a path_of waiting for the folders before doesn't wait on
+                _index["ready"].set()
+            _index = {**_build({}, {}), "folder": key, "listed": 0, "missing": [], "partial": True, "ready": threading.Event()}
         ix = _index
         if time.time() - ix["listed"] >= FRESH:
             _start(key, dirs)
     if wait and "ready" in ix:
         ix["ready"].wait(60)
-        ix = _index if _index["folder"] == key else ix
+        if _index["folder"] != key:  # other folders chosen meanwhile: this song isn't in them
+            return {**ix, "by_id": {}}
+        ix = _index
     if len(ix["missing"]) == len(dirs) and not ix["songs"]:  # none can be found: not the same as no songs
         raise FileNotFoundError(f"No such folder: {key}")
     return ix
@@ -445,15 +463,16 @@ def scan(folder):
 
 def reading(folder):
     """How far the listing of these folders has got, or "" when the list is whole: pages showing a part of it ask
-    again while it isn't."""
-    t, key, then = _scan["thread"], "\n".join(split_folders(folder)), _scan["next"]
-    if then and then[0] == key:  # waiting for the listing of other folders to end
-        return "Reading your music folder"
-    if not (t and t.is_alive() and _scan["folder"] == key):
+    again while it isn't. Asked before the list is used, so a list that gets whole in between costs one more ask,
+    never a part shown as if whole. A listing that failed says nothing: it's tried again later, not every ask."""
+    key, ix, failed = "\n".join(split_folders(folder)), _index, _scan["failed"]
+    if not key or (failed and failed["folder"] == key):
         return ""
-    if _scan["total"]:
+    if _scan["folder"] == key and _scan["total"] and _scan["thread"] and _scan["thread"].is_alive():  # new files coming
         return f"Reading your music: {_scan['done']:,} of {_scan['total']:,} new files"
-    return "Reading your music folder" if _index["folder"] == key and _index["partial"] else ""
+    if ix["folder"] == key and not ix["partial"]:
+        return ""
+    return "Reading your music folder"  # not listed yet, listed after other folders, or what the cache had so far
 
 
 def songs(folder):
@@ -539,6 +558,11 @@ def check():
         hit = search(str(music), "enter sandman")[0]
         assert len(hit["id"]) == 11 and path_of(str(music), hit["id"]) == tagged
         assert json.loads(CACHE.read_text(encoding="utf-8")), "tags are cached"
+        # A missing folder must not look like an empty one, once it has been looked at (in the background: a network
+        # folder can take its time to answer).
+        assert search(str(tmp / "gone"), "zombie") == []
+        while _scan["thread"].is_alive():
+            _scan["thread"].join()
         try:
             search(str(tmp / "gone"), "zombie")
             raise AssertionError("a missing folder must not look like an empty one")
@@ -604,7 +628,7 @@ def check_big(tmp):
     on 100,000 songs: the same as going through them all, and fast."""
     import random
     import statistics
-    global read_tags, SAVE_EVERY, PAGE, _index
+    global read_tags, SAVE_EVERY, PAGE, _index, FORMATS, _save, _load
     lots = tmp / "lots"
     lots.mkdir()
     for i in range(7):
@@ -725,6 +749,55 @@ def check_big(tmp):
             many = len(search(str(lots), "band"))
             scan(str(lots))
             assert search(str(lots), "secret") == [] and len(search(str(lots), "band")) == many
+        # A junction back into the folder (Windows makes one without developer mode) doesn't list it for ever.
+        if os.name == "nt" and not subprocess.run(["cmd", "/c", "mklink", "/J", str(lots / "loop"), str(lots)], capture_output=True).returncode:
+            try:
+                many = len(search(str(lots), "band"))
+                scan(str(lots))
+                assert len(search(str(lots), "band")) == many
+            finally:
+                os.rmdir(lots / "loop")  # the junction only, not what it leads to
+        # An add-on's file that goes while its about() is asked (which then fails) isn't saved with its name's tags.
+        FORMATS = {".kar": {"name": "kar", "about": lambda p: p.unlink() or 1 / 0}}
+        try:
+            read_tags = real
+            (lots / "Band - Kar.kar").write_bytes(b"x")
+            scan(str(lots))
+            assert str(lots / "Band - Kar.kar") not in _load()
+        finally:
+            FORMATS, read_tags = {}, fake
+        # A listing whose folders the host changed meanwhile saves (and so drops) nothing.
+        saves, keep_save = [], _save
+        _save = lambda cache: saves.append(len(cache))
+
+        def switching(p):
+            global _index
+            _index = {**_index, "folder": "elsewhere"}
+            return fake(p)
+        try:
+            read_tags = switching
+            (lots / "Band - Switch.mp3").write_bytes(b"x")
+            scan(str(lots))
+            assert saves == []
+        finally:
+            _save, read_tags = keep_save, fake
+            (lots / "Band - Switch.mp3").unlink()
+        # A listing that fails isn't tried again at every ask, and doesn't make pages ask again.
+        keep_load = _load
+        _load = lambda: 1 / 0
+        logging.disable(logging.CRITICAL)  # its log line, expected
+        try:
+            _index = {**_index, "folder": None}
+            search(str(lots), "band")
+            while _scan["thread"].is_alive():
+                _scan["thread"].join()
+            failed = _scan["thread"]
+            assert _scan["failed"]["count"] == 1 and reading(str(lots)) == ""
+            search(str(lots), "band")
+            assert _scan["thread"] is failed, "not again for 30 s"
+        finally:
+            _load, _scan["failed"] = keep_load, None
+            logging.disable(logging.NOTSET)
     finally:
         read_tags, SAVE_EVERY, PAGE = real, saved_every, page
 
