@@ -5,6 +5,7 @@ import importlib.util
 import json
 import logging
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -60,9 +61,9 @@ def put(song, name, path):
     r.raise_for_status()
 
 
-def get(song, name, path, most=None):
-    """Saves one of a song's files at path. most: the most bytes it may have."""
-    with requests.get(f"{SERVER}/api/files/{song}/{name}", stream=True, timeout=120, headers=AUTH) as r:
+def get(song, name, path, most=None, fx=None):
+    """Saves one of a song's files at path. most: the most bytes it may have. fx: a song effect's key, for its render's."""
+    with requests.get(f"{SERVER}/api/fx/{song}/{fx}/{name}" if fx else f"{SERVER}/api/files/{song}/{name}", stream=True, timeout=120, headers=AUTH) as r:
         r.raise_for_status()
         with open(path, "wb") as f:
             for block in r.iter_content(1 << 20):
@@ -267,6 +268,60 @@ def render_effect(m):
         shutil.rmtree(folder, ignore_errors=True)
 
 
+VOICE_TOKEN = os.urandom(16).hex()  # given to the voice mix as it starts: its /helper route takes only this
+VOICE_URL = f"http://127.0.0.1:{int(os.environ.get('OPENSING_VOICE_PORT', 8791))}/helper"
+VOICE_LANE = ThreadPoolExecutor(1)  # what the voice mix is told, one message at a time, in order: a clock can't overtake a newer one
+SHOWN_FOR = 30  # seconds a listener's words stay on the TV after a song
+
+
+def song_parts():
+    """Whether an add-on listens to the singers, or has an effect that follows the song: then the voice mix is told it."""
+    return bool(addons.listeners()) or any(e["song"] for e in addons.effects() + addons.effects(mix=True))
+
+
+def voice_clock(m):
+    """The party's clock message as the voice mix takes it: seconds, on this computer's clock."""
+    return {"playing": m.get("playing") is True, "pos": float(m.get("pos") or 0), "at": float(m.get("at") or 0) / 1000}
+
+
+def tell_voice(message):
+    """Sends the voice mix the song the TV plays, its clock, or nothing (to ask), and returns its answer: what its
+    listeners said since the last time, and whether any is switched on."""
+    r = requests.post(VOICE_URL, json=message, headers={"X-OpenSing-Token": VOICE_TOKEN}, timeout=5)
+    r.raise_for_status()
+    return r.json()
+
+
+def guide_for(entry, fx):
+    """Runs in a thread. The song the TV plays, as the voice mix's listeners and effects need it: its words, and its guide
+    vocal (lead, and a duet's lead1 and lead2 where it has them) decoded once to mono float32 at 44.1 kHz in
+    WORK/now/<id>, the folder of the song before removed. fx: a ready song effect's key, whose tracks the TV plays, so
+    the guide is the one the room hears. Returns the message for the voice mix."""
+    song = str(entry.get("song"))
+    if not make.VIDEO_ID.fullmatch(song):
+        raise make.SongError("That isn't a valid song ID")
+    root = make.WORK / "now"
+    shutil.rmtree(root, ignore_errors=True)
+    folder = root / song
+    folder.mkdir(parents=True)
+    words = json.loads(get(song, "lyrics.json", folder / "lyrics.json").read_text(encoding="utf-8"))
+    guides = {}
+    for name in ("lead", "lead1", "lead2"):
+        try:
+            get(song, f"{name}.m4a", folder / f"{name}.m4a", fx=fx)
+        except requests.HTTPError as e:
+            if name == "lead" or not missing(e):
+                raise
+            continue
+        make.ffmpeg("-i", folder / f"{name}.m4a", "-ac", 1, "-ar", 44100, "-f", "f32le", folder / f"{name}.f32")
+        (folder / f"{name}.m4a").unlink()
+        guides[name] = str(folder / f"{name}.f32")
+    # The names singing it, as the host or the guest wrote them: "Ann & Ben" is two.
+    singers = [s for s in re.split(r"\s*(?:&|,|\+)\s*", str(entry.get("singer") or "")) if s]
+    return {"song": {"id": song, "title": str(entry.get("title") or ""), "artist": str(entry.get("artist") or ""), "singers": singers,
+                     "lines": words.get("lines") or []}, "guides": guides}
+
+
 def karaoke_video(folder, progress, original, title, artist):
     """A karaoke video the host already has: the words are in its picture. Its sound is saved as the backing track
     and its picture, without sound, for the TV to show in time with it."""
@@ -360,6 +415,43 @@ class Helper:
         self.unsent = None  # a result that finished while we were offline
         self.held = {}  # add-ons' words and switches that came while offline: the latest of each, sent on connect
         self.tasks = set()
+        self.song = self.clock = self.guided = None  # the song the TV plays, its latest clock, and the qid the voice mix has
+
+    async def voice(self, message):
+        """Tells the voice mix something, in turn (VOICE_LANE). Returns its answer, or None if it can't be reached."""
+        try:
+            return await asyncio.get_running_loop().run_in_executor(VOICE_LANE, tell_voice, message)
+        except (requests.RequestException, ValueError) as e:
+            logging.info("Couldn't reach the voice mix: %s", e)
+            return None
+
+    async def listening(self):
+        """While an add-on listens to the singers or follows the song: asks the voice mix each second what its listeners
+        said, and shows it on the TV and the add-on's host card; and, once one is switched on and the TV has said where
+        the song is (its clock says which song effect it plays with), gets the song's guide ready and hands it over.
+        A song interrupted by a helper restart may get no words at its end."""
+        while True:
+            await asyncio.sleep(1)
+            if not song_parts():
+                continue
+            said = await self.voice({})
+            if not said:
+                continue
+            for r in said.get("results") or []:
+                addon = addons.loaded.get(r.get("addon"))
+                if addon:
+                    addon.show("tv", str(r.get("text")), seconds=SHOWN_FOR)
+                    addon.show("host", str(r.get("text")))
+            song, clock = self.song, self.clock
+            if said.get("wanted") and song and self.guided != song.get("qid") and clock and clock.get("qid") == song.get("qid"):
+                self.guided = song.get("qid")
+                try:
+                    message = await asyncio.to_thread(guide_for, song, clock.get("fx"))
+                except Exception as e:  # the listeners go without this song
+                    logging.warning("Couldn't get %s ready for the listeners: %s", song.get("title"), e)
+                    continue
+                if self.song and self.song.get("qid") == song.get("qid"):  # still the song playing
+                    await self.voice({**message, "clock": voice_clock(self.clock)})
 
     async def send(self, msg):
         try:
@@ -537,6 +629,7 @@ class Helper:
         self.spawn(self.keeper())
         self.effects_wanted, self.effect_asked = {}, asyncio.Event()  # by qid
         self.spawn(self.effects())
+        self.spawn(self.listening())
         url = SERVER.replace("http", "ws", 1) + "/api/party"
         wait = 1
         while True:
@@ -574,6 +667,18 @@ class Helper:
                             # before the break before it has ended.
                             data = [] if m["name"] == "party_started" else [m.get("data") or ({} if m["name"] != "queue_changed" else [])]
                             asyncio.get_running_loop().run_in_executor(IN_ORDER, addons.emit, m["name"], *data)
+                            # The voice mix's song: its guide is got ready (listening). The same song again, as after
+                            # a reconnect, isn't handed over again, which would end its listeners half-way.
+                            if m["name"] == "song_started":
+                                self.song = data[0]
+                            elif m["name"] == "song_ended":
+                                self.song = self.guided = None
+                                if song_parts():
+                                    self.spawn(self.voice({"song": None}))
+                        elif m["type"] == "clock":  # where the TV is in the song, for the voice mix
+                            self.clock = m
+                            if song_parts():
+                                self.spawn(self.voice({"clock": voice_clock(m)}))
                         elif m["type"] == "event" and m.get("name") == "move_answered":  # only to the add-on that asked, after the queue it changed
                             asyncio.get_running_loop().run_in_executor(IN_ORDER, addons.move_answered, str(m.get("addon")), m.get("data") or {})
                         elif m["type"] == "event" and m.get("name") == "song_removed":
@@ -626,8 +731,10 @@ if __name__ == "__main__":
     sys.stdout.reconfigure(encoding="utf-8")
     GPU = graphics_card()
     # The voice mix is its own program, so making a song can't make a voice stutter. It stops when its pipe closes.
+    # Its token lets this helper alone tell it the song (VOICE_TOKEN).
     VOICE = subprocess.Popen([sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), "voice.py")],
-                             stdin=subprocess.PIPE, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+                             stdin=subprocess.PIPE, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+                             env={**os.environ, "OPENSING_VOICE_TOKEN": VOICE_TOKEN})
     print(f"Graphics card: {GPU}.", flush=True)
     logging.basicConfig(level=logging.WARNING)
     addons.load()  # optional extras (addons.py); OpenSing ships none

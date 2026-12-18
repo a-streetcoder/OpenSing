@@ -2501,7 +2501,7 @@ const EFFECTS = {
   treble: ['Treble', 'The bright, crisp part of the voice. Turn it down if the voice is harsh or hisses.'],
 };
 const KNOBS = [...MICS.flatMap((k) => Object.keys(STRIP).map((id) => id + k)), 'whole'], tone = (id) => /^(bass|treble)/.test(id), flat = (id) => (tone(id) ? 50 : 0);
-const mics = { on: false, device: '', whole_fx: '', whole: 50, ...Object.fromEntries(MICS.flatMap((k) => [...Object.entries(STRIP).map(([id, v]) => [id + k, v]), [`mute${k}`, 0]])), ...JSON.parse(store.get('mics') || '{}') };
+const mics = { on: false, device: '', whole_fx: '', whole: 50, ears: [], tv_delay: 0, ...Object.fromEntries(MICS.flatMap((k) => [...Object.entries(STRIP).map(([id, v]) => [id + k, v]), [`mute${k}`, 0]])), ...JSON.parse(store.get('mics') || '{}') };
 // Ready-made mixes of the effects, in their order above. Moving a slider afterwards makes it "My own mix".
 // An effect a preset doesn't name is flat. Add-ons bring more effects and presets (addEffects).
 const PRESETS = Object.assign(Object.create(null), { Dry: {}, Karaoke: { rev: 25, echo: 30 }, 'Big hall': { rev: 60, echo: 10 }, 'Long echo': { rev: 5, echo: 55 }, 'Warm voice': { rev: 20, echo: 10, bass: 65, treble: 45 }, 'Retro radio': { rev: 15, echo: 20, retro: 80 } }); // no prototype: an add-on's preset may have any name
@@ -2522,6 +2522,9 @@ $('micsMix').innerHTML = MICS.map((k) => `<div class="mixrow" id="micRow${k}">
 </div>`).join('') + `<div class="mixrow" id="wholeRow" hidden>
   <div class="mix"><label for="wholeFx">Whole mix <small id="wholeDoing" class="doing"></small></label><select id="wholeFx" title="An effect on all the voices together, after each microphone’s own effects."><option value="">Off</option></select></div>
   <div class="mix">${knob('whole', '', 'Amount', 'How much of the whole-mix effect.')}</div>
+</div><div class="mixrow" id="earsRow" hidden>
+  <div class="mix"><span class="name" title="Add-ons that listen to the microphones while a song plays, such as a score at the end. Three at most at once.">Listeners</span><span id="earsList" class="mix" style="display: contents"></span></div>
+  <div class="mix"><label for="tvDelay" title="How long the TV set itself takes to play the sound, through HDMI or a soundbar, so listeners hear the singers against the right moment of the song. Raise it if scores seem late.">TV sound delay <output id="tvDelayOut"></output></label><input id="tvDelay" type="range" min="0" max="1000" step="10" title="How long the TV set itself takes to play the sound, in milliseconds."></div>
 </div>`;
 // What to expect from the way the party is set up now, and what would make it better.
 function voiceAdvice() {
@@ -2582,6 +2585,28 @@ function addEffects(list = [], presets, catalogue) {
     showPreset(k); // the same names can have new amounts
   }
 }
+// Add-ons' listeners: a switch each, off until the host turns it on, three at most. One the voice mix switched off for
+// this song says why. Without a list (the voice mix couldn't say), the switches are left as they are.
+function addEars(list) {
+  if (!list) return;
+  $('earsRow').hidden = !list.length;
+  if (mics.ears.some((id) => !list.some((e) => e.id === id))) { mics.ears = mics.ears.filter((id) => list.some((e) => e.id === id)); store.set('mics', JSON.stringify(mics)); } // its add-on is gone
+  if ($('earsList').dataset.list !== JSON.stringify(list)) {
+    $('earsList').dataset.list = JSON.stringify(list);
+    $('earsList').replaceChildren(...list.map((e) => {
+      const box = Object.assign(document.createElement('input'), { type: 'checkbox' }), label = document.createElement('label');
+      box.dataset.ear = e.id;
+      if (!remote) box.onchange = () => { mics.ears = box.checked ? [...mics.ears, e.id] : mics.ears.filter((id) => id !== e.id); voice(); };
+      label.title = e.error ? `Switched off for this song: ${e.error}.` : e.tip;
+      label.append(box, ` ${e.label}${e.error ? ' (switched off for this song)' : ''}`);
+      return label;
+    }));
+  }
+  for (const box of document.querySelectorAll('[data-ear]')) {
+    box.checked = mics.ears.includes(box.dataset.ear);
+    box.disabled = remote || (!box.checked && mics.ears.length >= 3);
+  }
+}
 const ask = (send) => fetch(VOICE, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(send) }).then((r) => r.json());
 const FX = []; // the sliders of add-ons' effects
 const meters = (r) => {
@@ -2622,7 +2647,7 @@ async function voice(send = mics, got = null) { // got: an answer already asked 
   addEffects(r.effects, r.presets, r.mixes);
   if (newBoot(r) && send !== mics && !r.on && mics.on) return voice(); // so they are turned back on
   if (r.on) { // as the helper has them, kept: a card it went back to (another wouldn't start) is the one a fresh page asks for
-    Object.assign(mics, { on: true, device: r.device, whole_fx: r.whole_fx ?? mics.whole_fx }, Object.fromEntries([...KNOBS, ...MICS.map((k) => `mute${k}`)].map((id) => [id, r[id] ?? mics[id]])));
+    Object.assign(mics, { on: true, device: r.device, whole_fx: r.whole_fx ?? mics.whole_fx, ears: r.ears ?? mics.ears, tv_delay: r.tv_delay ?? mics.tv_delay }, Object.fromEntries([...KNOBS, ...MICS.map((k) => `mute${k}`)].map((id) => [id, r[id] ?? mics[id]])));
     store.set('mics', JSON.stringify(mics));
   } else if (mics.on) { mics.on = false; store.set('mics', JSON.stringify(mics)); } // stopped or wouldn't start: off until the host turns them on
   if (send === mics) micsProblem = ''; // the host acted: an older problem is done with
@@ -2634,6 +2659,9 @@ async function voice(send = mics, got = null) { // got: an answer already asked 
   $('micsDevice').replaceChildren(...(r.devices || []).map((d) => new Option(d)));
   $('micsDevice').value = r.device || mics.device;
   $('wholeFx').value = mics.whole_fx;
+  addEars(r.listeners);
+  $('tvDelay').value = mics.tv_delay;
+  $('tvDelayOut').textContent = `${mics.tv_delay} ms`;
   for (const k of MICS) {
     $(`micRow${k}`).hidden = k > r.mics;
     $(`micRow${k}`).classList.toggle('muted', !!mics[`mute${k}`]);
@@ -2657,6 +2685,7 @@ if (!remote) {
   $('micsOn').onchange = () => { mics.on = $('micsOn').checked; voice(); };
   $('micsDevice').onchange = () => { mics.device = $('micsDevice').value; voice(); };
   $('wholeFx').onchange = () => { mics.whole_fx = $('wholeFx').value; voice(); };
+  $('tvDelay').oninput = () => { mics.tv_delay = +$('tvDelay').value; voice(); };
   for (const id of KNOBS) $(id).oninput = () => { mics[id] = +$(id).value; voice(); };
   for (const k of MICS) $(`preset${k}`).onchange = () => {
     const chosen = PRESETS[$(`preset${k}`).value];
@@ -2674,6 +2703,7 @@ if (!remote) {
     ask({}).then((r) => {
       if (turn !== micsTurn || !mics.on) return; // the host changed something meanwhile: its own answer counts
       addEffects(r.effects, r.presets, r.mixes);
+      addEars(r.listeners); // one switched off for this song says so
       if (!r.on || r.error) return voice({}, r); // stopped, or a problem to tell: says so (and records its boot id)
       newBoot(r);
       meters(r);

@@ -37,6 +37,8 @@ Each of these is a complete add-on:
 | `addons/banana-welcome` | A banana for every new singer and a count of the songs waiting: `singer_joined`, `queue_changed`, words on the TV |
 | `addons/tremolo` | A voice effect, a preset that uses it, a slider on its card |
 | `addons/banana-limiter` | An effect on the whole mix: a limiter for everyone |
+| `addons/banana-tune` | A voice effect that follows the song (`song=True`): it pulls each note toward the guide voice's |
+| `addons/banana-pitch` | A listener: scores each singer's pitch against the guide voice, shown on the TV after the song |
 | `addons/lrc-songs` | Several parts in one: a file type, a place to find lyrics, a last step, two switches |
 | `addons/banana-pack` | [A pack](#a-pack-an-add-on-with-no-code): presets and a song list, with no code |
 | `addons/banana-desk` | A pack with a sound card's layout: a Focusrite Scarlett 2i2 |
@@ -212,6 +214,7 @@ all around one idea. Its card says what it adds.
 | [More to fill in with a request](#more-to-fill-in-with-a-request), [more colours](#more-colours), [a button](#a-button-on-each-song-in-the-queue) and [a label](#a-label-on-a-song-in-the-queue) in the queue, [a card](#something-more-for-guests-to-do) | The guests' page, in its own places |
 | [A voice effect](#a-voice-effect) and [a preset](#a-preset) | The microphones |
 | [An effect on the whole mix](#an-effect-on-the-whole-mix) | All the voices together |
+| [A listener](#a-listener) | What is heard while a song plays: a score at the end |
 | [Events](#events) | Things that happen at the party |
 | [A card](#a-card) | Its own settings |
 
@@ -874,6 +877,71 @@ helper. So:
   "no change heard" if what it returns is the same as what it was given.
 - It shares nothing with the add-on's code in the helper except `settings` and `secrets`.
 
+An effect can follow the song (since 0.2.7): with `song=True`, `process` is called as `process(samples, amount, now)`.
+
+```python
+opensing.effect("tune", label="Tune", create=create, song=True)
+
+def create(rate):
+    def process(samples, amount, now):   # now: None while no song plays
+        if now:
+            sound = now["guide"](now["pos"], now["pos"] + 0.04, now["part"])   # the guide voice, at now["guide_rate"]
+        return samples
+    return process
+```
+
+`now` is `None` while no song plays (or it is paused), else:
+
+- `pos`: the song's time at the block's first sample, as the room hears it: the TV's clock, with the TV sound delay
+  from the Sound tab allowed for. Expect it to be tens of milliseconds out on Wi-Fi.
+- `lines`: the song's lines as in `lyrics.json` (`t`, `e`, `words`, and `who` in a duet). Don't change them.
+- `guide(start, end, part=None)` and `guide_rate` (44100): the guide voice between two song times, as for
+  [a listener](#a-listener). It is in memory, so it only slices an array and is quick enough to call in `process`.
+- `part`: this microphone's singer in a duet (0 for microphone 1, 1 for microphone 2), else `None`.
+
+Effects made the old way are called as before. It is watched the same way: too slow, the wrong length, or an error,
+and it is off. OpenSing gives the song, nothing more: an effect that tunes the voice brings its own pitch code, in its
+own folder, with what OpenSing already has (numpy, scipy). `try <folder> effect` gives it a made-up song whose guide
+sings a semitone above the made-up voice. `addons/banana-tune` pulls each note toward the guide's (or the nearest
+semitone), and adds about 10 ms of delay doing it.
+
+### A listener
+
+```python
+opensing.listener("score", create, label="Score", tip="A score for each singer at the end of the song.")
+
+def create(rate, song):            # when a song starts with the microphones on, on the listener's own thread
+    heard = []
+    def hear(mics, pos):           # mics: (frames, microphones) float32, before effects; pos: song time, None while paused
+        heard.append(float(abs(mics).max()))
+    def done():                    # the song ended or was stopped
+        return f"Loudest: {max(heard, default=0):.2f}"
+    return {"hear": hear, "done": done}
+```
+
+A listener hears the microphones while a song plays, without changing the sound: a pitch score, a count of who sang.
+The host switches it on in the Sound tab, under Listeners (off until they do, three at most at once).
+
+- `song` is `{"id", "title", "artist", "singers", "lines", "guide", "guide_rate"}`. `singers` are the names singing it,
+  as the queue has them ("Ann & Ben" is two). `lines` are as in `lyrics.json` (`t`, `e`, `words`, and `who` in a duet:
+  0, 1, or 2 for both). `guide(start, end, part=None)` returns the guide voice between two song times as mono
+  float32 at `guide_rate` (44100), silence outside the song; `part=0` or `1` gives that singer's own part in a duet
+  that has one, else the lead. With a song effect playing (a key change), the guide is the effect's, as the room
+  hears it.
+- `hear(mics, pos)` gets every block, as a copy: one column per microphone, before effects. `pos` is the song's time
+  at its first frame as the room hears it (the TV's clock, with the TV sound delay allowed for). Allow for tens of
+  milliseconds of error.
+- `done()` is called when the song ends or is stopped. What it returns is shown on the TV for 30 seconds and on your
+  [host card](#a-card-for-the-host-on-the-live-tab), if you have one. Name singers only when as many microphones sang
+  as the song has singers (microphone 1 is the first); otherwise say "Mic 1: 82, Mic 2: 74".
+- It runs in the voice mix, on a thread of its own, never in the sound card's callback: each block is put on its
+  queue, which drops the oldest when full. If it raises, or falls ten blocks behind, it is switched off for the rest of
+  the song and the Sound tab says why. A song interrupted by OpenSing starting again may get no `done()`.
+
+`try <folder> listener` feeds it a made-up singer who sings with the guide; `listener [singers=Ann,Ben] <recording>
+[<guide>]` feeds it a recording, a microphone per channel (four at most), with the guide from another file or the same
+one, the whole recording as one line. `addons/banana-pitch` scores each singer's notes against the guide. Since 0.2.7.
+
 ### An effect on the whole mix
 
 ```python
@@ -888,7 +956,7 @@ In the Sound tab, under the microphones, a Whole mix list appears when an add-on
 Off) and sets its amount with a slider. It is watched the same way as a voice effect: one that raises, returns the wrong
 number of samples, or is too slow is switched off, its name in the list says so, and the voices carry on without it.
 `try <folder> effect` tries it like a voice effect. The song itself doesn't go through it: the song plays on the
-page, not through the voice mix.
+page, not through the voice mix. `song=True` works here too, with `part` always `None`.
 
 ### A preset
 

@@ -28,8 +28,9 @@ export function soundPlayer(key, changed) {
   const position = () => (pendingOffset !== null ? pendingOffset : on() ? heardTime() - startAt : 0);
 
   // Admin and the TV pages see what's playing. Only changes are sent; the pages work out the time in between.
+  // at: when the position was measured, by this page's clock, so the helper's voice mix can leave out the Wi-Fi's delay.
   function report() {
-    reported = !!party?.send({ type: 'player', phase, take: myTake, pos: position(), dur: length, duet: on() && duet, bvox: on() && bvox, error: problem });
+    reported = !!party?.send({ type: 'player', phase, take: myTake, pos: position(), at: Date.now(), dur: length, duet: on() && duet, bvox: on() && bvox, error: problem });
   }
   function setPhase(next, error = '') {
     if (phase === next && problem === error) return;
@@ -295,13 +296,13 @@ export function soundPlayer(key, changed) {
     changed();
     ac.resume();
   }
-  const savePos = () => { if (on()) party?.send({ type: 'pos', take: myTake, pos: position() }); };
+  const savePos = () => { if (on()) party?.send({ type: 'pos', take: myTake, pos: position(), at: Date.now() }); };
   const onUnload = () => savePos();
 
   function take() {
     phase = 'idle';
     clearInterval(posTimer);
-    posTimer = setInterval(() => { if (phase === 'playing') savePos(); }, 5000);
+    posTimer = setInterval(() => { if (phase === 'playing') savePos(); }, 2000); // also the voice mix's clock: often, so it stays close
     addEventListener('pagehide', onUnload);
     party = connect(() => ({ role: 'tv', key }), receive, linked);
     changed();
