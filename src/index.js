@@ -677,17 +677,18 @@ export class Party extends DurableObject {
     const helper = this.helper(), b = helper && this.who(helper).machine?.songButtons?.find((x) => x.id === m.addon);
     if (!b || (guest && !b.guests) || typeof m.id !== 'string' || !ID.test(m.id)) return;
     const row = await this.env.DB.prepare('SELECT title, artist FROM songs WHERE id = ?').bind(m.id).first();
-    if (!row) return;
+    if (!row) return this.send(ws, { type: 'extra', addon: b.id, ok: false, text: 'That song isn’t saved any more.', toast: true }); // deleted since
     const xid = crypto.randomUUID();
     ws.serializeAttachment({ ...me, xid });
     this.send(helper, { type: 'guest', rid: xid, addon: b.id, song: { id: m.id, title: row.title, artist: row.artist },
       ...(guest ? { name: this.s.singers[me.gid]?.name ?? '', id: guestId(me.gid) } : { host: true }) });
   }
 
-  // A saved song's names changed: the songs in the queue take them, packs are matched again, and the pages reload the songs.
+  // A saved song's names changed: the songs in the queue, the requests, the songs to make and the ones played take them,
+  // packs are matched again, and the pages reload the songs.
   async renamed(id, title, artist) {
     await this.matchPacks();
-    for (const q of [...this.s.queue, this.s.current]) if (q?.song === id) Object.assign(q, { title, artist });
+    for (const q of [...this.s.queue, this.s.current, ...this.s.pending, ...this.s.wishes, ...this.s.history]) if (q?.song === id) Object.assign(q, { title, artist });
     for (const w of [...this.byRole('guest'), ...this.byRole('admin')]) this.send(w, { type: 'catalogue' });
   }
 
@@ -1256,7 +1257,10 @@ export class Party extends DurableObject {
     } else if (m.type === 'failed' && job) {
       this.s.jobs[m.id] = { stage: 'failed', error: clean(m.error, 200), ...(job.remake && { remake: true }), ...(typeof job.duet === 'boolean' && { duet: job.duet }), ...(job.mode && { mode: job.mode }), ...(m.here === true && { here: true }) };
     } else if (m.type === 'done') {
-      const { title, artist } = names(m.title, m.artist);
+      // A Make again or a timing recheck keeps the names the song has now: an add-on may have changed them meanwhile
+      // (opensing.update_song). A new song, and a store's copy replacing one (opensing.keep), bring their own.
+      const kept = job || m.stats?.rechecked === true ? await this.env.DB.prepare('SELECT title, artist FROM songs WHERE id = ?').bind(m.id).first() : null;
+      const { title, artist } = kept ?? names(m.title, m.artist);
       // One that a store brought says when it was made; one made here was made now.
       const made = typeof m.made_at === 'string' && /^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d$/.test(m.made_at) ? m.made_at : null;
       // The host's choice is kept with the song, for the next Make again (true: a duet, false: one singer). A duet that

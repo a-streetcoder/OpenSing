@@ -420,9 +420,10 @@ class Addon:
         if not SONG_ID.fullmatch(str(id)):
             raise Problem("There's no saved song with that id.")
         if TRY:  # nothing to save it in: what would be saved is printed
-            return outbox and outbox({"type": "note", "text": f"update_song({id!r}, {title!r}, {str(artist or '')!r})"})
+            return outbox and outbox({"type": "note", "text": f"update_song({id!r}, {title!r}, {artist if isinstance(artist, str) else ''!r})"})
         import requests
-        r = requests.post(f"{self.server}/api/songs/{id}", json={"title": title, "artist": str(artist or "")}, headers=self.auth, timeout=30)
+        artist = artist if isinstance(artist, str) else ""  # as the server takes it
+        r = requests.post(f"{self.server}/api/songs/{id}", json={"title": title, "artist": artist}, headers=self.auth, timeout=30)
         if r.status_code in (400, 404):  # the server's cleaning left no title, or there's no such song
             raise Problem("A song needs a title." if r.status_code == 400 else "There's no saved song with that id.")
         r.raise_for_status()
@@ -2606,6 +2607,8 @@ def check():
             fixer._song_button["guests"] = True
             assert song_run("fixer", song, ann) == (True, "Fixed for Ann") and song_buttons()[0]["guests"] is True
             assert posted == [("http://s/api/songs/AAAAAAAAAAA", {"title": "ABC", "artist": "A"})] * 2
+            fixer.update_song("AAAAAAAAAAA", "T", 7)
+            assert posted.pop() == ("http://s/api/songs/AAAAAAAAAAA", {"title": "T", "artist": ""})  # as the server takes an artist that isn't text
             for args, said in ((("BBBBBBBBBBB", "T"), "There's no saved song with that id."), (("AAAAAAAAAAA", " \n "), "A song needs a title."),
                                (("AAAAAAAAAAA", None), "A song needs a title."), (("../x", "T"), "There's no saved song with that id.")):
                 try:

@@ -294,7 +294,8 @@ try {
   const peel = newer.log.findLast((m) => m.type === 'guest');
   assert.deepEqual([peel.addon, peel.host, peel.song], ['quiz', true, { id: B, title: 'Two!', artist: 'Y' }]);
   ann.send({ type: 'songPress', addon: 'quiz', id: B }); // not for guests
-  admin.send({ type: 'songPress', addon: 'quiz', id: 'ccccccccccc' }); // not a saved song
+  admin.send({ type: 'songPress', addon: 'quiz', id: 'ccccccccccc' }); // not a saved song: the host is told
+  await until(() => admin.log.some((m) => m.type === 'extra' && m.toast && !m.ok && m.text === 'That song isn’t saved any more.'), 'a song deleted since');
   admin.send({ type: 'songPress', addon: 'hello', id: B }); // no such button
   ann.send({ type: 'songPress', addon: 'votes', id: B });
   await until(() => newer.log.filter((m) => m.type === 'guest').length === songBefore + 2, 'a guest’s press where it is allowed');
@@ -311,8 +312,14 @@ try {
   assert.deepEqual([renamed.title, renamed.artist], [`Two again ${'!'.repeat(140)}`, ''], 'cleaned and cut as a made song is');
   await until(() => tv.state.current.title === renamed.title, 'the song being sung takes the new name');
   assert.ok(admin.log.filter((m) => m.type === 'catalogue').length > catalogues, 'the pages load the songs again');
-  assert.equal(await rename(B, { title: 'Two!', artist: 'Y' }), 204);
-  await until(() => tv.state.current.title === 'Two!', 'and back');
+  const playedB = () => admin.state.history.filter((h) => h.song === B);
+  assert.ok(playedB().length && playedB().every((h) => h.title === renamed.title), 'and so do the songs played and removed');
+  // A timing recheck (or a Make again) that ends after the rename keeps the new names; a store's copy brings its own.
+  newer.send({ type: 'done', id: B, title: 'Two!', artist: 'Y', duration: 10, lyrics: 'aligned', stats: { rechecked: true } });
+  await sleep(300);
+  assert.equal((await (await fetch(`${BASE}/api/songs`, { headers: auth })).json()).find((x) => x.id === B).title, renamed.title, 'a recheck doesn’t put the old name back');
+  newer.send({ type: 'done', id: B, title: 'Two!', artist: 'Y', duration: 10, lyrics: 'aligned', stats: {} });
+  await until(() => tv.state.current.title === 'Two!', 'a store’s copy brings its names, and so it is back');
   // The song being sung: add-ons are told when it starts and ends, and guests get an add-on's choices on it.
   const singingNow = admin.state.current;
   assert.ok(newer.log.some((m) => m.type === 'event' && m.name === 'song_started'), 'add-ons were told a song started');
