@@ -30,7 +30,8 @@ def setup(opensing):
         if fresh.is_set():  # the first queue since it started: take its old labels off
             fresh.clear()
             for x in now:
-                opensing.label(x["qid"], "")
+                if x["qid"] not in votes:  # a vote since it started keeps its label
+                    opensing.label(x["qid"], "")
         with lock:
             queue[:] = [x["qid"] for x in now]
             for qid in [q for q in votes if q not in queue]:  # sung or taken out: its votes go with it
