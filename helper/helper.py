@@ -93,6 +93,19 @@ def saved_songs():
     return _saved["ids"]
 
 
+def folder_page(folder, page):
+    """A page of the music folder for Browse, as a store's page is sent (addons.browse): (songs, more, error)."""
+    try:
+        items, more = library.browse(folder, page)
+    except OSError:
+        return [], False, "The music folder can’t be found on this computer right now."
+    items = [{**x, "title": x["title"][:150], "artist": x["artist"][:100]} for x in items]
+    while len(json.dumps(items)) > addons.BROWSE_ROOM:  # too long to send: the end of the page is skipped, as a store's
+        items.pop()
+        more = True
+    return items, more, ""
+
+
 def run_job(job, progress):
     """Runs in a thread. Returns the message to send when it finishes."""
     song = job["id"]
@@ -172,6 +185,8 @@ def run_job(job, progress):
         elif words:
             info = None
         elif local:  # a song from the music folder: made from the file itself, which is only read
+            if not local.exists():  # still listed while its music folder is gone (library.py)
+                raise make.SongError("Its file can't be found: plug in the disk with the music folder")
             original, info = local, None
         elif addons.sources():
             original, info = addons.sources()[0]["get"](song, folder)
@@ -573,7 +588,10 @@ class Helper:
 
     async def files(self, m):
         """Admin's Add song, as the host types: songs in the music folder, found by their tags."""
-        if m.get("browse"):  # or, with nothing typed, a page of one add-on's store
+        if m.get("browse") == library.BROWSE_ID:  # or, with nothing typed, a page of the music folder
+            items, more, error = await asyncio.to_thread(folder_page, str(m.get("folder") or ""), int(m.get("page") or 0))
+            return await self.send({"type": "files", "rid": m["rid"], "browse": m["browse"], "page": m.get("page"), "items": items, "more": more, "error": error})
+        if m.get("browse"):  # or of one add-on's store
             items, more, error = await asyncio.to_thread(addons.browse, str(m["browse"]), int(m.get("page") or 0))
             return await self.send({"type": "files", "rid": m["rid"], "browse": m["browse"], "page": m.get("page"), "items": items, "more": more, "error": error})
         try:
@@ -586,9 +604,9 @@ class Helper:
         except Exception as e:  # a folder that's gone or can't be read
             logging.warning("Couldn't search the music folder: %s", e)
             items = None
-        # Songs from the folders that are there, and which can't be found (an unplugged drive, say).
+        # Songs from the folders, which can't be found (an unplugged drive, say), and how far a listing has got.
         gone = await asyncio.to_thread(library.missing, str(m["folder"])) if items is not None else []
-        await self.send({"type": "files", "rid": m["rid"], "q": m["q"], "items": items, "missing": gone})
+        await self.send({"type": "files", "rid": m["rid"], "q": m["q"], "items": items, "missing": gone, "reading": library.reading(str(m["folder"]))})
 
     async def job(self, m):
         loop = asyncio.get_running_loop()

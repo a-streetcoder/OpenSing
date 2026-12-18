@@ -250,6 +250,29 @@ try {
   assert.deepEqual([page.length, page[0].browse, page[0].page, page[0].more, page[0].error, page[0].items.length], [1, 'quiz', 1, false, 'It was busy', 50], 'the newest page only, cleaned');
   assert.deepEqual(page[0].items[0], { id: B, title: 'Two words', artist: 'x', duration: 3 });
   assert.ok(!bob.log.some((m) => m.type === 'files'), 'nobody else gets it');
+  // With a music folder chosen, it can be browsed as a store is, first; the helper is told which folder.
+  admin.send({ type: 'set', folder: 'C:\\Music' });
+  await until(() => ann.state.browse.length === 2, 'the music folder joins the stores to browse');
+  assert.deepEqual(ann.state.browse[0], { id: '-folder', title: 'Music folder' });
+  assert.deepEqual(admin.state.machine.browse, ann.state.browse, 'on admin too');
+  ann.send({ type: 'files', browse: '-folder', page: 2 });
+  await until(() => browsed().length === 3, 'the helper is asked for a page of the folder');
+  assert.deepEqual([browsed()[2].browse, browsed()[2].page, browsed()[2].folder], ['-folder', 2, 'C:\\Music']);
+  newer.send({ type: 'files', rid: browsed()[2].rid, browse: '-folder', page: 2, items: [{ id: B, title: 'Mine' }] });
+  await until(() => ann.log.filter((m) => m.type === 'files').length === 2, 'the guest gets the folder’s page');
+  // How far a big folder's reading has got goes to admin only.
+  const searched = () => newer.log.filter((m) => m.type === 'files' && m.q);
+  for (const who of [admin, ann]) {
+    const before = searched().length;
+    who.send({ type: 'files', q: 'love' });
+    await until(() => searched().length > before, 'the helper is asked to search');
+    newer.send({ type: 'files', rid: searched().at(-1).rid, q: 'love', items: [], missing: [], reading: 'Reading your music: 5 of 9 new files' });
+    await until(() => who.log.some((m) => m.type === 'files' && m.q === 'love'), 'the answer comes back');
+  }
+  assert.equal(admin.log.findLast((m) => m.type === 'files' && m.q === 'love').reading, 'Reading your music: 5 of 9 new files');
+  assert.equal(ann.log.findLast((m) => m.type === 'files' && m.q === 'love').reading, undefined, 'not to guests');
+  admin.send({ type: 'set', folder: '' });
+  await until(() => ann.state.browse.length === 1, 'and leaves with it');
   // Add-ons can also sit inside the pages: more to fill in when asking for a song, and more colours to choose.
   assert.deepEqual(ann.state.requestFields.map((f) => [f.name, f.label]), [['extras.note', 'A note for the host']], 'guests see the extra field');
   assert.deepEqual(tv.state.gels, [{ name: 'Hot pink', c: '#ff4fa3', deep: '#3a0a22', pale: '#ffe6f2' }], 'every page gets the extra colours, and only real ones');

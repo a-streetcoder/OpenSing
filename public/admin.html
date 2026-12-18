@@ -1522,7 +1522,7 @@ function resultRow(s) {
 }
 
 // Saved songs and the music folder show as you type. The external search only runs when asked.
-let fileHits = [], fileQ = '', fileGone = [], filesTimer, folderReach;
+let fileHits = [], fileQ = '', fileGone = [], fileReading = '', filesTimer, folderReach;
 // With nothing typed, an add-on's store can be looked through a page at a time: which one and page, and what came.
 let browsing = null, browsed = null;
 const browseStore = (id, page) => { browsing = { id, page }; browsed = null; send({ type: 'files', browse: id, page }); showFiles(); };
@@ -1556,9 +1556,11 @@ function showFiles() {
     state.set.folder ? 'Type to search your music folder.' : 'Type to search.');
   if (fileQ !== q) return; // still waiting for the helper
   fill('files', fileHits ?? [], resultRow, fileHits ? (state.set.folder ? 'No songs in your music folder match.' : 'No songs match.') : 'Your music folder can’t be found on this computer. Choose it again in Settings.');
-  // Some folders there and some not (an unplugged drive, say): the songs found, and which folders can't be.
-  $('filesGone').textContent = `Can’t be found on this computer, so its songs are left out: ${fileGone.join(', ')}`;
-  $('filesGone').hidden = !fileHits || !fileGone.length;
+  // A folder that can't be found (an unplugged drive, say) keeps its songs listed; and how far the helper has got
+  // reading a big folder, whose songs show as they are read.
+  const notes = [...(fileGone.length ? [`Can’t be found on this computer, so its songs can’t be made until it’s back: ${fileGone.join(', ')}`] : []), ...(fileReading ? [`${fileReading}.`] : [])];
+  $('filesGone').textContent = notes.join(' ');
+  $('filesGone').hidden = !fileHits || !notes.length;
 }
 function askFiles() {
   clearTimeout(filesTimer);
@@ -2323,6 +2325,7 @@ function receive(m) {
     fileQ = m.q;
     fileHits = m.items;
     fileGone = m.missing ?? [];
+    fileReading = m.reading ?? '';
     if ($('find').open) showHits();
   } else if (m.type === 'results') {
     if (!searching || $('q').value.trim() !== asked) return; // the search has changed since

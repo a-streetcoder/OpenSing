@@ -1803,6 +1803,9 @@ def check():
         paths, h.library.path_of = h.library.path_of, lambda folder, song: music / "Tune.wav"
         deleted.clear()
         assert run({"id": "fTimed00000"})[0]["type"] == "done" and looked == ["Tune"] and deleted[-1].endswith("/fTimed00000/words.txt"), deleted
+        # A song still listed while its music folder is gone (an unplugged disk) says so.
+        h.library.path_of = lambda folder, song: music / "Unplugged.wav"
+        assert run({"id": "fTimed00000"})[0]["error"] == "Its file can't be found: plug in the disk with the music folder"
         h.library.path_of = paths
         looked.clear()
         done = run({"id": "sStore00000", "upload": True})[0]

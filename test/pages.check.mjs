@@ -247,7 +247,8 @@ try {
   await admin.type('#q', 'the');
   await admin.until(`document.querySelectorAll('#files li').length === 4 && !${inFiles('Next')}`);
   await admin.js(`document.getElementById('q').value = ''; document.getElementById('q').dispatchEvent(new Event('input')); 1`);
-  await admin.until(`document.querySelectorAll('#files li').length === 1 && ${inFiles('Browse Hello')} && !document.getElementById('files').textContent.includes('Loading')`);
+  // The music folder can be browsed too, first.
+  await admin.until(`document.querySelectorAll('#files li').length === 2 && ${inFiles('Browse Music folder')} && ${inFiles('Browse Hello')} && !document.getElementById('files').textContent.includes('Loading')`);
   host.send(JSON.stringify({ type: 'set', banana: true }));
   await admin.until(`!document.getElementById('bananaState').hidden`);
   host.send(JSON.stringify({ type: 'set', folder: '' }));
