@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { roundFor, ordered, nextReady, move } from '../src/turns.js';
+import { roundFor, ordered, nextReady, move, swap } from '../src/turns.js';
 import { voices } from '../public/party.js';
 import { cdg } from '../public/cdg.js';
 
@@ -34,6 +34,17 @@ test('a moved song joins the round it lands in, so turns stay fair', () => {
   assert.equal(show([...move(q, 4, 0), { qid: 5, round: 1 }]), '4r1 1r1 2r1 5r1 3r2');
   assert.equal(show(move(q, 1, 99)), '2r1 3r2 4r2 1r2');
   assert.equal(show(move(q, 9, 0)), show(q));
+});
+
+test('two swapped songs change places, each joining the round it lands in', () => {
+  const q = [1, 1, 2, 2].map((round, i) => ({ qid: i + 1, round }));
+  const show = (list) => ordered(list).map((x) => `${x.qid}r${x.round}`).join(' ');
+  assert.equal(show(swap(q, 1, 4)), '4r1 2r1 3r2 1r2');
+  assert.equal(show(swap(q, 4, 1)), '4r1 2r1 3r2 1r2', 'either way round');
+  assert.equal(show(swap(q, 2, 3)), '1r1 3r1 2r2 4r2');
+  assert.equal(show([...swap(q, 1, 4), { qid: 5, round: 1 }]), '4r1 2r1 5r1 3r2 1r2', 'new requests still get fair turns');
+  assert.equal(show(swap(q, 1, 9)), show(q));
+  assert.equal(show(swap(q, 2, 2)), show(q));
 });
 
 test('a duet’s volume follows who is singing', () => {

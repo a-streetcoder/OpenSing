@@ -204,6 +204,7 @@ all around one idea. Its card says what it adds.
 | [Another way in](#another-way-in-for-guests) | Where guests join, and what the TV writes for it |
 | [Music between songs](#music-between-songs) | What the room hears in a break |
 | [A party rule for requests](#a-party-rule-for-requests) | Which guests' requests get in |
+| [Moving songs in the queue](#moving-songs-in-the-queue) | The queue's order, straight away or with the host's OK |
 | [More to fill in with a request](#more-to-fill-in-with-a-request), [more colours](#more-colours), [a button](#a-button-on-each-song-in-the-queue) and [a label](#a-label-on-a-song-in-the-queue) in the queue, [a card](#something-more-for-guests-to-do) | The guests' page, in its own places |
 | [A voice effect](#a-voice-effect) and [a preset](#a-preset) | The microphones |
 | [An effect on the whole mix](#an-effect-on-the-whole-mix) | All the voices together |
@@ -543,8 +544,38 @@ opensing.label(entry["qid"], "3 votes")     # "" takes it off
 ```
 
 A few words on a song in the queue, shown to the host in admin and to the guests. Together with the button, that is
-a vote on who sings next: guests press, the add-on counts and labels, and the host moves a song up if they agree.
-The order of the queue stays the host's: an add-on can inform it, not change it.
+a vote on who sings next: guests press, the add-on counts and labels, and the host moves a song up if they agree, or
+the add-on [moves it itself](#moving-songs-in-the-queue).
+
+### Moving songs in the queue
+
+```python
+opensing.move_queue(entry["qid"], 0)                # straight away: 0 is next up
+opensing.swap_queue(qid_a, qid_b, ask=True)         # ask the host first: nothing moves until they accept
+opensing.on("move_answered", lambda answer: ...)    # {"qid", "to" or "with", "accepted": True or False, "why"}
+```
+
+Two ways, and the add-on chooses which:
+
+- **Straight away** (`ask=False`, the usual): the song moves at once. On that song in admin the host sees which
+  add-on moved it ("Moved by banana-votes"), and the add-on's log says what it moved. The host can move it back,
+  or switch the add-on off as any other.
+- **Ask the host first** (`ask=True`): nothing changes yet. Admin shows the move with the requests waiting, which
+  add-on asks, which song and from where to where (both songs for a swap), with Accept and Turn down; the host's
+  phone can answer too. Accepted, it is done on the queue as it is then. Turned down, or left unanswered while a song
+  in it leaves the queue (it is sung, removed, or a new party begins), nothing changes. An add-on has one open move per
+  song: asking again for the same song replaces the last, without an answer for that one.
+
+`to` is a place in the order guests see (the same as `queue_changed`), from 0 for next up. A moved song joins the
+round it lands in, as when the host drags it, so turns stay fair. Both calls return at once and raise
+`opensing.Problem` for a `qid` that isn't waiting (the song being sung isn't) or a place the queue hasn't got.
+`move_answered` comes only to the add-on that asked, after the queue it changed: `"why"` is `"accepted"`,
+`"turned down"` or `"left the queue"`. From the helper, once it is ready; under `try` they print what they would ask:
+`python helper/addons.py try <folder> move qid=2 to=0 ask` also sends the host's yes, and
+`event move_answered qid=2 accepted=no` a no.
+
+`addons/banana-votes` puts a Ripe! button on each waiting song: enough votes move it up one place, once the host
+accepts or straight away, as its card says. Since 0.2.7.
 
 ### A button for the host on each song
 
@@ -797,6 +828,7 @@ opensing.on("queue_changed", lambda queue: ...)  # added, removed, moved, or gon
 # queue is [{"qid", "song", "title", "artist", "singer"}], without anyone's id
 opensing.on("song_requested", lambda request: ...)   # a guest asked for one (see the request, below), once any gate let it in or sent it to the host
 opensing.on("song_made", lambda song: ...)   # a song was just made, or supplied by a store
+opensing.on("move_answered", lambda answer: ...)  # a move it asked the host for is over (see moving songs, above)
 # song is {"id", "title", "artist", "duration", "lyrics"}; its files can be read from opensing.server now
 ```
 
@@ -902,12 +934,15 @@ add-on uses whichever it needs. OpenSing draws what goes there, in its own look 
 | | The colours to choose from | [More colours](#more-colours) | Built |
 | | Each song in the queue | [A button](#a-button-on-each-song-in-the-queue): a vote, a cheer | Built |
 | | Each song in the queue | [A label](#a-label-on-a-song-in-the-queue): "3 votes" | Built |
+| | The queue's order | [A song moved](#moving-songs-in-the-queue) by the add-on, or with the host's OK | Built |
 | | Each saved song | [A button](#a-button-on-each-saved-song), if the add-on lets guests have it | Built |
 | | A tab of its own, More | [A card](#something-more-for-guests-to-do): anything else to do, and [words it keeps there](#words-for-everybody) | Built |
 | | The top of the page | [A line for everybody](#words-for-everybody) | Built |
 | | The song lists | A list of songs | Later |
 | Admin | Each song in the queue | What was filled in with the request, and add-ons' labels | Built |
 | | Each request waiting for the host | Why [a party rule](#a-party-rule-for-requests) sent it there | Built |
+| | With the requests waiting | [A move it asks for](#moving-songs-in-the-queue), to accept or turn down | Built |
+| | Each song in the queue | Which add-on [moved it](#moving-songs-in-the-queue) | Built |
 | | The Add-ons tab | [The add-on's own card](#a-card) | Built |
 | | Settings, Making songs | [A maker](#somewhere-else-to-make-songs) as one more choice | Built |
 | | The Sound tab, each microphone | [An effect](#a-voice-effect)'s slider, [a preset](#a-preset) | Built |

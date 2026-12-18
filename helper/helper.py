@@ -503,6 +503,8 @@ class Helper:
                             # before the break before it has ended.
                             data = [] if m["name"] == "party_started" else [m.get("data") or ({} if m["name"] != "queue_changed" else [])]
                             asyncio.get_running_loop().run_in_executor(IN_ORDER, addons.emit, m["name"], *data)
+                        elif m["type"] == "event" and m.get("name") == "move_answered":  # only to the add-on that asked, after the queue it changed
+                            asyncio.get_running_loop().run_in_executor(IN_ORDER, addons.move_answered, str(m.get("addon")), m.get("data") or {})
                         elif m["type"] == "event" and m.get("name") == "song_removed":
                             _saved["ids"].discard((m.get("data") or {}).get("id"))
                             self.spawn(asyncio.to_thread(addons.emit, "song_removed", m.get("data") or {}))

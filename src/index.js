@@ -1,5 +1,5 @@
 import { DurableObject } from 'cloudflare:workers';
-import { roundFor, ordered, nextReady, move } from './turns.js';
+import { roundFor, ordered, nextReady, move, swap } from './turns.js';
 import CHARTS from './lists.json';
 import { version as VERSION } from '../package.json';
 
@@ -84,7 +84,7 @@ const BURST_MS = 10_000; // ...in this long
 
 // Admin on another device (the host's phone): off until the host turns it on in Settings and sets a password of
 // their own. It only gets the live controls below; the host key itself still only works on this computer.
-const REMOTE_TYPES = new Set(['search', 'next', 'play', 'restart', 'moreTime', 'seek', 'set', 'move', 'remove', 'add', 'again', 'approve', 'decline', 'files', 'hostPress', 'songPress', 'stopMusic']);
+const REMOTE_TYPES = new Set(['search', 'next', 'play', 'restart', 'moreTime', 'seek', 'set', 'move', 'remove', 'add', 'again', 'approve', 'decline', 'files', 'hostPress', 'songPress', 'stopMusic', 'answerMove']);
 const REMOTE_SET = new Set(['type', 'volume', 'lead', 'lead1', 'lead2', 'bvox', 'sync', 'gap', 'screenDelay', 'requests', 'auto']);
 // ponytail: one salted SHA-256, because it's only reachable on the host's Wi-Fi and wrong tries are limited per device.
 // Use PBKDF2 if this password is ever accepted from the internet.
@@ -158,6 +158,17 @@ export default {
       const body = await request.json().catch(() => ({}));
       const status = await env.PARTY.getByName('main').rename(named[1], body?.title, body?.artist);
       return new Response(null, { status });
+    }
+
+    // opensing.move_queue() / swap_queue(): an add-on of the helper's moves songs waiting, or asks the host to.
+    // 200 with a line for its log; 403: no such add-on is on; 404: no such song waiting; 400: no such place.
+    const moving = url.pathname.match(/^\/api\/queue\/([a-z0-9][a-z0-9-]{0,39})$/);
+    if (moving && request.method === 'POST') {
+      const key = request.headers.get('Authorization')?.replace(/^Bearer /, '');
+      if (!fromHere(request) || !(await isHost(env, key))) return new Response('Unauthorized', { status: 401 });
+      const body = await request.json().catch(() => ({}));
+      const { status, line } = await env.PARTY.getByName('main').moveFor(moving[1], body ?? {});
+      return status === 200 ? Response.json({ line }) : new Response(null, { status });
     }
 
     // opensing.break_music(): the helper puts in an add-on's music, one file per add-on, replaced each time. The page
@@ -235,6 +246,7 @@ export class Party extends DurableObject {
     // between: a break, from a song ending until the next one starts: { id, stopped (the host stopped music in it) }.
     // music: an add-on's, playing in it.
     // gating: guests' requests waiting for add-ons' request gates, each until a time; then they go to the host (alarm).
+    // proposals: moves add-ons asked the host for (opensing.move_queue with ask): { pid, addon, qid, to } or { ..., with }.
     this.s = {
       seq: 0, current: null, queue: [], singers: {}, jobs: {}, pending: [], wishes: [], playing: false, take: 0, rest: null, resumePos: 0,
       ...ctx.storage.kv.get('state'),
@@ -338,6 +350,7 @@ export class Party extends DurableObject {
       ...(this.s.labels?.[q.qid] && { labels: Object.values(this.s.labels[q.qid]) }), // a few words from add-ons: "3 votes"
       ...(q.notes && (!gid || belongs(q, gid)) && { notes: q.notes }), // what was filled in with the request: for the host, and whoever asked
       ...(q.why && !gid && { why: q.why }), // why an add-on's request gate sent it to the host: for them
+      ...(q.moved && !gid && { moved: q.moved }), // which add-on moved it in the queue: for them too
       you: !!gid && q.gid === gid,
       // A saved song being made again is ready to sing as it is: only its line among the songs being made says so.
       job: jobView(job?.remake ? undefined : job),
@@ -387,6 +400,9 @@ export class Party extends DurableObject {
       } else Object.assign(msg, { set, playing, take, resumePos: this.s.resumePos ?? 0, session: this.s.session, lookStamp: this.s.lookStamp ?? 0, join: this.s.join?.url ?? '', joinShown: this.s.join?.shown ?? '', tvBox: Object.values(this.s.shown?.tv ?? {}), music: this.s.music ?? null });
       if (role === 'admin') {
         msg.pending = pending.map((q) => this.view(q));
+        // Moves add-ons ask the host to accept, each on the song it would move.
+        msg.proposals = (this.s.proposals ?? []).filter((p) => list.some((q) => q.qid === p.qid)).map((p) => ({ ...this.view(list.find((q) => q.qid === p.qid)),
+          pid: p.pid, addon: p.addon, swap: p.with !== undefined, words: this.moveWords(p) }));
         msg.wishes = wishes.map((w) => ({ ...w, job: jobView(jobs[w.song]) }));
         msg.singers = [...new Set(Object.values(singers).map((x) => x.name))];
         msg.player = this.player();
@@ -427,6 +443,9 @@ export class Party extends DurableObject {
       this.toldQueue = told; // kept in memory only: after the party wakes from sleep add-ons may hear the same queue again
       this.tell('queue_changed', waiting);
     }
+    // A move asked for a song that has left the queue (sung, removed, a new party) is dropped unanswered: nothing changes.
+    const here = new Set(queue.map((q) => q.qid));
+    for (const p of this.s.proposals ?? []) if (!here.has(p.qid) || (p.with !== undefined && !here.has(p.with))) this.answered(p, false, 'left the queue');
     const wanted = new Set([...queue, ...wishes].map((q) => q.song));
     for (const id of Object.keys(jobs)) {
       if (!wanted.has(id) && jobs[id].stage !== 'working') delete jobs[id];
@@ -581,6 +600,7 @@ export class Party extends DurableObject {
       if (this.s.join && !Object.hasOwn(this.machine.addons, this.s.join.addon)) this.s.join = null; // its way in went with it
       if (this.s.music && !Object.hasOwn(this.machine.addons, this.s.music.addon)) this.s.music = null; // and its music
       for (const where of Object.values(this.s.shown ?? {})) for (const addon of Object.keys(where)) if (!Object.hasOwn(this.machine.addons, addon)) delete where[addon];
+      this.s.proposals = (this.s.proposals ?? []).filter((p) => Object.hasOwn(this.machine.addons, p.addon)); // and the moves it asked for
       // The hello says where each switch and each add-on's buttons on the song stand now: it wins over the last helper's.
       if (this.s.shown) delete this.s.shown.switch;
       for (const b of Array.isArray(m.now) ? m.now : []) if (this.machine.now.some((x) => x.id === b.id) && typeof b.on === 'boolean') this.s.nowOff = { ...this.s.nowOff, [b.id]: !b.on };
@@ -789,6 +809,52 @@ export class Party extends DurableObject {
     await this.renamed(id, title, artist);
     this.commit();
     return 204;
+  }
+
+  // opensing.move_queue() / swap_queue(), through /api/queue/<add-on>: { qid, to } or { qid, with }, and ask. Only an
+  // add-on the helper said it has (one switched off isn't loaded) moves songs waiting, in the order guests see.
+  // Direct: done now, and the song says which add-on moved it. ask: the host accepts or turns it down in admin; one
+  // open move per song per add-on, the newest replacing the last. The answer goes to that add-on (move_answered).
+  moveFor(addon, b) {
+    const { s } = this, helper = this.helper(), list = ordered(s.queue), at = (qid) => list.findIndex((q) => q.qid === qid);
+    if (!helper || !Object.hasOwn(this.who(helper).machine?.addons ?? {}, addon)) return { status: 403 };
+    const swapping = b.with !== undefined;
+    if (at(b.qid) < 0 || (swapping && at(b.with) < 0)) return { status: 404 };
+    if (swapping ? b.with === b.qid : !(Number.isInteger(b.to) && b.to >= 0 && b.to < list.length)) return { status: 400 };
+    const p = { addon, qid: b.qid, ...(swapping ? { with: b.with } : { to: b.to }) };
+    if (b.ask === true) {
+      // ponytail: the 20 newest open moves are kept; an add-on asking more often than the host answers loses its oldest
+      s.proposals = [...(s.proposals ?? []).filter((x) => !(x.addon === addon && x.qid === p.qid)), { pid: ++s.seq, ...p }].slice(-20);
+      this.commit();
+      return { status: 200, line: `Asked the host to ${swapping ? 'swap' : 'move'} ${this.moveWords(p)}` };
+    }
+    if (!swapping && at(b.qid) === b.to) return { status: 200, line: `${list[b.to].title} is at place ${b.to + 1} already` };
+    const line = `${swapping ? 'Swapped' : 'Moved'} ${this.moveWords(p)}`;
+    this.moveNow(p);
+    return { status: 200, line };
+  }
+
+  // A move in words, with the places as the queue has them now (1 is next up): "Hello (Ann) from place 3 to 2".
+  moveWords({ qid, to, with: other }) {
+    const list = ordered(this.s.queue), at = (id) => list.findIndex((q) => q.qid === id);
+    const name = (i) => `${list[i]?.title} (${this.s.singers[list[i]?.gid]?.name ?? ''})`, a = at(qid), b = at(other);
+    return other === undefined ? `${name(a)} from place ${a + 1} to ${to + 1}` : `${name(a)} and ${name(b)}, places ${a + 1} and ${b + 1}`;
+  }
+
+  // Moves songs for an add-on, as the host's own move does: each joins the round it lands in.
+  moveNow({ addon, qid, to, with: other }) {
+    const { s } = this;
+    s.queue = other === undefined ? move(s.queue, qid, to) : swap(s.queue, qid, other);
+    for (const q of s.queue) if (q.qid === qid || q.qid === other) { q.moved = `Moved by ${addon}`; this.settle(q.gid); }
+    this.commit();
+  }
+
+  // A move an add-on asked for is over: accepted, turned down, or dropped. Only that add-on is told.
+  answered(p, accepted, why) {
+    this.s.proposals = (this.s.proposals ?? []).filter((x) => x !== p);
+    const helper = this.helper();
+    if (helper) this.send(helper, { type: 'event', name: 'move_answered', addon: p.addon,
+      data: { qid: p.qid, ...(p.with !== undefined ? { with: p.with } : { to: p.to }), accepted, why } });
   }
 
   // Takes a request off the waiting list and returns it.
@@ -1149,6 +1215,16 @@ export class Party extends DurableObject {
       s.music = null;
       if (s.between) s.between.stopped = true;
       this.commit();
+    } else if (m.type === 'answerMove') { // the host accepts or turns down a move an add-on asked for
+      const p = (s.proposals ?? []).find((x) => x.pid === m.pid);
+      if (!p) return this.send(ws, { type: 'note', text: 'That move isn’t there any more: a song in it has left the queue.' });
+      if (m.yes !== true) {
+        this.answered(p, false, 'turned down');
+        return this.commit();
+      }
+      s.proposals = s.proposals.filter((x) => x !== p);
+      this.moveNow(p); // on the queue as it is now
+      this.answered(p, true, 'accepted'); // after its queue_changed
     } else if (m.type === 'uncast') {
       for (const x of this.byRole('screen')) if (this.who(x).cast) this.send(x, { type: 'uncast' });
     } else if (m.type === 'again') {
