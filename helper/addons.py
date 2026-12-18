@@ -1660,12 +1660,15 @@ def newest(items, limit):
 
 HELLO_ROOM = 31_000  # characters of the helper's hello for its add-ons, leaving room for its own few inside 32,000
 LEFT_OUT = "left out: too long to send"  # on a pack's card, kept however short the hello must be
+EXTRAS = ("now", "guest", "queue", "hostButtons", "songButtons", "host", "effects", "request")  # the hello's parts by add-on
+EXTRAS_LEFT_OUT = "Its cards and buttons for the party are left out: too much to send."
 
 
 def hello_parts():
     """What the helper's hello says about the add-ons (helper.py adds the rest). If it is too long to send: first the
     longest lists of what an add-on adds are left off its card (but not how many of a pack's lists were left out),
-    then every card's title, note and error are cut short, and last whole cards are left out from the end, with one
+    then every card's title, note and error are cut short, then the add-on with the most guest and host parts (its
+    cards, buttons, request fields, effect) loses them, one add-on at a time, and last whole cards are left out from the end, with one
     entry ("-left-out", never an add-on's name) saying how many."""
     said = {"search": "on" if sources() else "", "stores": stores(), "browse": browsable(), "makers": maker_list(), "now": now_buttons(),
             "guest": guest_cards(), "queue": queue_buttons(), "hostButtons": host_buttons(), "songButtons": song_buttons(), "host": host_cards(), "effects": song_effects(),
@@ -1680,6 +1683,21 @@ def hello_parts():
     if not fits():
         for card in cards.values():
             card.update({k: card[k][:n] for k, n in (("title", 40), ("note", 80), ("error", 80)) if isinstance(card.get(k), str)})
+    # Then what code add-ons put before guests and the host, the add-on with the most first: its card says so.
+    owner = lambda key, x: x["name"].split(".", 1)[0] if key == "request" else x["id"]
+    while not fits():
+        sizes = {}
+        for key in EXTRAS:
+            for x in said[key]:
+                sizes[owner(key, x)] = sizes.get(owner(key, x), 0) + len(json.dumps(x))
+        if not sizes:
+            break
+        name = max(sizes, key=sizes.get)
+        for key in EXTRAS:
+            said[key] = [x for x in said[key] if owner(key, x) != name]
+        logging.warning("%s: what it puts before guests and the host is left out of the party: too much to send (%d characters)", name, sizes[name])
+        if name in cards:
+            cards[name]["error"] = f"{cards[name].get('error') or ''} {EXTRAS_LEFT_OUT}".strip()
     names = list(cards)
     while not fits() and names:
         del cards[names.pop()]
@@ -3180,6 +3198,17 @@ def check():
                 assert all(c["adds"] == [f"1 song list {LEFT_OUT}"] and len(c["title"]) == 40 for c in told.values()), told["wide-0"]
             else:
                 assert "-left-out" in told and told["-left-out"]["title"] == f"{count - len(told) + 1} more add-ons" and len(told) > 10, len(told)
+        # A code add-on whose guest card and request fields are too much to send on their own: only its party parts go,
+        # its card says so, and another's stay.
+        loaded.clear()
+        huge, kind = Addon(tmp, {"name": "huge"}), Addon(tmp, {"name": "kind"})
+        huge._guest = {"title": "Vote", "note": "", "fields": [{"name": "pick", "label": "Pick", "kind": "choice", "options": ["🍌" * 20] * 2000}], "actions": []}
+        huge._request, huge._host_button = [{"name": "song", "label": "Song", "kind": "choice", "options": ["🍌" * 20] * 200}], {"label": "Go", "run": None}
+        kind._guest, kind._host_button = {"title": "Cheer", "note": "🍌" * 300, "fields": [], "actions": []}, {"label": "Cheer", "run": None}
+        loaded.update(huge=huge, kind=kind)
+        told = json.loads(sent_hello())
+        assert len(sent_hello()) <= 32_000 and [c["id"] for k in ("guest", "hostButtons") for c in told[k]] == ["kind", "kind"] and told["request"] == [], told["request"]
+        assert told["addons"]["huge"]["error"] == EXTRAS_LEFT_OUT and not told["addons"]["kind"]["error"], told["addons"]
         loaded.clear()
         loaded.update(before)
         # A maker and a sound card's layout, from an add-on made here.
