@@ -402,6 +402,12 @@ try {
   assert.equal(revOf(fxOf(firstAsk.qid).key), revNow, 'a timing recheck keeps the render');
   newer.send({ type: 'done', id: B, title: 'Two!', artist: 'Y', duration: 10, lyrics: 'aligned', stats: { rechecked: true } });
   await until(() => revOf(fxOf(firstAsk.qid).key) === revNow + 1, 'a store’s copy doesn’t');
+  // A cleanup removes only revisions older than the song's audio as it starts: one running late leaves a newer one's files.
+  const atRev = (rev) => `${BASE}/api/fx/${B}/${fxOf(firstAsk.qid).key.split('/').with(2, String(rev)).join('/')}/done`;
+  for (const rev of [revNow, revNow + 9]) assert.equal((await fetch(atRev(rev), { method: 'PUT', body: 'done', headers: auth })).status, 204);
+  newer.send({ type: 'done', id: B, title: 'Two!', artist: 'Y', duration: 10, lyrics: 'aligned', stats: {} });
+  await until(async () => (await fetch(atRev(revNow), { headers: auth })).status === 404, 'an older revision goes');
+  assert.equal((await fetch(atRev(revNow + 9), { headers: auth })).status, 200, 'a newer one stays');
   // A cleanup that fails (made to, for this song) is only logged: the song is saved, its job is over, and the next render goes out.
   const ECHO = 'echoechoech', echo = () => admin.state.queue.find((q) => q.song === ECHO);
   admin.send({ type: 'add', id: ECHO, title: 'Echo', name: 'Ann' });
@@ -1442,6 +1448,31 @@ try {
   await sleep(200);
   assert.deepEqual([admin.state.current.fx, admin.state.current.missed], [undefined, { addon: 'quiz', choice: '-1', failed: false }], 'so it plays as it is');
   await until(async () => (await fetch(piaAt, { headers: auth })).status === 404, 'the render of the old audio goes once its song has ended');
+  // So does one whose song a new party takes off.
+  fxHelper.send({ type: 'fxDone', qid: quin, addon: 'quiz', choice: '-1', key: effectAsks().at(-1).key, ok: true });
+  admin.send({ type: 'add', id: B, name: 'Rae' });
+  await until(() => admin.state.queue.some((q) => q.singer === 'Rae'), 'one more song');
+  const rae = admin.state.queue.find((q) => q.singer === 'Rae').qid, raeAsks = effectAsks().length;
+  admin.send({ type: 'fx', qid: rae, addon: 'quiz', choice: 'a' });
+  await until(() => effectAsks().length > raeAsks && effectAsks().at(-1).qid === rae, 'rendered');
+  const raeFx = effectAsks().at(-1), raeAt = `${BASE}/api/fx/${B}/${raeFx.key}/backing.m4a`;
+  assert.equal((await fetch(raeAt, { method: 'PUT', body: 'higher', headers: auth })).status, 204);
+  fxHelper.send({ type: 'fxDone', qid: rae, addon: 'quiz', choice: 'a', key: raeFx.key, ok: true });
+  await until(() => admin.state.queue.find((q) => q.qid === rae)?.fx?.state === 'ready', 'ready');
+  admin.send({ type: 'move', qid: rae, to: 0 });
+  await until(() => admin.state.queue[0].qid === rae, 'up next');
+  admin.send({ type: 'next', from: quin });
+  await until(() => admin.state.current?.qid === rae && admin.state.current.fx?.key === raeFx.key, 'it comes up with its effect');
+  fxHelper.send({ type: 'done', id: B, title: 'Two!', artist: 'Y', duration: 10, lyrics: 'aligned', stats: {} });
+  await sleep(300);
+  assert.equal((await fetch(raeAt, { headers: auth })).status, 200, 'kept while it is up');
+  admin.send({ type: 'newSession', code: 'FXPARTY' });
+  await until(() => admin.state.session.code === 'FXPARTY' && !admin.state.current, 'a new party');
+  await until(async () => (await fetch(raeAt, { headers: auth })).status === 404, 'and the render of the old audio goes');
+  admin.send({ type: 'add', id: B, name: 'Ann' }); // the checks below expect a song up, as before the new party
+  await until(() => admin.state.queue.length, 'queued in the new party');
+  admin.send({ type: 'next', from: null });
+  await until(() => admin.state.current, 'and up');
   fxHelper.ws.close();
   await until(() => !admin.state.helper, 'that helper gone');
 

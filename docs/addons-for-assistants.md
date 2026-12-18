@@ -319,10 +319,11 @@ cut to 120, else a generic line). The party accepts it only while that entry sti
 `making`. At `advance()`, a non-ready fx is dropped (the entry gets `missed`, admin says it plays as it is) and the
 current song's fx never changes. The player loads the fx tracks instead of `/api/files` when `current.fx.state` is
 `ready`; lyrics, video and pictures stay the song's. A `done` replacing a song's audio (any but the helper's timing
-recheck, which sends `timingOnly: true`), or deleting it, raises its revision: entries with an fx on it get the new key
+recheck, which sends `timingOnly: true`; a maker's own `timingOnly` is dropped), or deleting it, raises its revision: entries with an fx on it get the new key
 at `making`, so a render or answer of the old audio still under way is never used. Then, best effort after the state
-is saved (a failure is logged and retried at the next cleanup), renders of older revisions are deleted, except the one
-the current song plays, which goes once that song has ended (`advance()`). A helper hello drops fx
+is saved (a failure is logged and retried at the next cleanup), renders of revisions older than the song's as the
+cleanup starts are deleted, except the one the current song plays, which goes once that song is no longer up (it
+ended, or a new party began). A helper hello drops fx
 whose add-on or choice is gone, and renders again one whose version changed. Example: `addons/banana-key`
 (ffmpeg `asetrate,aresample,atempo`, padded and trimmed to the exact length). Try: `python helper/addons.py try
 <folder> song-effect [choice] [audio file]`. Since 0.2.7.

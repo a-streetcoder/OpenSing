@@ -197,6 +197,7 @@ def run_job(job, progress):
         if kind and words:  # kept with the original, for Make again (saved words used again stay as they are)
             (folder / "words.txt").write_bytes("\n".join(words).encode())
             put(song, "words.txt", folder / "words.txt")
+        done.pop("timingOnly", None)  # only a timing recheck says so: a maker's song is new audio
         return {"type": "done", "id": song, **done}
     except make.SongError as e:
         # A file an add-on reads, or a song that came with its words, is only made here: no maker to try it on.

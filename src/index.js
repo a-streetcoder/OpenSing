@@ -986,16 +986,17 @@ export class Party extends DurableObject {
     for (const q of this.s.queue) if (q.song === id && q.fx) q.fx = this.newFx({ id: q.fx.addon, version: q.fx.version }, q.fx.choice, id);
   }
 
-  // Best effort: removes a song's renders that can't be asked for any more (of an older audio revision; every one, all),
-  // but never the one the song up now plays, so a TV that loads it again still can. A failure is logged, and what is left
-  // goes at the song's next cleanup (its audio replaced, it ending, it deleted).
-  async pruneFx(id, all = false) {
-    const rev = String(this.s.audioRev?.[id] ?? 0), up = this.s.current?.song === id && this.s.current.fx && `songs/${id}/fx/${this.s.current.fx.key}/`;
+  // Best effort: removes a song's renders that can't be asked for any more, those of a revision older than its audio's
+  // as this cleanup starts (one that runs late never touches a newer one's), but never the one the song up now plays, so
+  // a TV that loads it again still can. A failure is logged, and what is left goes at the song's next cleanup (its audio
+  // replaced, it ending, it deleted: deleting raises the revision too).
+  async pruneFx(id) {
+    const rev = this.s.audioRev?.[id] ?? 0, up = this.s.current?.song === id && this.s.current.fx && `songs/${id}/fx/${this.s.current.fx.key}/`;
     try {
       if (this.env.FX_CLEANUP_FAILS === id) throw new Error('made to fail by test/party.check.mjs');
       for (let cursor; ;) {
         const page = await this.env.AUDIO.list({ prefix: `songs/${id}/fx/`, cursor });
-        const old = page.objects.map((o) => o.key).filter((k) => (all || k.split('/')[5] !== rev) && !(up && k.startsWith(up)));
+        const old = page.objects.map((o) => o.key).filter((k) => Number(k.split('/')[5]) < rev && !(up && k.startsWith(up)));
         if (old.length) await this.env.AUDIO.delete(old);
         if (!page.truncated) return;
         cursor = page.cursor;
@@ -1003,6 +1004,12 @@ export class Party extends DurableObject {
     } catch (e) {
       console.warn(`Couldn't clean up the effects on ${id}: ${e}`);
     }
+  }
+
+  // A song is no longer up (it ended, was skipped, or a new party began): the render it played may be of audio replaced
+  // meanwhile, kept only for it, and can go now.
+  ended(was) {
+    if (was?.fx && was.fx.key.split('/')[2] !== String(this.s.audioRev?.[was.song] ?? 0)) this.ctx.waitUntil(this.pruneFx(was.song));
   }
 
   // Takes a saved song out of the library for good: its row and its files. Not while it is in the queue or playing.
@@ -1021,7 +1028,7 @@ export class Party extends DurableObject {
     for (const w of [...this.byRole('guest'), ...this.byRole('admin')]) this.send(w, { type: 'catalogue' });
     if (told) this.tell('song_removed', { id, title: row.title, artist: row.artist });
     this.commit();
-    await this.pruneFx(id, true);
+    await this.pruneFx(id);
     return true;
   }
 
@@ -1083,8 +1090,7 @@ export class Party extends DurableObject {
     }
     this.s.current = pick ?? null;
     this.s.queue = this.s.queue.filter((q) => q !== pick);
-    // The render the song that ended played may be of audio replaced meanwhile: it can go now.
-    if (was?.fx && was.fx.key.split('/')[2] !== String(this.s.audioRev?.[was.song] ?? 0)) this.ctx.waitUntil(this.pruneFx(was.song));
+    this.ended(was);
     this.s.playing = !!pick && start;
     this.s.take++;
     this.s.rest = null;
@@ -1263,9 +1269,11 @@ export class Party extends DurableObject {
       // Closed requests would keep everyone out of the new session, so they open again.
       if (s.set.requests === 'closed') s.set.requests = 'open';
       if (s.between) this.endBreak(null);
+      const was = s.current;
       Object.assign(s, { session: { code, started: Date.now() }, current: null, queue: [], pending: [], gating: [], singers: {}, history: [], playing: false, rest: null, resumePos: 0,
         labels: {}, shown: s.shown?.switch ? { switch: s.shown.switch } : {}, started: null }); // what add-ons were showing belonged to the last party; their switches stay as they are
       this.tell('party_started', {}); // so add-ons can start afresh too: scores, votes
+      this.ended(was);
       s.take++;
       this.lastPos = null;
       // Phones from the last session must not add to this one. 4003 tells them to ask for the new code.
