@@ -1,0 +1,8 @@
+{
+  "name": "banana-credits",
+  "title": "Banana credits",
+  "description": "Needs OpenSing 0.2.7. Tidies a song's credits before it is made: \"A feat. B\", \"A & B\", \"A x B\" or \"A, B and C\" become its singers, so a duet is known for one; a \"(feat. B)\" leaves the title for the artist; and a TITLE IN CAPITALS gets small letters. A switch for each on its card. It splits bands with \"&\" too, such as Earth, Wind & Fire, which are then made as a group.",
+  "version": "1.0.0",
+  "opensing": "0.2.7",
+  "api": 1
+}

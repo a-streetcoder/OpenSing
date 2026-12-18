@@ -32,6 +32,7 @@ Each of these is a complete add-on:
 | `examples/addons/hello` | A card with a setting, a store with one short song, an event |
 | `addons/fireworks` | Applause when a song starts and fireworks when it ends: events, bursts, an animation of its own on the TV |
 | `addons/banana-split` | Separates the voices in a second, the old way: `opensing.step("separate", ...)` |
+| `addons/banana-credits` | Tidies a song's credits before it is made, so a duet is known for one: `opensing.step("credits", ...)` |
 | `addons/banana-welcome` | A banana for every new singer and a count of the songs waiting: `singer_joined`, `queue_changed`, words on the TV |
 | `addons/tremolo` | A voice effect, a preset that uses it, a slider on its card |
 | `addons/banana-limiter` | An effect on the whole mix: a limiter for everyone |
@@ -331,9 +332,10 @@ def split(wav, folder, progress):   # wav: the song's audio, 44.1 kHz stereo; pr
     ...                             # writes folder / "voices.wav", and folder / "lead.wav" if it can
 ```
 
-Making a song on this computer is a list of steps, each with a name: `audio`, `separate`, `lyrics`, `timing`, `duet`
-and `save`. OpenSing does each itself unless an add-on does it instead; `separate` is the one an add-on can do so far
-(the lyrics have their own part, above). The song's details say who did each step.
+Making a song on this computer is a list of steps, each with a name: `audio`, `credits`, `separate`, `lyrics`,
+`timing`, `duet` and `save`. OpenSing does each itself unless an add-on does it instead; `credits` (below) and
+`separate` are the ones an add-on can do so far (the lyrics have their own part, above). The song's details say who
+did each step.
 
 `split` writes `voices.wav` (every voice: the same length and sample rate as `wav`, mono or stereo) and, if it can
 tell the lead singer from the others, `lead.wav`. OpenSing works out the music and the backing vocals from those and
@@ -341,6 +343,30 @@ saves them all at one volume. Without `lead.wav`, every voice is the lead and th
 If `split` fails, or writes no `voices.wav`, OpenSing separates the song itself and its details say that too. The
 first add-on switched on that does a step has it. Try one with `python helper/addons.py try <folder> separate
 <audio file>` (the first minute).
+
+### A step of making a song: the credits
+
+```python
+opensing.step("credits", tidy)
+def tidy(song):   # song: {"title", "artist", "singers", "duet", "source"}
+    return {"title": "...", "artist": "...", "singers": ["...", "..."]}   # any of them, or None for no change
+```
+
+Before the voices are separated, `tidy` can fill in or correct the song's names and who sings it. `song["singers"]`
+are the singers OpenSing reads in its credits (in lower case, without accents), `song["duet"]` is the host's choice
+on Make again (`True` a duet, `False` one singer, `None` not chosen) and `song["source"]` is `"search"` for a song
+from a source, with its details, or `"file"` for an uploaded file, a music-folder file or Make again.
+
+What it returns is used from then on as if the song's source had said it: the lyrics are looked up with the new
+names, the song is saved with them (tidied as any song's names are, such as a "feat." moved from the title to the
+artist), and two singers make it a duet, three or more a group. A title is up to 150 characters and may not be
+empty, an artist up to 100, and `singers` up to 10 names of up to 60. Make again keeps the names the song has (you or
+an add-on may have changed them since), so then only the lookup and the singers change. The host's own choice of a
+duet or one singer always wins: the step can change the names but not that.
+
+If `tidy` fails or returns something else, OpenSing carries on with its own credits and the song's details say so.
+Try one with `python helper/addons.py try <folder> credits title=.. artist=..` (also `singers=A,B` for what OpenSing
+reads, and `duet=yes` or `duet=no` for the host's choice).
 
 ### Somewhere else to make songs
 

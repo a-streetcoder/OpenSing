@@ -252,13 +252,30 @@ opensing.step("separate", split)
 def split(wav, folder, progress):   # wav: pathlib.Path, 44.1 kHz stereo float WAV; progress(text) -> None
 ```
 
-Steps, in order: `audio`, `separate`, `lyrics`, `timing`, `duet`, `save`. Only `"separate"` can be replaced (another
-name raises `opensing.Problem`). `split` must write `folder / "voices.wav"` (every voice, same length and rate as
+Steps, in order: `audio`, `credits`, `separate`, `lyrics`, `timing`, `duet`, `save`. Only `"credits"` (below) and
+`"separate"` can be replaced (another name raises `opensing.Problem`). `split` must write `folder / "voices.wav"` (every voice, same length and rate as
 `wav`, 1 or 2 channels) and may write `folder / "lead.wav"` (the lead singer). OpenSing derives `backing` (song minus
 voices) and `bvox` (voices minus lead); without `lead.wav` the lead is every voice and there is no `bvox`. Any exception,
 or no `voices.wav`, makes OpenSing separate the song with its own models; the song's stats record `"steps":
 {"separate": "<add-on title>"}` or `"OpenSing (<title> failed)"`. Only for songs made on this computer. The first loaded
 add-on with a step has it. numpy and soundfile are in the helper to read and write the audio. Example: `addons/banana-split`. Try: `python helper/addons.py try <folder> separate <audio file>`.
+
+```python
+opensing.step("credits", tidy)
+def tidy(song):   # {"title": str, "artist": str, "singers": [str], "duet": True | False | None, "source": "search" | "file"}
+    return {"title": str, "artist": str, "singers": [str]}   # any subset, or None for no change
+```
+
+`"credits"` runs before `separate`. `singers` are OpenSing's reading of the credits (normalised: lower case, no
+accents); `duet` is the host's explicit choice on Make again; `source` is `"search"` (a source add-on's song, with its
+details) or `"file"` (upload, music folder, Make again). The answer is applied as if the source said it: lyrics lookup
+and saved names use the new title and artist (then tidied as usual, e.g. a title's "feat. B" moves to the artist), and
+`singers` decide duet (exactly 2) or group (3+). Cleaned: title 150 chars, non-empty; artist 100; singers up to 10
+names of 60, de-duplicated; other keys ignored. Make again keeps the song's saved names (the server does), so there
+only the lookup and singers change. A host's `duet` True/False is never overridden. Any exception or an answer of the
+wrong shape: OpenSing keeps its own credits; stats record `"steps": {"credits": "<add-on title>"}` or `"OpenSing
+(<title> failed)"`. Example: `addons/banana-credits`. Try: `python helper/addons.py try <folder> credits title=..
+artist=.. [singers=A,B] [duet=yes|no]`.
 
 ### `opensing.maker(name, label, make, ready=None)`: somewhere else songs are made
 

@@ -44,7 +44,7 @@ add-on as it starts and calls its setup(opensing) once. There the add-on says wh
     opensing.on(event, function)                 ready, song_made, song_requested, song_started, song_ended, singer_joined, queue_changed,
                                                  break_started, break_ended, move_answered
     opensing.now_buttons(labels, run, title)     a few choices on the song being sung, on the guests' phones: a rating
-    opensing.step("separate", function)          does a step of making a song instead of OpenSing: separating the voices
+    opensing.step(name, function)                does a step of making a song instead of OpenSing: "credits", "separate"
     opensing.helper                              the folder of OpenSing's own helper, for a maker that runs its code elsewhere
     opensing.card(note, fields, actions, status) its card in the Add-ons tab, drawn by the app
 
@@ -339,14 +339,19 @@ class Addon:
 
     def step(self, name, function):
         """A step of making a song on this computer that this add-on does instead of OpenSing. Steps are named
-        (audio, separate, lyrics, timing, duet, save); "separate" is the one that can be replaced so far. The song's
-        details say who did each step. If it fails, OpenSing does the step itself.
+        (audio, credits, separate, lyrics, timing, duet, save); "credits" and "separate" can be replaced so far. The
+        song's details say who did each step. If it fails, OpenSing does the step itself.
+        "credits": function(song) gets {"title", "artist", "singers", "duet", "source"} before the voices are
+        separated (singers: who OpenSing reads as singing, in lower case; duet: the host's choice, True, False or
+        None; source: "search" or "file") and returns any of "title", "artist" and "singers" (a list of names), or
+        None for no change. They are used as if the song's source had said so: in the names it is saved with, and
+        two singers make a duet, more a group. The host's own choice of a duet or not is kept whatever it says.
         "separate": function(wav, folder, progress) gets the song's audio (wav: a path, 44.1 kHz stereo) and writes
         into folder voices.wav (every voice, the same length and rate) and, if it can tell the lead singer from the
         others, lead.wav. OpenSing works out the music and the backing vocals from those. progress(text) says what
         it is doing."""
-        if name != "separate":
-            raise Problem('step() can replace "separate" so far')
+        if name not in ("credits", "separate"):
+            raise Problem('step() can replace "credits" and "separate" so far')
         self._steps[name] = self._timed(name, function)
 
     def sound_card(self, match, inputs=None, outputs=None, latency=None, blocksize=None, rate=None):
@@ -1483,6 +1488,7 @@ def adds(a):
     return ([("somewhere to find songs")] if a._source else []) + (["somewhere to keep songs"] if a._store else []) \
         + [f"{f['name']} files ({', '.join(f['extensions'])})" for f in a._formats] + (["a place to find lyrics"] if a._lyrics else []) \
         + (["a last step when a song is made"] if a._finish else []) \
+        + (["credits tidied before a song is made"] if a._steps.get("credits") else []) \
         + (["a way to separate the voices when a song is made"] if a._steps.get("separate") else []) \
         + [f"{m['label']}, a place to make songs (choose it under Making songs, in Settings)" for m in a._makers] \
         + [f"the layout of sound cards named {c['match']}" for c in a._cards] \
@@ -1869,7 +1875,7 @@ def try_out(folder, what=None, arg=None, again=False, out=None):
         out.append("Try: " + ", ".join((["search <text>", "get <id>"] if addon._source else []) + (["find <text>", "fetch <id>"] if addon._store else []) + (["browse [page]"] if addon._store and addon._store.get("browse") else [])
                                         + (["guest", "guest <action> field=value [as=Name]"] if addon._guest else []) + (["host", "host <action> field=value"] if addon._host_card else []) \
             + (["now <choice> [singer=Name] [qid=2] [as=Name]"] if addon._now else []) + (["queue [singer=Name] [qid=2] [as=Name]"] if addon._queue else []) \
-            + (["host-button [singer=Name] [qid=2]"] if addon._host_button else []) + (["gate title=Name singer=Name [queue=Title,Title] [sung=Title,Title]"] if addon._gate else []) + (["song-button [title=Name] [artist=Name] [as=Name]"] if addon._song_button else []) + (["move qid=2 to=0 [ask]"] if "move_answered" in addon._handlers else []) + [f"event {e} [singer=Name] " + ("[songs=3]" if e == "queue_changed" else "[qid=2]") for e in addon._handlers] + (["look"] if addon._looks else []) + (["make <audio file>"] if addon._makers else []) + (["read <file>"] if addon._formats else []) + (["lyrics <audio file>"] if addon._lyrics else []) + (["separate <audio file>"] if addon._steps else []) + (["effect"] if addon._effects else []) + (["card"] + [f"{a} [field=value ...]" for a in actions] if addon._card else [])))
+            + (["host-button [singer=Name] [qid=2]"] if addon._host_button else []) + (["gate title=Name singer=Name [queue=Title,Title] [sung=Title,Title]"] if addon._gate else []) + (["song-button [title=Name] [artist=Name] [as=Name]"] if addon._song_button else []) + (["move qid=2 to=0 [ask]"] if "move_answered" in addon._handlers else []) + [f"event {e} [singer=Name] " + ("[songs=3]" if e == "queue_changed" else "[qid=2]") for e in addon._handlers] + (["look"] if addon._looks else []) + (["make <audio file>"] if addon._makers else []) + (["read <file>"] if addon._formats else []) + (["lyrics <audio file>"] if addon._lyrics else []) + (["credits [title=Name] [artist=Name] [singers=Name,Name] [duet=yes|no]"] if "credits" in addon._steps else []) + (["separate <audio file>"] if "separate" in addon._steps else []) + (["effect"] if addon._effects else []) + (["card"] + [f"{a} [field=value ...]" for a in actions] if addon._card else [])))
     elif what in ("search", "find"):
         have = addon._source if what == "search" else addon._store
         if not have:
@@ -2069,6 +2075,29 @@ def try_out(folder, what=None, arg=None, again=False, out=None):
             else:
                 out.append(f"It separated {seconds:.1f} seconds (the first minute at most). OpenSing made from it: "
                            + ", ".join(sorted(p.name for p in tmp.iterdir() if p.name != "mix.wav")))
+    elif what == "credits":  # title= artist= singers=A,B duet=yes|no: a song about to be made, from a file
+        mine = addon._steps.get("credits")
+        if not mine:
+            return ["This add-on doesn't do the credits"], False
+        more = values_from([w for w in words if "=" in w])
+        title, artist, duet = more.get("title", "A Song"), more.get("artist", "An Artist"), {"yes": True, "no": False}.get(more.get("duet"))
+        named = [make.norm(x) for x in more["singers"].split(",") if x.strip()] if "singers" in more else make.singers_of(make.tagged(artist))
+        try:
+            answer = mine({"title": title, "artist": artist, "singers": named, "duet": duet, "source": "file"})
+        except Problem as e:
+            return out + [f"It passed, in its own words: {e}. OpenSing would keep its own credits.", "That has the right shape."], True
+        except Exception as e:  # in a song, OpenSing would keep its own
+            return out + [f"WRONG: it failed, so OpenSing would keep its own credits: {type(e).__name__}: {e}"], False
+        show(answer)
+        try:
+            got = make.credits_from(answer)
+        except ValueError as e:
+            faults.append(f"its answer can't be used, so OpenSing would keep its own credits: {e}")
+        else:
+            n = len(make.singers_of({"artists": got["singers"]} if "singers" in got else make.tagged(got.get("artist", artist))))
+            kind = "a duet" if duet is True or (duet is None and n == 2) else "a group" if duet is None and n > 2 else "one singer's"
+            out.append(f"OpenSing would make {got.get('title', title)!r} by {got.get('artist', artist)!r} as {kind} song"
+                       + (" (the host's choice)" if duet is not None else "") + ". The saved names may still be tidied, as any song's are.")
     elif what == "lyrics":
         if not addon._lyrics:
             return ["This add-on has no place to find lyrics"], False
@@ -2459,6 +2488,24 @@ def check():
         assert len([x for x in lines if "ZeroDivisionError" in x]) == 2 and loaded["steps"].closed, lines
         ended = lines.index("Step 2: event song_ended")
         assert lines[ended + 1:ended + 3] == ["show('tv'): Ending", "WRONG: it failed: ZeroDivisionError('division by zero')"], lines
+        # A credits step tried: it gets the song with its singers as OpenSing reads them; an answer that can't be used
+        # and a crash are wrong (OpenSing would keep its own credits), a refusal in its own words is fine.
+        (tmp / "addons" / "credit").mkdir()
+        (tmp / "addons" / "credit" / "addon.json").write_text('{"name": "credit", "api": 1}')
+        (tmp / "addons" / "credit" / "addon.py").write_text(
+            "def setup(o):\n"
+            "    def tidy(song):\n"
+            "        if song['title'] == 'No':\n"
+            "            raise o.Problem('Not mine')\n"
+            "        return {'singers': 'Ann'} if song['title'] == 'Junk' else {'title': song['title'] + '!', 'singers': song['singers'] + [str(1 / len(song['artist']))]}\n"
+            "    o.step('credits', tidy)\n")
+        credit = tmp / "addons" / "credit"
+        lines, ok = try_out(credit, "credits", ["title=Hi", "artist=Ann feat. Bob"])
+        assert ok and '"ann",\n    "bob"' in lines[0] and lines[-2].startswith("OpenSing would make 'Hi!' by 'Ann feat. Bob' as a group song."), lines
+        assert try_out(credit, "credits", ["title=Hi", "artist=Ann feat. Bob", "duet=yes"])[0][-2].startswith("OpenSing would make 'Hi!' by 'Ann feat. Bob' as a duet song (the host's choice).")
+        assert try_out(credit, "credits", ["title=Junk"])[0][-1] == "WRONG: its answer can't be used, so OpenSing would keep its own credits: singers must be a list of names"
+        assert try_out(credit, "credits", ["title=No"]) == (["It passed, in its own words: Not mine. OpenSing would keep its own credits.", "That has the right shape."], True)
+        assert try_out(credit, "credits", ["artist="]) == (["WRONG: it failed, so OpenSing would keep its own credits: ZeroDivisionError: division by zero"], False)
         empty = try_steps(steps, ["card", "--then"])
         assert not empty[1] and empty == try_steps(steps, ["--then", "card"]) == try_steps(steps, ["card", "--then", "--then", "card"]), empty
         # The third: a file type, a place to find lyrics and a last step, around .lrc files.
@@ -2837,14 +2884,22 @@ def check():
         outbox = sent.append  # trying an add-on takes the outbox for itself, and gives it back empty
         assert host_buttons() == [{"id": "quiz", "label": "Star"}] and host_cards()[0]["actions"] == [{"name": "go", "label": "Announce", "primary": True}]
         assert host_run("quiz", None, None, {"qid": 1, "title": "T"}) == (True, "Starred T")
-        quiz = loaded["quiz"]  # a step of making a song: only "separate" so far, and it reaches the maker named
+        quiz = loaded["quiz"]  # a step of making a song: "credits" and "separate" so far, and it reaches the maker named
         quiz.step("separate", print)
-        assert making_steps() == {"separate": ("Quiz", print)} and "a way to separate the voices when a song is made" in adds(quiz)
+        quiz.step("credits", len)
+        assert making_steps() == {"separate": ("Quiz", print), "credits": ("Quiz", len)} and "a way to separate the voices when a song is made" in adds(quiz)
+        assert "credits tidied before a song is made" in adds(quiz)
         try:
             quiz.step("lyrics", print)
-            raise AssertionError("only separate")
+            raise AssertionError("only credits and separate")
         except Problem:
             pass
+        quiz._steps.clear()
+        loaded["later"] = Addon(tmp, {"name": "later"})  # the first add-on to do a step has it
+        quiz.step("credits", len)
+        loaded["later"].step("credits", repr)
+        assert making_steps() == {"credits": ("Quiz", len)}
+        del loaded["later"]
         quiz._steps.clear()
         card = loaded["quiz"]._host_card  # a pair of actions marked as a switch reaches the page with its sides
         kept, card["actions"] = card["actions"], [{"name": "a", "label": "Off", "run": str, "switch": "off", "active": True}, {"name": "b", "label": "On", "run": str, "switch": "on"}]
@@ -3029,6 +3084,16 @@ def check():
         try_out(votes, "event", ["ready"])  # just started: its labels from before go, once it knows the queue
         assert try_out(votes, "event", ["queue_changed", "songs=2"], again=True)[0][:2] == ["label(1): ", "label(2): "]
         assert not try_out(votes, "event", ["queue_changed", "songs=2"], again=True)[0][0].startswith("label"), "only the first time"
+        # banana-credits: singers from the artist and a (feat.) in the title, small letters for capitals; the host's
+        # choice of a duet or not is kept, and a switch turns a rule off.
+        tidy = Path(__file__).resolve().parent.parent / "addons" / "banana-credits"
+        said = lambda *words: try_out(tidy, "credits", list(words))[0][-2]
+        assert said("title=HELLO (feat. Bob)", "artist=Ann") == "OpenSing would make 'Hello' by 'Ann ft. Bob' as a duet song. The saved names may still be tidied, as any song's are."
+        assert said("artist=Ann x Bob & Cat").startswith("OpenSing would make 'A Song' by 'Ann x Bob & Cat' as a group song.")
+        assert said("artist=Ann & Bob", "duet=no").endswith("as one singer's song (the host's choice). The saved names may still be tidied, as any song's are.")
+        assert said("artist=Hootie and the Blowfish").startswith("OpenSing would make 'A Song' by 'Hootie and the Blowfish' as one singer's song.")
+        assert try_out(tidy, "save", ["split=no", "guests=yes", "caps=no"])[0][0] == "Saved. The bunch is in order."
+        assert said("title=HELLO", "artist=Ann & Bob").startswith("OpenSing would make 'HELLO' by 'Ann & Bob' as one singer's song.")
         TRY, VERSION = was_trying, this
         # Moving songs in the queue: the call reaches the party with the add-on's name, the song, the place and ask;
         # what the party refuses is a Problem in the add-on's words, and the line it answers goes in the add-on's log.
