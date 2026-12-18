@@ -47,11 +47,12 @@ def good_stats(stats):
     return stats if ok else {}
 
 
-def read_song(crate, name):
-    """The song in the crate's folder name, from its song.json and checked, or None to leave it out."""
-    home = os.path.join(crate, name)
+def read_song(crate, name, sid=None):
+    """The song in the crate's folder name, from its song.json and checked, or None to leave it out. sid: the song's
+    id when the folder isn't named by it (a Put's <id>.part, checked before it goes in)."""
+    home, sid = os.path.join(crate, name), sid or name
     try:  # anything at all wrong with one song (even a song.json nested too deep to read) leaves that song out only
-        if not ID.fullmatch(name) or not os.path.isdir(home) or not inside(home, crate):
+        if not ID.fullmatch(sid) or not os.path.isdir(home) or not inside(home, crate):
             return None
         about = os.path.join(home, "song.json")
         if not os.path.isfile(about) or not inside(about, home) or os.path.getsize(about) > JSON_MOST:
@@ -68,7 +69,7 @@ def read_song(crate, name):
             path = os.path.join(home, f)
             if not os.path.isfile(path) or not inside(path, home) or os.path.getsize(path) > (LYRICS_MOST if f == "lyrics.json" else FILE_MOST):
                 return None
-        song = {"id": name, **{k: got[k] for k in ("title", "artist", "duration", "lyrics", "files")}, "stats": good_stats(got.get("stats"))}
+        song = {"id": sid, **{k: got[k] for k in ("title", "artist", "duration", "lyrics", "files")}, "stats": good_stats(got.get("stats"))}
         if len(json.dumps(song, allow_nan=False)) > SONG_ROOM:  # too long for OpenSing to take, or a duration of NaN
             return None
     except Exception:
@@ -190,10 +191,13 @@ def setup(opensing):
                 json.dump({"format": 1, "title": about.get("title") or song["title"], "artist": about.get("artist") or "",
                            "duration": duration if isinstance(duration, (int, float)) and not isinstance(duration, bool) else 0,
                            "lyrics": about.get("lyrics") if about.get("lyrics") in LYRICS else "none", "stats": {}, "files": files}, f, ensure_ascii=False)
+            if not read_song(folder, os.path.basename(part), song["id"]):  # one a reader would leave out never replaces the copy there
+                raise opensing.Problem("That song's files are too big or not whole, so it can't go in the crate.")
             # Into place: the song there before moves aside, the new one in, and the old one goes. A reader never sees half.
             try:
                 if os.path.lexists(home):
                     os.replace(home, old)
+                    os.utime(old)  # its age starts now: another computer's tidying leaves it alone while this Put goes on
                 os.replace(part, home)
             except OSError:
                 if os.path.lexists(old) and not os.path.lexists(home):
@@ -203,8 +207,7 @@ def setup(opensing):
         finally:
             shutil.rmtree(part, ignore_errors=True)
         shutil.rmtree(old, ignore_errors=True)
-        kept["key"] = None  # read again at once: the card's count, find and browse
-        opensing.refresh()
+        kept["key"] = None  # read again at once: find, browse, and the card's count when it is next drawn
         return "Put in the crate."
 
     def save(values):
