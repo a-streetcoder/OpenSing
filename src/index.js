@@ -1250,6 +1250,11 @@ export class Party extends DurableObject {
       this.lastPos = { take: m.take, pos: Math.max(0, m.pos) };
       this.savePos(m.pos);
       this.tellClock(ws, me.player?.phase === 'playing', m.pos, m.at);
+    } else if (m.type === 'fading' && this.s.current && m.take === this.s.take && Number.isFinite(m.pos) && this.clock?.take === m.take && this.clock.fade == null) {
+      // The TV began the host's early end at its own song position (after any seek): the helper's outputs fade from
+      // there, in song time, so a pause mid-fade pauses it too (tellClock keeps it for the rest of this take).
+      this.clock = { ...this.clock, fade: Math.max(0, m.pos) };
+      if (this.helper()) this.clockTo(this.helper());
     } else if (m.type === 'ended') {
       // The take stops a repeated message from skipping the next song.
       if (this.s.current && m.take === this.s.take) this.advance(false);
@@ -1289,14 +1294,7 @@ export class Party extends DurableObject {
       // The TV fades the song out, then says it has ended. If it isn't playing, there's nothing to fade.
       const tv = this.byRole('tv')[0], player = tv && this.who(tv).player;
       if (m.fade && s.playing && player?.phase === 'playing' && player.take === s.take) {
-        this.send(tv, { type: 'fade', take: s.take });
-        // The helper's outputs fade out with the TV, from where the song is now, in song time: a pause mid-fade pauses it
-        // there too, as on the TV (tellClock keeps it for the rest of this take).
-        if (this.clock?.take === s.take && this.clock.fade == null) {
-          const { playing, pos, at } = this.clock;
-          this.clock = { ...this.clock, fade: playing ? pos + (Date.now() - at) / 1000 : pos };
-          if (this.helper()) this.clockTo(this.helper());
-        }
+        this.send(tv, { type: 'fade', take: s.take }); // it says where it began (fading): the helper's outputs follow
       } else this.advance(!s.current);
     } else if (m.type === 'play') {
       this.play(m);

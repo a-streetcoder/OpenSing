@@ -102,7 +102,8 @@ TRACKS = ("backing", "lead", "bvox", "lead1", "lead2")  # a song's tracks, as th
 tv_vols = {"lead": 15, "lead1": 15, "lead2": 15, "bvox": 100}  # the TV's sliders (0 to 100), from the clock
 fade_pos = None  # where in the song the host ended it early (song seconds): it fades out over FADE seconds of song, as on the TV
 clock_qid = None  # the queue entry the clock is for: tracks of another (a song change missed) are silent until the right ones come
-retired = []  # (when, things holding a song's tracks) let go of here, a second later, never in the sound card's callback
+retired = []  # (blocks_done then, things holding a song's tracks): let go of here once the callback is past them, never in it
+blocks_done = 0  # blocks the sound card's callback has finished, counted at its very end
 FADE, FOLLOW, XFADE = 4.0, 0.04, 0.02  # seconds: the early end's fade; how far out a song may be before it jumps; the jump's crossfade
 
 
@@ -361,7 +362,9 @@ def tune_ears():
     """The listeners the host switched on hear the song now while the microphones are on; the others stop. One already
     hearing it carries on through the microphones going off, and on again at the same rate."""
     global ears
-    retired[:] = [r for r in retired if time.monotonic() - r[0] < 1]  # tracks let go a second ago are freed here
+    # Tracks let go are freed here once the callback has finished a whole block since (the one under way then may still
+    # hold them, until it returns), or when no card is open to call it.
+    retired[:] = [r for r in retired if stream and blocks_done <= r[0] + 1]
     rate = stream.samplerate if stream else None
     known = {e["id"]: e for e in heard_by}
     keep = []
@@ -395,10 +398,10 @@ def song_over(how="done"):
 
 def retire_tracks():
     """The song's tracks are about to change or go: every reader is new, and what held the old ones is kept in `retired`
-    for a second, so the last reference goes here (tune_ears), never in the sound card's callback, where freeing a
-    hundred megabytes could hold up a block."""
+    until the callback has finished a block after the one under way, so the last reference goes here (tune_ears), never
+    in the sound card's callback, where freeing a hundred megabytes could hold up a block."""
     global ear_reader
-    retired.append((time.monotonic(), [ear_reader, now_song, now_song and now_song.get("play")] + [o.reader for o in sending]))
+    retired.append((blocks_done, [ear_reader, now_song, now_song and now_song.get("play")] + [o.reader for o in sending]))
     ear_reader = Reader()
     for out in sending:
         out.reader = Reader()
@@ -416,11 +419,11 @@ def duet_parts(lines):
     return changes
 
 
-def song_gains(play, pos):
+def song_gains(play, pos, scale=1.0):
     """Each track's volume at the song time pos, as the TV sets it (player.js mix): the backing track as it is (the TV's
     master volume is left out: each output has its own), backing vocals and the lead at their sliders; in a duet, line by
     line, the lead at the slider of whoever sings, or, where both sing and the song has their own tracks, lead1 and lead2
-    at theirs and the lead silent."""
+    at theirs and the lead silent. All times scale (the host's early end: fading)."""
     v, parts = tv_vols, play["parts"]
     gains = {"backing": 1.0, "bvox": v["bvox"] / 100, "lead": v["lead"] / 100, "lead1": 0.0, "lead2": 0.0}
     if parts:
@@ -429,7 +432,7 @@ def song_gains(play, pos):
             gains.update(lead=0.0, lead1=v["lead1"] / 100, lead2=v["lead2"] / 100)
         else:
             gains["lead"] = max(v[f"lead{n + 1}"] for n in who) / 100
-    return gains
+    return {k: g * scale for k, g in gains.items()}
 
 
 class Reader:
@@ -491,7 +494,15 @@ ear_reader = Reader()  # where the listeners' mix (mix=True) is in the song
 def song_block(reader, play, pos, frames, rate):
     """The song's part of the party's sound for one block: its tracks at the song time pos (None: silence), through reader."""
     target = None if pos is None or play is None else int(round(pos * rate))
-    return reader(play, target, frames, lambda at: song_gains(play, at))
+    return reader(play, target, frames, lambda at: song_gains(play, at, fading(at)))
+
+
+def fading(at):
+    """How loud the song is at song time `at` after the host ended it early: down over FADE seconds of song from where the
+    TV began its fade, so a pause mid-fade pauses it, as on the TV. In the reader's volumes, so the part a crossfade
+    leaves keeps the fade it had."""
+    ending = fade_pos
+    return 1.0 if ending is None else min(1.0, max(0.0, 1 - (at - ending) / FADE))
 
 
 class Out:
@@ -571,8 +582,8 @@ def tune_outs():
             keep.append(out)
         else:  # retired: a thread stuck in the add-on's code mustn't keep the song (its reader) or its queue
             out.end()
-            retired.append((time.monotonic(), [out.reader]))
-            out.reader = Reader()
+            retired.append((blocks_done, [out.reader]))
+            out.reader = None  # the callback skips it from now on: nothing can fill a reader again
             out.blocks.clear()
     # One is opened again only once the last thread for it has returned (its close() done): never two at a time on a
     # device that may take only one.
@@ -894,7 +905,8 @@ def open_card(name, card, kept=None):
     mics, hall, repeat, tones, radios, rate = count, None, None, None, None, None
 
     def play(heard, out, frames, time, status):
-        get = lambda name: np.array([levels[f"{name}{k + 1}"] for k in range(mics)], np.float32)
+        global blocks_done
+        get =lambda name: np.array([levels[f"{name}{k + 1}"] for k in range(mics)], np.float32)
         vol, retro = get("mic") * (get("mute") == 0), get("retro")
         listening, feeding, song = ears, sending, now_song  # once: the lists are replaced, never changed, when they come and go
         when = captured(time, frames, rate) if song or feeding else None
@@ -923,17 +935,16 @@ def open_card(name, card, kept=None):
                 tracks = song.get("play") if song else None
                 # At another rate, or another song's (a song change the helper missed): silent until the right ones come.
                 tracks = tracks if tracks and tracks["rate"] == rate and (clock_qid is None or song.get("qid") == clock_qid) else None
-                # The host's early end, by song time, so a pause mid-fade pauses it, as on the TV.
-                ending = fade_pos
-                fading = lambda at: 1.0 if ending is None or at is None else max(0.0, 1 - (at - ending) / FADE)
-                mixed_in = np.clip(song_block(ear_reader, tracks, pos, frames, rate) * fading(pos) + voice[:, None], -1, 1) if hearing else None
+                mixed_in = np.clip(song_block(ear_reader, tracks, pos, frames, rate) + voice[:, None], -1, 1) if hearing else None
                 for ear in listening:  # each gets its own copy of the microphones before effects
                     ear.put(heard[:, ins], pos, mixed_in.copy() if ear.mix else None)
                 for o in feeding:  # each at its own volumes, the song as far ahead as its timing says
-                    w = o.want
-                    at = None if pos is None else pos + w["lead"]
-                    song_part = song_block(o.reader, tracks, at, frames, rate)
-                    o.put(np.clip(song_part * (w["song"] * fading(at)) + voice[:, None] * w["voices"], -1, 1))
+                    w, reader = o.want, o.reader  # once: a retired one's is let go (None) on the control thread
+                    if reader is None:
+                        continue
+                    song_part = song_block(reader, tracks, None if pos is None else pos + w["lead"], frames, rate)
+                    o.put(np.clip(song_part * w["song"] + voice[:, None] * w["voices"], -1, 1))
+        blocks_done += 1  # a block done: tracks let go before the one before it are no longer in use here (retire_tracks)
 
     def ready():  # the effects, at the rate it opened at, before it starts
         nonlocal hall, repeat, tones, radios, rate
@@ -1452,6 +1463,18 @@ def demo():
     landed = r(duet, 96000, 128, gains)  # two seconds in: the second singer
     assert np.allclose(landed[:, 0], 0.5 * np.arange(128) / 960, atol=1e-6), "only the incoming part, fading in at its own volume"
     tv_vols.update(lead=15, lead1=15, lead2=15, bvox=100)
+    # The host's early end at 18 s: never louder than the song (an output playing early with a negative timing), half at
+    # 20 s, gone at 22 s. Paused 3 s into it, the part the crossfade leaves keeps its fade, it doesn't come back loud.
+    global fade_pos
+    fade_pos = 18.0
+    assert fading(10.0) == 1.0 and fading(20.0) == 0.5 and fading(30.0) == 0.0
+    steady = {"rate": 48000.0, "tracks": {"backing": np.full((48000 * 25, 2), 16384, np.int16)}, "parts": [], "times": [], "split": False}
+    r = Reader()
+    for k in range(10):
+        song_block(r, steady, 21 + 128 * k / 48000, 128, 48000.0)
+    leaving = song_block(r, steady, None, 128, 48000.0)
+    assert 0 < np.abs(leaving).max() <= 0.5 * 0.25 + 1e-4, np.abs(leaving).max()
+    fade_pos = None
     # The helper's route takes only its token; admin's route stays local only.
     TOKEN = "check-token"
     server = HTTPServer(("127.0.0.1", 0), Page)
@@ -1788,13 +1811,17 @@ def demo():
             backing.tofile(os.path.join(tmp, "backing.s16"))
             said = from_helper({"qid": 9, "tracks": {"backing": os.path.join(tmp, "backing.s16")}, "tracks_rate": 44100.0,
                                 "clock": {"playing": True, "pos": 20.0, "at": time.time()}})
+        # The old ones are let go here only once the callback has finished a whole block after the one under way then.
         kept = lambda: any(x is playing for r in retired for x in r[1])
         assert said["mix"] == 48000.0 and now_song["play"]["rate"] == 44100.0 and kept()
+        card.feed(1)
+        tune_ears()
+        assert kept(), "the block under way when they were let go may still hold them"
+        card.feed(1)
+        tune_ears()
+        assert not kept(), "a whole block since: let go here, off the callback"
         settle()
         assert np.allclose(last("room"), 0.05, atol=1e-4), last("room")[0]
-        retired[:] = [(time.monotonic() - 2, r[1]) for r in retired]
-        tune_ears()
-        assert not retired and not kept(), "let go here, off the callback"
         # A song whose first clock already says the host ended it early (the helper was away): it fades, not full volume.
         with tempfile.TemporaryDirectory() as tmp:
             backing.tofile(os.path.join(tmp, "backing.s16"))
@@ -1830,7 +1857,7 @@ def demo():
         sticky = next(o for o in sending if o.id == "out-sticky")
         apply({"outputs": []})
         assert sticky.ending and sticky in lingering and "out-late" not in out_broken, "switched off: why is forgotten"
-        assert sticky.reader.play is None and not sticky.blocks, "stuck, it keeps neither the song nor its queue"
+        assert sticky.reader is None and not sticky.blocks, "stuck, it keeps neither the song nor its queue"
         assert not any(o.id == "out-sticky" for o in apply({"outputs": [{"id": "out-sticky"}]}) and sending), "not opened again while its close() runs"
         sticky.ended -= 3  # as if it had been stuck for three seconds: the Sound tab says so
         said = apply({"outputs": [{"id": "out-sticky"}]})

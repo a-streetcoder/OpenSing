@@ -865,16 +865,19 @@ try {
   const { take: fading, current: { qid } } = tv.state;
   tv.send({ type: 'player', phase: 'playing', take: fading });
   await until(() => admin.state.player?.phase === 'playing', 'the TV is playing');
-  tv.send({ type: 'pos', take: fading, pos: 2 }); // no time of its own (this pretend TV's clock was set far off above): now
+  tv.send({ type: 'pos', take: fading, pos: 2 }); // the last report says 2 s; the TV has since been moved to 40 s
   await until(() => newer.log.findLast((m) => m.type === 'clock')?.pos === 2, 'the TV is 2 s in');
   admin.send({ type: 'next', from: qid, fade: true });
   await until(() => tv.log.some((m) => m.type === 'fade' && m.take === fading), 'the TV is asked to fade');
   assert.equal(tv.state.current.qid, qid);
-  // The helper's outputs fade with it: its clock says where in the song (song time, so a pause mid-fade pauses it),
-  // and keeps saying it for the rest of the take.
+  assert.equal(newer.log.findLast((m) => m.type === 'clock').fade, null, 'not until the TV says where it began');
+  // The helper's outputs fade with it from where the TV says it began (song time, so a pause mid-fade pauses it), and
+  // the clock keeps saying it for the rest of the take. Only the first counts.
+  tv.send({ type: 'fading', take: fading, pos: 40.5 });
   await until(() => Number.isFinite(newer.log.findLast((m) => m.type === 'clock')?.fade), 'the helper hears where the fade began');
   const faded = newer.log.findLast((m) => m.type === 'clock').fade;
-  assert.ok(faded >= 2 && faded < 3, faded);
+  assert.equal(faded, 40.5);
+  tv.send({ type: 'fading', take: fading, pos: 50 });
   tv.send({ type: 'pos', take: fading, pos: 3, at: Date.now() });
   await until(() => newer.log.findLast((m) => m.type === 'clock')?.pos === 3, 'a heartbeat during the fade');
   assert.equal(newer.log.findLast((m) => m.type === 'clock').fade, faded, 'still fading');

@@ -161,6 +161,7 @@ export function soundPlayer(key, changed) {
     fader.gain.setValueAtTime(1, ac.currentTime);
     fader.gain.linearRampToValueAtTime(0, end);
     for (const s of sources) s.stop(end);
+    party?.send({ type: 'fading', take: myTake, pos: position() }); // where it began: the helper's outputs fade from there
   }
 
   const tellEnded = () => party.send({ type: 'ended', take: myTake });
