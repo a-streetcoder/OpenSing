@@ -41,6 +41,8 @@ IN_ORDER = ThreadPoolExecutor(1)  # add-ons' handlers for events whose order mat
 
 
 def host_key():
+    if "--check" in sys.argv:  # the check talks to nothing
+        return "check"
     key = os.environ.get("HOST_KEY")
     if not key:
         for line in (make.DATA.parent / ".dev.vars").read_text(encoding="utf-8").splitlines():
@@ -416,6 +418,7 @@ class Helper:
         self.held = {}  # add-ons' words and switches that came while offline: the latest of each, sent on connect
         self.tasks = set()
         self.song = self.clock = self.guided = None  # the song the TV plays, its latest clock, and the qid the voice mix has
+        self.retry = {"qid": None, "at": 0.0, "wait": 2.0}  # when to try a song's guide again after it failed, waiting longer each time
 
     async def voice(self, message):
         """Tells the voice mix something, in turn (VOICE_LANE). Returns its answer, or None if it can't be reached."""
@@ -425,6 +428,21 @@ class Helper:
             logging.info("Couldn't reach the voice mix: %s", e)
             return None
 
+    def follow(self, name, data):
+        """The party's events as they bear on the voice mix's song: what to tell it, or None. A song that starts is got
+        ready by listening; the same song again, as after a reconnect, isn't handed over again (that would end its
+        listeners half-way). A new party, even in the middle of a song, leaves nothing of it: no song, no clock, and
+        the listeners stop without a word."""
+        if name == "song_started":
+            self.song = data
+        elif name == "song_ended":
+            self.song = self.guided = None
+            return {"song": None}
+        elif name == "party_started":
+            self.song = self.clock = self.guided = None
+            return {"reset": True}
+        return None
+
     async def listening(self):
         """While an add-on listens to the singers or follows the song: asks the voice mix each second what its listeners
         said, and shows it on the TV and the add-on's host card; and, once one is switched on and the TV has said where
@@ -432,26 +450,35 @@ class Helper:
         A song interrupted by a helper restart may get no words at its end."""
         while True:
             await asyncio.sleep(1)
-            if not song_parts():
-                continue
-            said = await self.voice({})
-            if not said:
-                continue
-            for r in said.get("results") or []:
-                addon = addons.loaded.get(r.get("addon"))
-                if addon:
-                    addon.show("tv", str(r.get("text")), seconds=SHOWN_FOR)
-                    addon.show("host", str(r.get("text")))
-            song, clock = self.song, self.clock
-            if said.get("wanted") and song and self.guided != song.get("qid") and clock and clock.get("qid") == song.get("qid"):
-                self.guided = song.get("qid")
-                try:
-                    message = await asyncio.to_thread(guide_for, song, clock.get("fx"))
-                except Exception as e:  # the listeners go without this song
-                    logging.warning("Couldn't get %s ready for the listeners: %s", song.get("title"), e)
-                    continue
-                if self.song and self.song.get("qid") == song.get("qid"):  # still the song playing
-                    await self.voice({**message, "clock": voice_clock(self.clock)})
+            if song_parts():
+                await self.listen_once()
+
+    async def listen_once(self):
+        said = await self.voice({"poll": True})
+        if not said:
+            return
+        for r in said.get("results") or []:
+            addon = addons.loaded.get(r.get("addon"))
+            if addon:
+                addon.show("tv", str(r.get("text")), seconds=SHOWN_FOR)
+                addon.show("host", str(r.get("text")))
+        song, clock = self.song, self.clock
+        if not (said.get("wanted") and song and self.guided != song.get("qid") and clock and clock.get("qid") == song.get("qid")):
+            return
+        if self.retry["qid"] != song.get("qid"):
+            self.retry = {"qid": song.get("qid"), "at": 0.0, "wait": 2.0}
+        if time.monotonic() < self.retry["at"]:  # it failed a moment ago: tried again later, for as long as the song plays
+            return
+        try:
+            message = await asyncio.to_thread(guide_for, song, clock.get("fx"))
+        except Exception as e:
+            message = None
+            logging.warning("Couldn't get %s ready for the listeners: %s", song.get("title"), e)
+        # Counted as handed over only once the voice mix has it, and only if it is still the song playing.
+        if message and self.song and self.song.get("qid") == song.get("qid") and await self.voice({**message, "clock": voice_clock(self.clock)}) is not None:
+            self.guided = song.get("qid")
+        elif self.song and self.song.get("qid") == song.get("qid"):
+            self.retry.update(at=time.monotonic() + self.retry["wait"], wait=min(self.retry["wait"] * 2, 30.0))
 
     async def send(self, msg):
         try:
@@ -667,14 +694,9 @@ class Helper:
                             # before the break before it has ended.
                             data = [] if m["name"] == "party_started" else [m.get("data") or ({} if m["name"] != "queue_changed" else [])]
                             asyncio.get_running_loop().run_in_executor(IN_ORDER, addons.emit, m["name"], *data)
-                            # The voice mix's song: its guide is got ready (listening). The same song again, as after
-                            # a reconnect, isn't handed over again, which would end its listeners half-way.
-                            if m["name"] == "song_started":
-                                self.song = data[0]
-                            elif m["name"] == "song_ended":
-                                self.song = self.guided = None
-                                if song_parts():
-                                    self.spawn(self.voice({"song": None}))
+                            told = self.follow(m["name"], data[0] if data else None)
+                            if told and song_parts():
+                                self.spawn(self.voice(told))
                         elif m["type"] == "clock":  # where the TV is in the song, for the voice mix
                             self.clock = m
                             if song_parts():
@@ -727,7 +749,64 @@ class Helper:
             wait = min(wait * 2, 15)
 
 
+def check():
+    """The voice mix's song, with the party and the voice mix pretended: a song's guide counts as handed over only once
+    the voice mix has it; a failure, getting it ready or handing it over, is tried again later, waiting longer each time;
+    the same song again (a reconnect) isn't handed over again; a new party mid-song tells the voice mix to reset."""
+    global guide_for
+    real = guide_for
+
+    async def run():
+        h, told, fails = Helper(), [], {"guide": 1, "voice": 1}
+
+        def guide(entry, fx):
+            if fails["guide"]:
+                fails["guide"] -= 1
+                raise make.SongError("Its tracks couldn't be fetched")
+            return {"song": {"id": entry["song"], "lines": []}, "guides": {}}
+
+        async def voice(message):
+            told.append(message)
+            if "song" in message and fails["voice"]:
+                fails["voice"] -= 1
+                return None  # it couldn't be reached
+            return {"results": [], "wanted": True}
+        h.voice = voice
+        globals()["guide_for"] = guide  # what listen_once calls
+        handed = lambda: [t for t in told if "song" in t]
+        entry = {"qid": 7, "song": "AAAAAAAAAAA", "title": "A Song", "singer": "Ann"}
+        assert h.follow("song_started", entry) is None
+        await h.listen_once()
+        assert told == [{"poll": True}] and h.guided is None, "no clock for the song yet: it waits"
+        h.clock = {"type": "clock", "qid": 7, "fx": None, "playing": True, "pos": 1.0, "at": time.time() * 1000}
+        await h.listen_once()
+        assert h.guided is None and h.retry["wait"] == 4.0 and not handed(), "getting it ready failed: tried again later"
+        await h.listen_once()
+        assert not handed(), "not before then"
+        h.retry["at"] = 0
+        await h.listen_once()
+        assert h.guided is None and len(handed()) == 1 and h.retry["wait"] == 8.0, "the voice mix didn't take it: again, later"
+        h.retry["at"] = 0
+        await h.listen_once()
+        assert h.guided == 7 and len(handed()) == 2 and handed()[-1]["clock"]["playing"] is True
+        await h.listen_once()
+        h.follow("song_started", dict(entry))  # the same song, as after a reconnect
+        await h.listen_once()
+        assert len(handed()) == 2, "handed over once"
+        assert h.follow("party_started", None) == {"reset": True} and h.song is h.clock is h.guided is None
+        assert h.follow("song_ended", None) == {"song": None}
+
+    try:
+        asyncio.run(run())
+    finally:
+        guide_for = real
+    print("helper: ok")
+
+
 if __name__ == "__main__":
+    if "--check" in sys.argv:
+        check()
+        raise SystemExit(0)
     sys.stdout.reconfigure(encoding="utf-8")
     GPU = graphics_card()
     # The voice mix is its own program, so making a song can't make a voice stutter. It stops when its pipe closes.

@@ -932,11 +932,11 @@ The host switches it on in the Sound tab, under Listeners (off until they do, th
   at its first frame as the room hears it (the TV's clock, with the TV sound delay allowed for). Allow for tens of
   milliseconds of error.
 - `done()` is called when the song ends or is stopped. What it returns is shown on the TV for 30 seconds and on your
-  [host card](#a-card-for-the-host-on-the-live-tab), if you have one. Name singers only when as many microphones sang
-  as the song has singers (microphone 1 is the first); otherwise say "Mic 1: 82, Mic 2: 74".
+  [host card](#a-card-for-the-host-on-the-live-tab), if you have one. Name singers only when the microphones that sang
+  are 1 to the number of singers (microphone 1 is the first); otherwise say "Mic 1: 82, Mic 2: 74".
 - It runs in the voice mix, on a thread of its own, never in the sound card's callback: each block is put on its
-  queue, which drops the oldest when full. If it raises, or falls ten blocks behind, it is switched off for the rest of
-  the song and the Sound tab says why. A song interrupted by OpenSing starting again may get no `done()`.
+  queue, which drops the oldest when full. If it raises, or falls ten blocks behind (from the moment it is made, so a slow
+  `create` counts), it is switched off for the rest of the song and the Sound tab says why. A song interrupted by OpenSing starting again may get no `done()`.
 
 `try <folder> listener` feeds it a made-up singer who sings with the guide; `listener [singers=Ann,Ben] <recording>
 [<guide>]` feeds it a recording, a microphone per channel (four at most), with the guide from another file or the same

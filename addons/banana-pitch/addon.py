@@ -3,8 +3,8 @@
 While a song plays, each microphone's pitch is measured every 40 ms (autocorrelation) during the lines its singer
 sings, and compared with the guide vocal's notes within 150 ms either side (the clock can be that far out), ignoring the
 octave: within half a semitone is a hit. At the end of the song it says "Pitch: Ann 82, Ben 74", a score out of 100
-for each microphone that sang. Microphone 1 is the first singer, 2 the second; the names are used only when as many
-microphones sang as the song has singers, else "Pitch: Mic 1: 82, Mic 2: 74". All its pitch code is here, in its folder.
+for each microphone that sang. Microphone 1 is the first singer, 2 the second; the names are used only when the
+microphones that sang are 1 to the number of singers, else "Pitch: Mic 1: 82, Mic 2: 74". All its pitch code is here, in its folder.
 
 Try it:  python helper/addons.py try addons/banana-pitch listener
 Check:   python addons/banana-pitch/addon.py
@@ -102,7 +102,7 @@ def create(rate, song):
         if not sang:
             return None
         scores = [round(100 * hits[k] / total[k]) for k in sang]
-        if len(singers) == len(sang):
+        if singers and sang == list(range(len(singers))):  # microphones 1, 2... sang, one for each singer, in order
             return "Pitch: " + ", ".join(f"{name} {score}" for name, score in zip(singers, scores))
         return "Pitch: " + ", ".join(f"Mic {k + 1}: {score}" for k, score in zip(sang, scores))
 
@@ -157,6 +157,9 @@ def check():
     assert scored(np.zeros((rate * 6, 1), np.float32)) is None and scored(late[:, None], pause=True) is None, "silence, or paused, says nothing"
     two = scored(np.stack([late, voice(t, tune(t) * 2 ** (1 / 12))], axis=1))
     assert two.startswith("Pitch: Mic 1: ") and ", Mic 2: " in two and score(two) <= 20, two
+    quiet = np.zeros(len(t), np.float32)
+    later = scored(np.stack([quiet, late, late], axis=1), singers=("Ann", "Ben"))
+    assert later.startswith("Pitch: Mic 2: ") and ", Mic 3: " in later, f"two singers on microphones 2 and 3 aren't named: {later}"
     # A duet: singer 1 alone for three seconds, then singer 2. Each microphone sings its own part all through; only its
     # own lines count, against its own part of the guide.
     hi = voice(g, np.full(len(g), 330.0))

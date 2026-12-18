@@ -631,6 +631,12 @@ try {
   tv.send({ type: 'pos', take, pos: 7, at: Date.now() + 60000 });
   tv.send({ type: 'pos', take: take - 1, pos: 99, at: Date.now() });
   await until(() => clocks().at(-1).pos === 7, 'a heartbeat too');
+  // The TV's clock set back two minutes: the difference is worked out afresh at once, not after 19 more reports.
+  const setBack = Date.now();
+  tv.send({ type: 'pos', take, pos: 8, at: setBack - 60000 });
+  await until(() => clocks().at(-1).pos === 8, 'after the TV’s clock moved');
+  assert.ok(Math.abs(clocks().at(-1).at - setBack) < 1000, `still on this computer’s clock: ${clocks().at(-1).at - setBack} ms out`);
+  tv.send({ type: 'pos', take, pos: 7, at: Date.now() - 60000 });
   await sleep(200);
   assert.ok(clocks().every((c) => c.pos !== 99), 'not an older take’s');
   await rehello();
@@ -1508,11 +1514,18 @@ try {
   const savedTake = admin.state.take;
   const tv3 = await client({ role: 'tv', key: KEY });
   await until(() => tv3.state, 'tv3 connected');
-  tv3.send({ type: 'player', phase: 'playing', take: savedTake, pos: 30, dur: 180 });
+  const clockHelper = await client({ role: 'helper', key: KEY, busy: null }); // hears the voice mix's clock
+  tv3.send({ type: 'player', phase: 'playing', take: savedTake, pos: 30, at: Date.now(), dur: 180 });
   await until(() => admin.state.player?.pos >= 30, 'playing at 30 s');
-  tv3.send({ type: 'pos', take: savedTake, pos: 30 });
+  tv3.send({ type: 'pos', take: savedTake, pos: 30, at: Date.now() });
+  await until(() => clockHelper.log.some((m) => m.type === 'clock' && m.playing), 'the helper follows tv3');
   tv3.ws.close();
   await until(() => admin.state.player === null, 'tv3 closed and flushed 30 s');
+  // The TV playing the sound went away: the clock stops where it had got to, rather than running on for ever.
+  await until(() => clockHelper.log.findLast((m) => m.type === 'clock')?.playing === false, 'its clock stops');
+  const stopped = clockHelper.log.findLast((m) => m.type === 'clock');
+  assert.ok(stopped.playing === false && stopped.pos >= 30 && stopped.pos < 32, JSON.stringify(stopped));
+  clockHelper.ws.close();
   admin.ws.close();
   const oldStopped = new Promise((r) => dev.once('exit', r));
   if (process.platform === 'win32') execFileSync('taskkill', ['/PID', String(dev.pid), '/T', '/F'], { stdio: 'ignore' });

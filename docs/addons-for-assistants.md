@@ -579,11 +579,11 @@ def create(rate, song):              # a song started with the microphones on; r
   mono float32 at 44.1 kHz between two song times, zeros outside the song; `part=0|1` is that singer's own part
   where the song has one (lead1/lead2), else the lead. With a ready song effect it is the effect's lead.
 - Runs in the voice mix (like an effect), on its own thread, never in the sound card's callback. Blocks reach it
-  through a queue of 512 that drops the oldest; ten overflows in a row, or an exception, switch it off for the rest of
+  through a queue of 512 that drops the oldest; ten overflows in a row (counted from create on), or an exception, switch it off for the rest of
   the song (the Sound tab says why). It can't change the sound.
 - The host switches it on under Listeners in the Sound tab; off by default, three at most at once.
 - `done()`'s text goes on the TV for 30 seconds and on the add-on's host card (declare one with `host_card` to have it
-  on the Live tab). Name singers only when as many microphones sang as there are singers (mic 1 is the first);
+  on the Live tab). Name singers only when the mics that sang are 1 to the number of singers (mic 1 is the first);
   otherwise `"Mic 1: 82, Mic 2: 74"`.
 - `pos` comes from the TV's clock: allow ±150 ms. A song cut short by a helper restart may get no `done()`.
 - `try <folder> listener [singers=Ann,Ben] [recording] [guide]`: a made-up singer, or a recording (a microphone per

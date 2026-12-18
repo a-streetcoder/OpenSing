@@ -131,7 +131,7 @@
       "path": "addons/banana-pitch",
       "files": {
         "addon.json": "3c06cb22e5ba4204c51d62a652da1663461f86660ec4a768d5d4c5b329d681ec",
-        "addon.py": "c4e67bcd19a1396459474959d00ac630fe0178c4b6fcc167c5efe798cc068f57"
+        "addon.py": "cf95ce74cfd88c89467076d4c9745606e5d8dc48fce11a6a31bd5cbb540cef9d"
       }
     },
     {
@@ -164,7 +164,7 @@
       "path": "addons/banana-tune",
       "files": {
         "addon.json": "bd1672fb52ce37fb693ad17ead6d4700cca9717d234a4523a71e490e7b47b54f",
-        "addon.py": "8cdaa170ed6f0e3ea51150a4ec5ba0b6c58d2f7c67edecce477ff259424ad8ba"
+        "addon.py": "7dddf1fbdc3b0a42bdd35ab63655a532eaa2d194d090d89f4ffa060511bfa66e"
       }
     },
     {

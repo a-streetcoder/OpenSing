@@ -2523,7 +2523,7 @@ $('micsMix').innerHTML = MICS.map((k) => `<div class="mixrow" id="micRow${k}">
   <div class="mix"><label for="wholeFx">Whole mix <small id="wholeDoing" class="doing"></small></label><select id="wholeFx" title="An effect on all the voices together, after each microphone’s own effects."><option value="">Off</option></select></div>
   <div class="mix">${knob('whole', '', 'Amount', 'How much of the whole-mix effect.')}</div>
 </div><div class="mixrow" id="earsRow" hidden>
-  <div class="mix"><span class="name" title="Add-ons that listen to the microphones while a song plays, such as a score at the end. Three at most at once.">Listeners</span><span id="earsList" class="mix" style="display: contents"></span></div>
+  <div class="mix" id="earsName"><span class="name" title="Add-ons that listen to the microphones while a song plays, such as a score at the end. Three at most at once.">Listeners</span><span id="earsList" class="mix" style="display: contents"></span></div>
   <div class="mix"><label for="tvDelay" title="How long the TV set itself takes to play the sound, through HDMI or a soundbar, so listeners hear the singers against the right moment of the song. Raise it if scores seem late.">TV sound delay <output id="tvDelayOut"></output></label><input id="tvDelay" type="range" min="0" max="1000" step="10" title="How long the TV set itself takes to play the sound, in milliseconds."></div>
 </div>`;
 // What to expect from the way the party is set up now, and what would make it better.
@@ -2587,9 +2587,10 @@ function addEffects(list = [], presets, catalogue) {
 }
 // Add-ons' listeners: a switch each, off until the host turns it on, three at most. One the voice mix switched off for
 // this song says why. Without a list (the voice mix couldn't say), the switches are left as they are.
-function addEars(list) {
+function addEars(list, follows) {
   if (!list) return;
-  $('earsRow').hidden = !list.length;
+  $('earsRow').hidden = !list.length && !follows; // the TV's sound delay matters to an effect that follows the song too
+  $('earsName').hidden = !list.length;
   if (mics.ears.some((id) => !list.some((e) => e.id === id))) { mics.ears = mics.ears.filter((id) => list.some((e) => e.id === id)); store.set('mics', JSON.stringify(mics)); } // its add-on is gone
   if ($('earsList').dataset.list !== JSON.stringify(list)) {
     $('earsList').dataset.list = JSON.stringify(list);
@@ -2659,7 +2660,7 @@ async function voice(send = mics, got = null) { // got: an answer already asked 
   $('micsDevice').replaceChildren(...(r.devices || []).map((d) => new Option(d)));
   $('micsDevice').value = r.device || mics.device;
   $('wholeFx').value = mics.whole_fx;
-  addEars(r.listeners);
+  addEars(r.listeners, r.follows);
   $('tvDelay').value = mics.tv_delay;
   $('tvDelayOut').textContent = `${mics.tv_delay} ms`;
   for (const k of MICS) {
@@ -2703,7 +2704,7 @@ if (!remote) {
     ask({}).then((r) => {
       if (turn !== micsTurn || !mics.on) return; // the host changed something meanwhile: its own answer counts
       addEffects(r.effects, r.presets, r.mixes);
-      addEars(r.listeners); // one switched off for this song says so
+      addEars(r.listeners, r.follows); // one switched off for this song says so
       if (!r.on || r.error) return voice({}, r); // stopped, or a problem to tell: says so (and records its boot id)
       newBoot(r);
       meters(r);

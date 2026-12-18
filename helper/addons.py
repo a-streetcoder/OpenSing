@@ -3444,7 +3444,7 @@ def check():
             pass
         # Listeners (opensing.listener), as the voice mix lists them. try feeds a made-up singer, or a recording (a
         # microphone per channel) and a guide. banana-pitch scores whoever sings with the guide high, a semitone off low,
-        # and names them only when as many sang as there are singers.
+        # and names them only when microphones 1 to the number of singers sang.
         ears = Path(__file__).resolve().parent.parent / "addons" / "banana-pitch"
         lines, ok = try_out(ears, "listener")
         assert ok and lines[0].startswith("Banana pitch: it heard 4.0 seconds of 1 microphone in ") and lines[1].startswith("done() said: Pitch: Ann "), lines
