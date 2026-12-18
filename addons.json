@@ -13,6 +13,17 @@
       }
     },
     {
+      "name": "banana-crate",
+      "title": "Banana crate",
+      "description": "Needs OpenSing 0.2.7. A crate of finished songs in a folder you pick: Put in crate on a saved song packs it in, and Add a song finds and browses the crate. Point two computers at one shared folder to swap bananas.",
+      "version": "1.0.0",
+      "path": "addons/banana-crate",
+      "files": {
+        "addon.json": "b83eb3f1e7a485568b1fe48a0474a0654a087db2963d06e9f65011bba2eb3624",
+        "addon.py": "e39fe109d97e93f7b1a0d04bcd333423d23d08397a825190f8c1fabb25602a41"
+      }
+    },
+    {
       "name": "banana-credits",
       "title": "Banana credits",
       "description": "Needs OpenSing 0.2.7. Tidies a song's credits before it is made: a featured singer (\"A feat. B\", or \"(feat. B)\" in the title) becomes one of its singers, so a duet is known for one, and a TITLE IN CAPITALS gets small letters. A switch for each on its card, and one more, off to start with, that also splits \"A & B\", \"A x B\" and \"A, B and C\" (bands such as Mumford & Sons too).",

@@ -110,6 +110,9 @@ def run_job(job, progress):
         ready = None if again or upload else addons.fetch(song, folder, progress)  # an add-on may keep it made already
         if job.get("keep") and not ready:  # asked for by an add-on, from its store: it is never made here instead
             raise make.SongError("No store has it")
+        if ready and addons.faults_in_song(ready, folder):  # checked as a file type's is: nothing else stands before the party
+            logging.warning("A store's copy of %s: %s", song, "; ".join(addons.faults_in_song(ready, folder)))
+            raise make.SongError("A store's copy of it couldn't be used")
         kind = local and library.FORMATS.get(local.suffix.lower())
         here = bool(kind)
         if not ready and kind:  # a kind of file an add-on reads: it hands over a finished song, or music and words
@@ -127,7 +130,9 @@ def run_job(job, progress):
                 logging.warning("%s files: %s", kind["name"], "; ".join(addons.faults_in_song(ready, given)))
                 raise make.SongError(f"That {kind['name']} file couldn't be read")
         if ready:
-            ready.pop("timingOnly", None)  # only a timing recheck says so: a store's copy is new audio
+            # Only what a song is, and when a shared store's copy was made: an id, a type or timingOnly (only a timing recheck
+            # says so: a store's copy is new audio) stay out.
+            ready = {k: ready[k] for k in ("title", "artist", "duration", "lyrics", "stats", "files", "made_at") if k in ready}
             for name in ready.pop("files"):
                 put(song, name, given / name)
             # A song replaced by a store's copy has no words of its own to make it again with.
@@ -859,6 +864,37 @@ def check():
         asyncio.run(run())
     finally:
         guide_for = real
+    # A store's copy of a song is checked before the party gets it: only what a song is gets through (never an id or a
+    # type of its own), and one with a file that isn't a song's fails.
+    import tempfile
+    import types
+    answer, sent = {}, []
+
+    def store(song, folder, progress):
+        for name in PARTS:
+            (folder / name).write_text('{"lines": []}' if name == "lyrics.json" else "x")
+        return dict(answer)
+    was = {k: globals()[k] for k in ("put", "requests")}, addons.fetch, make.WORK
+    with tempfile.TemporaryDirectory() as tmp:
+        try:
+            globals().update(put=lambda song, name, path: sent.append(name),
+                             requests=types.SimpleNamespace(delete=lambda url, **k: types.SimpleNamespace(raise_for_status=lambda: None)))
+            addons.fetch, make.WORK = store, Path(tmp)
+            answer.update(title="Kept", artist="Store", duration=1, lyrics="none", stats={}, files=list(PARTS), made_at="2026-01-02 03:04:05",
+                          id="other0000ab", type="failed", timingOnly=True, error="x")
+            done = run_job({"id": "sStore00000"}, lambda step: None)
+            assert done == {"type": "done", "id": "sStore00000", "title": "Kept", "artist": "Store", "duration": 1, "lyrics": "none", "stats": {},
+                            "made_at": "2026-01-02 03:04:05"} and sent == list(PARTS), done
+            for bad in ({"files": [*PARTS, "../evil"]}, {"files": [*PARTS, "bvox.m4a"]}, {"title": 7},  # bvox.m4a: listed, never written
+                        {"duration": float("nan")}, {"title": "x" * 20_000}):  # not JSON the party reads, too long for its message
+                sent.clear()
+                answer.update(bad)
+                done = run_job({"id": "sStore00000"}, lambda step: None)
+                assert done == {"type": "failed", "id": "sStore00000", "error": "A store's copy of it couldn't be used"} and sent == [], (bad, done)
+                answer.update(files=list(PARTS), title="Kept", duration=1)
+        finally:
+            globals().update(was[0])
+            addons.fetch, make.WORK = was[1], was[2]
     print("helper: ok")
 
 

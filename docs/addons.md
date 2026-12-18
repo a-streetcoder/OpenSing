@@ -272,7 +272,14 @@ made, `opensing.keep(id, again=True)` replaces one with the store's newer copy, 
 `opensing.set_lists()` do the same for the host's lists.
 
 [A finished song](#a-finished-song) says what those files are. The simplest store keeps the files OpenSing made,
-unchanged, and gets them from [OpenSing on this computer](#opensing-on-this-computer).
+unchanged, and gets them from [OpenSing on this computer](#opensing-on-this-computer). [A song folder](#a-song-folder)
+is a way to keep them on disk that other stores can read too; the `banana-crate` add-on keeps its songs so.
+
+OpenSing checks what `fetch` returns before the song is saved, as `try` does, and a fault fails the song (the
+helper's log says why): a name in `files` that isn't in the table, or a file it didn't write; anything that isn't
+plain JSON (no NaN); more than 16,000 characters as JSON, or `stats` over 4,000; a `stats` `"maker"` that isn't a
+number; a `lyrics.json` over 2 MB. Only `title`, `artist`, `duration`, `lyrics`, `stats`, `files` and `made_at` are
+kept; anything else is dropped.
 
 ### A file type: a kind of file in the music folder
 
@@ -1204,6 +1211,33 @@ What `fetch` returns, besides `files`:
 | `lyrics` | How the words were made: `aligned` (timed, trusted), `check` (timed, but the host should look), `none`, `cdg` or `video`. |
 | `stats` | Any small dict about how the song was made, kept with it. `{}` is fine. |
 
+## A song folder
+
+A way to keep finished songs on disk, so one store can read what another wrote. A crate is a folder of song folders.
+
+- Each song folder is named by the song's id (11 letters, digits, `-` or `_`).
+- It holds the song's files, named as in [A finished song](#a-finished-song), and `song.json`: what `fetch` returns,
+  plus `"format": 1`.
+
+```json
+{"format": 1, "title": "Banana Boat", "artist": "Ann", "duration": 182.4, "lyrics": "aligned", "stats": {},
+ "files": ["backing.m4a", "lead.m4a", "lyrics.json"]}
+```
+
+Reading one:
+
+- Leave out a folder whose name isn't an id, whose `song.json` is missing, can't be read or is bigger than 64 KB,
+  or whose `files` lists a name that isn't in the table or a file that isn't there.
+- Use a name from `song.json` as a path only after that check.
+- In a folder others write to, also leave out a song whose folder or any of its files is a link, or is really
+  somewhere outside the crate, a `lyrics.json` bigger than 2 MB and any other file bigger than 2 GB.
+- Pass `stats` on only if OpenSing would take them (below); otherwise hand over `{}`.
+
+Writing one: write into `<id>.part` and rename it into place, so a reader never sees half a song. To replace a
+song, rename the old folder to `<id>.old` first, then rename `.part` in, then delete `.old`. A `.part` or `.old`
+folder with nothing changed in it for an hour is from a write that stopped: delete a `.part`, and rename an `.old`
+back to `<id>` if that is missing, or delete it. A newer one may be another computer's write, still going.
+
 ## OpenSing on this computer
 
 Once `ready` has happened, `opensing.server` is the address of OpenSing's own server on this computer (such as
@@ -1239,7 +1273,7 @@ they check the shape of every answer. `python helper/addons.py --check` tests th
 
 OpenSing's own marketplace is the [`addons`](../addons) folder of its repo, and is in the Add-ons tab from the start:
 Modal as a place to make songs, a link for guests anywhere, live reactions, a banana party. Also fireworks on the TV, a tremolo for the
-microphones, a limiter for everyone, `.lrc` song files, songs with their words beside them and a banana pack. They are built on the parts described here and nothing else, so each is also an
+microphones, a limiter for everyone, `.lrc` song files, songs with their words beside them, a banana crate of finished songs in a folder and a banana pack. They are built on the parts described here and nothing else, so each is also an
 example to read; `examples/addons/hello` is the one that is only an example. `node addons/market.mjs` writes its list.
 
 A marketplace is a file called `addons.json` that lists add-ons and the fingerprint (SHA-256) of each of their files.
