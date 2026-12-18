@@ -1853,8 +1853,12 @@ STAMP = re.compile(r"\s*\[\d+:\d+(?:\.\d+)?\]")  # a line's time, as make.parse_
 LRC_TAG = re.compile(r"\[[a-zA-Z#]+:[^\]]*\]")
 
 
+SONG_ROOM, STATS_ROOM = 16_000, 4_000  # characters of a finished song's answer, and of its stats, as JSON
+LYRICS_MOST = 2 * 1024 * 1024  # bytes of a finished song's lyrics.json
+
+
 def faults_in_song(ready, folder):
-    """What's wrong with what a store's fetch returned and wrote."""
+    """What's wrong with what a store's fetch (or a file type's read) returned and wrote."""
     if not isinstance(ready, dict):
         return [f"it must return a dict or None, not {type(ready).__name__}"]
     faults = [f"\"{key}\" is missing" for key in ("title", "artist", "duration", "lyrics", "files") if key not in ready]
@@ -1863,22 +1867,41 @@ def faults_in_song(ready, folder):
         faults.append("\"duration\" must be a number of seconds")
     if "lyrics" in ready and ready["lyrics"] not in ("aligned", "check", "none", "cdg", "video"):
         faults.append(f"\"lyrics\" must be aligned, check, none, cdg or video (got {ready['lyrics']!r})")
-    if "stats" in ready and not isinstance(ready["stats"], dict):
+    stats = ready.get("stats")
+    if "stats" in ready and not isinstance(stats, dict):
         faults.append("\"stats\" must be a dict")
+    elif isinstance(stats, dict) and "maker" in stats and (not isinstance(stats["maker"], (int, float)) or isinstance(stats["maker"], bool)):
+        faults.append("\"stats\": \"maker\" must be a number, as OpenSing wrote it")  # the server compares it (src/index.js)
+    # Sent to the party as JSON, in a message of at most 32,000 characters (src/index.js): plain JSON, and well inside.
+    try:
+        if len(json.dumps(ready, allow_nan=False)) > SONG_ROOM:
+            faults.append(f"it is too long: at most {SONG_ROOM:,} characters as JSON")
+        elif isinstance(stats, dict) and len(json.dumps(stats)) > STATS_ROOM:
+            faults.append(f"\"stats\" is too long: at most {STATS_ROOM:,} characters as JSON")
+    except (ValueError, TypeError, RecursionError) as e:
+        faults.append(f"it must be plain JSON: text, numbers (not NaN or infinity), lists and dicts ({e})")
+    if "files" in ready and not isinstance(ready["files"], list):
+        faults.append("\"files\" must be a list of names")
     names = ready.get("files") if isinstance(ready.get("files"), list) else []
     allowed = ("backing.m4a", "lead.m4a", "bvox.m4a", "lead1.m4a", "lead2.m4a", "lyrics.json", "video.mp4", "graphics.cdg")
-    faults += [f"\"files\" has {name!r}, which isn't one of {', '.join(allowed)}" for name in names if name not in allowed]
+    faults += [f"\"files\" has {name!r}, which isn't one of {', '.join(allowed)}" for name in names if not (isinstance(name, str) and name in allowed)]
     faults += [f"\"files\" must have {name}: every song has it" for name in ("backing.m4a", "lead.m4a", "lyrics.json") if name not in names]
-    faults += [f"{name} is in \"files\" but wasn't written into the folder" for name in names if not (folder / name).is_file()]
-    if (folder / "lyrics.json").is_file():
+    # Only a name that is one of the table's is looked for on disk.
+    faults += [f"{name} is in \"files\" but wasn't written into the folder" for name in allowed if name in names and not (folder / name).is_file()]
+    if (folder / "lyrics.json").is_file() and (folder / "lyrics.json").stat().st_size > LYRICS_MOST:
+        faults.append(f"lyrics.json is too big: at most {LYRICS_MOST // 1024 // 1024} MB")
+    elif (folder / "lyrics.json").is_file():
         try:
             words = json.loads((folder / "lyrics.json").read_text(encoding="utf-8"))
+            if not isinstance(words, dict) or not isinstance(words.get("lines"), list):
+                raise ValueError("\"lines\" must be a list")
             for n, line in enumerate(words["lines"]):
-                if not all(isinstance(line.get(k), (int, float)) for k in ("t", "e")) or not isinstance(line.get("words"), list):
+                if not isinstance(line, dict) or not all(isinstance(line.get(k), (int, float)) for k in ("t", "e")) or not isinstance(line.get("words"), list):
                     faults.append(f"lyrics.json: line {n} needs \"t\", \"e\" (seconds) and \"words\"")
-                elif not all(isinstance(w.get("w"), str) and isinstance(w.get("t"), (int, float)) and isinstance(w.get("e"), (int, float)) for w in line["words"]):
+                elif not all(isinstance(w, dict) and isinstance(w.get("w"), str) and isinstance(w.get("t"), (int, float)) and isinstance(w.get("e"), (int, float))
+                             for w in line["words"]):
                     faults.append(f"lyrics.json: each word of line {n} needs \"w\" (text), \"t\" and \"e\" (seconds)")
-        except (ValueError, KeyError, TypeError, AttributeError) as e:
+        except (ValueError, KeyError, TypeError, AttributeError, RecursionError) as e:
             faults.append(f"lyrics.json can't be read: it must be {{\"lines\": [...]}} ({e})")
     return faults
 
@@ -2499,6 +2522,24 @@ def check():
         (tmp / "song").mkdir()
         got = fetch("hello-addon", tmp / "song", lambda text: None)
         assert got["files"] == ["backing.m4a", "lead.m4a", "lyrics.json"] and faults_in_song(got, tmp / "song") == [], "the example's song is a whole song"
+        # What a store hands over is plain JSON well inside a message to the party, with a stats "maker" the server can
+        # compare; a name in "files" that isn't text is a fault, and only the table's names are looked for on disk.
+        for bad, says in [({"duration": float("nan")}, "plain JSON"), ({"stats": {"p": tmp}}, "plain JSON"), ({"title": "x" * 16_001}, "too long: at most 16,000"),
+                          ({"stats": {"x": "y" * 4_001}}, "\"stats\" is too long"), ({"stats": {"maker": {"valueOf": 1, "toString": 1}}}, "\"maker\" must be a number"),
+                          ({"stats": {"maker": True}}, "\"maker\" must be a number"), ({"files": [*got["files"], 7, ["x"]]}, "\"files\" has 7"),
+                          ({"files": [*got["files"], ["x"]]}, "\"files\" has ['x']"), ({"files": "backing.m4a"}, "must be a list")]:
+            faults = faults_in_song({**got, **bad}, tmp / "song")
+            assert any(says in f for f in faults), (bad, faults)
+        faults = faults_in_song({**got, "files": [*got["files"], "../song/backing.m4a"]}, tmp / "song")
+        assert len(faults) == 1 and "isn't one of" in faults[0], faults
+        # lyrics.json: read only when at most 2 MB, and its "lines" a list; one too deep to read is a fault, not a crash.
+        (tmp / "lyr").mkdir()
+        for name in got["files"]:
+            (tmp / "lyr" / name).write_bytes((tmp / "song" / name).read_bytes())
+        for words, says in [('{"lines": "abc"}', '"lines" must be a list'), ("[" * 100_000, "can't be read"), (" " * (2 * 1024 * 1024 + 1), "too big")]:
+            (tmp / "lyr" / "lyrics.json").write_text(words)
+            faults = faults_in_song(got, tmp / "lyr")
+            assert any(says in f for f in faults), (says, faults)
         # A store browsed a page at a time: pages and "more", at most 50 shown, a plain list for the last page, a bad
         # song left out, a failure in its own words or in OpenSing's.
         crate = loaded["crate"] = Addon(tmp, {"name": "crate", "title": "Crate"})
@@ -3606,9 +3647,23 @@ def check():
             crated(f"crate{n:06d}", f"Song {n:02d}")
         crated("bBanana0001", "banana split", "Bob", files=(*whole, "video.mp4"))
         crated("aApple00001", "Apple Pie", "BANANAS")
+        def aged(folder):  # left two hours ago
+            for p in [*folder.iterdir(), folder]:
+                os.utime(p, (time.time() - 7200,) * 2)
         crated("short", "Short")
-        crated("cPart000001.part", "Half")
-        crated("zStale00001.old", "Old")
+        crated("cPart000001.part", "Half")  # halves of a Put in crate that stopped: tidied once an hour old
+        aged(box / "cPart000001.part")
+        crated("zStale00001.old", "Zz old")
+        aged(box / "zStale00001.old")
+        crated("xOld0000001.old", "Old")
+        (box / "xOld0000001").mkdir()
+        aged(box / "xOld0000001.old")
+        crated("yFresh00001.part", "Fresh")
+        crated("jLyrics0001", "Long words")
+        (box / "jLyrics0001" / "lyrics.json").write_text(" " * (2 * 1024 * 1024 + 1))
+        crated("kDeep000001", "Deep", stats=[[[]]])
+        (box / "kDeep000001" / "song.json").write_text('{"format": 1, "stats": ' + "[" * 60_000)
+        crated("lStats00001", "Zz stats", stats={"maker": "two"})  # listed, its stats not passed on
         crated("dMissing001", "Missing", files=(*whole, "bvox.m4a"))
         (box / "dMissing001" / "bvox.m4a").unlink()
         crated("eEvil000001", "Evil", files=(*whole, "../song.json"))
@@ -3620,13 +3675,17 @@ def check():
         (outside / "lead.m4a").write_text("not the crate's")
         (box / "iFileLink01" / "lead.m4a").unlink()
         filed = link(outside / "lead.m4a", box / "iFileLink01" / "lead.m4a")  # left out either way: a link, or no lead.m4a
-        assert try_out(crater, "save", json.dumps({"folder": str(box)}))[0][0] == "Saved. 57 songs in the crate."
-        assert not (box / "cPart000001.part").exists() and not (box / "zStale00001.old").exists(), "halves left by a put that stopped"
+        assert try_out(crater, "save", json.dumps({"folder": str(box)}))[0][0] == "Saved. 59 songs in the crate."
+        assert not (box / "cPart000001.part").exists() and not (box / "xOld0000001.old").exists() and (box / "yFresh00001.part").is_dir(), "a newer half may be a Put going on"
+        assert not (box / "zStale00001.old").exists() and (box / "zStale00001" / "song.json").is_file(), "an old copy with no song: back in place"
         first, more, _ = browse("banana-crate", 0)
         assert more and [s["id"] for s in first] == ["aApple00001", "bBanana0001"] + [f"crate{n:06d}" for n in range(48)], [s["id"] for s in first]
         assert first[1] == {"id": "bBanana0001", "title": "banana split", "artist": "Bob", "duration": 3, "kind": "video"} and first[0]["kind"] == "audio"
         assert browse("banana-crate", 1)[:2] == ([{"id": f"crate{n:06d}", "title": f"Song {n:02d}", "artist": "Ann", "duration": 3, "kind": "audio"}
-                                                  for n in range(48, 55)], False)
+                                                  for n in range(48, 55)] + [{"id": i, "title": t, "artist": "Ann", "duration": 3, "kind": "audio"}
+                                                                             for i, t in (("zStale00001", "Zz old"), ("lStats00001", "Zz stats"))], False)
+        (tmp / "lStats").mkdir()
+        assert loaded["banana-crate"]._store["fetch"]("lStats00001", tmp / "lStats", lambda step: None)["stats"] == {}, "stats OpenSing wouldn't take"
         assert [s["id"] for s in find("BANANA")] == ["aApple00001", "bBanana0001"] and len(find("song")) == 50, "title or artist, any case"
         assert try_out(crater, "find", "banana")[1] and try_out(crater, "browse", "1")[1]
         lines, ok = try_out(crater, "fetch", "bBanana0001")
@@ -3635,8 +3694,16 @@ def check():
         got = loaded["banana-crate"]._store["fetch"]("bBanana0001", tmp / "fetched", lambda step: None)
         assert got == {"title": "banana split", "artist": "Bob", "duration": 3, "lyrics": "aligned", "stats": {"from": "crate"}, "files": [*whole, "video.mp4"]}, got
         assert (tmp / "fetched" / "video.mp4").read_text() == "bBanana0001" and faults_in_song(got, tmp / "fetched") == []
-        for gone in ("hLink000001", "iFileLink01", "eEvil000001", "short", "zzzzzzzzzzz"):
+        for gone in ("hLink000001", "iFileLink01", "eEvil000001", "jLyrics0001", "kDeep000001", "short", "zzzzzzzzzzz"):
             assert loaded["banana-crate"]._store["fetch"](gone, tmp / "fetched", lambda step: None) is None, gone
+        # A copy that fails midway (here lead.m4a can't be written) leaves nothing behind, and says so.
+        (tmp / "halfway").mkdir()
+        (tmp / "halfway" / "lead.m4a").mkdir()
+        try:
+            loaded["banana-crate"]._store["fetch"]("bBanana0001", tmp / "halfway", lambda step: None)
+            raise AssertionError("a copy that failed")
+        except Problem as e:
+            assert str(e) == "The crate's copy of that song couldn't be read. Try again." and not (tmp / "halfway" / "backing.m4a").exists(), e
         assert filed or os.name == "nt", "a file link is tried where links can be made"
         # Put in crate, with OpenSing pretended: the song there before is replaced whole (its video goes), nothing half
         # written is left, a song missing a file every song has isn't put, and nothing is put without a folder.
@@ -3671,7 +3738,8 @@ def check():
             assert sorted(p.name for p in (box / "bBanana0001").iterdir()) == ["backing.m4a", "lead.m4a", "lyrics.json", "song.json"]
             assert json.loads((box / "bBanana0001" / "song.json").read_text(encoding="utf-8")) == {
                 "format": 1, "title": "Banana Split (ripe)", "artist": "Bob", "duration": 4, "lyrics": "check", "stats": {}, "files": list(whole)}
-            assert not [p for p in box.iterdir() if p.suffix in (".part", ".old")] and find("ripe")[0]["kind"] == "audio"
+            assert not (box / "bBanana0001.part").exists() and not (box / "bBanana0001.old").exists() and find("ripe")[0]["kind"] == "audio"
+            assert (box / "yFresh00001.part").is_dir(), "another Put, still going"
             del served["lyrics.json"]
             assert song_run("banana-crate", banana, None) == (False, "Its lyrics.json is missing, so it can't go in the crate.")
             assert not (box / "bBanana0001.part").exists() and (box / "bBanana0001" / "lyrics.json").is_file(), "the song there before stays"

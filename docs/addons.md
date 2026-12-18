@@ -275,9 +275,11 @@ made, `opensing.keep(id, again=True)` replaces one with the store's newer copy, 
 unchanged, and gets them from [OpenSing on this computer](#opensing-on-this-computer). [A song folder](#a-song-folder)
 is a way to keep them on disk that other stores can read too; the `banana-crate` add-on keeps its songs so.
 
-OpenSing checks what `fetch` returns before the song is saved, as `try` does: a name in `files` that isn't in the
-table, or a file it didn't write, fails the song (the helper's log says why). Only `title`, `artist`, `duration`,
-`lyrics`, `stats`, `files` and `made_at` are kept; anything else is dropped.
+OpenSing checks what `fetch` returns before the song is saved, as `try` does, and a fault fails the song (the
+helper's log says why): a name in `files` that isn't in the table, or a file it didn't write; anything that isn't
+plain JSON (no NaN); more than 16,000 characters as JSON, or `stats` over 4,000; a `stats` `"maker"` that isn't a
+number; a `lyrics.json` over 2 MB. Only `title`, `artist`, `duration`, `lyrics`, `stats`, `files` and `made_at` are
+kept; anything else is dropped.
 
 ### A file type: a kind of file in the music folder
 
@@ -1228,11 +1230,13 @@ Reading one:
   or whose `files` lists a name that isn't in the table or a file that isn't there.
 - Use a name from `song.json` as a path only after that check.
 - In a folder others write to, also leave out a song whose folder or any of its files is a link, or is really
-  somewhere outside the crate, and any file bigger than 2 GB.
+  somewhere outside the crate, a `lyrics.json` bigger than 2 MB and any other file bigger than 2 GB.
+- Pass `stats` on only if OpenSing would take them (below); otherwise hand over `{}`.
 
 Writing one: write into `<id>.part` and rename it into place, so a reader never sees half a song. To replace a
 song, rename the old folder to `<id>.old` first, then rename `.part` in, then delete `.old`. A `.part` or `.old`
-folder left behind is from a write that stopped, and can be deleted.
+folder with nothing changed in it for an hour is from a write that stopped: delete a `.part`, and rename an `.old`
+back to `<id>` if that is missing, or delete it. A newer one may be another computer's write, still going.
 
 ## OpenSing on this computer
 

@@ -167,8 +167,10 @@ def browse(page):                     # optional; page 0, 1, ... -> {"items": so
 
 `fetch` returns `{"title", "artist", "duration", "lyrics", "stats", "files"}`. `files` is the list of names it wrote.
 `progress("a few words")` shows on screen. Return `None` for a song you don't have: OpenSing then makes it itself.
-OpenSing checks the answer as `try` does: a name in `files` outside the table below, or one not written, fails the
-song with "A store's copy of it couldn't be used" (the log has why). Keys other than those and `made_at` are dropped.
+OpenSing checks the answer as `try` does, and a fault fails the song with "A store's copy of it couldn't be used"
+(the log has why): a name in `files` outside the table below (or not text), or one not written; not plain JSON
+(`json.dumps(allow_nan=False)`); over 16,000 characters as JSON or `stats` over 4,000; `stats["maker"]` not a
+number; `lyrics.json` over 2 MB or without a `lines` list. Keys other than those and `made_at` are dropped.
 
 About `find`:
 
@@ -188,6 +190,8 @@ About `find`:
   or `None`. It is asked when the host presses Make again on a song whose original isn't on this computer.
 - A song's `stats` may carry `"maker"`, the generation of song making that made it. Pass a song's `stats` on
   unchanged when you store and hand back a song, so every computer agrees on which songs were made the old way.
+  (`/api/songs` doesn't give `stats`, so a song `banana-crate`'s Put in crate stored has `{}`, and counts as made
+  the old way wherever it is fetched.)
 - **A store that several computers share** has what it needs to keep them the same:
   `opensing.songs()` lists this computer's songs with `made_at` ("YYYY-MM-DD HH:MM:SS", UTC), `stats` and `old`
   (made with other models than this OpenSing uses now); `opensing.keep(id, again=True)` replaces a song here with
@@ -783,9 +787,11 @@ A crate is a folder of song folders, each named by the song's id, holding its fi
 `song.json`: `{"format": 1, "title", "artist", "duration", "lyrics", "stats", "files"}` (what `fetch` returns, plus
 `format`). Readers skip a folder whose name isn't an id, whose `song.json` is missing, invalid or over 64 KB, or
 whose `files` has a name outside the table or a file that isn't there; a name from `song.json` becomes a path only
-after that check. In a shared folder, also skip links, anything whose real path is outside the crate, and files over
-2 GB. Writers write `<id>.part`, rename an existing `<id>` to `<id>.old`, rename `.part` to `<id>`, then delete
-`.old`; stale `.part`/`.old` folders can be deleted. `addons/banana-crate` reads and writes this format.
+after that check. In a shared folder, also skip links, anything whose real path is outside the crate, a
+`lyrics.json` over 2 MB and other files over 2 GB; pass `stats` on only if they pass OpenSing's check, else `{}`.
+Writers write `<id>.part`, rename an existing `<id>` to `<id>.old`, rename `.part` to `<id>`, then delete `.old`. A
+`.part`/`.old` unchanged for an hour is stale: delete a `.part`; rename an `.old` back to `<id>` if that is missing,
+else delete it. `addons/banana-crate` reads and writes this format.
 
 ## OpenSing on this computer (after `"ready"`)
 

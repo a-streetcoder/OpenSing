@@ -885,12 +885,13 @@ def check():
             done = run_job({"id": "sStore00000"}, lambda step: None)
             assert done == {"type": "done", "id": "sStore00000", "title": "Kept", "artist": "Store", "duration": 1, "lyrics": "none", "stats": {},
                             "made_at": "2026-01-02 03:04:05"} and sent == list(PARTS), done
-            for bad in ({"files": [*PARTS, "../evil"]}, {"files": [*PARTS, "bvox.m4a"]}, {"title": 7}):  # bvox.m4a: listed, never written
+            for bad in ({"files": [*PARTS, "../evil"]}, {"files": [*PARTS, "bvox.m4a"]}, {"title": 7},  # bvox.m4a: listed, never written
+                        {"duration": float("nan")}, {"title": "x" * 20_000}):  # not JSON the party reads, too long for its message
                 sent.clear()
                 answer.update(bad)
                 done = run_job({"id": "sStore00000"}, lambda step: None)
                 assert done == {"type": "failed", "id": "sStore00000", "error": "A store's copy of it couldn't be used"} and sent == [], (bad, done)
-                answer.update(files=list(PARTS), title="Kept")
+                answer.update(files=list(PARTS), title="Kept", duration=1)
         finally:
             globals().update(was[0])
             addons.fetch, make.WORK = was[1], was[2]
