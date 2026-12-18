@@ -1,0 +1,8 @@
+{
+  "name": "banana-lounge",
+  "title": "Banana lounge",
+  "description": "Needs OpenSing 0.2.7. Music between songs, so the room never goes quiet: each break a random track from a folder of your own music, or, with no folder, a little marimba loop it ripens itself. It stops when the next singer starts.",
+  "version": "1.0.0",
+  "opensing": "0.2.7",
+  "api": 1
+}

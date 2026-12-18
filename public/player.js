@@ -12,6 +12,7 @@ export function soundPlayer(key, changed) {
   let ended = false; // this take has finished, but the server may not know yet
   let fading = false; // true while ending early with a fade-out
   let problem = '', reported = false, parts = [], duet = false, bvox = false, splitDuet = false, gap = null, posTimer = null, pendingOffset = null;
+  let tune = null; // an add-on's music between songs: { stamp, audio, gain, url }
   const on = () => phase === 'playing' || phase === 'paused';
 
   // The time being heard. Chrome's audio clock moves in small jumps, so follow the smooth system clock
@@ -165,6 +166,40 @@ export function soundPlayer(key, changed) {
 
   const tellEnded = () => party.send({ type: 'ended', take: myTake });
 
+  // An add-on's music between songs (opensing.break_music), fetched as a song's audio is, at the host's volume.
+  // A new one, or none (the next song starts, the host stops it), fades the last one out.
+  async function music() {
+    const want = state.music;
+    if (tune && tune.stamp === want?.stamp) return tune.gain.gain.setTargetAtTime(state.set.volume / 100, ac.currentTime, 0.03);
+    hush();
+    if (!want || !ac) return;
+    const mine = tune = { stamp: want.stamp, audio: new Audio(), gain: ac.createGain() };
+    const done = () => { if (tune === mine) party?.send({ type: 'musicEnded', stamp: mine.stamp }); };
+    try {
+      const r = await fetch(`/api/break-music/${want.addon}`, { headers: { Authorization: `Bearer ${key}` } });
+      if (!r.ok) throw new Error(r.status);
+      const blob = await r.blob();
+      if (tune !== mine) return;
+      mine.audio.src = mine.url = URL.createObjectURL(blob);
+      mine.audio.loop = want.loop;
+      mine.audio.onended = done;
+      ac.createMediaElementSource(mine.audio).connect(mine.gain).connect(ac.destination);
+      mine.gain.gain.setValueAtTime(0, ac.currentTime);
+      mine.gain.gain.setTargetAtTime(state.set.volume / 100, ac.currentTime, 0.3);
+      await ac.resume(); // a song paused before the break left it suspended
+      await mine.audio.play();
+    } catch {
+      done(); // so admin doesn't show music that isn't playing
+    }
+  }
+  function hush() {
+    const t = tune;
+    tune = null;
+    if (!t) return;
+    t.gain.gain.setTargetAtTime(0, ac.currentTime, 0.3);
+    setTimeout(() => { t.audio.pause(); t.gain.disconnect(); if (t.url) URL.revokeObjectURL(t.url); }, 1500);
+  }
+
   // Makes the sound match what the server says.
   function follow() {
     if (!ac || phase === 'moved' || !state) return;
@@ -208,6 +243,7 @@ export function soundPlayer(key, changed) {
     state = m;
     mix();
     follow();
+    music();
     if (!reported) report();
   }
 
@@ -219,6 +255,7 @@ export function soundPlayer(key, changed) {
     removeEventListener('pagehide', onUnload);
     pendingOffset = null;
     silence();
+    hush();
     loading++;
     myTake = null;
     phase = 'moved';
@@ -271,6 +308,7 @@ export function soundPlayer(key, changed) {
     removeEventListener('pagehide', onUnload);
     pendingOffset = null;
     silence();
+    hush();
     loading++;
     myTake = null;
     ended = false;

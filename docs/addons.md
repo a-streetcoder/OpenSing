@@ -202,6 +202,7 @@ all around one idea. Its card says what it adds.
 | [A sound device of your own](#a-sound-device-of-your-own) | A device the sound library can't open |
 | [A look for the TV](#a-look-for-the-tv) | Everything on the TV but the join code |
 | [Another way in](#another-way-in-for-guests) | Where guests join, and what the TV writes for it |
+| [Music between songs](#music-between-songs) | What the room hears in a break |
 | [More to fill in with a request](#more-to-fill-in-with-a-request), [more colours](#more-colours), [a button](#a-button-on-each-song-in-the-queue) and [a label](#a-label-on-a-song-in-the-queue) in the queue, [a card](#something-more-for-guests-to-do) | The guests' page, in its own places |
 | [A voice effect](#a-voice-effect) and [a preset](#a-preset) | The microphones |
 | [An effect on the whole mix](#an-effect-on-the-whole-mix) | All the voices together |
@@ -615,6 +616,28 @@ work, a thread of your own. On the TV the box sits clear of the join code; while
 under the lyrics, each add-on's part cut to fit, so keep the first words the ones that matter. A
 [look](#a-look-for-the-tv) can restyle it as `#extra`, but not over the words.
 
+### Music between songs
+
+```python
+opensing.on("break_started", lambda b: opensing.break_music("lounge.mp3", loop=True))   # a file in the add-on's folder
+opensing.break_music("C:/Music/song.flac")    # or a whole path: the host's own music, a file the add-on made
+opensing.break_music(None)                    # stops this add-on's music
+```
+
+A break is the time between songs: from a song ending, or being skipped, until the next one starts
+([events](#events): `break_started`, `break_ended`). `break_music` plays an audio file wherever the sound plays (the
+computer or the TV) during that break: mp3, m4a, ogg, wav or flac, up to 50 MB. With `loop=True` it plays again and
+again until the break ends; without, once.
+
+- The host's volume applies to it. It fades out when the next song starts, when the break ends, or when the host
+  presses **Stop the music** on the Live tab, which also says which add-on's music is playing.
+- One add-on's music at a time: the latest call wins. `None` stops only this add-on's own.
+- Outside a break it raises `opensing.Problem("Not between songs.")`, as it does for a file it can't play.
+- The helper sends the file to OpenSing on this computer. The same file again (a loop every break) isn't sent again.
+- From the helper, once it is ready. Under `try`, after `event break_started`, it prints what it would play.
+
+`addons/banana-lounge` plays a random track from a folder each break, or a little loop it makes itself. Since 0.2.7.
+
 ### Something more for guests to do
 
 ```python
@@ -726,6 +749,10 @@ opensing.on("ready", lambda: ...)            # the helper has started; opensing.
 opensing.on("party_started", lambda: ...)        # the host began a new party: clear scores and votes
 opensing.on("song_started", lambda entry: ...)   # a song has begun: {"qid", "song", "title", "artist", "singer", "singer_id"}
 opensing.on("song_ended", lambda entry: ...)     # it is over; entry also has "how": "sung" or "skipped"
+opensing.on("break_started", lambda b: ...)  # a break between songs: a song ended or was skipped (since 0.2.7)
+# b is {"next": the song up next, as song_started's entry, or None; "seconds": left before it starts by itself, or None
+# when the host starts it}. Once per break: more time, or skipping the song up next, is the same break
+opensing.on("break_ended", lambda b: ...)    # it is over: {"next": the song starting, or None when a new party began}
 opensing.on("singer_joined", lambda singer: ...) # someone new: {"singer", "singer_id"}; not a phone coming back
 opensing.on("queue_changed", lambda queue: ...)  # added, removed, moved, or gone up to sing: the songs waiting, in order
 # queue is [{"qid", "song", "title", "artist", "singer"}], without anyone's id
@@ -737,7 +764,8 @@ opensing.on("song_made", lambda song: ...)   # a song was just made, or supplied
 Handlers run in the helper's own threads, so start a thread of your own for anything slow.
 
 A name the host added who later joins from their own phone is a second `singer_joined`, as the party keeps them as
-two. A singer who joins while the helper is off isn't told again later.
+two. A singer who joins while the helper is off isn't told again later. A helper that starts during a song hears
+`song_started`, and during a break `break_started`.
 
 ### A card
 
@@ -850,6 +878,7 @@ add-on uses whichever it needs. OpenSing draws what goes there, in its own look 
 | | The join address and its QR code | [Another way in](#another-way-in-for-guests), written as the add-on likes | Built |
 | | Colours of the singers | [More colours](#more-colours) | Built |
 | | On top of the page | [A box of words](#words-for-everybody): scores, a tally | Built |
+| | Its speakers, between songs | [Music between songs](#music-between-songs) | Built |
 | | On top of the page | Pictures, or anything that moves | Later |
 
 If the place you need isn't here, that is worth an issue: places are added as real add-ons need them.

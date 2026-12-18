@@ -18,6 +18,9 @@ const FILES = {
   'words.txt': 'text/plain; charset=utf-8', // the words a song came with (a file type's), for Make again
 };
 const MAX_WORDS = 2000 * (500 * 4 + 1); // bytes in a words.txt: 2,000 lines of 500 characters (helper.py WORDS_BYTES)
+// Music an add-on plays between songs (opensing.break_music): the kinds it may be, and how big (helper/addons.py MUSIC_MOST).
+const MUSIC = { mp3: 'audio/mpeg', m4a: 'audio/mp4', ogg: 'audio/ogg', wav: 'audio/wav', flac: 'audio/flac' };
+const MAX_MUSIC = 50 * 1024 * 1024;
 const COLOURS = 6;
 const MAX_WAITING = 5; // per guest
 const MAX_WISHES = 500;
@@ -80,7 +83,7 @@ const BURST_MS = 10_000; // ...in this long
 
 // Admin on another device (the host's phone): off until the host turns it on in Settings and sets a password of
 // their own. It only gets the live controls below; the host key itself still only works on this computer.
-const REMOTE_TYPES = new Set(['search', 'next', 'play', 'restart', 'moreTime', 'seek', 'set', 'move', 'remove', 'add', 'again', 'approve', 'decline', 'files', 'hostPress', 'songPress']);
+const REMOTE_TYPES = new Set(['search', 'next', 'play', 'restart', 'moreTime', 'seek', 'set', 'move', 'remove', 'add', 'again', 'approve', 'decline', 'files', 'hostPress', 'songPress', 'stopMusic']);
 const REMOTE_SET = new Set(['type', 'volume', 'lead', 'lead1', 'lead2', 'bvox', 'sync', 'gap', 'screenDelay', 'requests', 'auto']);
 // ponytail: one salted SHA-256, because it's only reachable on the host's Wi-Fi and wrong tries are limited per device.
 // Use PBKDF2 if this password is ever accepted from the internet.
@@ -156,6 +159,29 @@ export default {
       return new Response(null, { status });
     }
 
+    // opensing.break_music(): the helper puts in an add-on's music, one file per add-on, replaced each time. The page
+    // playing the sound gets it as it gets a song's audio: from this computer, with the host key.
+    const music = url.pathname.match(/^\/api\/break-music\/([a-z0-9][a-z0-9-]{0,39})$/);
+    if (music) {
+      if (!fromHere(request)) return new Response('Only from the host’s computer', { status: 403 });
+      const key = request.headers.get('Authorization')?.replace(/^Bearer /, '');
+      if (!(await isHost(env, key))) return new Response('Host key needed', { status: 401 });
+      const path = `addons/${music[1]}/break-music`;
+      if (request.method === 'PUT') {
+        const type = MUSIC[url.searchParams.get('type')], size = request.headers.get('Content-Length');
+        if (!type) return new Response('Not music OpenSing plays', { status: 415 });
+        if (!request.body || !(size !== null && Number(size) <= MAX_MUSIC)) return new Response('Too big', { status: 413 });
+        await env.AUDIO.put(path, request.body, { httpMetadata: { contentType: type } });
+        return new Response(null, { status: 204 });
+      }
+      if (request.method === 'GET') {
+        const object = await env.AUDIO.get(path);
+        if (!object) return new Response('Not found', { status: 404 });
+        return new Response(object.body, { headers: { 'Content-Type': object.httpMetadata?.contentType ?? 'application/octet-stream', 'Cache-Control': 'private, no-store' } });
+      }
+      return new Response('Method not allowed', { status: 405 });
+    }
+
     const file = url.pathname.match(/^\/api\/files\/([^/]+)\/([^/]+)$/);
     if (file) {
       const [, id, name] = file;
@@ -202,6 +228,7 @@ export class Party extends DurableObject {
     // pending: requests the host hasn't answered. wishes: songs to make and save without anyone singing them.
     // take goes up each time a song should start from the beginning, so the TV knows when to load it.
     // rest: the current song hasn't started yet. It starts at { until }, or when the host says if that's null.
+    // between: a break, from a song ending until the next one starts. music: an add-on's, playing in it.
     this.s = {
       seq: 0, current: null, queue: [], singers: {}, jobs: {}, pending: [], wishes: [], playing: false, take: 0, rest: null, resumePos: 0,
       ...ctx.storage.kv.get('state'),
@@ -345,7 +372,7 @@ export class Party extends DurableObject {
         msg.songButtons = ((helper && this.who(this.helper()).machine?.songButtons) || []).filter((b) => b.guests); // and on each saved song, where the add-on lets guests
         msg.news = Object.values(this.s.shown?.guests ?? {}); // a line from each add-on that has something to tell everyone
         msg.requestFields = (helper && this.who(this.helper()).machine?.request) || []; // more to fill in with a request
-      } else Object.assign(msg, { set, playing, take, resumePos: this.s.resumePos ?? 0, session: this.s.session, lookStamp: this.s.lookStamp ?? 0, join: this.s.join?.url ?? '', joinShown: this.s.join?.shown ?? '', tvBox: Object.values(this.s.shown?.tv ?? {}) });
+      } else Object.assign(msg, { set, playing, take, resumePos: this.s.resumePos ?? 0, session: this.s.session, lookStamp: this.s.lookStamp ?? 0, join: this.s.join?.url ?? '', joinShown: this.s.join?.shown ?? '', tvBox: Object.values(this.s.shown?.tv ?? {}), music: this.s.music ?? null });
       if (role === 'admin') {
         msg.pending = pending.map((q) => this.view(q));
         msg.wishes = wishes.map((w) => ({ ...w, job: jobView(jobs[w.song]) }));
@@ -376,6 +403,7 @@ export class Party extends DurableObject {
     // A song has started once it plays for the first time: after the break before it, if there is one.
     if (this.s.current && this.s.playing && this.s.started !== this.s.current.qid) {
       this.s.started = this.s.current.qid;
+      if (this.s.between) this.endBreak(this.entry(this.s.current));
       this.tell('song_started', this.entry(this.s.current));
     }
     // Every change to the queue comes through here (added, removed, moved, started), so add-ons hear of it from one
@@ -527,10 +555,12 @@ export class Party extends DurableObject {
       this.ctx.storage.kv.put('machine', this.machine);
       // A helper that starts in the middle of a song is told who is singing, so its add-ons know too.
       if (this.s.current && this.s.playing) this.send(ws, { type: 'event', name: 'song_started', data: this.entry(this.s.current) });
+      if (this.s.between) this.send(ws, { type: 'event', name: 'break_started', data: this.breakNow() }); // or that it's a break
       this.toldQueue = null; // and what is in the queue, by commit() below
       this.send(ws, { type: 'event', name: 'lists_changed', data: { lists: this.ownLists(), hello: true } });
       // Words an add-on is showing stay only while that add-on is there.
       if (this.s.join && !Object.hasOwn(this.machine.addons, this.s.join.addon)) this.s.join = null; // its way in went with it
+      if (this.s.music && !Object.hasOwn(this.machine.addons, this.s.music.addon)) this.s.music = null; // and its music
       for (const where of Object.values(this.s.shown ?? {})) for (const addon of Object.keys(where)) if (!Object.hasOwn(this.machine.addons, addon)) delete where[addon];
       // The hello says where each switch and each add-on's buttons on the song stand now: it wins over the last helper's.
       if (this.s.shown) delete this.s.shown.switch;
@@ -800,6 +830,7 @@ export class Party extends DurableObject {
 
   // Moves on to the first song that's ready, and either starts it or shows the holding screen first.
   advance(start) {
+    const ended = !!this.s.current;
     // A song that never started (the host chose Next singer during the break) was skipped.
     if (this.s.current) {
       this.tell('song_ended', { ...this.entry(this.s.current), how: this.s.rest ? 'skipped' : 'sung' });
@@ -814,7 +845,26 @@ export class Party extends DurableObject {
     this.s.resumePos = 0;
     this.lastPos = null;
     if (pick && !start) this.rest();
+    // A song ended or was skipped: a break, until the next song starts (commit) or a new party. Skipping the song up
+    // next, or the countdown changing, is the same break.
+    if (ended && !this.s.between) {
+      this.s.between = true;
+      this.tell('break_started', this.breakNow());
+    }
     this.commit();
+  }
+
+  // The break as add-ons are told of it: the song up next, if one is, and the seconds left, if it starts by itself.
+  breakNow() {
+    const until = this.s.rest?.until;
+    return { next: this.s.current && this.entry(this.s.current), seconds: until ? Math.max(0, Math.round((until - Date.now()) / 1000)) : null };
+  }
+
+  // next: the song starting, or null for a new party. An add-on's music stops with the break.
+  endBreak(next) {
+    this.s.between = false;
+    this.s.music = null;
+    this.tell('break_ended', { next });
   }
 
   rest() {
@@ -909,6 +959,9 @@ export class Party extends DurableObject {
     } else if (m.type === 'ended') {
       // The take stops a repeated message from skipping the next song.
       if (this.s.current && m.take === this.s.take) this.advance(false);
+    } else if (m.type === 'musicEnded' && m.stamp === this.s.music?.stamp) { // an add-on's music played to its end, or couldn't play
+      this.s.music = null;
+      this.commit();
     }
   }
 
@@ -955,6 +1008,7 @@ export class Party extends DurableObject {
       if (!CODE.test(code)) return;
       // Closed requests would keep everyone out of the new session, so they open again.
       if (s.set.requests === 'closed') s.set.requests = 'open';
+      if (s.between) this.endBreak(null);
       Object.assign(s, { session: { code, started: Date.now() }, current: null, queue: [], pending: [], singers: {}, history: [], playing: false, rest: null, resumePos: 0,
         labels: {}, shown: s.shown?.switch ? { switch: s.shown.switch } : {}, started: null }); // what add-ons were showing belonged to the last party; their switches stay as they are
       this.tell('party_started', {}); // so add-ons can start afresh too: scores, votes
@@ -1024,6 +1078,9 @@ export class Party extends DurableObject {
           w.close(4001, 'Wrong host key');
         }
       }
+      this.commit();
+    } else if (m.type === 'stopMusic') { // the host stops an add-on's music between songs
+      s.music = null;
       this.commit();
     } else if (m.type === 'uncast') {
       for (const x of this.byRole('screen')) if (this.who(x).cast) this.send(x, { type: 'uncast' });
@@ -1209,6 +1266,16 @@ export class Party extends DurableObject {
       this.lastScene = now;
       for (const ws of [...this.byRole('tv'), ...this.byRole('screen'), ...this.byRole('admin')]) this.send(ws, { type: 'scene', name, seconds: Math.max(1, Math.min(30, +m.seconds || 5)), text: clean(m.text, 60), solid: m.solid === true });
       return;
+    }
+    if (m.type === 'breakMusic') { // opensing.break_music(): an add-on's music in this break, on the page playing the sound
+      const addon = clean(m.addon, 40);
+      if (!/^[a-z0-9][a-z0-9-]{0,39}$/.test(addon)) return;
+      if (m.stop === true) { // its own music only
+        if (this.s.music?.addon !== addon) return;
+        this.s.music = null;
+      } else if (this.s.between) this.s.music = { addon, loop: m.loop === true, stamp: ++this.s.seq }; // the latest wins
+      else return;
+      return this.commit();
     }
     if (m.type === 'nowOn') { // an add-on shows or hides its choices on the song being sung
       const addon = clean(m.addon, 40);

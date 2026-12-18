@@ -513,6 +513,9 @@ try {
   assert.equal(tv.state.current.title, 'Two!');
   assert.equal(tv.state.playing, false);
   assert.deepEqual(bob.state.rest, { left: null });
+  // Add-ons are told a break began, with the song up next; no seconds, as the host starts it.
+  await until(() => heard('break_started').length, 'a break');
+  assert.deepEqual(heard('break_started').map((b) => [b.next.qid, b.next.title, b.seconds]), [[tv.state.current.qid, 'Two!', null]]);
   // Turning it on starts the countdown, and the song then starts by itself.
   admin.send({ type: 'set', auto: true });
   await until(() => tv.state.rest?.left > 0 && tv.state.rest.left <= 2, 'countdown');
@@ -520,6 +523,8 @@ try {
   const resting = tv.state.take;
   await until(() => tv.state.playing && !tv.state.rest, 'started after the break');
   assert.equal(tv.state.take, resting);
+  assert.deepEqual([heard('break_started').length, heard('break_ended')], [1, [{ next: heard('song_started').at(-1) }]], 'one break, over as the song starts');
+  assert.ok(newer.log.findIndex((m) => m.name === 'break_ended') < newer.log.findLastIndex((m) => m.name === 'song_started'));
 
   // Requests can need approval or be closed. Each guest sees only their own.
   admin.send({ type: 'set', requests: 'ask' });
@@ -595,8 +600,13 @@ try {
   await until(() => admin.state.wishes.length === 0, 'and can be removed');
 
   // "Next singer" gives the next singer a break too. The host can start early, or turn the countdown off.
+  const breaks = heard('break_started').length;
+  newer.send({ type: 'breakMusic', addon: 'quiz' }); // music only in a break
   admin.send({ type: 'next', from: admin.state.current.qid });
   await until(() => tv.state.rest?.left > 0 && !tv.state.playing, 'a break after skipping');
+  await until(() => heard('break_started').length === breaks + 1, 'add-ons are told');
+  assert.ok(heard('break_started').at(-1).seconds > 0 && heard('break_started').at(-1).seconds <= 2, 'with the seconds left');
+  assert.equal(tv.state.music, null, 'music sent before the break isn’t played');
   // +30s adds half a minute, but never makes the break end more than 10 minutes from now.
   admin.send({ type: 'moreTime', take: tv.state.take });
   await until(() => tv.state.rest?.left > 30, '30 seconds more');
@@ -604,12 +614,41 @@ try {
   await until(() => tv.state.rest?.left > 590, 'up to 10 minutes');
   await sleep(200);
   assert.ok(tv.state.rest.left <= 600);
+  // opensing.break_music: the helper puts an add-on's music in, only with the host key from this computer, and the
+  // page playing the sound gets it as it gets a song's audio.
+  const tune = `${BASE}/api/break-music/quiz`;
+  assert.equal((await fetch(`${tune}?type=wav`, { method: 'PUT', body: 'RIFF' })).status, 401, 'only the host');
+  assert.equal((await fetch(`${tune}?type=exe`, { method: 'PUT', body: 'RIFF', headers: auth })).status, 415, 'only music');
+  assert.equal((await fetch(`${BASE}/api/break-music/Bad`, { method: 'PUT', body: 'RIFF', headers: auth })).status, 404);
+  assert.equal((await fetch(`${tune}?type=wav`, { method: 'PUT', body: 'RIFF', headers: auth })).status, 204);
+  assert.equal((await fetch(tune)).status, 401, 'as a song’s audio, it needs the host key');
+  assert.equal((await fetch(tune, { headers: { ...auth, 'CF-Connecting-IP': '10.0.0.5' } })).status, 403, 'from this computer');
+  const got = await fetch(tune, { headers: auth });
+  assert.deepEqual([got.headers.get('Content-Type'), await got.text()], ['audio/wav', 'RIFF']);
+  newer.send({ type: 'breakMusic', addon: 'quiz', loop: true });
+  await until(() => tv.state.music?.addon === 'quiz' && admin.state.music?.loop === true, 'the music reaches the TV and admin');
+  newer.send({ type: 'breakMusic', addon: 'votes' });
+  await until(() => tv.state.music?.addon === 'votes' && tv.state.music.loop === false, 'the latest add-on wins');
+  newer.send({ type: 'breakMusic', addon: 'quiz', stop: true }); // not quiz's to stop now
+  tv.send({ type: 'musicEnded', stamp: -1 });
+  await sleep(200);
+  assert.equal(tv.state.music?.addon, 'votes');
+  tv.send({ type: 'musicEnded', stamp: tv.state.music.stamp }); // played to its end
+  await until(() => tv.state.music === null, 'over');
+  newer.send({ type: 'breakMusic', addon: 'votes' });
+  await until(() => tv.state.music, 'again');
+  admin.send({ type: 'stopMusic' });
+  await until(() => tv.state.music === null, 'the host stops it');
+  newer.send({ type: 'breakMusic', addon: 'quiz' });
+  await until(() => tv.state.music, 'and again');
   admin.send({ type: 'set', auto: false });
   await until(() => tv.state.rest?.left === null, 'the countdown stops');
   await sleep(2500);
   assert.equal(tv.state.playing, false, 'an old countdown doesn’t start the song');
+  assert.equal(heard('break_started').length, breaks + 1, 'more time and a stopped countdown are the same break');
   admin.send({ type: 'play', on: true, qid: tv.state.current.qid });
   await until(() => tv.state.playing && tv.state.rest === null, 'started by the host');
+  await until(() => tv.state.music === null && heard('break_ended').at(-1)?.next?.qid === tv.state.current.qid, 'the break and its music end as the song starts');
 
   // "End song early" asks a TV that's playing to fade out. The song stays up until the TV says it has ended.
   const { take: fading, current: { qid } } = tv.state;

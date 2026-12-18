@@ -494,9 +494,9 @@ class Helper:
                             self.spawn(self.files(m))
                         elif m["type"] == "event" and m.get("name") in ("song_started", "song_ended"):  # from the party
                             self.spawn(asyncio.to_thread(addons.emit, m["name"], m.get("data") or {}))
-                        elif m["type"] == "event" and m.get("name") in ("singer_joined", "queue_changed", "party_started"):
-                            # One after another, in the order they came: the newest queue is the one heard last, and a
-                            # new party can't overtake someone joining it.
+                        elif m["type"] == "event" and m.get("name") in ("singer_joined", "queue_changed", "party_started", "break_started", "break_ended"):
+                            # One after another, in the order they came: the newest queue is the one heard last, a
+                            # new party can't overtake someone joining it, and a break can't end before it starts.
                             asyncio.get_running_loop().run_in_executor(IN_ORDER, addons.emit, m["name"], *([] if m["name"] == "party_started" else [m.get("data")]))
                         elif m["type"] == "event" and m.get("name") == "song_removed":
                             _saved["ids"].discard((m.get("data") or {}).get("id"))
