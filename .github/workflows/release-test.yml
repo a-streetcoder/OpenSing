@@ -52,8 +52,8 @@ jobs:
 
       - name: Install
         run: |
-          # The app asks about the firewall before it starts the party. With the rule there, it doesn't.
-          netsh advfirewall firewall add rule name=OpenSing dir=in action=allow protocol=TCP localport=8787 | Out-Null
+          # The app asks about the firewall before it starts the party. With its rule there (for OpenSing.exe), it doesn't.
+          netsh advfirewall firewall add rule name=OpenSing dir=in action=allow program="$env:LOCALAPPDATA\Programs\opensing\OpenSing.exe" | Out-Null
           $exe = (Get-ChildItem new -Recurse -Filter OpenSing-Setup-*.exe)[0].FullName
           Start-Process $exe -ArgumentList '/S' -Wait
           $app = "$env:LOCALAPPDATA\Programs\opensing\OpenSing.exe"
@@ -139,7 +139,9 @@ jobs:
           # See CLEAN at the top. Start-Process -Environment would tie the app to this step, which closes it.
           function Start-App { $null = Get-Command Start-Process; $keep = $env:PSModulePath; $env:PSModulePath = $null
             try { Start-Process @args -PassThru } finally { $env:PSModulePath = $keep } }
-          netsh advfirewall firewall add rule name=OpenSing dir=in action=allow protocol=TCP localport=8787 | Out-Null
+          # The firewall rule as this build makes it (OpenSing.exe), so the updated app doesn't ask; releases up to
+          # 0.2.6 only look for the name.
+          netsh advfirewall firewall add rule name=OpenSing dir=in action=allow program="$env:LOCALAPPDATA\Programs\opensing\OpenSing.exe" | Out-Null
           if (-not $env:OLD) { $env:OLD = gh release view --repo $env:GITHUB_REPOSITORY --json tagName --jq .tagName }
           "Updating from $env:OLD"
           # From 0.2.5 a release can be pointed at a pretend release, so its own updater is what gets tested.
@@ -226,7 +228,8 @@ jobs:
           for i in $(seq 1 36); do grep -q "Connected to the party" "$LOG" && break; sleep 5; done
           grep -E "Graphics card|Connected to the party" "$LOG"
           grep -q "Connected to the party" "$LOG"
-          kill "$(pgrep -f "$APP/Contents/MacOS/OpenSing" | head -1)"; sleep 8
+          # -o, the oldest: the server and Wrangler run on the same program, as Node, started after the app.
+          kill "$(pgrep -fo "$APP/Contents/MacOS/OpenSing")"; sleep 8
 
       - name: A short song is made
         env:
@@ -249,16 +252,16 @@ jobs:
           $DRIVE click 9333 300 Update now
           $DRIVE text 9333 900 signed by StreetCoding
           $DRIVE wait 8787 10
-          kill "$(pgrep -f "$APP/Contents/MacOS/OpenSing" | head -1)" $FEED; sleep 8
+          kill "$(pgrep -fo "$APP/Contents/MacOS/OpenSing")" $FEED; sleep 8
 
       - name: A signed update installs, and OpenSing opens again by itself
         run: |
           $DRIVE feed "$(dirname "$(find new -name 'OpenSing-*-mac.dmg' | head -1)")" 8765 &
           open -a "$APP" --env OPENSING_TEST_FEED=http://127.0.0.1:8765/latest.json --args --local --remote-debugging-port=9333
-          sleep 5; OLD=$(pgrep -f "$APP/Contents/MacOS/OpenSing" | head -1)
+          sleep 5; OLD=$(pgrep -fo "$APP/Contents/MacOS/OpenSing")
           $DRIVE click 9333 300 Update now
           for i in $(seq 1 180); do
-            NEW=$(pgrep -f "$APP/Contents/MacOS/OpenSing" | head -1)
+            NEW=$(pgrep -fo "$APP/Contents/MacOS/OpenSing")
             [ -n "$NEW" ] && [ "$NEW" != "$OLD" ] && break; sleep 5
           done
           [ -n "$NEW" ] && [ "$NEW" != "$OLD" ] || { echo "OpenSing did not open again"; exit 1; }
@@ -306,7 +309,7 @@ jobs:
           ditto /tmp/dmg/OpenSing.app "$APP" && hdiutil detach /tmp/dmg
           open -a "$APP" --args --local
           $DRIVE wait 8787 $FIRST_START
-          kill "$(pgrep -f "$APP/Contents/MacOS/OpenSing" | head -1)"; sleep 8
+          kill "$(pgrep -fo "$APP/Contents/MacOS/OpenSing")"; sleep 8
           shasum "$HOME/Library/Application Support/OpenSing/.dev.vars" | cut -d" " -f1 > key.hash
 
       - name: The release updates itself to this build
@@ -315,10 +318,10 @@ jobs:
           DMG=$(find new -name 'OpenSing-*-mac.dmg' | head -1)
           $DRIVE feed "$(dirname "$DMG")" 8765 &
           open -a "$APP" --env OPENSING_TEST_FEED=http://127.0.0.1:8765/latest.json --args --local --remote-debugging-port=9333
-          sleep 5; WAS=$(pgrep -f "$APP/Contents/MacOS/OpenSing" | head -1)
+          sleep 5; WAS=$(pgrep -fo "$APP/Contents/MacOS/OpenSing")
           $DRIVE click 9333 300 Update now
           for i in $(seq 1 180); do
-            NOW=$(pgrep -f "$APP/Contents/MacOS/OpenSing" | head -1)
+            NOW=$(pgrep -fo "$APP/Contents/MacOS/OpenSing")
             [ -n "$NOW" ] && [ "$NOW" != "$WAS" ] && break; sleep 5
           done
           [ -n "$NOW" ] && [ "$NOW" != "$WAS" ] || { echo "OpenSing did not open again"; exit 1; }

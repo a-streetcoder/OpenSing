@@ -268,25 +268,30 @@ function run() {
       const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => k.toLowerCase() !== 'psmodulepath'));
       const p = spawn('powershell', ['-NoProfile', '-Command', command], { windowsHide: true, env });
       p.stdout.on('data', (d) => { out += d; });
-      p.on('exit', () => done(out)).on('error', () => done(out));
+      p.on('close', () => done(out)).on('error', () => done(out));
     });
 
     // Windows: phones reach the party through OpenSing.exe (start.mjs runs on it, as Node), so it needs a firewall rule.
     // OpenSing asks the host, in its own words, and adds the rule itself before anything listens, so Windows' own
     // "allow this app" dialog doesn't show. Up to 0.2.6 the rule named the bundled node.exe: a rule called OpenSing for
     // another program counts as none, so an update asks once more. The rule covers every kind of network, public too
-    // (the owner's choice, 2026-12-02): Windows calls a new Wi-Fi public until someone changes it, which many home networks are. Guests
-    // still need the session's code, and admin only works from this computer. Returns true if the party should stay on
-    // this computer: the host chose Not now, or Windows' admin prompt was declined.
+    // (the owner's choice, 2026-12-02): Windows calls a new Wi-Fi public until someone changes it, which many home
+    // networks are. Guests still need the session's code, and admin only works from this computer. Returns true if the
+    // party should stay on this computer: the host chose Not now, or Windows' admin prompt was declined.
     async function firewall() {
       if (!installed || process.platform !== 'win32' || process.argv.includes('--local')) return false;
-      const has = () => new Promise((done) => {
-        let out = '';
-        const p = spawn('netsh', ['advfirewall', 'firewall', 'show', 'rule', 'name=OpenSing', 'verbose'], { windowsHide: true });
-        p.stdout.on('data', (d) => { out += d; });
-        // Only the program's name: netsh prints the path in the console's code page, which can mangle a user's name in it.
-        p.on('exit', (code) => done(code === 0 && out.toLowerCase().includes(`\\${path.basename(process.execPath).toLowerCase()}`))).on('error', () => done(false));
-      });
+      // An enabled inbound Allow rule called OpenSing for this very OpenSing.exe, and no Block rule of that name for it
+      // (Windows' own, when its dialog was cancelled: a block wins). PowerShell, in UTF-8, rather than netsh, which
+      // prints paths in the console's code page and can mangle a user's name in them.
+      const has = async () => {
+        const rules = (await powershell('[Console]::OutputEncoding = [Text.Encoding]::UTF8; '
+          + 'Get-NetFirewallRule -DisplayName OpenSing -ErrorAction SilentlyContinue '
+          + "| Where-Object { $_.Direction -eq 'Inbound' -and $_.Enabled -eq 'True' } | ForEach-Object { "
+          + '"$($_.Action)|$([Environment]::ExpandEnvironmentVariables(($_ | Get-NetFirewallApplicationFilter).Program))" }'))
+          .split(/\r?\n/).map((l) => l.trim().toLowerCase());
+        const mine = `|${process.execPath.toLowerCase()}`;
+        return rules.includes(`allow${mine}`) && !rules.includes(`block${mine}`);
+      };
       if (await has()) return false;
       if (!(await ask('Let phones join the party', 'Guests join from their phones over the same Wi-Fi as this computer, so Windows needs '
         + 'to let OpenSing accept connections from it. Choose Allow, then Yes if Windows asks. This happens once. With Not now, the party '
@@ -296,12 +301,13 @@ function run() {
     }
 
     async function addRule() {
-      // Earlier rules go first: OpenSing's own (the old one named node.exe), and any for this program, including the
-      // Block rule Windows saves when its dialog is cancelled.
+      // OpenSing's own inbound rules go first, and nothing else: the one up to 0.2.6 made for the bundled node.exe, and
+      // any called OpenSing for this program, which includes the Block rule Windows saves when its dialog is cancelled
+      // (Windows names it after the program's description, OpenSing).
       const script = path.join(data, 'helper/.tmp/firewall.cmd'), exe = process.execPath;
       writeFileSync(script, ['@chcp 65001 >nul',
-        'netsh advfirewall firewall delete rule name="OpenSing"',
-        `netsh advfirewall firewall delete rule name=all program="${exe}"`,
+        `netsh advfirewall firewall delete rule name="OpenSing" dir=in program="${path.join(root, 'runtime', 'node', 'node.exe')}"`,
+        `netsh advfirewall firewall delete rule name="OpenSing" dir=in program="${exe}"`,
         `netsh advfirewall firewall add rule name="OpenSing" description="Lets phones on the same Wi-Fi join the party" dir=in action=allow program="${exe}" profile=any enable=yes`,
       ].join('\r\n'));
       // Declining Windows' prompt makes Start-Process fail, so 'ok' isn't printed.
