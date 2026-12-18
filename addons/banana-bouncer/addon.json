@@ -4,5 +4,6 @@
   "description": "Needs OpenSing 0.2.7. A party rule at the door of the queue: a song already waiting, or sung in the last hour, is turned away with a friendly word, and a guest's second song while others have none goes to you to decide.",
   "version": "1.0.0",
   "opensing": "0.2.7",
+  "category": "examples",
   "api": 1
 }

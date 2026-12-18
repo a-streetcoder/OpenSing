@@ -20,6 +20,8 @@ const REPO = /^[\w.-]{1,60}\/[\w.-]{1,100}$/;
 // What pip may be asked for: a package, with extras and a version, and nothing that could be an option.
 const NEED = /^[A-Za-z0-9][\w.-]{0,60}(\[[\w,.-]{1,60}\])?((==|>=|<=|~=)[\w.*]{1,30})?$/;
 const text = (v, n) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, n) : '');
+// A marketplace's sections, in the card's order; anything else in "category", or none, is "other".
+const CATEGORIES = ['core', 'examples'];
 const WARNING = 'An add-on is code that someone else wrote. It runs on this computer with the same access as OpenSing, to your '
   + 'files and the internet, and nobody at OpenSing has checked it. Only go on if you trust who made it.';
 
@@ -76,7 +78,7 @@ export function addons({ data, root, ipcMain, mine, confirm, runPython, chooseFo
         && Object.entries(a.files).every(([f, sha]) => FILE.test(f) && SHA.test(sha)) && SHA.test(a.files['addon.json'] ?? '')
         && (a.pack === true ? Object.keys(a.files).length === 1 : SHA.test(a.files['addon.py'] ?? ''))) // a pack is its addon.json alone
         .map((a) => ({ name: a.name, title: text(a.title, 60) || a.name, description: text(a.description, 300), version: text(a.version, 20),
-          path: text(a.path, 100).replace(/^\/+|\/+$/g, ''), files: a.files, pack: a.pack === true })) };
+          category: CATEGORIES.includes(text(a.category, 20).toLowerCase()) ? text(a.category, 20).toLowerCase() : 'other', path: text(a.path, 100).replace(/^\/+|\/+$/g, ''), files: a.files, pack: a.pack === true })) };
     lists.set(source, found);
     return found;
   }
@@ -135,7 +137,7 @@ export function addons({ data, root, ipcMain, mine, confirm, runPython, chooseFo
     const markets = await Promise.all(s.sources.map(async (source) => {
       try {
         const m = await market(source);
-        return { source, name: m.name, addons: m.addons.map(({ name, title, description, version, pack }) => ({ name, title, description, version, pack })) };
+        return { source, name: m.name, addons: m.addons.map(({ name, title, description, version, category, pack }) => ({ name, title, description, version, category, pack })) };
       } catch (err) { return { source, name: source, error: err.message, addons: [] }; }
     }));
     return { here, markets };

@@ -4,5 +4,6 @@
   "description": "Needs OpenSing 0.2.7. Moves a song up or down by up to three semitones, for a singer who finds it too high or too low: choose Key on the song in the queue, and it is ripened while the song waits. The words stay in time, and the guide voice moves too, so it still matches.",
   "version": "1.0.0",
   "opensing": "0.2.7",
+  "category": "examples",
   "api": 1
 }

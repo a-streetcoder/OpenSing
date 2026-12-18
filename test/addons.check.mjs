@@ -80,8 +80,8 @@ try {
   globalThis.fetch = async (url) => {
     const flip = flipped ? code('flip') : flipPack;
     const files = {
-      [A]: JSON.stringify({ name: 'A', addons: [offer('fruit', { 'addon.json': packJson }, true), offer('later', { 'addon.json': later }, true),
-        offer('sneaky', { 'addon.json': packJson, 'addon.py': 'x' }, true), offer('constructor', code('constructor')), offer('flip', flip, !flipped)] }),
+      [A]: JSON.stringify({ name: 'A', addons: [{ ...offer('fruit', { 'addon.json': packJson }, true), category: 'core' }, { ...offer('later', { 'addon.json': later }, true), category: ' Examples ' },
+        offer('sneaky', { 'addon.json': packJson, 'addon.py': 'x' }, true), { ...offer('constructor', code('constructor')), category: 'bananas' }, { ...offer('flip', flip, !flipped), category: ['core'] }] }),
       [B]: JSON.stringify({ name: 'B', addons: [offer('constructor', code('constructor'))] }),
       'https://market.example/fruit/addon.json': served, 'https://market.example/later/addon.json': later,
       ...Object.fromEntries(Object.entries(code('constructor')).flatMap(([f, t]) => [[`https://market.example/constructor/${f}`, t], [`https://other.example/constructor/${f}`, t]])),
@@ -91,6 +91,7 @@ try {
   try {
     assert.deepEqual(await ask('addons-market-add', A, true), { ok: true });
     assert.deepEqual((await ask('addons-list')).markets[0].addons.map((a) => a.name), ['fruit', 'later', 'constructor', 'flip'], 'a pack with code in it isn’t offered');
+    assert.deepEqual((await ask('addons-list')).markets[0].addons.map((a) => a.category), ['core', 'examples', 'other', 'other'], 'a category is known, cleaned, or Other');
     served = packJson.replace('Ripe', 'Rotten');
     assert.match((await ask('addons-install', A, 'fruit')).text, /didn’t match/, 'a pack’s fingerprint is still checked');
     served = packJson;
@@ -103,6 +104,9 @@ try {
     assert.deepEqual(await ask('addons-install', A, 'constructor'), { ok: true });
     assert.equal(asked.length, 1, 'asked once: a first install, and not its update');
     assert.deepEqual(await ask('addons-market-add', B, true), { ok: true });
+    assert.deepEqual((await ask('addons-list')).markets.find((m) => m.source === B).addons.map((a) => a.category), ['other'], 'a list without categories: everything under Other');
+    const official = JSON.parse(readFileSync(path.join(root, 'addons.json'), 'utf8')).addons;
+    assert.deepEqual(official.filter((a) => !['core', 'examples'].includes(a.category)).map((a) => a.name), [], 'the official list has a category for each');
     assert.deepEqual(await ask('addons-install', B, 'constructor'), { ok: true });
     assert.equal(asked.length, 2, 'asked again for code from another marketplace');
     flipped = true; // the Add-ons tab still lists it as a pack

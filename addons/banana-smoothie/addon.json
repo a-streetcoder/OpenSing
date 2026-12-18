@@ -4,5 +4,6 @@
   "description": "Needs OpenSing 0.2.7. A gentle clean-up of a song's separated tracks before they are kept: the music that bleeds into the voices is turned down where nobody sings, and every track fades in and out in a moment, so nothing starts or stops with a click. A switch for each on its card and a slider for how strong.",
   "version": "1.0.0",
   "opensing": "0.2.7",
+  "category": "examples",
   "api": 1
 }

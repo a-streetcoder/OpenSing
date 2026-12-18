@@ -117,7 +117,8 @@ optional: pip packages (a name, optional `[extras]`, optional `==`, `>=`, `<=` o
 helper already has `requests`, so don't list it; but import it inside the functions that use it, not at the top of
 `addon.py`, because `try` may run on a Python without it. `opensing` is optional: the oldest OpenSing version the
 add-on works with, exactly three numbers (`"0.2.6"`); from 0.2.6 on, an older one refuses it with a message saying so,
-instead of failing (0.2.5 and earlier ignore the field).
+instead of failing (0.2.5 and earlier ignore the field). `category` is optional: `"core"` or `"examples"`, the section
+of the marketplace card it is offered in; anything else, or none, is Other. Copy it into the marketplace's `addons.json`.
 
 ### A pack: `addon.json` alone, no code
 
@@ -905,10 +906,11 @@ A marketplace is an `addons.json` at the top of a GitHub repo, which hosts add a
 
 ```json
 { "name": "My add-ons", "addons": [ {
-  "name": "my-addon", "title": "My add-on", "description": "One line.", "version": "1.0.0", "path": "my-addon",
+  "name": "my-addon", "title": "My add-on", "description": "One line.", "version": "1.0.0", "category": "examples", "path": "my-addon",
   "files": { "addon.json": "<sha256>", "addon.py": "<sha256>" } } ] }
 ```
 
 `files` lists every file in the add-on's folder (at most 30, each under 5 MB) with the SHA-256 of its exact bytes as
 downloaded. A pack lists `addon.json` alone and says `"pack": true` next to `files`. Add a `.gitattributes` containing `* -text` to the repo so git doesn't change line endings, and recompute
-the fingerprints whenever a file changes. Raise `version` in both files to offer an update.
+the fingerprints whenever a file changes. Raise `version` in both files to offer an update. `category` (`core` or
+`examples`, anything else or none is Other) picks the card's section, Core, Examples, then Other.

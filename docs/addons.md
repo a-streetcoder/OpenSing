@@ -145,6 +145,7 @@ my-addon/
 | `api` | `1`. OpenSing refuses an add-on written for another number, and says so on its card. |
 | `needs` | Optional. Python packages to install with pip: a name, with extras and a version if you want. |
 | `opensing` | Optional. The oldest OpenSing it works with, as three numbers such as `"0.2.6"`, for an add-on that uses parts added then. From 0.2.6 on, an older OpenSing won't install or load it, and says it needs a newer OpenSing, instead of failing on what it lacks; 0.2.5 and earlier don't read this field. |
+| `category` | Optional. The section of the marketplace card it is offered in: `"core"` (Core) or `"examples"` (Examples). Anything else, or none, is Other. A marketplace's `addons.json` carries it (see [Publishing](#publishing-a-marketplace)). |
 
 `addon.py` (every add-on but a pack has one) has one function, which OpenSing calls once when the helper starts:
 
@@ -1289,6 +1290,7 @@ works too.
       "title": "My add-on",
       "description": "One line that says what it does.",
       "version": "1.0.0",
+      "category": "examples",
       "path": "my-addon",
       "files": {
         "addon.json": "<sha256 of the file>",
@@ -1303,6 +1305,9 @@ works too.
 - `files` must list `addon.json` and `addon.py`, and any other file the add-on needs. A pack lists `addon.json`
   alone and has `"pack": true` beside `files` (`node addons/market.mjs` does that for OpenSing's own), which an older
   OpenSing skips.
+- `category` is the section of the card the add-on is offered in, the same as in its `addon.json`: `core` or
+  `examples`, shown as Core and Examples in that order. Anything else, no `category`, or a list from before categories
+  puts it under Other, after them. Each section opens and closes; what a host has installed stays above them.
 - The fingerprint is of the file exactly as it is downloaded. Git on Windows may change line endings, which changes
   the fingerprint: add a `.gitattributes` file with the line `* -text` to the repo, and compute fingerprints with
   `sha256sum` (or `Get-FileHash` in PowerShell) on the files you commit.

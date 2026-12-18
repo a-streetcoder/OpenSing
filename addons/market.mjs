@@ -21,8 +21,10 @@ const list = readdirSync(here).filter((name) => statSync(path.join(here, name)).
     .map((f) => [f, createHash('sha256').update(readFileSync(path.join(here, name, f), 'utf8').replaceAll('\r\n', '\n')).digest('hex')]));
   const about = JSON.parse(readFileSync(path.join(here, name, 'addon.json'), 'utf8'));
   if (about.pack === true && readdirSync(path.join(here, name)).join() !== 'addon.json') throw new Error(`${name} is a pack, so addon.json must be its only file`);
+  // Every one of ours has its section in the marketplace card (docs/addons.md, "category").
+  if (!['core', 'examples'].includes(about.category)) throw new Error(`${name}/addon.json needs a "category": "core" or "examples"`);
   // A pack says so in the list: an app older than packs skips it, as it has no addon.py.
-  return { name: about.name, title: about.title, description: about.description, version: about.version, ...(about.pack === true && { pack: true }), path: `addons/${name}`, files };
+  return { name: about.name, title: about.title, description: about.description, version: about.version, category: about.category, ...(about.pack === true && { pack: true }), path: `addons/${name}`, files };
 });
 const text = `${JSON.stringify({ name: 'OpenSing', addons: list }, null, 2)}\n`;
 if (process.argv.includes('--check')) {

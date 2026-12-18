@@ -4,5 +4,6 @@
   "description": "Needs OpenSing 0.2.7. A voice effect that ripens wobbly notes: it pulls each singer's pitch toward the guide voice's note at that moment, or toward the nearest note when the guide is quiet. Its slider, on every microphone in the Sound tab, sets how hard it pulls.",
   "version": "1.0.0",
   "opensing": "0.2.7",
+  "category": "examples",
   "api": 1
 }
