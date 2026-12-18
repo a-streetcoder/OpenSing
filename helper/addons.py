@@ -95,6 +95,7 @@ between = None  # the id of the break between songs that is on, as the party las
                 # break_music, which names it so the party can tell music that comes after that break has ended
 MUSIC = {".mp3": "mp3", ".m4a": "m4a", ".ogg": "ogg", ".wav": "wav", ".flac": "flac"}  # what break_music plays
 MUSIC_MOST = 50 * 1024 * 1024  # bytes, as the server takes them (src/index.js MAX_MUSIC)
+deciding = threading.Lock()  # held while a request gate's calls under way (Addon._deciding) are looked at or changed
 GATE_SECONDS = 2.5  # how long the request gates have, all together: the party waits 3 (src/index.js GATE_MS), then
                     # sends the request to the host itself
 kept = {}  # for each add-on being built, by name: its recent log lines and how long each part last took. Kept when it
@@ -273,6 +274,7 @@ class Addon:
         self._styles, self._timers, self._lists, self._left_out = [], {}, [], 0
         self._host_button, self._host_card, self._now, self._song_button, self._gate = None, None, None, None, None
         self._switch, self._now_on = None, None   # what it last said: sent with every hello, so a restart or reconnect keeps it
+        self._deciding = []   # when each call of its request gate still running began (time.monotonic())
         self._music = None   # the digest of the music it last put on the server (break_music), so the same file isn't sent again
         self._pressing = __import__("threading").Lock()   # one switch press at a time, so its side matches what ran
         self._drivers = []
@@ -626,10 +628,10 @@ class Addon:
         "artist", "singer", "by", "notes"}, as song_requested's. party is what it may decide from: {"queue": the songs
         waiting, in order, "now": the song being sung or None, "history": the last songs played or taken out, newest
         first, with "how" ("sung", "skipped", "removed") and "at" (as time.time()), "waiting": the requests waiting for
-        the host}; each song is {"song", "title", "artist", "singer"}. With several add-ons' gates, any "no" wins, then
+        the host, "deciding": other requests the gates are deciding now}; each song is {"song", "title", "artist", "singer"}. With several add-ons' gates, any "no" wins, then
         any "host". The host's own setting only makes it stricter: with Ask first an "in" still goes to them.
         It has GATE_SECONDS (with the others, at once). One that is slow, raises, or answers anything else sends the
-        request to the host, who sees why on it. The host's own add songs aren't asked about. From the helper."""
+        request to the host, who sees why on it; one still stuck on an earlier request isn't asked until it returns. The host's own add songs aren't asked about. From the helper."""
         self._gate = self._timed("request gate", decide)
 
     def colours(self, colours):
@@ -1209,18 +1211,29 @@ def gate_answer(request, party, seconds=GATE_SECONDS):
     notes = request.get("notes") or {}
     with loading:  # each is told only what was filled in for its own fields, as song_requested
         asked = [(name, a, {**request, "notes": {k.split(".", 1)[1]: v for k, v in notes.items() if k.startswith(f"{name}.")}}) for name, a in loaded.items() if a._gate]
-    said = {}
+    said, now = {}, time.monotonic()
 
-    def ask(name, a, mine):
+    def ask(name, a, mine, began):
         try:
             said[name] = a._gate(mine, copy.deepcopy(party))
         except Exception as e:
             said[name] = e
-    # ponytail: a gate that never returns keeps its thread for good; a sandbox (#86) would stop it
-    threads = [threading.Thread(target=ask, args=x, daemon=True) for x in asked]
+        finally:
+            with deciding:
+                a._deciding.remove(began)
+    # A gate still deciding a request from longer ago than its time limit is stuck: it isn't asked again until it
+    # returns, and counts as not answering, so a stuck gate holds a few threads, not one per request.
+    # ponytail: those threads stay until it returns; a sandbox (#86) would stop it
+    threads = []
+    with deciding:
+        for name, a, mine in asked:
+            if any(now - began > seconds for began in a._deciding):
+                continue
+            a._deciding.append(now)
+            threads.append(threading.Thread(target=ask, args=(name, a, mine, now), daemon=True))
     for t in threads:
         t.start()
-    end = time.monotonic() + seconds
+    end = now + seconds
     for t in threads:
         t.join(max(0, end - time.monotonic()))
     no, host, why = "", False, []
@@ -1840,7 +1853,7 @@ def try_out(folder, what=None, arg=None, again=False, out=None):
         song = lambda title, n: {"song": f"{n:011d}", "title": title.split(":")[0], "artist": "", "singer": (title.split(":") + [more.get("singer", "Ann")])[1]}
         request = {"song": "AAAAAAAAAAA", "title": more.get("title", "A Song"), "artist": more.get("artist", "An Artist"), "singer": more.get("singer", "Ann"), "by": more.get("by", more.get("singer", "Ann")), "notes": {}}
         party = {"queue": [song(t, n) for n, t in enumerate(more.get("queue", "").split(","), 1) if t], "now": None,
-                 "history": [{**song(t, n), "how": "sung", "at": int(time.time()) - 60} for n, t in enumerate(more.get("sung", "").split(","), 100) if t], "waiting": []}
+                 "history": [{**song(t, n), "how": "sung", "at": int(time.time()) - 60} for n, t in enumerate(more.get("sung", "").split(","), 100) if t], "waiting": [], "deciding": []}
         for x in party["queue"] + party["history"]:  # the same title is the same song, as at a party
             if x["title"].lower() == request["title"].lower():
                 x["song"] = request["song"]
@@ -2841,6 +2854,17 @@ def check():
             assert time.monotonic() - began < 2, "a slow gate doesn't hold the answer up"
             assert ask("Again")[0] == "no", "a no still wins over a host"
         slow.set()
+        # A gate stuck on an earlier request isn't asked again until it returns: a thread for it, not one per request.
+        calls, stuck = [], threading.Event()
+        time.sleep(0.2)  # the slow ones above have returned
+        loaded["fussy"].request_gate(lambda r, p: calls.append(1) or stuck.wait(5) and "in")
+        for _ in range(3):
+            assert gate_answer({"title": "New", "notes": {}}, party, seconds=0.2) == ("host", "", "fussy didn't answer in time")
+            time.sleep(0.05)
+        assert len(calls) == 1 and len(loaded["fussy"]._deciding) == 1, calls
+        stuck.set()
+        time.sleep(0.2)
+        assert not loaded["fussy"]._deciding, "and once it returns it is asked again"
         faulted.clear()
         # Under try: the answer said, with what the guest or the host would read; one that fails is wrong.
         (tmp / "addons" / "picky").mkdir()
@@ -2859,6 +2883,8 @@ def check():
         assert try_out(bouncer, "gate", ["title=Hello", "singer=Ann", "sung=Hello:Bob"])[0][0].startswith("Turned down. The guest sees: ")
         assert try_out(bouncer, "gate", ["title=Hello", "singer=Ann", "queue=Other", "sung=Third:Bob"])[0][0] == "Sent to the host: banana-bouncer asked for your OK"
         assert try_out(bouncer, "gate", ["title=Hello", "singer=Ann", "queue=Other,Fourth:Bob", "sung=Third:Bob"])[0][0] == "Let in."
+        assert try_out(bouncer, "save", ["minutes=0"])[0][0] == "Saved. Only songs waiting are turned away."
+        assert try_out(bouncer, "gate", ["title=Hello", "singer=Ann", "sung=Hello:Bob"])[0][0] == "Let in.", "0 minutes: a song sung may come back"
         TRY, VERSION = was_trying, this
         outbox = None
         # A new add-on from the template, with every part, loads, and each part answers in the right shape.

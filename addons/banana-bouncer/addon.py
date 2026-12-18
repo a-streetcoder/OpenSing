@@ -1,7 +1,8 @@
 """Banana bouncer: an example of a party rule (request_gate) that decides each guest's request before it is queued.
 
-It turns down a song that is already waiting, being sung, or was sung in the last hour (the card sets how long), and
-sends to the host a second song from a guest while someone who sang lately has none waiting. Anything else gets in.
+It turns down a song that is already waiting, being sung or being decided, or was sung in the last hour (the card sets
+how long; 0 lets a song come back once it has been sung), and sends to the host a second song from a guest while
+someone who sang lately has none waiting. Anything else gets in.
 
 Try it:  python helper/addons.py try addons/banana-bouncer gate title=Respect singer=Ann queue=respect:Bob
          python helper/addons.py try addons/banana-bouncer gate title=Respect singer=Ann queue=Hello sung=Other:Bob
@@ -16,11 +17,11 @@ def setup(opensing):
         return int(opensing.settings.get("minutes", MINUTES))
 
     def decide(request, party):
-        waiting = party["queue"] + party["waiting"] + ([party["now"]] if party["now"] else [])
+        waiting = party["queue"] + party["waiting"] + party["deciding"] + ([party["now"]] if party["now"] else [])
         if any(x["song"] == request["song"] for x in waiting):
             return "no", f"{request['title']} is already in the bunch. Pick another banana!"
-        lately = [h for h in party["history"] if time.time() - h["at"] < minutes() * 60]
-        if any(h["song"] == request["song"] and h["how"] == "sung" for h in lately):
+        lately = [h for h in party["history"] if h["how"] == "sung" and time.time() - h["at"] < minutes() * 60]  # skipped or removed: not sung
+        if any(h["song"] == request["song"] for h in lately):
             return "no", f"{request['title']} was sung not long ago. Let it ripen a little, then ask again!"
         singer = request["singer"].lower()
         has = {x["singer"].lower() for x in waiting}
@@ -30,14 +31,16 @@ def setup(opensing):
         return "in"
 
     def save(values):
-        n = int(float(values.get("minutes") or MINUTES))
+        given = values.get("minutes", MINUTES)
+        n = int(float(MINUTES if given in ("", None) else given))  # 0: a song may come back once sung
         if not 0 <= n <= 180:
             raise opensing.Problem("Minutes: from 0 to 180")
         opensing.settings.set("minutes", n)
         return f"Saved. A song sung rests {n} minutes." if n else "Saved. Only songs waiting are turned away."
 
     def status():
-        return {"text": f"Turns away a song already waiting, or sung in the last {minutes()} minutes. A second song while others have none goes to you.",
+        lately = f", or sung in the last {minutes()} minutes" if minutes() else ""
+        return {"text": f"Turns away a song already waiting{lately}. A second song while others have none goes to you.",
                 "values": {"minutes": minutes()}}
 
     opensing.request_gate(decide)

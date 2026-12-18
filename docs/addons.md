@@ -479,21 +479,26 @@ A request gate sees each guest's request before it is queued and answers one que
 let it in (`"in"`), send it to the host (`"host"`), or turn it down (`("no", "the reason")`).
 
 - `request` is `{"song", "title", "artist", "singer", "by", "notes"}`, as `song_requested`'s: names, not ids.
-- `party` is `{"queue", "now", "history", "waiting"}`: the songs waiting in order, the song being sung (or None), the
-  last songs played or taken out, newest first, each with `"how"` (`"sung"`, `"skipped"`, `"removed"`) and `"at"` (as
-  `time.time()`), and the requests waiting for the host. Each song is `{"song", "title", "artist", "singer"}`.
+- `party` is `{"queue", "now", "history", "waiting", "deciding"}`: the songs waiting in order, the song being sung
+  (or None), the last songs played or taken out, newest first, each with `"how"` (`"sung"`, `"skipped"`, `"removed"`)
+  and `"at"` (as `time.time()`), the requests waiting for the host, and other requests the gates are deciding right
+  now (so two asked for at once can't both slip past). Each song is `{"song", "title", "artist", "singer"}`.
 - With several add-ons' gates, all are asked at once: any no wins (the first reason), then any host, else it gets in.
-  The host's own setting only makes it stricter: with requests set to ask first, what a gate lets in still goes to them.
+  The host's own setting only makes it stricter: with requests set to ask first when it was asked for, what a gate lets
+  in still goes to them.
   Closed requests and the five songs a guest may have waiting are checked before any gate.
 - The gates have about 3 seconds together. One that is slower, raises, or answers anything else sends the request to
   the host, never lost and never let in by mistake; the host sees why on it ("banana-bouncer didn't answer in time").
-  So does a helper that stops or starts again meanwhile.
+  So does a helper that stops or starts again meanwhile, and a request made while the helper is off. A gate still stuck
+  on an earlier request isn't asked again until it returns.
 - The guest hears once it is decided: in the queue, waiting for the host, or the reason, cut to 200 characters.
-  `song_requested` comes for a request that got in or went to the host, not for one turned down.
+  `song_requested` comes for a request that got in or went to the host, not for one turned down; a name that is new to
+  the party joins (`singer_joined`) only then too.
 - Only guests' requests are asked about: what the host adds goes in. Under `try`:
   `python helper/addons.py try <folder> gate title=Respect singer=Ann queue=Hello,Respect:Bob sung=Other`.
 
-`addons/banana-bouncer` turns away a song waiting or sung lately, and sends the host a second song from a guest while
+`addons/banana-bouncer` turns away a song waiting or sung lately (its card sets how lately; 0 lets one come back once
+sung), and sends the host a second song from a guest while
 someone else has none. Since 0.2.7.
 
 ### More colours

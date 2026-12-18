@@ -370,10 +370,12 @@ opensing.now_buttons(["1", "2", "3", "4", "5"], run, title="Rate")   # choices o
   identifies that request for the whole party.
 - What a guest filled in for `request_fields` is shown to the host on that song in the queue automatically.
 - `request_gate`: `request` is as `song_requested`'s; `party` is `{"queue": [song], "now": song or None, "history":
-  [song + "how", "at" (seconds, as time.time())], newest first, "waiting": [song]}` (waiting: for the host), each song
+  [song + "how", "at" (seconds, as time.time())], newest first, "waiting": [song], "deciding": [song]}` (waiting: for
+  the host; deciding: other requests the gates are deciding now), each song
   `{"song", "title", "artist", "singer"}`. All add-ons' gates run at once, about 3 seconds in all: any no wins (the first
   reason, cut to 200 characters), then any host; with the host's Ask first an "in" still goes to the host. Slow,
-  raising, or any other answer: the request goes to the host with a note saying why, never lost. Closed requests and
+  raising, or any other answer, or the helper off: the request goes to the host with a note saying why, never lost; a
+  gate stuck on an earlier request isn't asked again until it returns. Closed requests and
   the 5-songs limit are checked first; the host's own adds aren't asked about. `song_requested` follows only a request
   that got in or went to the host. Since 0.2.7.
 - To rate or react to the song being sung, use `now_buttons` (the guest sees them while someone sings) with

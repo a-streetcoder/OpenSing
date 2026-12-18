@@ -801,6 +801,11 @@ try {
   await until(() => g.heard().some((x) => x.type === 'error' && x.text === 'Already sung tonight!'), 'turned down, with the add-on’s reason');
   assert.ok(!g.heard().some((x) => x.type === 'added') && admin.state.pending.length === 0, 'nothing waits');
   assert.equal(newer.log.filter((x) => x.type === 'requested').length, requestedBefore + 1, 'and no song_requested');
+  g = await gate(eve, { name: 'Zoe' }); // someone new joins only once their request is let in or sent to the host
+  assert.equal(g.request.singer, 'Zoe');
+  answer(g, { answer: 'no', reason: 'Not tonight' });
+  await until(() => g.heard().some((x) => x.type === 'error' && x.text === 'Not tonight'), 'turned down');
+  assert.ok(!admin.state.singers.includes('Zoe') && !heard('singer_joined').some((x) => x.singer === 'Zoe'), 'Zoe never joined');
   g = await gate(eve);
   answer(g, { answer: 'host', note: 'bouncer asked for your OK' });
   await until(() => admin.state.pending.some((q) => q.why === 'bouncer asked for your OK'), 'sent to the host, saying why');
@@ -820,6 +825,15 @@ try {
   g = await gate(eve);
   answer(g, { answer: 'in' });
   await until(() => admin.state.pending.length === 1 && !admin.state.pending[0].why, 'in, but the host asked to decide');
+  // What the host wanted when the request came counts: closing requests meanwhile doesn't let an "in" skip them.
+  g = await gate(eve);
+  admin.send({ type: 'set', requests: 'closed' });
+  await until(() => eve.state.requests === 'closed', 'closed');
+  answer(g, { answer: 'in' });
+  await until(() => admin.state.pending.some((q) => q.qid === g.rid), 'still the host’s to approve');
+  admin.send({ type: 'decline', qid: g.rid });
+  admin.send({ type: 'set', requests: 'ask' });
+  await until(() => admin.state.pending.length === 1 && eve.state.requests === 'ask', 'asking again');
   // No answer in time, or a helper that goes away: the request goes to the host, never lost, and they see why.
   g = await gate(eve);
   await until(() => admin.state.pending.some((q) => q.why === 'bouncer didn’t answer in time'), 'out of time');
@@ -827,12 +841,19 @@ try {
   await sleep(200);
   assert.equal(admin.state.pending.length, 2, 'a late answer changes nothing');
   // Requests waiting for a gate count toward the guest's limit: Eve has a song in the queue, two for the host, two deciding.
+  // And a gate sees the requests still being decided, so two at once can't both slip past it.
   await gate(eve);
-  await gate(eve);
+  const second = await gate(eve);
+  assert.deepEqual(second.party.deciding, [{ song: B, title: 'Two!', artist: 'Y', singer: 'Eve' }]);
   eve.send({ type: 'add', id: B });
   await until(() => eve.log.some((x) => x.type === 'error' && /up to 5 songs/.test(x.text)), 'the limit counts it');
   newer.ws.close();
   await until(() => admin.state.pending.some((q) => q.why === 'bouncer didn’t answer: the helper went away'), 'the helper went away');
+  // With the helper away, its gates can't check a request: the host decides it.
+  for (const q of admin.state.pending) admin.send({ type: 'decline', qid: q.qid });
+  await until(() => !admin.state.pending.length, 'declined');
+  eve.send({ type: 'add', id: B });
+  await until(() => admin.state.pending.some((q) => q.why === 'the add-ons that check requests aren’t running'), 'no helper to run the gates');
   await rehello({ gates: ['bouncer'] });
   for (const q of admin.state.pending) admin.send({ type: 'decline', qid: q.qid });
   await until(() => !admin.state.pending.length, 'declined');
