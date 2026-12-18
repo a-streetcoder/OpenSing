@@ -1548,7 +1548,7 @@ function resultRow(s) {
 }
 
 // Saved songs and the music folder show as you type. The external search only runs when asked.
-let fileHits = [], fileQ = '', fileGone = [], filesTimer, folderReach;
+let fileHits = [], fileQ = '', fileGone = [], fileReading = '', filesTimer, rereadTimer, folderReach;
 // With nothing typed, an add-on's store can be looked through a page at a time: which one and page, and what came.
 let browsing = null, browsed = null;
 const browseStore = (id, page) => { browsing = { id, page }; browsed = null; send({ type: 'files', browse: id, page }); showFiles(); };
@@ -1574,7 +1574,7 @@ function showFiles() {
   const store = browsing && stores.find((b) => b.id === browsing.id);
   if (browsing && !store) browsing = browsed = null; // its add-on has gone
   if (!q && store) {
-    const words = browsed ? browsed.error || (browsed.items.length ? '' : 'No songs on this page.') : 'Loading…';
+    const words = browsed ? browsed.error || (browsed.reading ? `${browsed.reading}…` : '') || (browsed.items.length ? '' : 'No songs on this page.') : 'Loading…';
     return fill('files', [{ nav: true, ...browsing, title: store.title, more: !!browsed?.more, words, bad: !!browsed?.error }, ...(browsed?.items ?? [])], browseRow);
   }
   // With nothing typed, each store that can be browsed has a button.
@@ -1582,9 +1582,11 @@ function showFiles() {
     state.set.folder ? 'Type to search your music folder.' : 'Type to search.');
   if (fileQ !== q) return; // still waiting for the helper
   fill('files', fileHits ?? [], resultRow, fileHits ? (state.set.folder ? 'No songs in your music folder match.' : 'No songs match.') : 'Your music folder can’t be found on this computer. Choose it again in Settings.');
-  // Some folders there and some not (an unplugged drive, say): the songs found, and which folders can't be.
-  $('filesGone').textContent = `Can’t be found on this computer, so its songs are left out: ${fileGone.join(', ')}`;
-  $('filesGone').hidden = !fileHits || !fileGone.length;
+  // A folder that can't be found (an unplugged drive, say) keeps its songs listed; and how far the helper has got
+  // reading a big folder, whose songs show as they are read.
+  const notes = [...(fileGone.length ? [`Can’t be found on this computer, so its songs can’t be made until it’s back: ${fileGone.join(', ')}`] : []), ...(fileReading ? [`${fileReading}.`] : [])];
+  $('filesGone').textContent = notes.join(' ');
+  $('filesGone').hidden = !fileHits || !notes.length;
 }
 function askFiles() {
   clearTimeout(filesTimer);
@@ -2345,11 +2347,16 @@ function receive(m) {
     if (browsing?.id !== m.browse || browsing.page !== m.page) return; // the host moved on since
     browsed = m;
     if ($('find').open) showHits();
+    // The music folder still being read: the same page again in a moment, with what has been read by then.
+    if (m.reading) setTimeout(() => { if (browsed === m && $('find').open && !document.hidden) send({ type: 'files', browse: m.browse, page: m.page }); }, 3000);
   } else if (m.type === 'files') {
     fileQ = m.q;
     fileHits = m.items;
     fileGone = m.missing ?? [];
+    fileReading = m.reading ?? '';
     if ($('find').open) showHits();
+    clearTimeout(rereadTimer); // and the same search
+    if (fileReading) rereadTimer = setTimeout(() => { if ($('find').open && !document.hidden && $('q').value.trim() === fileQ) send({ type: 'files', q: fileQ }); }, 3000);
   } else if (m.type === 'results') {
     if (!searching || $('q').value.trim() !== asked) return; // the search has changed since
     endSearch();

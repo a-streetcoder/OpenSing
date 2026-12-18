@@ -93,6 +93,22 @@ def saved_songs():
     return _saved["ids"]
 
 
+def folder_page(folder, page):
+    """A page of the music folder for Browse, as a store's page is sent (addons.browse): (songs, more, error)."""
+    try:
+        items, more = library.browse(folder, page)
+    except OSError:
+        return [], False, "The music folder can’t be found on this computer right now."
+    # Each song's names are cut to its share of what a message may carry, so a whole page always fits and none is
+    # skipped (as the json.dumps the helper sends: other scripts count six times).
+    for x in items:
+        x["title"], x["artist"] = x["title"][:150], x["artist"][:100]
+        while len(json.dumps(x)) > addons.BROWSE_ROOM // library.PAGE - 2 and (x["title"] or x["artist"]):
+            longer = "title" if len(x["title"]) >= len(x["artist"]) else "artist"
+            x[longer] = x[longer][:-1]
+    return items, more, ""
+
+
 def run_job(job, progress):
     """Runs in a thread. Returns the message to send when it finishes."""
     song = job["id"]
@@ -172,6 +188,8 @@ def run_job(job, progress):
         elif words:
             info = None
         elif local:  # a song from the music folder: made from the file itself, which is only read
+            if not local.exists():  # still listed while its music folder is gone (library.py)
+                raise make.SongError("Its file can't be found: plug in the disk with the music folder")
             original, info = local, None
         elif addons.sources():
             original, info = addons.sources()[0]["get"](song, folder)
@@ -573,7 +591,13 @@ class Helper:
 
     async def files(self, m):
         """Admin's Add song, as the host types: songs in the music folder, found by their tags."""
-        if m.get("browse"):  # or, with nothing typed, a page of one add-on's store
+        # How far a listing of the music folder has got, asked before its list is used (library.reading).
+        reading = library.reading(str(m.get("folder") or ""))
+        if m.get("browse") == library.BROWSE_ID:  # or, with nothing typed, a page of the music folder
+            items, more, error = await asyncio.to_thread(folder_page, str(m.get("folder") or ""), int(m.get("page") or 0))
+            return await self.send({"type": "files", "rid": m["rid"], "browse": m["browse"], "page": m.get("page"), "items": items, "more": more, "error": error,
+                                    "reading": reading})
+        if m.get("browse"):  # or of one add-on's store
             items, more, error = await asyncio.to_thread(addons.browse, str(m["browse"]), int(m.get("page") or 0))
             return await self.send({"type": "files", "rid": m["rid"], "browse": m["browse"], "page": m.get("page"), "items": items, "more": more, "error": error})
         try:
@@ -586,9 +610,9 @@ class Helper:
         except Exception as e:  # a folder that's gone or can't be read
             logging.warning("Couldn't search the music folder: %s", e)
             items = None
-        # Songs from the folders that are there, and which can't be found (an unplugged drive, say).
+        # Songs from the folders, and which can't be found (an unplugged drive, say).
         gone = await asyncio.to_thread(library.missing, str(m["folder"])) if items is not None else []
-        await self.send({"type": "files", "rid": m["rid"], "q": m["q"], "items": items, "missing": gone})
+        await self.send({"type": "files", "rid": m["rid"], "q": m["q"], "items": items, "missing": gone, "reading": reading})
 
     async def job(self, m):
         loop = asyncio.get_running_loop()
@@ -898,6 +922,15 @@ def check():
         finally:
             globals().update(was[0])
             addons.fetch, make.WORK = was[1], was[2]
+    # A page of the music folder always fits whole, however long its names: songs are never skipped.
+    pages, library.browse = library.browse, lambda folder, page: ([{"id": "f" + "a" * 10, "title": "歌" * 500, "artist": "名" * 300, "duration": 1, "kind": "audio"}
+                                                                for _ in range(library.PAGE)], True)
+    try:
+        items, more, error = folder_page("x", 0)
+        assert len(items) == library.PAGE and more and not error and len(json.dumps(items)) <= addons.BROWSE_ROOM, len(json.dumps(items))
+        assert items[0]["title"].startswith("歌") and items[0]["artist"].startswith("名")
+    finally:
+        library.browse = pages
     print("helper: ok")
 
 

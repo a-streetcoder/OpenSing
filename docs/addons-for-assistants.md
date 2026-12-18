@@ -185,7 +185,8 @@ About `find`:
 - `browse(page)` (since 0.2.7) is asked when someone presses Browse in Add a song with nothing typed (admin, the
   host's phone, guests' phones): one store's songs a page at a time, Previous and Next. Page size is yours; at most 50
   of a page are shown (fewer if their names add up to more than about 30,000 characters: the end of the page is cut), songs without a valid `id` or a non-blank `title` are dropped, and songs this computer has stay in (shown
-  as ready). Order is yours too: alphabetical is what people expect. An exception shows a short line; an
+  as ready). Order is yours too: alphabetical is what people expect. The music folder, when chosen, is listed
+  before the stores with a Browse button of its own (by artist then title); your store's id is never `-folder`. An exception shows a short line; an
   `opensing.Problem` shows its text. Test it with `python helper/addons.py try <folder> browse 1`.
 - `original(song_id, folder)`, if you keep original recordings: write that song's into `folder` and return its path,
   or `None`. It is asked when the host presses Make again on a song whose original isn't on this computer.

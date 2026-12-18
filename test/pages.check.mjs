@@ -247,7 +247,8 @@ try {
   await admin.type('#q', 'the');
   await admin.until(`document.querySelectorAll('#files li').length === 4 && !${inFiles('Next')}`);
   await admin.js(`document.getElementById('q').value = ''; document.getElementById('q').dispatchEvent(new Event('input')); 1`);
-  await admin.until(`document.querySelectorAll('#files li').length === 1 && ${inFiles('Browse Hello')} && !document.getElementById('files').textContent.includes('Loading')`);
+  // The music folder can be browsed too, first.
+  await admin.until(`document.querySelectorAll('#files li').length === 2 && ${inFiles('Browse Music folder')} && ${inFiles('Browse Hello')} && !document.getElementById('files').textContent.includes('Loading')`);
   host.send(JSON.stringify({ type: 'set', banana: true }));
   await admin.until(`!document.getElementById('bananaState').hidden`);
   host.send(JSON.stringify({ type: 'set', folder: '' }));
@@ -825,7 +826,8 @@ try {
   host2.close();
   // With nothing typed, phones can look through the host's store a page at a time.
   await phone.js(`document.getElementById('q').value = ''; document.getElementById('q').dispatchEvent(new Event('input')); 1`);
-  await phone.until(`document.getElementById('folderTitle').textContent === 'Look through the host’s songs' && !document.getElementById('files').textContent.includes('The Cranberries')`);
+  // Only the store now: the music folder's Browse went with the folder (waited for, or it redraws the list mid-click).
+  await phone.until(`document.getElementById('folderTitle').textContent === 'Look through the host’s songs' && !document.getElementById('files').textContent.includes('The Cranberries') && document.querySelectorAll('#files li').length === 1`);
   await phone.click(btn('Browse Hello'));
   await phone.until(`document.querySelectorAll('#files li').length === 5 && document.querySelector('#files li').textContent.startsWith('Hello, page 1')`);
   await phone.click(`[...document.querySelectorAll('#files button')].find((b) => b.textContent === 'Next')`);

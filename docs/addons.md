@@ -258,6 +258,8 @@ opensing.store(find, fetch, browse=browse)
   admin, on the host's phone and on the guests' phones, wherever the store's search results show: its songs then
   show a page at a time, with Previous and Next, and are added as a search's are. If it fails, or raises
   `opensing.Problem`, a short line says so, in its words for a Problem. The hello example has one. Since 0.2.7.
+  The host's music folder, once one is chosen, is browsed the same way, before the stores: 50 songs a page, by
+  artist then title.
 
 Several stores can be installed at once: all are searched, and the first that has a song supplies it. A store that
 keeps original recordings can pass `original=` too: it is asked when the host presses Make again on a song whose

@@ -389,8 +389,25 @@ function showFiles(m) {
   $('folderTitle').textContent = 'In the host’s music folder';
   $('files').replaceChildren(...(items.length
     ? items.map(fileRow)
-    : [Object.assign(document.createElement('li'), { className: 'note', textContent: m?.items ? 'No songs in the music folder match.' : 'The host’s music folder can’t be read right now.' })]));
+    : [Object.assign(document.createElement('li'), { className: 'note', textContent: m?.reading ? `${m.reading}…` : m?.items ? 'No songs in the music folder match.' : 'The host’s music folder can’t be read right now.' })]));
+  // The music folder still being read: the same search again in a moment, with what has been read by then.
+  again(m?.reading && (() => { if ($('q').value.trim() === m.q) party.send({ type: 'files', q: m.q }); }));
 }
+// Asked again in a moment while the music folder is being read, but only while Add a song is on screen: else when
+// it's back.
+let rereadTimer, reask = null;
+function again(ask) {
+  clearTimeout(rereadTimer);
+  reask = ask || null;
+  if (ask) rereadTimer = setTimeout(askAgain, 3000);
+}
+function askAgain() {
+  if (!reask || $('viewAdd').hidden || document.hidden) return;
+  const ask = reask;
+  reask = null;
+  ask();
+}
+document.addEventListener('visibilitychange', askAgain);
 function fileRow(s) {
   const have = saved.songs.some((x) => x.id === s.id);
   return row(s, have ? `${mins(s.duration)}, saved` : mins(s.duration), have ? 'Add' : 'Make it');
@@ -410,6 +427,8 @@ function showBrowse(m) {
   if (m && (m.browse !== store?.id || m.page !== browsing.page)) return; // they moved on since
   if (m) browsing.got = m;
   if (!store) browsing = null;
+  // The music folder still being read: the same page again in a moment.
+  if (m) again(m.reading && store && (() => { if (browsing?.got === m && !$('q').value.trim()) party.send({ type: 'files', browse: m.browse, page: m.page }); }));
   $('folder').hidden = !stores.length;
   $('folderTitle').textContent = 'Look through the host’s songs';
   if (!store) return $('files').replaceChildren(...stores.map((b) => { const li = el('li'); li.append(el('b', b.title), button('Browse', () => browse(b.id, 0), `Browse ${b.title}`)); return li; }));
@@ -417,7 +436,7 @@ function showBrowse(m) {
   prev.disabled = !page;
   next.disabled = !got?.more;
   const text = el('div'), pager = el('div', null, 'pager');
-  text.append(el('b', `${store.title}, page ${page + 1}`), el('small', got ? got.error || (got.items.length ? '' : 'No songs on this page.') : 'Loading…'));
+  text.append(el('b', `${store.title}, page ${page + 1}`), el('small', got ? got.error || (got.reading ? `${got.reading}…` : '') || (got.items.length ? '' : 'No songs on this page.') : 'Loading…'));
   pager.append(prev, next, button('Close', () => { browsing = null; showBrowse(null); }));
   top.append(text, pager);
   $('files').replaceChildren(top, ...(got?.items ?? []).map(fileRow));
@@ -576,6 +595,7 @@ function tab(which) {
   $('tabQueue').setAttribute('aria-pressed', which === 'queue');
   $('tabMore').setAttribute('aria-pressed', which === 'more');
   scrollTo(0, 0);
+  askAgain(); // a search or page waiting to be asked again
 }
 
 $('tabAdd').onclick = () => tab('add');
