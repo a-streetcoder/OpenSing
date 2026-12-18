@@ -736,7 +736,7 @@ export class Party extends DurableObject {
       return this.commit();
     }
     q.gid ??= this.singer(named, q.colour); // someone new joins now
-    const ask = answer === 'host' || strict, name = s.singers[q.gid].name;
+    const ask = answer === 'host' || strict || s.set.requests === 'ask', name = s.singers[q.gid].name;
     if (helper) this.send(helper, { type: 'requested', request });
     for (const w of phones) this.send(w, { type: 'added', title: q.title, name, ask });
     if (!ask) return this.enqueue(q.gid, { song: q.song, title: q.title, artist: q.artist, saved }, q);

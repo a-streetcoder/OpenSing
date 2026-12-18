@@ -20,7 +20,7 @@ def setup(opensing):
         waiting = party["queue"] + party["waiting"] + party["deciding"] + ([party["now"]] if party["now"] else [])
         if any(x["song"] == request["song"] for x in waiting):
             return "no", f"{request['title']} is already in the bunch. Pick another banana!"
-        lately = [h for h in party["history"] if h["how"] == "sung" and time.time() - h["at"] < minutes() * 60]  # skipped or removed: not sung
+        lately = [h for h in party["history"] if h["how"] == "sung" and minutes() and time.time() - h["at"] < minutes() * 60]  # skipped or removed: not sung
         if any(h["song"] == request["song"] for h in lately):
             return "no", f"{request['title']} was sung not long ago. Let it ripen a little, then ask again!"
         singer = request["singer"].lower()
