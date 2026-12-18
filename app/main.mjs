@@ -11,7 +11,7 @@ import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { Readable, Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
-import { basePython, data, installed, node, python } from '../runtime-paths.mjs';
+import { basePython, data, installed, python } from '../runtime-paths.mjs';
 import { addons, isAdminFrame } from './addons.mjs';
 import { newer, readSeen, seenAtStart, unseen, writeSeen } from './changes.mjs';
 
@@ -271,16 +271,22 @@ function run() {
       p.on('exit', () => done(out)).on('error', () => done(out));
     });
 
-    // Windows: phones reach the party through the bundled node.exe, so it needs a firewall rule. OpenSing asks the host,
-    // in its own words, and adds the rule itself before anything listens, so Windows' own "allow this app" dialog,
-    // which names Node.js, doesn't show. The rule covers every kind of network, public too (the owner's choice,
-    // 2026-12-02): Windows calls a new Wi-Fi public until someone changes it, which many home networks are. Guests
+    // Windows: phones reach the party through OpenSing.exe (start.mjs runs on it, as Node), so it needs a firewall rule.
+    // OpenSing asks the host, in its own words, and adds the rule itself before anything listens, so Windows' own
+    // "allow this app" dialog doesn't show. Up to 0.2.6 the rule named the bundled node.exe: a rule called OpenSing for
+    // another program counts as none, so an update asks once more. The rule covers every kind of network, public too
+    // (the owner's choice, 2026-12-02): Windows calls a new Wi-Fi public until someone changes it, which many home networks are. Guests
     // still need the session's code, and admin only works from this computer. Returns true if the party should stay on
     // this computer: the host chose Not now, or Windows' admin prompt was declined.
     async function firewall() {
       if (!installed || process.platform !== 'win32' || process.argv.includes('--local')) return false;
-      const has = () => new Promise((done) => spawn('netsh', ['advfirewall', 'firewall', 'show', 'rule', 'name=OpenSing'], { windowsHide: true })
-        .on('exit', (code) => done(code === 0)).on('error', () => done(false)));
+      const has = () => new Promise((done) => {
+        let out = '';
+        const p = spawn('netsh', ['advfirewall', 'firewall', 'show', 'rule', 'name=OpenSing', 'verbose'], { windowsHide: true });
+        p.stdout.on('data', (d) => { out += d; });
+        // Only the program's name: netsh prints the path in the console's code page, which can mangle a user's name in it.
+        p.on('exit', (code) => done(code === 0 && out.toLowerCase().includes(`\\${path.basename(process.execPath).toLowerCase()}`))).on('error', () => done(false));
+      });
       if (await has()) return false;
       if (!(await ask('Let phones join the party', 'Guests join from their phones over the same Wi-Fi as this computer, so Windows needs '
         + 'to let OpenSing accept connections from it. Choose Allow, then Yes if Windows asks. This happens once. With Not now, the party '
@@ -290,11 +296,13 @@ function run() {
     }
 
     async function addRule() {
-      // Any earlier rules for this node.exe go first, including the Block rule Windows saves when its dialog is cancelled.
-      const script = path.join(data, 'helper/.tmp/firewall.cmd');
+      // Earlier rules go first: OpenSing's own (the old one named node.exe), and any for this program, including the
+      // Block rule Windows saves when its dialog is cancelled.
+      const script = path.join(data, 'helper/.tmp/firewall.cmd'), exe = process.execPath;
       writeFileSync(script, ['@chcp 65001 >nul',
-        `netsh advfirewall firewall delete rule name=all program="${node}"`,
-        `netsh advfirewall firewall add rule name="OpenSing" description="Lets phones on the same Wi-Fi join the party" dir=in action=allow program="${node}" profile=any enable=yes`,
+        'netsh advfirewall firewall delete rule name="OpenSing"',
+        `netsh advfirewall firewall delete rule name=all program="${exe}"`,
+        `netsh advfirewall firewall add rule name="OpenSing" description="Lets phones on the same Wi-Fi join the party" dir=in action=allow program="${exe}" profile=any enable=yes`,
       ].join('\r\n'));
       // Declining Windows' prompt makes Start-Process fail, so 'ok' isn't printed.
       return (await powershell(`Start-Process -FilePath '${script.replaceAll("'", "''")}' -Verb RunAs -Wait -WindowStyle Hidden; 'ok'`)).includes('ok');
@@ -392,7 +400,7 @@ function run() {
         note(`\nUpdate refused, signature: ${sig}\n`);
         return { ok: false, text: 'The download isn’t signed by StreetCoding, so it wasn’t installed.' };
       }
-      stop(); // the installer replaces node.exe and the rest, so nothing may be running from the install folder
+      stop(); // the installer replaces the programs, so nothing may be running from the install folder
       // The installer runs with its own progress window, not silently, so there's always something on screen.
       await goingAway();
       spawn(file, ['--updated', '--force-run'], { detached: true, stdio: 'ignore' }).unref();
@@ -407,10 +415,11 @@ Add-ons, moving the old one: ${err.message}
 `));
     const local = await firewall();
     call('step', local ? 'Starting the party on this computer only…' : 'Starting the party…');
-    // The installed Node runs start.mjs. Electron's own Node breaks Wrangler, which starts Node again with its arguments.
-    const p = server = spawn('node', [path.join(root, 'start.mjs'), '--no-open', ...(carryOn ? ['--carry-on'] : []), ...(local || process.argv.includes('--local') ? ['--local'] : [])],
-      { cwd: root, windowsHide: true });
-    p.on('error', () => fail('Node.js isn’t installed. Install it from nodejs.org.'));
+    // Electron's own Node runs start.mjs (#133). ELECTRON_RUN_AS_NODE stays in the environment, so Wrangler, which
+    // starts its program (process.execPath) again with its arguments, gets Node too.
+    const p = server = spawn(process.execPath, [path.join(root, 'start.mjs'), '--no-open', ...(carryOn ? ['--carry-on'] : []), ...(local || process.argv.includes('--local') ? ['--local'] : [])],
+      { cwd: root, windowsHide: true, env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' } });
+    p.on('error', (err) => fail(`The server didn’t start: ${err.message}`));
     let output = '';
     for (const stream of [p.stdout, p.stderr]) {
       stream.on('data', (d) => {

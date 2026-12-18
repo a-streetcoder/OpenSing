@@ -19,7 +19,11 @@ const INNER = PORT + 10000;
 // only listens on this computer: the add-on connects its own way in to it. Whoever comes through is a guest from
 // outside, never this computer, so the host's controls can't be reached that way.
 const DOOR = PORT + 10001;
-const wrangler = path.join(root, 'node_modules/wrangler/bin/wrangler.js');
+// The app runs this on Electron's own Node (app/main.mjs). Wrangler's argument reader then thinks it is a packaged
+// Electron app, with no script name before the arguments, unless process.defaultApp says otherwise. Wrangler starts
+// itself again with these Node options, so its second process gets it too.
+const wrangler = [...(process.versions.electron ? ['--import', 'data:text/javascript,process.defaultApp=true'] : []),
+  path.join(root, 'node_modules/wrangler/bin/wrangler.js')];
 const tmp = path.join(data, 'helper/.tmp');
 // Wrangler keeps its scratch files (.wrangler/tmp) beside its configuration. Installed, it gets a copy of the
 // configuration in the data folder, pointing back here, so nothing is written inside the app (runtime-paths.mjs).
@@ -37,7 +41,7 @@ function config() {
 }
 const state = [...config(), '--persist-to', path.join(data, '.wrangler/state')]; // the songs and the party
 
-if (!existsSync(wrangler) || !existsSync(python)) {
+if (!existsSync(wrangler.at(-1)) || !existsSync(python)) {
   console.error('OpenSing isn’t installed yet. Follow the install steps in README.md.');
   process.exit(1);
 }
@@ -59,8 +63,10 @@ for (const p of [PORT, INNER]) {
   }
 }
 
-const base = { cwd: root, env: { ...process.env, TMP: tmp, TEMP: tmp, PYTHONUTF8: '1', OPENSING_URL: local, OPENSING_DOOR: `http://127.0.0.1:${DOOR}` } };
-execFileSync(process.execPath, [wrangler, 'd1', 'migrations', 'apply', 'opensing', '--local', ...state], {
+// windowsHide: the app runs this on OpenSing.exe, which has no console, so a console program it starts (Python,
+// taskkill) would open a window of its own.
+const base = { cwd: root, windowsHide: true, env: { ...process.env, TMP: tmp, TEMP: tmp, PYTHONUTF8: '1', OPENSING_URL: local, OPENSING_DOOR: `http://127.0.0.1:${DOOR}` } };
+execFileSync(process.execPath, [...wrangler, 'd1', 'migrations', 'apply', 'opensing', '--local', ...state], {
   ...base, stdio: ['ignore', 'ignore', 'inherit'], env: { ...base.env, CI: '1' },
 });
 
@@ -73,7 +79,7 @@ function stop(code = 0) {
     if (p.exitCode !== null) continue;
     if (process.platform === 'win32') {
       // Wrangler starts other processes, so stop the whole tree.
-      try { execFileSync('taskkill', ['/PID', String(p.pid), '/T', '/F'], { stdio: 'ignore' }); } catch { /* already gone */ }
+      try { execFileSync('taskkill', ['/PID', String(p.pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true }); } catch { /* already gone */ }
     } else p.kill();
   }
   process.exit(code);
@@ -81,7 +87,7 @@ function stop(code = 0) {
 for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => stop());
 
 const worker = spawn(process.execPath,
-  [wrangler, 'dev', '--ip', '127.0.0.1', '--port', String(INNER), '--show-interactive-dev-session=false', '--log-level', 'warn', ...state,
+  [...wrangler, 'dev', '--ip', '127.0.0.1', '--port', String(INNER), '--show-interactive-dev-session=false', '--log-level', 'warn', ...state,
     ...(vars === path.join(root, '.dev.vars') ? [] : ['--env-file', vars])],
   { ...base, stdio: ['ignore', 'inherit', 'inherit'] });
 running.push(worker);

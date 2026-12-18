@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<!-- What the signed Mac app, and the programs it carries (Python, Node, ffmpeg), may do under Apple's hardened runtime. -->
+<!-- What the signed Mac app, and the programs it carries (Python, ffmpeg), may do under Apple's hardened runtime. -->
 <plist version="1.0">
 <dict>
   <!-- Electron, Node and the party's Worker run JavaScript, which is compiled as it runs. -->
