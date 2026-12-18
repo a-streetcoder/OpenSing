@@ -123,6 +123,7 @@ def run_job(job, progress):
                 logging.warning("%s files: %s", kind["name"], "; ".join(addons.faults_in_song(ready, given)))
                 raise make.SongError(f"That {kind['name']} file couldn't be read")
         if ready:
+            ready.pop("timingOnly", None)  # only a timing recheck says so: a store's copy is new audio
             for name in ready.pop("files"):
                 put(song, name, given / name)
             # A song replaced by a store's copy has no words of its own to make it again with.
@@ -222,7 +223,7 @@ def render_effect(m):
     choice), "done" last. One made before is used again. Returns the answer for the party: ok, or why not."""
     song, addon, choice = str(m.get("song")), str(m.get("addon")), str(m.get("choice"))
     answer = {"type": "fxDone", "qid": m.get("qid"), "addon": addon, "choice": choice, "key": m.get("key")}
-    folder = make.WORK / f"effect-{m.get('qid')}"
+    folder = make.WORK / "effects" / str(m["qid"] if isinstance(m.get("qid"), int) else 0)  # apart from songs' folders
     try:
         render = addons.song_effect(addon)
         if not render:
@@ -340,7 +341,7 @@ def recheck(song):
         print(f"Rechecked {song['title']}: {'better timing saved' if better else 'no better timing found'}", flush=True)
         if better:
             return {"type": "done", **{k: song[k] for k in ("id", "title", "artist", "duration")},
-                    "lyrics": better[1], "stats": {**better[2], "rechecked": True}}
+                    "lyrics": better[1], "stats": {**better[2], "rechecked": True}, "timingOnly": True}  # its audio stays: effects on it too
     except Exception as e:  # it's tried again the next time the helper starts
         logging.warning("Couldn't recheck %s: %s", song["id"], e)
         make.free_gpu()

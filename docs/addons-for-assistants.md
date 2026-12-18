@@ -303,11 +303,11 @@ def render(tracks, choice, song, progress):          # tracks: {name: pathlib.Pa
     ...                                              # edits every file in place; the return is ignored
 ```
 
-`choices`: the first 6, each whitespace-collapsed and cut to 8 chars, empty and repeated ones dropped; none left
+`choices`: the first 6, each whitespace-collapsed and cut to 8 code points (the party cuts the same way), empty and repeated ones dropped; none left
 raises `Problem`. Hello field `effects`: `[{id, label, choices, version}]`, the first three add-ons with one. Admin
 shows a select (Off plus the choices) on each queue entry; the party stores `fx: {addon, choice, version, key,
-state}` on it (`making`, `ready`, `failed` with `error`), key = `<addon>/<version>/<choice>`, the last two made
-path-safe (letters and digits kept, every other UTF-8 byte `~` and two hex digits). The party hands one render at a
+state}` on it (`making`, `ready`, `failed` with `error`), key = `<addon>/<version>/<rev>/<choice>`, `rev` the song's
+audio revision (party state `audioRev`), version and choice made path-safe (letters and digits kept, every other UTF-8 byte `~` and two hex digits). The party hands one render at a
 time to the helper (`{type: "fx", qid, song, title, artist, addon, choice, key}`, from `commit()`; not while the
 song's job exists unless it is a remake; a render in progress goes back to waiting on every helper hello). The helper
 keeps the latest request per qid and renders on its own thread, outside the song-making lock: `GET /api/fx/<id>/<key>/done`
@@ -318,8 +318,11 @@ R2 `songs/<id>/fx/<key>/`), and answers `{type: "fxDone", qid, addon, choice, ke
 cut to 120, else a generic line). The party accepts it only while that entry still has that addon, choice and key at
 `making`. At `advance()`, a non-ready fx is dropped (the entry gets `missed`, admin says it plays as it is) and the
 current song's fx never changes. The player loads the fx tracks instead of `/api/files` when `current.fx.state` is
-`ready`; lyrics, video and pictures stay the song's. Every render of a song is deleted when it is deleted or a `done`
-replaces its audio (not a timing recheck), and entries with an fx on it go back to `making`. A helper hello drops fx
+`ready`; lyrics, video and pictures stay the song's. A `done` replacing a song's audio (any but the helper's timing
+recheck, which sends `timingOnly: true`), or deleting it, raises its revision: entries with an fx on it get the new key
+at `making`, so a render or answer of the old audio still under way is never used. Then, best effort after the state
+is saved (a failure is logged and retried at the next cleanup), renders of older revisions are deleted, except the one
+the current song plays, which goes once that song has ended (`advance()`). A helper hello drops fx
 whose add-on or choice is gone, and renders again one whose version changed. Example: `addons/banana-key`
 (ffmpeg `asetrate,aresample,atempo`, padded and trimmed to the exact length). Try: `python helper/addons.py try
 <folder> song-effect [choice] [audio file]`. Since 0.2.7.

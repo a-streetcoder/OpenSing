@@ -907,9 +907,9 @@ $('settingsDone').onclick = () => settings(false);
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('settingsPanel').hidden && !document.querySelector('dialog[open]')) settings(false); });
 
 /* ---- rows ---- */
-// Rebuilds a list only when it changes, and puts keyboard focus back on the same button.
-function fill(id, items, row, empty) {
-  const sig = JSON.stringify([items, items.length ? '' : empty]);
+// Rebuilds a list only when it changes (or what else its rows are drawn from, also), and puts keyboard focus back on the same button.
+function fill(id, items, row, empty, also) {
+  const sig = JSON.stringify([items, items.length ? '' : empty, also]);
   if ($(id).dataset.sig === sig) return;
   $(id).dataset.sig = sig;
   const here = $(id).contains(document.activeElement) && document.activeElement;
@@ -1038,7 +1038,9 @@ function queueRow(q, n, list) {
   const li = line({
     name: q.singer, colour: q.colour, title: full(q), detail: withNotes(q, [status(q), q.moved, fxText(q.fx)].filter(Boolean).join(' · ')), bad: q.job?.stage === 'failed', // moved: which add-on moved it
     // then each add-on's effect and button for the host, and the host's own
-    acts: [...fixes(q), ...(state.effects ?? []).map((e) => fxPick(e, q, about)), ...(state.hostButtons ?? []).map((b) => button(b.label, () => send({ type: 'hostPress', addon: b.id, qid: q.qid }), `${b.label}: ${about}`)),
+    // (an effect no list offers now, its add-on gone or the helper off, can still be taken off)
+    acts: [...fixes(q), ...(state.effects ?? []).map((e) => fxPick(e, q, about)),
+      ...(q.fx && !(state.effects ?? []).some((e) => e.id === q.fx.addon && e.choices.includes(q.fx.choice)) ? [button(`${fxLabel(q.fx)}: Off`, () => send({ type: 'fx', qid: q.qid, choice: null }), `${fxLabel(q.fx)} off: ${about}`)] : []), ...(state.hostButtons ?? []).map((b) => button(b.label, () => send({ type: 'hostPress', addon: b.id, qid: q.qid }), `${b.label}: ${about}`)),
       top, button('Remove', () => send({ type: 'remove', qid: q.qid }), `Remove: ${about}`)],
   });
   li.dataset.qid = q.qid;
@@ -2136,7 +2138,7 @@ function show() {
 
   const asks = [...(state.proposals ?? []), ...pending]; // moves add-ons ask for, then guests' requests: all for the host to answer
   fill('pending', asks, (x) => (x.pid ? proposalRow(x) : pendingRow(x)));
-  if (!dragging) fill('queue', queue, queueRow, `The queue is empty. Add a song with ${KEYS}, or ask guests to join.`);
+  if (!dragging) fill('queue', queue, queueRow, `The queue is empty. Add a song with ${KEYS}, or ask guests to join.`, [state.effects, state.hostButtons]); // add-ons' parts on each row
   $('queueTitle').textContent = queue.length ? `Queue (${queue.length})` : 'Queue';
   const buttons = JSON.stringify(state.songButtons ?? []); // add-ons' buttons on saved songs came or went: draw the songs again
   if (buttons !== $('songs').dataset.buttons) { $('songs').dataset.buttons = buttons; $('history').dataset.sig = ''; saved.show(); }

@@ -3063,6 +3063,10 @@ def check():
         quiz.version = "1.0.0"
         quiz.song_effect("  A label far   too long to show  ", repr, [" +1 ", "", "+1", "-1", "123456789", "a", "seventh"])
         assert quiz._song_effect["label"] == "A label far too long" and quiz._song_effect["choices"] == ["+1", "-1", "12345678", "a"], quiz._song_effect
+        # Cut by code point, as the party cuts them (src/index.js cleanPoints): labels past the BMP stay apart.
+        smile, emoji = "😀", Addon(tmp, {"name": "emoji"})
+        emoji.song_effect(smile * 21, repr, [smile * 7 + "a", smile * 7 + "b", smile * 9])
+        assert emoji._song_effect == {**emoji._song_effect, "label": smile * 20, "choices": [smile * 7 + "a", smile * 7 + "b", smile * 8]}, emoji._song_effect
         assert song_effect("quiz") is repr and song_effect("nobody") is None and "A label far too long (+1, -1, 12345678, a), a choice for you on each song in the queue" in adds(quiz)
         try:
             quiz.song_effect("Again", repr, ["x"])
