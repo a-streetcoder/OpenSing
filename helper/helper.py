@@ -213,7 +213,7 @@ def run_job(job, progress):
             if words and job.get("where") in addons.makers():
                 progress("Making it on this computer, as it came with its words")
             done = make.make(folder, progress, original, info, **names, duet=job.get("duet"), words=words, steps=addons.making_steps(),
-                             mode=job.get("mode", "standard"))  # how it's separated; chosen in Settings (#94)
+                             mode=job.get("mode", "standard"), exact=bool(job.get("remake") and job.get("mode")))  # how it's separated; chosen in Settings (#94), or for a Make again
             done["stats"] = {**(done.get("stats") or {}), "maker": make.MAKER}  # which generation of making made it
         # Add-ons' last steps, on the finished files, before they are saved.
         addons.finish(folder, {"id": song, "file": str(local) if local else None, **{k: done.get(k) for k in ("title", "artist", "duration", "lyrics")}})
