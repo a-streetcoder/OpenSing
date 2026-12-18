@@ -4,6 +4,7 @@ Run on one song:   python make.py VIDEO_ID   (needs the external search add-on, 
 Run the checks:    python make.py --check
 """
 import argparse
+import contextlib
 import functools
 import importlib.util
 import json
@@ -255,6 +256,36 @@ def settings(mode, duet=False):
     lead model's double pass in Ultra fast: processed once, the two singers drift apart in the guide vocal (#83)."""
     model, overlap, fade = MODES[mode]
     return {"voices": (model, overlap, fade), "lead": (KARAOKE, OVERLAP, 0) if duet else (KARAOKE, overlap, fade)}
+
+
+@contextlib.contextmanager
+def making(wait=True, lock=None):
+    """Held while OpenSing's own models separate a song, and while firstrun.py frees a mode's models (#133), so neither
+    happens during the other. A lock on a file: it goes with the process that held it, even one that crashed. wait=False
+    raises BlockingIOError when it's held."""
+    lock = Path(lock or DATA / "making.lock")
+    lock.parent.mkdir(parents=True, exist_ok=True)
+    with open(lock, "a+b") as f:
+        while True:
+            try:
+                if sys.platform == "win32":
+                    import msvcrt
+                    f.seek(0)
+                    msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)
+                else:
+                    import fcntl
+                    fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                break
+            except OSError:
+                if not wait:
+                    raise BlockingIOError("held") from None
+                time.sleep(.2)  # freeing takes a moment
+        try:
+            yield
+        finally:
+            if sys.platform == "win32":
+                f.seek(0)
+                msvcrt.locking(f.fileno(), msvcrt.LK_UNLCK, 1)
 
 
 def chosen(mode):
@@ -1340,8 +1371,9 @@ def make(folder, progress, original, info=None, title="", artist="", duet=None, 
     if duration is None:  # outside the except, so the failed step's memory can go before the models load
         if "separate" in who:
             progress(f"{who['separate']}: separating it on OpenSing's own")
-        mode = chosen(mode)
-        duration = split(wav, folder, progress, functools.partial(two_models, mode=mode, duet=duet))
+        with making():  # chosen inside it: a mode freed meanwhile (#133) is one that isn't here
+            mode = chosen(mode)
+            duration = split(wav, folder, progress, functools.partial(two_models, mode=mode, duet=duet))
         built_in = True
     else:
         built_in = False
@@ -1721,6 +1753,12 @@ def check():
         return Path(path)
 
     def copied(wav, folder, progress, step=None):  # no models: each track is the clip itself
+        if step is None or getattr(step, "func", None) is m.two_models:  # OpenSing's own: models can't be freed meanwhile (#133)
+            try:
+                with m.making(wait=False):
+                    raise AssertionError("separated without holding making()")
+            except BlockingIOError:
+                pass
         for name in ("backing", "lead", "bvox", "voices"):
             shutil.copyfile(wav, folder / f"{name}.wav")
         return 1.0

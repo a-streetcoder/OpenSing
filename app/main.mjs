@@ -208,6 +208,19 @@ function run() {
       }).finally(() => { fetching = null; });
       return fetching;
     });
+    // After a switch from one mode to another (#133): the bytes only the old one's models take (spare), and deleting them
+    // (free), which firstrun.py refuses while a song is being made. Not during a download: both write its record.
+    const modePair = (e, old, now) => atAdmin(e) && /^[a-z]{1,20}$/.test(old) && /^[a-z]{1,20}$/.test(now);
+    ipcMain.handle('models-spare', async (e, old, now) => {
+      if (!modePair(e, old, now)) return 0;
+      try { return JSON.parse((await runPython([firstrun, '--spare', old, now])).text).bytes ?? 0; } catch { return 0; }
+    });
+    ipcMain.handle('models-free', async (e, old, now) => {
+      if (!modePair(e, old, now)) return { ok: false };
+      if (fetching) return { ok: false, error: 'A download is running. Try again when it’s done.' };
+      const r = await runPython([firstrun, '--free', old, now]);
+      try { const said = JSON.parse(r.text); return said.error ? { ok: false, error: said.error } : { ok: true, bytes: said.bytes }; } catch { return { ok: false, error: 'The models couldn’t be removed.' }; }
+    });
     // Admin's Restart button and the error screen's Start again. Only this window may ask.
     ipcMain.on('restart', async (e) => {
       if (e.sender !== win.webContents) return;

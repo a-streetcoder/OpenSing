@@ -691,6 +691,7 @@
       <div id="modes" role="group" aria-label="How new songs are made"></div>
     </div>
     <div id="modeGet" hidden><p id="modeStep" role="status"></p><div class="track" aria-hidden="true"><span id="modeFill"></span></div><p class="note" id="modeAmount"></p></div>
+    <div class="row" id="freeRow" hidden><button type="button" id="freeOld"></button><span class="note">It downloads again if you choose it.</span></div>
     <p id="modeText" class="note" aria-live="polite"></p>
   </div>
 
@@ -1217,6 +1218,24 @@ async function getMode(mode) {
   showModes();
   return !!r?.ok;
 }
+// After a switch (#133): asked once, on this page, whether to delete the models only the old mode uses, with their size.
+let spare = null; // { old, now, bytes }
+async function offerFree(old, now) {
+  const bytes = old && old !== now ? await window.opensing?.models?.spare?.(old, now) : 0;
+  spare = bytes > 0 ? { old, now, bytes } : null; // shown once the party has the new mode (showModes)
+  showModes();
+}
+$('freeOld').onclick = async () => {
+  const { old, now } = spare;
+  $('freeOld').disabled = true;
+  const r = await window.opensing.models.free(old, now);
+  $('freeOld').disabled = false;
+  if (!r?.ok) return void ($('modeText').textContent = r?.error ?? 'The models couldn’t be removed.');
+  spare = null;
+  modesHere = (await window.opensing.models.status()) ?? modesHere;
+  $('modeText').textContent = `Freed ${(r.bytes / 1e9).toFixed(1)} GB. ${MODES[old][0]} downloads its model again if you choose it.`;
+  showModes();
+};
 function showModes() {
   for (const b of $('modes').children) {
     const [, what, size] = MODES[b.dataset.mode];
@@ -1225,6 +1244,8 @@ function showModes() {
     b.querySelector('small').textContent = modesHere && !modesHere.includes(b.dataset.mode) ? `${what}. Downloads ${size} MB first` : what;
   }
   $('modeGet').hidden = !getting;
+  $('freeRow').hidden = !(spare && state?.set.mode === spare.now); // gone once the mode changes again
+  if (spare) $('freeOld').textContent = `Free ${(spare.bytes / 1e9).toFixed(1)} GB from ${MODES[spare.old][0]}?`;
   // An add-on's maker separates songs its own way.
   const note = 'An add-on makes songs now. This is how they’re made when this computer makes them.';
   const addon = state?.machine?.makers?.some((x) => x.id === state.set.maker && x.ready);
@@ -1248,7 +1269,7 @@ $('fastYes').onclick = async () => {
   showAddons();
   if (!modesHere?.includes('fast')) say('Downloading the Standard model. Settings shows how far it’s got.', true);
   if (!(await getMode('fast'))) return say(`Songs are still made with High quality. ${$('modeText').textContent}`, true);
-  if (send({ type: 'set', mode: 'fast' })) say('New songs are made with Standard now.');
+  if (send({ type: 'set', mode: 'fast' })) { say('New songs are made with Standard now.'); offerFree('standard', 'fast'); }
 };
 async function remake(s, mode) {
   if (window.opensing?.models && modesHere && !modesHere.includes(mode) && !getting) say(`Downloading what ${MODES[mode][0]} needs first. Settings shows how far it’s got.`, true);
@@ -2359,7 +2380,7 @@ $('maker').append(...Object.entries(MAKERS).map(([where, text]) => {
   return b;
 }));
 $('modes').append(...Object.entries(MODES).map(([mode, [name]]) => {
-  const b = button('', async () => { if (await getMode(mode)) send({ type: 'set', mode }); });
+  const b = button('', async () => { const old = state?.set.mode; if (await getMode(mode) && send({ type: 'set', mode })) offerFree(old, mode); });
   b.dataset.mode = mode;
   b.append(el('b', mode === 'ultra' ? `${name} (beta)` : name), el('small'));
   return b;

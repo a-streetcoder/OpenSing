@@ -17,7 +17,7 @@ import sys
 import time
 from pathlib import Path
 
-from make import HERE, KARAOKE, LIGHT, MLX, MODELS, MODES, UNMIXX, UNMIXX_FILES, VOCALS, VOICEPRINT
+from make import HERE, KARAOKE, LIGHT, MLX, MODELS, MODES, UNMIXX, UNMIXX_FILES, VOCALS, VOICEPRINT, making
 
 MIRROR = "https://github.com/nomadkaraoke/python-audio-separator/releases/download/model-configs/"
 UVR = "https://github.com/TRvlvr/model_repo/releases/download/all_public_uvr_models/"
@@ -158,6 +158,31 @@ def missing_files(models=MODELS, mode=None):
     have = [m for m in MODES if (p := models / MODES[m][0]).is_file() and size(p.name) in (None, p.stat().st_size)]
     want = set().union(*map(mode_files, have + [mode or ("fast" if not have else have[0])]))
     return [f for f in FILES if (f[0] not in VOICE_FILES or f[0] in want) and stale(models, f, done)]
+
+
+def only_old(old, new, models=MODELS):
+    """The files on disk that old's models use and new's don't, after the host switched from old to new (#133):
+    {name: bytes}. Fast and Ultra fast share theirs, so between those it's nothing."""
+    return {n: p.stat().st_size for n in sorted(mode_files(old) - mode_files(new)) if (p := models / n).is_file()}
+
+
+def free(old, new, models=MODELS, lock=None):
+    """Deletes only_old(old, new), and returns the bytes it frees. Refuses while a song is being separated (make.making)
+    and unless new's models are all here, so songs always have a mode to be made in. Choosing old again, or making a song
+    again with it, downloads them again (missing_files counts only the modes on disk)."""
+    if any(not (models / n).is_file() for n in mode_files(new)):
+        raise RuntimeError("The models of the way songs are made now aren't all here yet, so nothing was removed.")
+    try:
+        with making(wait=False, lock=lock):
+            files, done = only_old(old, new, models), record(models)
+            for name in files:
+                for p in (models / name, models / (name + ".part")):
+                    p.unlink(missing_ok=True)
+                done.pop(name, None)
+            save_record(models, done)
+            return sum(files.values())
+    except BlockingIOError:
+        raise RuntimeError("A song is being made. Try again when it’s done.") from None
 
 
 def old_files(models=MODELS):
@@ -428,6 +453,39 @@ def check():
             assert {f[0] for f in missing_files(mine, "ultra")} == mode_files("ultra")
         finally:
             FILES = real
+        # Freeing a mode's models after a switch (#133): only the files the old mode uses and the new one doesn't.
+        both = tmp / "both"
+        both.mkdir()
+        for n in VOICE_FILES | {KARAOKE, KARAOKE_YAML}:
+            (both / n).write_bytes(b"x" * 3)
+        save_record(both, {n: "sha" for n in VOICE_FILES | {KARAOKE}})
+        assert set(only_old("standard", "fast", both)) == set(only_old("standard", "ultra", both)) == {VOCALS, VOCALS_YAML}
+        assert set(only_old("fast", "standard", both)) == set(only_old("ultra", "standard", both)) == {LIGHT, LIGHT_YAML}
+        assert only_old("fast", "ultra", both) == only_old("ultra", "fast", both) == only_old("fast", "fast", both) == {}, "the same model"
+        lock = tmp / "making.lock"
+        with making(lock=lock):
+            try:
+                free("standard", "fast", both, lock)
+                raise AssertionError("freed while a song is being made")
+            except RuntimeError as e:
+                assert "being made" in str(e)
+        assert (both / VOCALS).is_file()
+        (both / (VOCALS + ".part")).write_bytes(b"x")
+        assert free("standard", "fast", both, lock) == 6  # the model and its settings, 3 bytes each
+        left = {p.name for p in both.iterdir()}
+        assert not left & {VOCALS, VOCALS_YAML, VOCALS + ".part"} and {LIGHT, LIGHT_YAML, KARAOKE, KARAOKE_YAML} <= left
+        assert VOCALS not in record(both) and LIGHT in record(both) and KARAOKE in record(both)
+        FILES = [(n, [], None, None, "") for n in [*VOICE_FILES, KARAOKE_YAML]]
+        try:
+            assert not missing_files(both), "a freed mode isn't fetched at the next start"
+            assert {f[0] for f in missing_files(both, "standard")} == mode_files("standard"), "but is when chosen again"
+        finally:
+            FILES = real
+        try:
+            free("fast", "standard", both, lock)
+            raise AssertionError("freed with the new mode's models missing")
+        except RuntimeError as e:
+            assert "aren't all here" in str(e) and (both / LIGHT).is_file(), "songs always have a mode"
         assert not missing_packages(), "this computer has the packages"
         # Windows' PyTorch build (#134): CUDA for a card it runs, the processor's otherwise, and unsure keeps what's there.
         cu, cpu = "2.8.0+cu126", "2.8.0"
@@ -488,6 +546,16 @@ if __name__ == "__main__":
         packages = missing_packages()
         say(ready=not packages and not missing_files() and not old_files(), packages=packages,
             files=[f[0] for f in missing_files()], modes=modes_here())
+    elif "--spare" in sys.argv[:-2] or "--free" in sys.argv[:-2]:  # OLD NEW: what switching from OLD to NEW leaves (#133)
+        i = sys.argv.index("--spare" if "--spare" in sys.argv else "--free")
+        old, new = sys.argv[i + 1:i + 3]
+        try:
+            if old not in MODES or new not in MODES:
+                raise RuntimeError("There's no such way of making songs.")
+            say(bytes=free(old, new) if "--free" in sys.argv else sum(only_old(old, new).values()))
+        except Exception as e:
+            say(error=str(e))
+            sys.exit(1)
     else:
         mode = sys.argv[sys.argv.index("--mode") + 1] if "--mode" in sys.argv[:-1] else None
         try:

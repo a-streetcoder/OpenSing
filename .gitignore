@@ -6,6 +6,7 @@ helper/.venv/
 helper/.tmp/
 helper/models/
 helper/work/
+helper/making.lock
 
 installer/.cache/
 dist/
