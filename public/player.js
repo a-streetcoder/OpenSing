@@ -252,6 +252,7 @@ export function soundPlayer(key, changed) {
 
   function linked(up, code) {
     reported = false;
+    if (!up) hush(); // the next state, once back, starts it again if the break still has it
     if (code !== 4000) return;
     clearInterval(posTimer);
     posTimer = null;

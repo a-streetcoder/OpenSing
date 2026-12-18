@@ -170,6 +170,9 @@ export default {
       if (request.method === 'PUT') {
         const type = MUSIC[url.searchParams.get('type')], size = request.headers.get('Content-Length');
         if (!type) return new Response('Not music OpenSing plays', { status: 415 });
+        // For the break on now only: a slow upload from one that has ended mustn't replace what this one plays.
+        const brk = await env.PARTY.getByName('main').breakOn();
+        if (brk === null || url.searchParams.get('break') !== String(brk)) return new Response('Not between songs', { status: 409 });
         if (!request.body || !(size !== null && Number(size) <= MAX_MUSIC)) return new Response('Too big', { status: 413 });
         await env.AUDIO.put(path, request.body, { httpMetadata: { contentType: type } });
         return new Response(null, { status: 204 });
@@ -253,6 +256,11 @@ export class Party extends DurableObject {
     const ok = codeOf(code) === this.s.session.code;
     if (!ok) this.wrong(ip);
     return ok;
+  }
+
+  // The id of the break between songs on now, or null.
+  breakOn() {
+    return this.s.between?.id ?? null;
   }
 
   // The generation of song making the helper has now; the last one known while the helper is off.
@@ -556,7 +564,9 @@ export class Party extends DurableObject {
       this.ctx.storage.kv.put('machine', this.machine);
       // A helper that starts in the middle of a song is told who is singing, so its add-ons know too.
       if (this.s.current && this.s.playing) this.send(ws, { type: 'event', name: 'song_started', data: this.entry(this.s.current) });
-      // Or that it's a break, so an add-on can put music on: not when some is on, or the host stopped it in this break.
+      // Which break is on (null: none), so break_music works; and that it's a break, so an add-on can put music on:
+      // not when some is on, or the host stopped it in this break.
+      this.send(ws, { type: 'break', id: this.s.between?.id ?? null });
       if (this.s.between && !this.s.music && !this.s.between.stopped) this.send(ws, { type: 'event', name: 'break_started', data: this.breakNow() });
       this.toldQueue = null; // and what is in the queue, by commit() below
       this.send(ws, { type: 'event', name: 'lists_changed', data: { lists: this.ownLists(), hello: true } });

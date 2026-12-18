@@ -551,7 +551,9 @@ class Addon:
         digest = hashlib.sha256(data).hexdigest()
         if digest != self._music:
             import requests
-            r = requests.put(f"{self.server}/api/break-music/{self.name}?type={MUSIC[path.suffix.lower()]}", data=data, headers=self.auth, timeout=120)
+            r = requests.put(f"{self.server}/api/break-music/{self.name}?type={MUSIC[path.suffix.lower()]}&break={brk}", data=data, headers=self.auth, timeout=120)
+            if r.status_code == 409:  # that break has ended
+                raise Problem("Not between songs.")
             r.raise_for_status()
             self._music = digest
         if outbox:
@@ -2692,7 +2694,7 @@ def check():
         lounge, puts, sent = loaded["lounge"], [], []
         lounge._ready, outbox = True, sent.append
         heard = sys.modules["opensing_addon_lounge"].heard
-        put = lambda url, data, headers, timeout: puts.append((url, data)) or types.SimpleNamespace(raise_for_status=lambda: None)
+        put = lambda url, data, headers, timeout: puts.append((url, data)) or types.SimpleNamespace(status_code=409 if url.endswith("break=8") else 204, raise_for_status=lambda: None)
         real, sys.modules["requests"], TRY, lounge.server = sys.modules.get("requests"), types.SimpleNamespace(put=put), False, "http://s"
         try:
             heard.clear()
@@ -2706,11 +2708,11 @@ def check():
             emit("break_ended", {"next": None})
             emit("break_started", {"id": 9, "next": None, "seconds": 5})  # the next break: the same file isn't sent again
             assert heard == [{"next": None}, {"id": 4, "next": None, "seconds": None}, {"next": None}, {"id": 9, "next": None, "seconds": 5}]
-            assert puts == [("http://s/api/break-music/lounge?type=wav", b"RIFF one")]
+            assert puts == [("http://s/api/break-music/lounge?type=wav&break=4", b"RIFF one")]
             assert sent == [{"type": "breakMusic", "addon": "lounge", "loop": True, "break": 4}, {"type": "breakMusic", "addon": "lounge", "loop": True, "break": 9}], sent
             (tmp / "addons" / "lounge" / "tune.wav").write_bytes(b"RIFF two")
             lounge.break_music(str(tmp / "addons" / "lounge" / "tune.wav"))  # a whole path, and a changed file is sent
-            assert puts[-1] == ("http://s/api/break-music/lounge?type=wav", b"RIFF two") and sent[-1]["loop"] is False
+            assert puts[-1] == ("http://s/api/break-music/lounge?type=wav&break=9", b"RIFF two") and sent[-1]["loop"] is False
             lounge.break_music(None)
             assert sent[-1] == {"type": "breakMusic", "addon": "lounge", "stop": True}
             for file, said in (("addon.py", "addon.py isn't music OpenSing plays between songs: mp3, m4a, ogg, wav or flac"), ("gone.mp3", "There's no file at")):
@@ -2720,6 +2722,18 @@ def check():
                 except Problem as e:
                     assert str(e).startswith(said), e
             assert len(puts) == 2
+            # An upload for a break the server says has ended (a slow one) is refused as "Not between songs.", and
+            # isn't taken for sent: the next break sends the file again.
+            between, before = 8, len(sent)
+            (tmp / "addons" / "lounge" / "tune.wav").write_bytes(b"RIFF three")
+            try:
+                lounge.break_music("tune.wav")
+                raise AssertionError("played in a break that had ended")
+            except Problem as e:
+                assert str(e) == "Not between songs." and len(sent) == before
+            between = 10
+            lounge.break_music("tune.wav")
+            assert puts[-2:] == [("http://s/api/break-music/lounge?type=wav&break=8", b"RIFF three"), ("http://s/api/break-music/lounge?type=wav&break=10", b"RIFF three")]
         finally:
             TRY, between = was_trying, None
             if real:

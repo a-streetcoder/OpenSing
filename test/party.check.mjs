@@ -529,6 +529,7 @@ try {
   await rehello();
   await until(() => heard('break_started').length === 2, 'told again');
   assert.equal(heard('break_started')[1].id, heard('break_started')[0].id);
+  assert.deepEqual(newer.log.findLast((m) => m.type === 'break'), { type: 'break', id: heard('break_started')[0].id }, 'and which break it is');
   // Turning it on starts the countdown, and the song then starts by itself.
   admin.send({ type: 'set', auto: true });
   await until(() => tv.state.rest?.left > 0 && tv.state.rest.left <= 2, 'countdown');
@@ -637,7 +638,9 @@ try {
   assert.equal((await fetch(`${tune}?type=wav`, { method: 'PUT', body: 'RIFF' })).status, 401, 'only the host');
   assert.equal((await fetch(`${tune}?type=exe`, { method: 'PUT', body: 'RIFF', headers: auth })).status, 415, 'only music');
   assert.equal((await fetch(`${BASE}/api/break-music/Bad`, { method: 'PUT', body: 'RIFF', headers: auth })).status, 404);
-  assert.equal((await fetch(`${tune}?type=wav`, { method: 'PUT', body: 'RIFF', headers: auth })).status, 204);
+  assert.equal((await fetch(`${tune}?type=wav`, { method: 'PUT', body: 'RIFF', headers: auth })).status, 409, 'only for a break');
+  assert.equal((await fetch(`${tune}?type=wav&break=${heard('break_started')[0].id}`, { method: 'PUT', body: 'RIFF', headers: auth })).status, 409, 'for the break on now');
+  assert.equal((await fetch(`${tune}?type=wav&break=${brk}`, { method: 'PUT', body: 'RIFF', headers: auth })).status, 204);
   assert.equal((await fetch(tune)).status, 401, 'as a song’s audio, it needs the host key');
   assert.equal((await fetch(tune, { headers: { ...auth, 'CF-Connecting-IP': '10.0.0.5' } })).status, 403, 'from this computer');
   const got = await fetch(tune, { headers: auth });
@@ -668,6 +671,7 @@ try {
   await rehello();
   await sleep(300);
   assert.equal(heard('break_started').length, breaks + 1, 'nor after the host stopped it');
+  assert.deepEqual(newer.log.findLast((m) => m.type === 'break'), { type: 'break', id: brk }, 'but it is told which break is on, for break_music');
   newer.send({ type: 'breakMusic', addon: 'quiz', break: brk });
   await until(() => tv.state.music, 'an add-on may still play some');
   admin.send({ type: 'set', auto: false });
@@ -678,6 +682,10 @@ try {
   admin.send({ type: 'play', on: true, qid: tv.state.current.qid });
   await until(() => tv.state.playing && tv.state.rest === null, 'started by the host');
   await until(() => tv.state.music === null && heard('break_ended').at(-1)?.next?.qid === tv.state.current.qid, 'the break and its music end as the song starts');
+  assert.equal((await fetch(`${tune}?type=wav&break=${brk}`, { method: 'PUT', body: 'late', headers: auth })).status, 409, 'an upload that ends after its break is refused');
+  assert.equal(await (await fetch(tune, { headers: auth })).text(), 'RIFF', 'and leaves the file as it was');
+  await rehello();
+  assert.deepEqual(newer.log.findLast((m) => m.type === 'break'), { type: 'break', id: null }, 'no break: a helper is told so');
 
   // "End song early" asks a TV that's playing to fade out. The song stays up until the TV says it has ended.
   const { take: fading, current: { qid } } = tv.state;

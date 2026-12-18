@@ -506,6 +506,8 @@ class Helper:
                             addons.lists_now = data.get("lists") or []
                             if not data.get("hello"):  # at hello it is only so opensing.lists() is right
                                 self.spawn(asyncio.to_thread(addons.emit, "lists_changed", addons.lists_now))
+                        elif m["type"] == "break":  # which break is on, at hello: for break_music, without a break_started
+                            asyncio.get_running_loop().run_in_executor(IN_ORDER, setattr, addons, "between", m.get("id"))
                         elif m["type"] == "requested":  # a guest asked for a song: add-ons that listen are told
                             self.spawn(asyncio.to_thread(addons.requested, m.get("request") or {}))
                         elif m["type"] == "guest":  # a guest pressed a button on an add-on's card
