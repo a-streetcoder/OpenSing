@@ -137,6 +137,8 @@ try {
     if (m.type === 'search') ws.send(JSON.stringify({ type: 'results', rid: m.rid, items: [...(m.q === 'respect' ? [respect] : []), { id: 'aaaaaaaaaaa', title: 'A New Song With Quite A Long Name', artist: 'Somebody', duration: 201 }, { id: 'bbbbbbbbbbb', title: 'Another', artist: 'Singer', duration: 99 }] }));
   };
   helper.onmessage = answers(helper);
+  let breakId = null; // the break on now, as add-ons are told: break_music names it
+  helper.addEventListener('message', (e) => { const m = JSON.parse(e.data); if (m.type === 'event' && m.name === 'break_started') breakId = m.data.id; });
 
   const admin = await page(`${BASE}/admin#key=${KEY}&join=127.0.0.1:8798`, 1440, 900);
   // The cast tab follows the TV: a retry that worked from another tab replaces an old error, and a stop brings the button back.
@@ -502,10 +504,29 @@ try {
   await admin.click(`document.getElementById('next')`);
   await tv.until(`document.getElementById('now').textContent === 'Nonna'`);
   await tv.until(`/^Starts in 0:(19|20)$/.test(document.getElementById('clock').textContent)`);
-  // Left alone, the song starts by itself.
+  // An add-on's music between songs (opensing.break_music): admin says whose, and the host can stop it. A track that
+  // plays to its end (here a second of silence) is over by itself.
+  const wav = (seconds) => { const n = 8000 * seconds, b = Buffer.alloc(44 + n * 2); b.write('RIFF', 0); b.writeUInt32LE(36 + n * 2, 4); b.write('WAVEfmt ', 8);
+    b.writeUInt32LE(16, 16); b.writeUInt16LE(1, 20); b.writeUInt16LE(1, 22); b.writeUInt32LE(8000, 24); b.writeUInt32LE(16000, 28); b.writeUInt16LE(2, 32); b.writeUInt16LE(16, 34); b.write('data', 36); b.writeUInt32LE(n * 2, 40); return b; };
+  const putMusic = (seconds) => fetch(`${BASE}/api/break-music/hello?type=wav&break=${breakId}`, { method: 'PUT', body: wav(seconds), headers: { Authorization: `Bearer ${KEY}` } }).then((r) => assert.equal(r.status, 204));
+  const musicShows = `!document.getElementById('musicNow').hidden && document.getElementById('musicFrom').textContent === 'Music between songs from Hello'`;
+  await putMusic(1);
+  helper.send(JSON.stringify({ type: 'breakMusic', addon: 'hello', break: breakId }));
+  await admin.until(musicShows);
+  await admin.until(`document.getElementById('musicNow').hidden`); // played to its end
+  await putMusic(3);
+  helper.send(JSON.stringify({ type: 'breakMusic', addon: 'hello', loop: true, break: breakId }));
+  await admin.until(musicShows);
+  await admin.shot('admin-break-music');
+  await admin.click(`document.getElementById('musicStop')`);
+  await admin.until(`document.getElementById('musicNow').hidden`);
+  helper.send(JSON.stringify({ type: 'breakMusic', addon: 'hello', loop: true, break: breakId }));
+  await admin.until(musicShows);
+  // Left alone, the song starts by itself, and the music stops.
   await tv.until(`document.getElementById('singer').textContent === 'Nonna'`, 25000);
   assert.equal(await tv.js(`document.getElementById('warm').hidden`), true);
   await admin.until(`document.getElementById('phase').textContent === 'Playing'`, 20000);
+  assert.equal(await admin.js(`document.getElementById('musicNow').hidden`), true);
 
   // Each duet singer has a volume. Compare the real volume with the line being sung.
   await admin.until(`!document.getElementById('duet').hidden && document.getElementById('solo').hidden`);

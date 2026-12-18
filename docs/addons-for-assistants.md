@@ -484,8 +484,10 @@ same way: it raises, returns the wrong length or a non-finite value, or is slow 
 | `"party_started"` | none | The host began a new party: the queue, the singers and everything add-ons were showing are gone. Clear your scores and votes here. |
 | `"song_started"` | `entry`: `{"qid", "song", "title", "artist", "singer", "singer_id"}` | A song has begun to play. Also sent when the helper starts in the middle of one, so the same `qid` can come twice: it is the same performance. |
 | `"song_ended"` | `entry`, plus `"how"`: `"sung"` or `"skipped"` | It is over. |
+| `"break_started"` | `b`: `{"id": number, "next": entry or None, "seconds": number or None}` | A break between songs began: a song ended or was skipped. `id` is this break's; `next` is the song up next, if one is ready; `seconds` is left before it starts by itself, None when the host starts it. Once per break: more time, a changed countdown or skipping the song up next is the same break. Also sent, with the same id, when the helper starts during one, unless music is playing or the host stopped the music in that break (`break_music` still works in it). `break_music` belongs to the break it is called in: music that arrives after that break ended isn't played. The moment for `break_music`. Since 0.2.7. |
+| `"break_ended"` | `b`: `{"next": entry or None}` | The break is over: `next` is the song starting (its `song_started` follows), or None when the host began a new party. Any `break_music` has stopped. |
 | `"singer_joined"` | `singer`: `{"singer", "singer_id"}` | Someone new is at the party: a guest joining from their phone, or a name the host or a guest added a song for. Once per singer: not when a phone comes back. A new party starts the count again. |
-| `"queue_changed"` | `queue`: `[{"qid", "song", "title", "artist", "singer"}]` | A song was added, removed or moved, or left the queue to be sung. `queue` is the songs waiting, in order, without anyone's id. Also sent when the helper starts, and it can come again with the same queue. A name the host added who later joins from their phone is a second `singer_joined`; one that comes while the helper is off isn't sent later. These two events and `party_started` arrive one at a time, in order, so the last queue is the queue now. |
+| `"queue_changed"` | `queue`: `[{"qid", "song", "title", "artist", "singer"}]` | A song was added, removed or moved, or left the queue to be sung. `queue` is the songs waiting, in order, without anyone's id. Also sent when the helper starts, and it can come again with the same queue. A name the host added who later joins from their phone is a second `singer_joined`; one that comes while the helper is off isn't sent later. These events from the party (with `party_started`, `song_started`, `song_ended` and the two break events) arrive one at a time, in order, so the last queue is the queue now. |
 | `"song_requested"` | `request`: `{"song", "title", "artist", "singer", "by", "notes"}` | A guest asked for a song. `singer` and `by` (who asked) are names. It has no `qid` yet. `notes` has what was filled in for this add-on's `request_fields`. |
 | `"song_made"` | `song`: `{"id", "title", "artist", "duration", "lyrics"}` | A song was just made (here, or by an add-on's maker), or supplied by a store's `fetch` (your own included). Its files can be read from `opensing.server` now. It appears in `/api/songs` a moment later, so use the dict you are given. |
 
@@ -565,6 +567,10 @@ opensing.burst("🔥", by="Ann")   # floats up the TV and fades; where="across",
 opensing.tv_css(css)             # styles for the TV, on top of any look
 opensing.scene("fireworks", seconds=5, text="Bravo!")   # your own animation, drawn by those styles
 opensing.now_buttons_on(False)   # hide this add-on's now_buttons
+opensing.break_music("tune.mp3", loop=False)   # music where the sound plays, in this break only (else Problem "Not between songs.");
+                                 # in the add-on's folder or a whole path; mp3/m4a/ogg/wav/flac, 50 MB at most; None stops yours.
+                                 # The host's volume and Stop the music apply; it stops when the next song starts; the latest call wins.
+                                 # The same file again isn't uploaded again. Under try, after event break_started, it is printed.
 opensing.helper      # the folder of OpenSing's own helper (see maker)
 opensing.image("logo.png")   # a picture in the add-on's folder (png, jpg, svg, webp, gif) as a data: address, for css
 ```
@@ -653,6 +659,7 @@ python helper/addons.py try <your folder> now <choice> singer=Ann as=Bob        
 python helper/addons.py try <your folder> queue singer=Ann as=Bob                its button on a waiting song
 python helper/addons.py try <your folder> host-button singer=Ann                 its button for the host on a song
 python helper/addons.py try <your folder> event song_started singer=Ann qid=2    as if it happened (any event it listens for)
+python helper/addons.py try <your folder> event break_started seconds=30          a break, so break_music can play
 
 In these, `singer=`, `qid=` (default 1: give each song its own), `as=Name` (a guest; `id=` too, for two guests with
 one name) and, for `song_ended`, `how=skipped` change what the add-on is told.
@@ -687,7 +694,7 @@ the newest as fit in its share of about 12,000 characters, split among the add-o
 `examples/addons/hello` is the one to read first (a card, a setting, a store, an event). OpenSing's own add-ons,
 in the `addons` folder, are working examples of the rest:
 `fireworks` (events, bursts, and a scene of its own on the TV), `banana-welcome` (`singer_joined`, `queue_changed` and words on the TV), `banana-split` (a step of making a song: separating the voices), `tremolo` (an effect, a preset, a slider field), `banana-limiter` (an effect on the whole mix), `lrc-songs` (a file type, lyrics, a last step and two switches in
-one add-on), `banana-words` (a file type that hands over music and words to be made) and `banana-folders` (a folder field and a list field on a card). A last step (`finish`) and `song_made` can't be run by `try`: they need a song being made in the app.
+one add-on), `banana-words` (a file type that hands over music and words to be made), `banana-folders` (a folder field and a list field on a card) and `banana-lounge` (`break_started` and `break_music`). A last step (`finish`) and `song_made` can't be run by `try`: they need a song being made in the app.
 Under `try`, a switch is given as `name=yes` or `name=no`, a slider as `name=7`, and a list as `name=one,two`.
 
 ## Common mistakes

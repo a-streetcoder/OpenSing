@@ -35,6 +35,17 @@
       }
     },
     {
+      "name": "banana-lounge",
+      "title": "Banana lounge",
+      "description": "Needs OpenSing 0.2.7. Music between songs, so the room never goes quiet: each break a random track from a folder of your own music, or, with no folder, a little marimba loop it ripens itself. It stops when the next singer starts.",
+      "version": "1.0.0",
+      "path": "addons/banana-lounge",
+      "files": {
+        "addon.json": "c5ac2595960c6473f98b7140e40c05ae72fa183992439a6882e407778af840b3",
+        "addon.py": "96f107e142aafd97f27da8ec1f235fd87d1ce7198e3b2f8a50467930fef0c6e6"
+      }
+    },
+    {
       "name": "banana-mic",
       "title": "Banana mic",
       "description": "Needs OpenSing 0.2.6. A pretend microphone that sings a short tune, for trying the voice mix and its effects without a microphone. Choose Banana mic (pretend) in the Sound tab and turn the microphones on: the tune plays through this computer's usual speakers, with the effects you set.",

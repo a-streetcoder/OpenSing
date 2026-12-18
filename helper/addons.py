@@ -33,11 +33,13 @@ add-on as it starts and calls its setup(opensing) once. There the add-on says wh
     opensing.host_card(title, note, fields, actions)  a card for the host on the Live tab, also on their phone
     opensing.show(where, text)                   words for everybody: "guests", "tv", or "host"
     opensing.burst(text, by)                     something that floats up the TV and fades: a reaction
+    opensing.break_music(file, loop)             music on the TV between songs, from a file it brings; None stops it
     opensing.join_address(url), opensing.door    another way in for guests than this Wi-Fi, which the add-on brings
     opensing.effect(name, label, create, tip)    an effect on the microphones, with a slider of its own
     opensing.mix_effect(name, label, create, tip)  an effect on all the voices together: a limiter, a reverb for everyone
     opensing.preset(name, amounts)               a ready-made mix of effects
-    opensing.on(event, function)                 ready, song_made, song_requested, song_started, song_ended, singer_joined, queue_changed
+    opensing.on(event, function)                 ready, song_made, song_requested, song_started, song_ended, singer_joined, queue_changed,
+                                                 break_started, break_ended
     opensing.now_buttons(labels, run, title)     a few choices on the song being sung, on the guests' phones: a rating
     opensing.step("separate", function)          does a step of making a song instead of OpenSing: separating the voices
     opensing.helper                              the folder of OpenSing's own helper, for a maker that runs its code elsewhere
@@ -88,6 +90,10 @@ loading = threading.RLock()  # held while the add-ons load, so an event sent the
 busy, held = 0, []  # how deep the loading thread is in load(), and the events add-ons sent from it meanwhile
 where = (None, None)  # opensing.server and opensing.auth, once ready(): each add-on loaded after has them at once
 outbox = None  # the helper sets this: a function that sends the party a message, for opensing.label
+between = None  # the id of the break between songs that is on, as the party last said (break_started, break_ended): for
+                # break_music, which names it so the party can tell music that comes after that break has ended
+MUSIC = {".mp3": "mp3", ".m4a": "m4a", ".ogg": "ogg", ".wav": "wav", ".flac": "flac"}  # what break_music plays
+MUSIC_MOST = 50 * 1024 * 1024  # bytes, as the server takes them (src/index.js MAX_MUSIC)
 kept = {}  # for each add-on being built, by name: its recent log lines and how long each part last took. Kept when it
            # is loaded again, so its card still shows what happened before the change
 
@@ -264,6 +270,7 @@ class Addon:
         self._styles, self._timers, self._lists, self._left_out = [], {}, [], 0
         self._host_button, self._host_card, self._now, self._song_button = None, None, None, None
         self._switch, self._now_on = None, None   # what it last said: sent with every hello, so a restart or reconnect keeps it
+        self._music = None   # the digest of the music it last put on the server (break_music), so the same file isn't sent again
         self._pressing = __import__("threading").Lock()   # one switch press at a time, so its side matches what ran
         self._drivers = []
         self.audio_types = library.AUDIO  # the audio files the music folder takes, as .mp3, the preferred first
@@ -518,6 +525,40 @@ class Addon:
         if outbox:
             outbox({"type": "burst", "addon": self.name, "text": str(text)[:8], "by": str(by or "")[:14], "where": where, "phones": bool(phones)})
 
+    def break_music(self, file, loop=False):
+        """Plays an audio file on the TV, wherever the sound plays, during this break between songs: a file in the
+        add-on's folder, or a whole path (its own, the host's music). mp3, m4a, ogg, wav or flac, up to 50 MB.
+        loop=True plays it again and again until the break ends. None stops this add-on's music.
+        The host's volume applies, the host can stop it, and it stops when the next song starts. One add-on's music at
+        a time: the latest call wins. Raises opensing.Problem outside a break ("Not between songs.": only between
+        break_started and break_ended) or for a file it can't play. The same file again isn't sent again.
+        From the helper, once it is ready."""
+        if file is None:
+            return outbox and outbox({"type": "breakMusic", "addon": self.name, "stop": True})
+        brk = between  # this break: an upload that ends after it is ignored
+        if brk is None:
+            raise Problem("Not between songs.")
+        path = self.folder / file  # a whole path stays as it is
+        if path.suffix.lower() not in MUSIC:
+            raise Problem(f"{path.name} isn't music OpenSing plays between songs: mp3, m4a, ogg, wav or flac")
+        if not path.is_file():
+            raise Problem(f"There's no file at {path}")
+        if path.stat().st_size > MUSIC_MOST:
+            raise Problem(f"{path.name} is too big to play between songs: 50 MB at most")
+        if TRY:  # nothing to play it on: what would be played is printed
+            return outbox and outbox({"type": "note", "text": f"break_music({str(file)!r}" + (", loop=True)" if loop else ")")})
+        data = path.read_bytes()
+        digest = hashlib.sha256(data).hexdigest()
+        if digest != self._music:
+            import requests
+            r = requests.put(f"{self.server}/api/break-music/{self.name}?type={MUSIC[path.suffix.lower()]}&break={brk}", data=data, headers=self.auth, timeout=120)
+            if r.status_code == 409:  # that break has ended
+                raise Problem("Not between songs.")
+            r.raise_for_status()
+            self._music = digest
+        if outbox:
+            outbox({"type": "breakMusic", "addon": self.name, "loop": bool(loop), "break": brk})
+
     def now_buttons_on(self, on):
         """Shows or hides this add-on's now_buttons on the guests' phones, for a host's off switch."""
         self._now_on = bool(on)
@@ -638,6 +679,12 @@ class Addon:
         song_started(entry): a song has begun to play. entry is {"qid", "song", "title", "artist", "singer",
         "singer_id"}; singer_id is the singer's guest id, the same as guest["id"] when that guest presses something.
         song_ended(entry): it is over; entry also has "how": "sung" or "skipped".
+        break_started(break): a break between songs began: a song ended or was skipped. break is {"id": this break's,
+        "next": the song up next, as song_started's entry, or None, "seconds": left before it starts by itself, or None
+        when the host starts it}. Once per break: more time, or skipping the song up next, is the same break. Sent again,
+        with the same id, to a helper that starts during one, unless music is playing or the host stopped it in that
+        break. opensing.break_music plays music in it.
+        break_ended(break): the break is over: {"next": the song starting, or None when the host began a new party}.
         singer_joined(singer): someone new is at the party: {"singer", "singer_id"}. A guest joining from their phone,
         or a name the host or a guest added a song for. Not sent when a phone comes back.
         queue_changed(queue): a song was added, removed or moved, or one left the queue to be sung. queue is the songs
@@ -1234,6 +1281,9 @@ def hold_back(a, event, args):
 
 
 def emit(event, *args):
+    global between
+    if event in ("break_started", "break_ended"):
+        between = (args[0] or {}).get("id") if event == "break_started" else None
     with loading:  # not while the add-ons are loading again; the handlers run after, so a slow one holds nothing up
         if busy:  # sent from an add-on's setup: kept until every add-on has loaded (loading_all)
             held.append((event, copy.deepcopy(args)))
@@ -1631,12 +1681,12 @@ def try_out(folder, what=None, arg=None, again=False, out=None):
     if importlib.util.find_spec("keyring") is None:  # OpenSing has it; a plain Python may not
         Secrets.trying = Path(tempfile.gettempdir()) / "opensing-try-secrets.json"
     # What the add-on shows and labels is printed, since nothing is there to draw it.
-    global outbox, TRY
+    global outbox, TRY, between
     TRY = True
     outbox = lambda m: out.append("refresh()" if m["type"] == "refresh" else f"keep({m['song']!r}" + (", again=True)" if m.get("again") else ")") if m["type"] == "keep" else f"remove({m['id']!r})" if m["type"] == "removeSong"
                                   else f"set_lists({json.dumps(m['lists'], ensure_ascii=False)[:200]})" if m["type"] == "setLists" else f"burst({m['text']!r}" + (f", by={m['by']!r}" if m["by"] else "") + ("" if m["where"] == "right" else f", where={m['where']!r}") + (", phones=True)" if m["phones"] else ")") if m["type"] == "burst"
                                   else m["text"] if m["type"] == "note" else f"scene({m['name']!r}, seconds={m['seconds']:g}" + (f", text={m['text']!r}" if m["text"] else "") + (", solid=True)" if m.get("solid") else ")") if m["type"] == "scene"
-                                  else f"now_buttons_on({m['on']})" if m["type"] == "nowOn" else f"show({m['where']!r}): {m['text']}" if m["type"] == "show" else f"label({m['qid']!r}): {m['text']}" if m["type"] == "label"
+                                  else "break_music(None)" if m["type"] == "breakMusic" else f"now_buttons_on({m['on']})" if m["type"] == "nowOn" else f"show({m['where']!r}): {m['text']}" if m["type"] == "show" else f"label({m['qid']!r}): {m['text']}" if m["type"] == "label"
                                   else f"join_address: {m['url']} (shown as {m['shown'] or 'the address'})" if m["type"] == "join" else str(m))
     words = [arg] if isinstance(arg, str) else list(arg or [])
     who = {"name": "A guest", "id": "g1"}
@@ -1754,6 +1804,11 @@ def try_out(folder, what=None, arg=None, again=False, out=None):
         elif words[0] == "queue_changed":  # songs=3: that many waiting, all for singer=
             songs = int(more["songs"]) if str(more.get("songs", "")).isdigit() else 2
             data = [{**entry, "qid": n, "singer": more.get("singer", entry["singer"])} for n in range(1, songs + 1)]
+        elif words[0] in ("break_started", "break_ended"):  # seconds=30 left in the countdown
+            between = 1 if words[0] == "break_started" else None
+            data = {"next": {**entry, "singer_id": "g-" + str(more.get("singer", entry["singer"])).lower(), "singer": more.get("singer", entry["singer"])}}
+            if between:
+                data = {"id": 1, **data, "seconds": int(more["seconds"]) if str(more.get("seconds", "")).isdigit() else 60}
         else:
             data = {**entry, "singer_id": "g-" + str(more.get("singer", entry["singer"])).lower(), **({"how": "sung"} if words[0] == "song_ended" else {}), **more}
         for function in addon._handlers[words[0]]:
@@ -2619,6 +2674,68 @@ def check():
             assert len(posted) == 3  # only the unknown id reached the server
         finally:
             TRY = was_trying
+            if real:
+                sys.modules["requests"] = real
+            else:
+                del sys.modules["requests"]
+        # Music between songs: told when a break starts and ends, and only then may it play; the same file isn't sent
+        # to the server again (test/party.check.mjs has the server's side).
+        global between
+        (tmp / "addons" / "lounge").mkdir()
+        (tmp / "addons" / "lounge" / "addon.json").write_text('{"name": "lounge", "title": "Lounge", "api": 1}')
+        (tmp / "addons" / "lounge" / "tune.wav").write_bytes(b"RIFF one")
+        (tmp / "addons" / "lounge" / "addon.py").write_text(
+            "heard = []\n"
+            "def setup(o):\n"
+            "    o.on('break_started', lambda b: (heard.append(b), o.break_music('tune.wav', loop=True)))\n"
+            "    o.on('break_ended', heard.append)\n")
+        assert try_out(tmp / "addons" / "lounge", "event", ["break_started", "seconds=30"])[0][:2] == [
+            "break_music('tune.wav', loop=True)", 'break_started was sent to it: {"id": 1, "next": {"qid": 1, "song": "AAAAAAAAAAA", "title": "A Song", "artist": "An Artist", "singer": "Ann", "singer_id": "g-ann"}, "seconds": 30}']
+        lounge, puts, sent = loaded["lounge"], [], []
+        lounge._ready, outbox = True, sent.append
+        heard = sys.modules["opensing_addon_lounge"].heard
+        put = lambda url, data, headers, timeout: puts.append((url, data)) or types.SimpleNamespace(status_code=409 if url.endswith("break=8") else 204, raise_for_status=lambda: None)
+        real, sys.modules["requests"], TRY, lounge.server = sys.modules.get("requests"), types.SimpleNamespace(put=put), False, "http://s"
+        try:
+            heard.clear()
+            emit("break_ended", {"next": None})
+            try:
+                lounge.break_music("tune.wav")
+                raise AssertionError("played outside a break")
+            except Problem as e:
+                assert str(e) == "Not between songs."
+            emit("break_started", {"id": 4, "next": None, "seconds": None})
+            emit("break_ended", {"next": None})
+            emit("break_started", {"id": 9, "next": None, "seconds": 5})  # the next break: the same file isn't sent again
+            assert heard == [{"next": None}, {"id": 4, "next": None, "seconds": None}, {"next": None}, {"id": 9, "next": None, "seconds": 5}]
+            assert puts == [("http://s/api/break-music/lounge?type=wav&break=4", b"RIFF one")]
+            assert sent == [{"type": "breakMusic", "addon": "lounge", "loop": True, "break": 4}, {"type": "breakMusic", "addon": "lounge", "loop": True, "break": 9}], sent
+            (tmp / "addons" / "lounge" / "tune.wav").write_bytes(b"RIFF two")
+            lounge.break_music(str(tmp / "addons" / "lounge" / "tune.wav"))  # a whole path, and a changed file is sent
+            assert puts[-1] == ("http://s/api/break-music/lounge?type=wav&break=9", b"RIFF two") and sent[-1]["loop"] is False
+            lounge.break_music(None)
+            assert sent[-1] == {"type": "breakMusic", "addon": "lounge", "stop": True}
+            for file, said in (("addon.py", "addon.py isn't music OpenSing plays between songs: mp3, m4a, ogg, wav or flac"), ("gone.mp3", "There's no file at")):
+                try:
+                    lounge.break_music(file)
+                    raise AssertionError(file)
+                except Problem as e:
+                    assert str(e).startswith(said), e
+            assert len(puts) == 2
+            # An upload for a break the server says has ended (a slow one) is refused as "Not between songs.", and
+            # isn't taken for sent: the next break sends the file again.
+            between, before = 8, len(sent)
+            (tmp / "addons" / "lounge" / "tune.wav").write_bytes(b"RIFF three")
+            try:
+                lounge.break_music("tune.wav")
+                raise AssertionError("played in a break that had ended")
+            except Problem as e:
+                assert str(e) == "Not between songs." and len(sent) == before
+            between = 10
+            lounge.break_music("tune.wav")
+            assert puts[-2:] == [("http://s/api/break-music/lounge?type=wav&break=8", b"RIFF three"), ("http://s/api/break-music/lounge?type=wav&break=10", b"RIFF three")]
+        finally:
+            TRY, between = was_trying, None
             if real:
                 sys.modules["requests"] = real
             else:

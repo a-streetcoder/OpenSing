@@ -196,6 +196,8 @@
   #gapOut { min-width: 4.6em; padding: 7px 8px; background: var(--pale); color: #000; border: 3px solid #000; font: 800 1rem/1.1 var(--display); text-align: center; font-variant-numeric: tabular-nums; }
   #autoBox:has(#auto:not(:checked)) .gap { opacity: .45; }
   #upNext { margin-left: auto; }
+  #musicNow { display: flex; align-items: center; gap: 10px; flex-basis: 100%; }
+  #musicNow[hidden] { display: none; }
   /* The sliders: a row the host always needs, then a row for the song playing (one lead or two in a duet, and backing
      vocals if it has them). Both rows share three columns, so the cards line up. */
   #mix { display: grid; gap: 12px; }
@@ -550,6 +552,7 @@
           <span>between songs</span>
         </div>
         <p id="upNext" class="note"></p>
+        <p id="musicNow" class="note" hidden><span id="musicFrom"></span><button type="button" id="musicStop" class="mini">Stop the music</button></p>
       </div>
       <div id="mix">
         <div class="mixrow">
@@ -2029,6 +2032,9 @@ function show() {
   $('next').textContent = cur && !rest ? (!ending ? 'End song early' : ending.late ? 'End song now' : 'Fading out')
     : cur && !ready ? 'Skip song' : 'Next singer';
   $('upNext').textContent = ready ? `Next: ${ready.singer}, ${ready.title}` : 'Nobody is ready to sing next.';
+  // An add-on's music between songs (opensing.break_music): which add-on, and a stop.
+  $('musicNow').hidden = !state.music;
+  $('musicFrom').textContent = state.music ? `Music between songs from ${state.machine?.addons?.[state.music.addon]?.title ?? state.music.addon}` : '';
   showTime();
   // Known once the song has loaded on the TV.
   const curSong = cur && saved.songs.find((s) => s.id === cur.song);
@@ -2268,6 +2274,7 @@ $('play').onclick = () => {
   else send({ type: 'play', qid: cur.qid, on: !state.playing });
 };
 $('restart').onclick = () => send({ type: 'restart', qid: state.current.qid });
+$('musicStop').onclick = () => send({ type: 'stopMusic' });
 $('next').onclick = () => {
   const from = state.current.qid;
   if (state.rest || ending) return send({ type: 'next', from });
