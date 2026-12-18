@@ -44,7 +44,7 @@ add-on as it starts and calls its setup(opensing) once. There the add-on says wh
     opensing.on(event, function)                 ready, song_made, song_requested, song_started, song_ended, singer_joined, queue_changed,
                                                  break_started, break_ended, move_answered
     opensing.now_buttons(labels, run, title)     a few choices on the song being sung, on the guests' phones: a rating
-    opensing.step(name, function)                does a step of making a song instead of OpenSing: "credits", "separate"
+    opensing.step(name, function)                does a step of making a song instead of OpenSing: "credits", "separate", "tracks"
     opensing.helper                              the folder of OpenSing's own helper, for a maker that runs its code elsewhere
     opensing.card(note, fields, actions, status) its card in the Add-ons tab, drawn by the app
 
@@ -339,8 +339,8 @@ class Addon:
 
     def step(self, name, function):
         """A step of making a song on this computer that this add-on does instead of OpenSing. Steps are named
-        (audio, credits, separate, lyrics, timing, duet, save); "credits" and "separate" can be replaced so far. The
-        song's details say who did each step. If it fails, OpenSing does the step itself.
+        (audio, credits, separate, lyrics, timing, duet, tracks, save); "credits", "separate" and "tracks" can be
+        replaced so far. The song's details say who did each step. If it fails, OpenSing does the step itself.
         "credits": function(song) gets {"title", "artist", "singers", "duet", "source"} before the voices are
         separated (singers: who OpenSing reads as singing, in lower case; duet: the host's choice, True, False or
         None; source: "search" or "file") and returns any of "title", "artist" and "singers" (a list of names), or
@@ -349,9 +349,15 @@ class Addon:
         "separate": function(wav, folder, progress) gets the song's audio (wav: a path, 44.1 kHz stereo) and writes
         into folder voices.wav (every voice, the same length and rate) and, if it can tell the lead singer from the
         others, lead.wav. OpenSing works out the music and the backing vocals from those. progress(text) says what
-        it is doing."""
-        if name not in ("credits", "separate"):
-            raise Problem('step() can replace "credits" and "separate" so far')
+        it is doing.
+        "tracks": function(tracks, song, progress) gets the separated tracks about to be kept, after the words are
+        timed (tracks: {name: path to a WAV}, from "backing" (the music), "lead", "bvox" (backing vocals), "lead1"
+        and "lead2" (a duet's two singers), whichever the song has) and song {"title", "artist", "duet",
+        "duration"}, and changes the files in place: the same length, rate and channels. It may return a short note
+        for the log. If it fails, or a track comes back gone, unreadable, another length, rate or channels, or with
+        NaN or infinity, OpenSing keeps its own tracks."""
+        if name not in ("credits", "separate", "tracks"):
+            raise Problem('step() can replace "credits", "separate" and "tracks" so far')
         self._steps[name] = self._timed(name, function)
 
     def sound_card(self, match, inputs=None, outputs=None, latency=None, blocksize=None, rate=None):
@@ -1490,6 +1496,7 @@ def adds(a):
         + (["a last step when a song is made"] if a._finish else []) \
         + (["credits tidied before a song is made"] if a._steps.get("credits") else []) \
         + (["a way to separate the voices when a song is made"] if a._steps.get("separate") else []) \
+        + (["a touch on the separated tracks before they are kept"] if a._steps.get("tracks") else []) \
         + [f"{m['label']}, a place to make songs (choose it under Making songs, in Settings)" for m in a._makers] \
         + [f"the layout of sound cards named {c['match']}" for c in a._cards] \
         + [f"{d['name']}, a sound device for the voice mix (choose it in the Sound tab)" for d in a._drivers] \
@@ -1875,7 +1882,7 @@ def try_out(folder, what=None, arg=None, again=False, out=None):
         out.append("Try: " + ", ".join((["search <text>", "get <id>"] if addon._source else []) + (["find <text>", "fetch <id>"] if addon._store else []) + (["browse [page]"] if addon._store and addon._store.get("browse") else [])
                                         + (["guest", "guest <action> field=value [as=Name]"] if addon._guest else []) + (["host", "host <action> field=value"] if addon._host_card else []) \
             + (["now <choice> [singer=Name] [qid=2] [as=Name]"] if addon._now else []) + (["queue [singer=Name] [qid=2] [as=Name]"] if addon._queue else []) \
-            + (["host-button [singer=Name] [qid=2]"] if addon._host_button else []) + (["gate title=Name singer=Name [queue=Title,Title] [sung=Title,Title]"] if addon._gate else []) + (["song-button [title=Name] [artist=Name] [as=Name]"] if addon._song_button else []) + (["move qid=2 to=0 [ask]"] if "move_answered" in addon._handlers else []) + [f"event {e} [singer=Name] " + ("[songs=3]" if e == "queue_changed" else "[qid=2]") for e in addon._handlers] + (["look"] if addon._looks else []) + (["make <audio file>"] if addon._makers else []) + (["read <file>"] if addon._formats else []) + (["lyrics <audio file>"] if addon._lyrics else []) + (["credits [title=Name] [artist=Name] [singers=Name,Name] [duet=yes|no]"] if "credits" in addon._steps else []) + (["separate <audio file>"] if "separate" in addon._steps else []) + (["effect"] if addon._effects else []) + (["card"] + [f"{a} [field=value ...]" for a in actions] if addon._card else [])))
+            + (["host-button [singer=Name] [qid=2]"] if addon._host_button else []) + (["gate title=Name singer=Name [queue=Title,Title] [sung=Title,Title]"] if addon._gate else []) + (["song-button [title=Name] [artist=Name] [as=Name]"] if addon._song_button else []) + (["move qid=2 to=0 [ask]"] if "move_answered" in addon._handlers else []) + [f"event {e} [singer=Name] " + ("[songs=3]" if e == "queue_changed" else "[qid=2]") for e in addon._handlers] + (["look"] if addon._looks else []) + (["make <audio file>"] if addon._makers else []) + (["read <file>"] if addon._formats else []) + (["lyrics <audio file>"] if addon._lyrics else []) + (["credits [title=Name] [artist=Name] [singers=Name,Name] [duet=yes|no]"] if "credits" in addon._steps else []) + (["separate <audio file>"] if "separate" in addon._steps else []) + (["tracks [audio file]"] if "tracks" in addon._steps else []) + (["effect"] if addon._effects else []) + (["card"] + [f"{a} [field=value ...]" for a in actions] if addon._card else [])))
     elif what in ("search", "find"):
         have = addon._source if what == "search" else addon._store
         if not have:
@@ -2075,6 +2082,46 @@ def try_out(folder, what=None, arg=None, again=False, out=None):
             else:
                 out.append(f"It separated {seconds:.1f} seconds (the first minute at most). OpenSing made from it: "
                            + ", ".join(sorted(p.name for p in tmp.iterdir() if p.name != "mix.wav")))
+    elif what == "tracks":  # [audio file]: its first minute as every track (nothing is separated), or a few made here
+        import numpy as np
+        import soundfile as sf
+        mine, path = addon._steps.get("tracks"), Path(text) if text else None
+        if not mine or (path and not path.is_file()):
+            return ["There's no such audio file, or this add-on doesn't work on the tracks"], False
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp, rate = Path(tmp), 44100
+            if path:
+                make.ffmpeg("-i", path, "-map", "0:a:0", "-t", 60, "-ar", rate, "-ac", 2, "-c:a", "pcm_f32le", tmp / "mix.wav")
+                mix = sf.read(tmp / "mix.wav", dtype="float32", always_2d=True)[0]
+                made = {"backing": mix, "lead": mix, "bvox": mix}
+            else:  # music all through, a voice with a quiet gap and a little bleed, quieter backing vocals
+                t, noise = np.arange(rate * 4) / rate, np.random.default_rng(1).normal(0, 0.003, rate * 4)
+                voice = np.where((t > 1.5) & (t < 2.5), 0, 0.4 * np.sin(2 * np.pi * 440 * t)) + noise
+                made = {"backing": 0.3 * np.sin(2 * np.pi * 220 * t), "lead": voice, "bvox": 0.3 * voice}
+            tracks = {}
+            for name, audio in made.items():
+                tracks[name] = tmp / f"{name}.wav"
+                sf.write(tracks[name], np.broadcast_to(np.reshape(audio, (len(audio), -1)), (len(audio), 2)).astype("float32"), rate, subtype="FLOAT")
+            level = lambda p: float(np.sqrt(np.mean(np.square(sf.read(p, dtype="float32")[0]))))
+            before = {name: level(p) for name, p in tracks.items()}
+            song = {"title": "A Song", "artist": "An Artist", "duet": False, "duration": round(sf.info(str(tracks["lead"])).duration, 1)}
+            refused = []
+
+            def asked(tracks, song, progress):  # a Problem from the add-on itself is a refusal; OpenSing's own checks aren't
+                try:
+                    return mine(tracks, song, progress)
+                except Problem as e:
+                    refused.append(e)
+                    raise
+
+            try:
+                note = make.edit_tracks(asked, tracks, song, lambda step: out.append(f"progress: {step}"))
+            except Exception as e:  # in a song, OpenSing would keep its own
+                if refused:
+                    return out + [f"It passed, in its own words: {e}. OpenSing would keep its own tracks.", "That has the right shape."], True
+                return out + [f"WRONG: OpenSing would keep its own tracks: {type(e).__name__}: {e}"], False
+            out += ([f"Its note for the log: {note}"] if note else []) + [
+                f"{name}: loudness (RMS) {before[name]:.4f} -> {level(p):.4f}" for name, p in tracks.items()]
     elif what == "credits":  # title= artist= singers=A,B duet=yes|no: a song about to be made, from a file
         mine = addon._steps.get("credits")
         if not mine:
@@ -2506,6 +2553,31 @@ def check():
         assert try_out(credit, "credits", ["title=Junk"])[0][-1] == "WRONG: its answer can't be used, so OpenSing would keep its own credits: singers must be a list of names"
         assert try_out(credit, "credits", ["title=No"]) == (["It passed, in its own words: Not mine. OpenSing would keep its own credits.", "That has the right shape."], True)
         assert try_out(credit, "credits", ["artist="]) == (["WRONG: it failed, so OpenSing would keep its own credits: ZeroDivisionError: division by zero"], False)
+        # A tracks step tried, on tracks made here or on an audio file: an edit is shown, a refusal is fine, and a
+        # track it shortens or a crash is wrong (OpenSing would keep its own tracks).
+        (tmp / "addons" / "touch").mkdir()
+        (tmp / "addons" / "touch" / "addon.json").write_text('{"name": "touch", "api": 1}')
+        (tmp / "addons" / "touch" / "addon.py").write_text(
+            "import soundfile as sf\n"
+            "def setup(o):\n"
+            "    def touch(tracks, song, progress):\n"
+            "        progress(','.join(sorted(tracks)))\n"
+            "        lead, rate = sf.read(tracks['lead'])\n"
+            "        if o.settings.get('do') == 'no':\n"
+            "            raise o.Problem('Not today')\n"
+            "        sf.write(tracks['lead'], lead[:10] if o.settings.get('do') == 'cut' else lead / 2, rate)\n"
+            "        return 1 / len(song['title']) and 'halved'\n"
+            "    o.step('tracks', touch)\n")
+        touch = tmp / "addons" / "touch"
+        lines, ok = try_out(touch, "tracks")
+        assert ok and lines[:3] == ["progress: backing,bvox,lead", "Its note for the log: halved", "backing: loudness (RMS) 0.2121 -> 0.2121"], lines
+        assert lines[3:5] == ["lead: loudness (RMS) 0.2450 -> 0.1225", "bvox: loudness (RMS) 0.0735 -> 0.0735"], lines
+        make.ffmpeg("-f", "lavfi", "-i", "sine=frequency=440:duration=1", tmp / "tone.wav")
+        assert try_out(touch, "tracks", [str(tmp / "tone.wav")])[1] and not try_out(touch, "tracks", [str(tmp / "none.wav")])[1]
+        for do, said in (("no", "It passed, in its own words: Not today. OpenSing would keep its own tracks."),
+                         ("cut", "WRONG: OpenSing would keep its own tracks: SongError: lead came back with a different length, rate or channels")):
+            Settings("touch").set("do", do)
+            assert said in try_out(touch, "tracks")[0], do
         empty = try_steps(steps, ["card", "--then"])
         assert not empty[1] and empty == try_steps(steps, ["--then", "card"]) == try_steps(steps, ["card", "--then", "--then", "card"]), empty
         # The third: a file type, a place to find lyrics and a last step, around .lrc files.
@@ -2889,9 +2961,11 @@ def check():
         quiz.step("credits", len)
         assert making_steps() == {"separate": ("Quiz", print), "credits": ("Quiz", len)} and "a way to separate the voices when a song is made" in adds(quiz)
         assert "credits tidied before a song is made" in adds(quiz)
+        quiz.step("tracks", repr)
+        assert making_steps()["tracks"] == ("Quiz", repr) and "a touch on the separated tracks before they are kept" in adds(quiz)
         try:
             quiz.step("lyrics", print)
-            raise AssertionError("only credits and separate")
+            raise AssertionError("only credits, separate and tracks")
         except Problem:
             pass
         quiz._steps.clear()
@@ -3101,6 +3175,21 @@ def check():
             "a duet", "a duet", "a group", "one singer's", "one singer's"]
         assert kind("artist=Oasis, Noel Gallagher", "singers=Oasis") == "one singer's", "still left out with groups on"
         assert said("title=HELLO", "artist=Ann").startswith("OpenSing would make 'HELLO' by 'Ann'"), "capitals switched off"
+        # banana-smoothie: the voices turned down where nobody sings (the music stays), every track faded in and out.
+        import numpy as np
+        import soundfile as sf
+        smoothie = Path(__file__).resolve().parent.parent / "addons" / "banana-smoothie"
+        assert try_out(smoothie, "tracks")[0][0] == "Its note for the log: lead quieter for 22%, bvox quieter for 22%, every track faded"
+        t = np.arange(44100 * 4) / 44100
+        bled = np.where((t > 1.5) & (t < 2.5), 0.01, 0.4) * np.sin(2 * np.pi * 440 * t).astype("float32")
+        for name in ("backing", "lead"):
+            sf.write(tmp / f"{name}.wav", bled, 44100, subtype="FLOAT")
+        try_out(smoothie, "save", ["gate=yes", "fades=yes", "strength=100"])
+        make.edit_tracks(loaded["banana-smoothie"]._steps["tracks"], {n: tmp / f"{n}.wav" for n in ("backing", "lead")}, {}, print)
+        back, lead = (sf.read(tmp / f"{n}.wav", dtype="float32")[0] for n in ("backing", "lead"))
+        quiet, loud = slice(44100 * 2, 44100 * 2 + 4410), slice(44100, 44100 + 4410)
+        assert np.allclose(back[quiet], bled[quiet]) and np.allclose(lead[loud], bled[loud]) and np.abs(lead[quiet]).max() < 0.01 * 10 ** (-29 / 20), "30 dB down"
+        assert lead[0] == back[0] == lead[-1] == 0 and np.allclose(back[1323:-1323], bled[1323:-1323]), "30 ms fades"
         TRY, VERSION = was_trying, this
         # Moving songs in the queue: the call reaches the party with the add-on's name, the song, the place and ask;
         # what the party refuses is a Problem in the add-on's words, and the line it answers goes in the add-on's log.

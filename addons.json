@@ -113,6 +113,17 @@
       }
     },
     {
+      "name": "banana-smoothie",
+      "title": "Banana smoothie",
+      "description": "Needs OpenSing 0.2.7. A gentle clean-up of a song's separated tracks before they are kept: the music that bleeds into the voices is turned down where nobody sings, and every track fades in and out in a moment, so nothing starts or stops with a click. A switch for each on its card and a slider for how strong.",
+      "version": "1.0.0",
+      "path": "addons/banana-smoothie",
+      "files": {
+        "addon.json": "afff096101f754f3c09b1a745540c8fb54a4fc0bdde28fa8e86d3cebe0102d25",
+        "addon.py": "cd54269bc1a10aebb40e16796225a16d28613b2cfcf50668baea70cde3034aed"
+      }
+    },
+    {
       "name": "banana-split",
       "title": "Banana split",
       "description": "Separates the voices in a second, the old way: whatever sits in the middle of the stereo is the voice. Rough, no download, for a computer without a graphics card in a hurry. Its music track is made of the two speakers' difference, so on a single speaker the music can vanish.",

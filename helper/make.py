@@ -376,6 +376,32 @@ def split(wav, folder, progress, step=two_models):
     return n / rate
 
 
+def edit_tracks(step, tracks, song, progress):
+    """An add-on's tracks step: step(tracks, song, progress) edits copies of the tracks ({name: path to a WAV}), in a
+    folder of their own, in place. They replace the tracks only if each is still there, readable, at the same rate
+    and channels, within 10 ms of its length, and has no NaN or infinity; else the tracks stay as they were and this
+    raises. Returns what the step returned (a note for the log, or None)."""
+    import shutil
+    import tempfile
+    import numpy as np
+    import soundfile as sf
+    work = Path(tempfile.mkdtemp(prefix="tracks-", dir=next(iter(tracks.values())).parent))
+    try:
+        copies = {name: Path(shutil.copyfile(path, work / path.name)) for name, path in tracks.items()}
+        note = step(dict(copies), song, progress)
+        for name, path in tracks.items():
+            was, now = sf.info(str(path)), sf.info(str(copies[name]))  # raises for a file that is gone or unreadable
+            if (now.samplerate, now.channels) != (was.samplerate, was.channels) or abs(now.frames - was.frames) > was.samplerate // 100:
+                raise SongError(f"{name} came back with a different length, rate or channels")
+            if not all(np.isfinite(b).all() for b in sf.blocks(str(copies[name]), blocksize=1 << 18, dtype="float32")):
+                raise SongError(f"{name} came back broken")
+        for name, path in tracks.items():
+            copies[name].replace(path)
+        return note
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+
+
 def singers_in_lead(lead, bvox, rate, lines, margin=6):
     """In a duet, the singer sliders turn the lead track up and down line by line. That only works if the karaoke model
     kept both singers in the lead. It's checked on each singer's own lines: their voice must be at least margin dB
@@ -1224,15 +1250,15 @@ def mark_duet(all_wav, lines, force=False):
 
 # The steps of making a song, in order, by name. OpenSing does each itself unless an add-on does it (opensing.step);
 # the song's details say who did which ("steps" in its stats).
-STEPS = ("audio", "credits", "separate", "lyrics", "timing", "duet", "save")
+STEPS = ("audio", "credits", "separate", "lyrics", "timing", "duet", "tracks", "save")
 
 
 def make(folder, progress, original, info=None, title="", artist="", duet=None, words=None, steps=None, mode="standard"):
     """Makes one song in folder from the audio file original. info is the banana's details for it (banana.download), or
     None for an uploaded file, named title and artist. words, if given, are its lines (timed the LRC way or not), and
-    then they aren't looked for. steps: {name: (who, function)} for the steps an add-on does instead ("credits" and
-    "separate" so far). duet: the host's choice, True or False, which a credits step can't change; None to go by
-    the credits. mode: how OpenSing separates it, "standard", "fast" or "ultra" (MODES). Returns its details, or
+    then they aren't looked for. steps: {name: (who, function)} for the steps an add-on does instead ("credits",
+    "separate" and "tracks" so far). duet: the host's choice, True or False, which a credits step can't change;
+    None to go by the credits. mode: how OpenSing separates it, "standard", "fast" or "ultra" (MODES). Returns its details, or
     raises SongError. Never picks a banana itself; the only internet it needs is LRCLIB."""
     steps, who = steps or {}, {}
     took, t0 = {}, time.perf_counter()
@@ -1337,13 +1363,25 @@ def make(folder, progress, original, info=None, title="", artist="", duet=None, 
             for p in ("lead1.wav", "lead2.wav"):
                 (folder / p).unlink(missing_ok=True)
 
+    shown, singer = clean_names(*video, info.get("track"), credits(info)[0] if info else None, hit, artists)
+    shown, singer = got.get("title", shown), got.get("artist", singer)  # a credits step's names win over any lyrics match
+    if "tracks" in steps:  # an add-on's touch on the tracks about to be kept; if it goes wrong, OpenSing's stay
+        who["tracks"], step = steps["tracks"]
+        try:
+            note = edit_tracks(step, {part: folder / f"{part}.wav" for part in parts},
+                               {"title": shown, "artist": singer, "duet": duet, "duration": duration}, progress)
+            if note:
+                logging.info("%s on the tracks: %s", who["tracks"], str(note)[:200])
+        except Exception as e:
+            logging.warning("%s couldn't work on the tracks, so OpenSing keeps its own: %s", who["tracks"], e)
+            who["tracks"] = f"OpenSing ({who['tracks']} failed)"
+        lap("tracks")
+
     progress("Saving the song")
     for part in parts:
         ffmpeg("-i", folder / f"{part}.wav", "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", folder / f"{part}.m4a")
     lap("encode")
     took["total"] = round(sum(took.values()), 1)
-    shown, singer = clean_names(*video, info.get("track"), credits(info)[0] if info else None, hit, artists)
-    shown, singer = got.get("title", shown), got.get("artist", singer)  # a credits step's names win over any lyrics match
     return {"title": shown, "artist": singer, "duration": round(duration, 1), "lyrics": timed, "original": str(original),
             "stats": {"audio": AUDIO, "models": [KARAOKE, MODES[mode][0]] if built_in else [], **({"mode": mode} if built_in else {}),
                       **({"steps": who} if who else {}), "credited_duet": duet, "backing_vocals": "bvox" in parts,
@@ -1740,6 +1778,31 @@ def check():
         assert made({"artist": "Ann ft. Bob"}, info=info)[:2] == ("Tune", "Ann ft. Bob") and asked[-1] == ("Tune", "Ann ft. Bob"), asked
         assert made({"title": "Tuned"}, info=info)[:2] == ("Tuned", "Me") and asked[-1] == ("Tuned", "Me MeVEVO"), asked
         assert made({"artist": "Bob"})[:2] == ("Tune", "Bob") and asked[-1] == ("Tune", "Bob"), "an upload's too"
+        # A tracks step: it gets the tracks about to be kept and the song; an edit is kept, and a bad one (another
+        # length, NaN, a file gone, a failure) leaves OpenSing's tracks as they were, and the details say so.
+        import numpy as np
+        import soundfile as sf
+        given, m.lyrics_for = [], lookup
+
+        def touched(edit):
+            def step(tracks, song, progress):
+                given.append((sorted(tracks), song))
+                lead, rate = sf.read(tracks["lead"], dtype="float32", always_2d=True)
+                return edit(tracks, lead, rate)
+            done = m.make(tmp / "tracks", lambda s: None, music / "Tune.wav", None, "Tune", "Me", steps={"tracks": ("Clean", step)})
+            return done["stats"]["steps"]["tracks"], sf.read(tmp / "tracks" / "lead.wav", dtype="float32")[0], sf.read(tmp / "tracks" / "mix.wav", dtype="float32")[0]
+
+        who, lead, mix = touched(lambda tracks, lead, rate: sf.write(tracks["lead"], lead / 2, rate, subtype="FLOAT") or "halved")
+        assert who == "Clean" and np.allclose(lead, mix / 2) and given[-1] == (["backing", "bvox", "lead"], {"title": "Tune", "artist": "Me", "duet": False, "duration": 1.0}), given
+        assert not list((tmp / "tracks").glob("tracks-*")), "its copies gone"
+        for bad in (lambda tracks, lead, rate: sf.write(tracks["lead"], lead[:len(lead) // 2], rate),
+                    lambda tracks, lead, rate: sf.write(tracks["lead"], lead * np.nan, rate, subtype="FLOAT"),
+                    lambda tracks, lead, rate: sf.write(tracks["lead"], lead[:, :1], rate, subtype="FLOAT"),
+                    lambda tracks, lead, rate: sf.write(tracks["bvox"], lead, rate // 2, subtype="FLOAT"),
+                    lambda tracks, lead, rate: sf.write(tracks["lead"], lead / 2, rate, subtype="FLOAT") or tracks["bvox"].unlink(),
+                    lambda tracks, lead, rate: sf.write(tracks["lead"], lead / 2, rate, subtype="FLOAT") or 1 / 0):
+            who, lead, mix = touched(bad)
+            assert who == "OpenSing (Clean failed)" and np.allclose(lead, mix), who
     finally:
         for module, values in real:
             for k, v in values.items():
