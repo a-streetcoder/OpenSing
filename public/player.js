@@ -13,6 +13,7 @@ export function soundPlayer(key, changed) {
   let fading = false; // true while ending early with a fade-out
   let problem = '', reported = false, parts = [], duet = false, bvox = false, splitDuet = false, gap = null, posTimer = null, pendingOffset = null;
   let tune = null; // an add-on's music between songs: { stamp, audio, gain, url }
+  let finished = null; // the stamp of the last one this page played to its end, until the server has heard
   const on = () => phase === 'playing' || phase === 'paused';
 
   // The time being heard. Chrome's audio clock moves in small jumps, so follow the smooth system clock
@@ -167,14 +168,16 @@ export function soundPlayer(key, changed) {
   const tellEnded = () => party.send({ type: 'ended', take: myTake });
 
   // An add-on's music between songs (opensing.break_music), fetched as a song's audio is, at the host's volume.
-  // A new one, or none (the next song starts, the host stops it), fades the last one out.
+  // Every state is checked, a fresh one after a reconnect too: a new one, none (the host stops it), or a song playing
+  // fades the last one out. One that ended while the message couldn't reach the server is said to have ended again.
   async function music() {
-    const want = state.music;
+    if (state.music?.stamp === finished) party?.send({ type: 'musicEnded', stamp: finished });
+    const want = state.music && state.music.stamp !== finished && !(state.current && state.playing) ? state.music : null;
     if (tune && tune.stamp === want?.stamp) return tune.gain.gain.setTargetAtTime(state.set.volume / 100, ac.currentTime, 0.03);
     hush();
     if (!want || !ac) return;
     const mine = tune = { stamp: want.stamp, audio: new Audio(), gain: ac.createGain() };
-    const done = () => { if (tune === mine) party?.send({ type: 'musicEnded', stamp: mine.stamp }); };
+    const done = () => { if (tune === mine) { finished = mine.stamp; party?.send({ type: 'musicEnded', stamp: mine.stamp }); } };
     try {
       const r = await fetch(`/api/break-music/${want.addon}`, { headers: { Authorization: `Bearer ${key}` } });
       if (!r.ok) throw new Error(r.status);

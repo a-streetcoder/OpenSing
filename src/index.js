@@ -228,7 +228,8 @@ export class Party extends DurableObject {
     // pending: requests the host hasn't answered. wishes: songs to make and save without anyone singing them.
     // take goes up each time a song should start from the beginning, so the TV knows when to load it.
     // rest: the current song hasn't started yet. It starts at { until }, or when the host says if that's null.
-    // between: a break, from a song ending until the next one starts. music: an add-on's, playing in it.
+    // between: a break, from a song ending until the next one starts: { id, stopped (the host stopped music in it) }.
+    // music: an add-on's, playing in it.
     this.s = {
       seq: 0, current: null, queue: [], singers: {}, jobs: {}, pending: [], wishes: [], playing: false, take: 0, rest: null, resumePos: 0,
       ...ctx.storage.kv.get('state'),
@@ -555,7 +556,8 @@ export class Party extends DurableObject {
       this.ctx.storage.kv.put('machine', this.machine);
       // A helper that starts in the middle of a song is told who is singing, so its add-ons know too.
       if (this.s.current && this.s.playing) this.send(ws, { type: 'event', name: 'song_started', data: this.entry(this.s.current) });
-      if (this.s.between) this.send(ws, { type: 'event', name: 'break_started', data: this.breakNow() }); // or that it's a break
+      // Or that it's a break, so an add-on can put music on: not when some is on, or the host stopped it in this break.
+      if (this.s.between && !this.s.music && !this.s.between.stopped) this.send(ws, { type: 'event', name: 'break_started', data: this.breakNow() });
       this.toldQueue = null; // and what is in the queue, by commit() below
       this.send(ws, { type: 'event', name: 'lists_changed', data: { lists: this.ownLists(), hello: true } });
       // Words an add-on is showing stay only while that add-on is there.
@@ -848,21 +850,21 @@ export class Party extends DurableObject {
     // A song ended or was skipped: a break, until the next song starts (commit) or a new party. Skipping the song up
     // next, or the countdown changing, is the same break.
     if (ended && !this.s.between) {
-      this.s.between = true;
+      this.s.between = { id: ++this.s.seq, stopped: false };
       this.tell('break_started', this.breakNow());
     }
     this.commit();
   }
 
-  // The break as add-ons are told of it: the song up next, if one is, and the seconds left, if it starts by itself.
+  // The break as add-ons are told of it: its id, the song up next, if one is, and the seconds left, if it starts by itself.
   breakNow() {
     const until = this.s.rest?.until;
-    return { next: this.s.current && this.entry(this.s.current), seconds: until ? Math.max(0, Math.round((until - Date.now()) / 1000)) : null };
+    return { id: this.s.between.id, next: this.s.current && this.entry(this.s.current), seconds: until ? Math.max(0, Math.round((until - Date.now()) / 1000)) : null };
   }
 
   // next: the song starting, or null for a new party. An add-on's music stops with the break.
   endBreak(next) {
-    this.s.between = false;
+    this.s.between = null;
     this.s.music = null;
     this.tell('break_ended', { next });
   }
@@ -1079,8 +1081,9 @@ export class Party extends DurableObject {
         }
       }
       this.commit();
-    } else if (m.type === 'stopMusic') { // the host stops an add-on's music between songs
+    } else if (m.type === 'stopMusic') { // the host stops an add-on's music between songs, for the rest of this break
       s.music = null;
+      if (s.between) s.between.stopped = true;
       this.commit();
     } else if (m.type === 'uncast') {
       for (const x of this.byRole('screen')) if (this.who(x).cast) this.send(x, { type: 'uncast' });
@@ -1273,8 +1276,8 @@ export class Party extends DurableObject {
       if (m.stop === true) { // its own music only
         if (this.s.music?.addon !== addon) return;
         this.s.music = null;
-      } else if (this.s.between) this.s.music = { addon, loop: m.loop === true, stamp: ++this.s.seq }; // the latest wins
-      else return;
+      } else if (this.s.between && m.break === this.s.between.id) this.s.music = { addon, loop: m.loop === true, stamp: ++this.s.seq }; // the latest wins
+      else return; // not in a break, or for one that has ended (a slow upload)
       return this.commit();
     }
     if (m.type === 'nowOn') { // an add-on shows or hides its choices on the song being sung

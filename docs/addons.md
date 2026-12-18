@@ -634,6 +634,7 @@ again until the break ends; without, once.
 - One add-on's music at a time: the latest call wins. `None` stops only this add-on's own.
 - Outside a break it raises `opensing.Problem("Not between songs.")`, as it does for a file it can't play.
 - The helper sends the file to OpenSing on this computer. The same file again (a loop every break) isn't sent again.
+  The music belongs to the break it was asked for in: one that arrives after that break ended (a slow upload) isn't played.
 - From the helper, once it is ready. Under `try`, after `event break_started`, it prints what it would play.
 
 `addons/banana-lounge` plays a random track from a folder each break, or a little loop it makes itself. Since 0.2.7.
@@ -750,8 +751,8 @@ opensing.on("party_started", lambda: ...)        # the host began a new party: c
 opensing.on("song_started", lambda entry: ...)   # a song has begun: {"qid", "song", "title", "artist", "singer", "singer_id"}
 opensing.on("song_ended", lambda entry: ...)     # it is over; entry also has "how": "sung" or "skipped"
 opensing.on("break_started", lambda b: ...)  # a break between songs: a song ended or was skipped (since 0.2.7)
-# b is {"next": the song up next, as song_started's entry, or None; "seconds": left before it starts by itself, or None
-# when the host starts it}. Once per break: more time, or skipping the song up next, is the same break
+# b is {"id": this break's, "next": the song up next, as song_started's entry, or None; "seconds": left before it starts
+# by itself, or None when the host starts it}. Once per break: more time, or skipping the song up next, is the same break
 opensing.on("break_ended", lambda b: ...)    # it is over: {"next": the song starting, or None when a new party began}
 opensing.on("singer_joined", lambda singer: ...) # someone new: {"singer", "singer_id"}; not a phone coming back
 opensing.on("queue_changed", lambda queue: ...)  # added, removed, moved, or gone up to sing: the songs waiting, in order
@@ -765,7 +766,8 @@ Handlers run in the helper's own threads, so start a thread of your own for anyt
 
 A name the host added who later joins from their own phone is a second `singer_joined`, as the party keeps them as
 two. A singer who joins while the helper is off isn't told again later. A helper that starts during a song hears
-`song_started`, and during a break `break_started`.
+`song_started`, and during a break `break_started` with the same id, unless music is playing or the host stopped
+the music in that break. The party's events reach add-ons one at a time, in the order they happened.
 
 ### A card
 

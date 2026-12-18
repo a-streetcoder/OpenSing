@@ -181,13 +181,22 @@ try {
   assert.equal(helper.log.findLast((m) => m.type === 'job').upload, true);
 
   // A newer helper takes over from the old one.
-  const newer = await client({ role: 'helper', key: KEY, busy: null, gpu: 'Test card', maker: 2,
+  const helperHello = { role: 'helper', key: KEY, busy: null, gpu: 'Test card', maker: 2,
     addons: { hello: { title: 'Hello', status: { text: 'Hi' } }, quiz: { title: 'Quiz' } },
     hostButtons: [{ id: 'quiz', label: 'Star' }], host: [{ id: 'quiz', title: 'Announce', note: 'Tell everyone.', fields: [{ name: 'say', label: 'What' }], actions: [{ name: 'go', label: 'Announce', primary: true }] }], makers: [{ id: 'far-away', label: 'Far away' }, { id: 'Bad Id', label: 'x' }, { id: 'asleep', label: 'Asleep', ready: false, why: 'Paste your key first' }],
     now: [{ id: 'quiz', title: 'Rate', labels: ['1', '2', '3'] }],
     request: [{ name: 'extras.note', label: 'A note for the host' }], colours: [{ name: 'Hot pink', c: '#ff4fa3', deep: '#3a0a22', pale: '#ffe6f2' }, { name: 'Bad', c: 'red' }],
     queue: [{ id: 'votes', label: 'Vote' }], songButtons: [{ id: 'quiz', label: 'Peel' }, { id: 'votes', label: 'Like', guests: true }, { id: 'Bad Id', label: 'x' }],
-    guest: [{ id: 'vote', title: 'Cheer', note: 'Cheer for a singer.', fields: [{ name: 'for', label: 'Who' }], actions: [{ name: 'cheer', label: 'Cheer', primary: true, run: 'no' }] }] });
+    guest: [{ id: 'vote', title: 'Cheer', note: 'Cheer for a singer.', fields: [{ name: 'for', label: 'Who' }], actions: [{ name: 'cheer', label: 'Cheer', primary: true, run: 'no' }] }] };
+  const newer = await client(helperHello);
+  // The helper connects again, as after a restart: newer stays the helper, its log going on with what it hears now.
+  const rehello = async () => {
+    const hellos = newer.log.filter((m) => m.name === 'lists_changed' && m.data?.hello).length, again = await client();
+    again.log = newer.log;
+    Object.assign(newer, { ws: again.ws, send: again.send });
+    again.send({ type: 'hello', ...helperHello });
+    await until(() => newer.log.filter((m) => m.name === 'lists_changed' && m.data?.hello).length > hellos, 'the helper is back');
+  };
   await until(() => helper.closed === 4000, 'old helper replaced');
   await until(() => newer.log.some((m) => m.type === 'job' && m.id === A), 'job handed over');
   const heard = (name) => newer.log.filter((m) => m.type === 'event' && m.name === name).map((m) => m.data);
@@ -516,6 +525,10 @@ try {
   // Add-ons are told a break began, with the song up next; no seconds, as the host starts it.
   await until(() => heard('break_started').length, 'a break');
   assert.deepEqual(heard('break_started').map((b) => [b.next.qid, b.next.title, b.seconds]), [[tv.state.current.qid, 'Two!', null]]);
+  // A helper that connects during the break is told of it again, with the same id: no music is on, none was stopped.
+  await rehello();
+  await until(() => heard('break_started').length === 2, 'told again');
+  assert.equal(heard('break_started')[1].id, heard('break_started')[0].id);
   // Turning it on starts the countdown, and the song then starts by itself.
   admin.send({ type: 'set', auto: true });
   await until(() => tv.state.rest?.left > 0 && tv.state.rest.left <= 2, 'countdown');
@@ -523,7 +536,7 @@ try {
   const resting = tv.state.take;
   await until(() => tv.state.playing && !tv.state.rest, 'started after the break');
   assert.equal(tv.state.take, resting);
-  assert.deepEqual([heard('break_started').length, heard('break_ended')], [1, [{ next: heard('song_started').at(-1) }]], 'one break, over as the song starts');
+  assert.deepEqual([new Set(heard('break_started').map((b) => b.id)).size, heard('break_ended')], [1, [{ next: heard('song_started').at(-1) }]], 'one break, over as the song starts');
   assert.ok(newer.log.findIndex((m) => m.name === 'break_ended') < newer.log.findLastIndex((m) => m.name === 'song_started'));
 
   // Requests can need approval or be closed. Each guest sees only their own.
@@ -606,6 +619,9 @@ try {
   await until(() => tv.state.rest?.left > 0 && !tv.state.playing, 'a break after skipping');
   await until(() => heard('break_started').length === breaks + 1, 'add-ons are told');
   assert.ok(heard('break_started').at(-1).seconds > 0 && heard('break_started').at(-1).seconds <= 2, 'with the seconds left');
+  const brk = heard('break_started').at(-1).id;
+  assert.ok(brk > heard('break_started')[0].id, 'a new break, a new id');
+  newer.send({ type: 'breakMusic', addon: 'quiz', break: heard('break_started')[0].id }); // for the last break: a slow upload
   assert.equal(tv.state.music, null, 'music sent before the break isn’t played');
   // +30s adds half a minute, but never makes the break end more than 10 minutes from now.
   admin.send({ type: 'moreTime', take: tv.state.take });
@@ -614,6 +630,7 @@ try {
   await until(() => tv.state.rest?.left > 590, 'up to 10 minutes');
   await sleep(200);
   assert.ok(tv.state.rest.left <= 600);
+  assert.equal(tv.state.music, null, 'music for another break isn’t played');
   // opensing.break_music: the helper puts an add-on's music in, only with the host key from this computer, and the
   // page playing the sound gets it as it gets a song's audio.
   const tune = `${BASE}/api/break-music/quiz`;
@@ -625,9 +642,9 @@ try {
   assert.equal((await fetch(tune, { headers: { ...auth, 'CF-Connecting-IP': '10.0.0.5' } })).status, 403, 'from this computer');
   const got = await fetch(tune, { headers: auth });
   assert.deepEqual([got.headers.get('Content-Type'), await got.text()], ['audio/wav', 'RIFF']);
-  newer.send({ type: 'breakMusic', addon: 'quiz', loop: true });
+  newer.send({ type: 'breakMusic', addon: 'quiz', loop: true, break: brk });
   await until(() => tv.state.music?.addon === 'quiz' && admin.state.music?.loop === true, 'the music reaches the TV and admin');
-  newer.send({ type: 'breakMusic', addon: 'votes' });
+  newer.send({ type: 'breakMusic', addon: 'votes', break: brk });
   await until(() => tv.state.music?.addon === 'votes' && tv.state.music.loop === false, 'the latest add-on wins');
   newer.send({ type: 'breakMusic', addon: 'quiz', stop: true }); // not quiz's to stop now
   tv.send({ type: 'musicEnded', stamp: -1 });
@@ -635,12 +652,24 @@ try {
   assert.equal(tv.state.music?.addon, 'votes');
   tv.send({ type: 'musicEnded', stamp: tv.state.music.stamp }); // played to its end
   await until(() => tv.state.music === null, 'over');
-  newer.send({ type: 'breakMusic', addon: 'votes' });
+  newer.send({ type: 'breakMusic', addon: 'votes', break: brk });
   await until(() => tv.state.music, 'again');
   admin.send({ type: 'stopMusic' });
   await until(() => tv.state.music === null, 'the host stops it');
-  newer.send({ type: 'breakMusic', addon: 'quiz' });
+  newer.send({ type: 'breakMusic', addon: 'quiz', break: brk });
   await until(() => tv.state.music, 'and again');
+  // A helper that connects again isn't told of the break while music plays, nor once the host has stopped it in it.
+  await rehello();
+  await sleep(300);
+  assert.equal(heard('break_started').length, breaks + 1, 'not while music plays');
+  assert.equal(tv.state.music?.addon, 'quiz', 'which plays on');
+  admin.send({ type: 'stopMusic' });
+  await until(() => tv.state.music === null, 'stopped');
+  await rehello();
+  await sleep(300);
+  assert.equal(heard('break_started').length, breaks + 1, 'nor after the host stopped it');
+  newer.send({ type: 'breakMusic', addon: 'quiz', break: brk });
+  await until(() => tv.state.music, 'an add-on may still play some');
   admin.send({ type: 'set', auto: false });
   await until(() => tv.state.rest?.left === null, 'the countdown stops');
   await sleep(2500);

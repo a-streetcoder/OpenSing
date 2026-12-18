@@ -90,7 +90,8 @@ loading = threading.RLock()  # held while the add-ons load, so an event sent the
 busy, held = 0, []  # how deep the loading thread is in load(), and the events add-ons sent from it meanwhile
 where = (None, None)  # opensing.server and opensing.auth, once ready(): each add-on loaded after has them at once
 outbox = None  # the helper sets this: a function that sends the party a message, for opensing.label
-between = False  # a break between songs is on, as the party last said (break_started, break_ended): for break_music
+between = None  # the id of the break between songs that is on, as the party last said (break_started, break_ended): for
+                # break_music, which names it so the party can tell music that comes after that break has ended
 MUSIC = {".mp3": "mp3", ".m4a": "m4a", ".ogg": "ogg", ".wav": "wav", ".flac": "flac"}  # what break_music plays
 MUSIC_MOST = 50 * 1024 * 1024  # bytes, as the server takes them (src/index.js MAX_MUSIC)
 kept = {}  # for each add-on being built, by name: its recent log lines and how long each part last took. Kept when it
@@ -534,7 +535,8 @@ class Addon:
         From the helper, once it is ready."""
         if file is None:
             return outbox and outbox({"type": "breakMusic", "addon": self.name, "stop": True})
-        if not between:
+        brk = between  # this break: an upload that ends after it is ignored
+        if brk is None:
             raise Problem("Not between songs.")
         path = self.folder / file  # a whole path stays as it is
         if path.suffix.lower() not in MUSIC:
@@ -553,7 +555,7 @@ class Addon:
             r.raise_for_status()
             self._music = digest
         if outbox:
-            outbox({"type": "breakMusic", "addon": self.name, "loop": bool(loop)})
+            outbox({"type": "breakMusic", "addon": self.name, "loop": bool(loop), "break": brk})
 
     def now_buttons_on(self, on):
         """Shows or hides this add-on's now_buttons on the guests' phones, for a host's off switch."""
@@ -675,10 +677,11 @@ class Addon:
         song_started(entry): a song has begun to play. entry is {"qid", "song", "title", "artist", "singer",
         "singer_id"}; singer_id is the singer's guest id, the same as guest["id"] when that guest presses something.
         song_ended(entry): it is over; entry also has "how": "sung" or "skipped".
-        break_started(break): a break between songs began: a song ended or was skipped. break is {"next": the song up
-        next, as song_started's entry, or None, "seconds": left before it starts by itself, or None when the host starts
-        it}. Once per break: more time, or skipping the song up next, is the same break. Sent again to a helper that
-        starts during one. opensing.break_music plays music in it.
+        break_started(break): a break between songs began: a song ended or was skipped. break is {"id": this break's,
+        "next": the song up next, as song_started's entry, or None, "seconds": left before it starts by itself, or None
+        when the host starts it}. Once per break: more time, or skipping the song up next, is the same break. Sent again,
+        with the same id, to a helper that starts during one, unless music is playing or the host stopped it in that
+        break. opensing.break_music plays music in it.
         break_ended(break): the break is over: {"next": the song starting, or None when the host began a new party}.
         singer_joined(singer): someone new is at the party: {"singer", "singer_id"}. A guest joining from their phone,
         or a name the host or a guest added a song for. Not sent when a phone comes back.
@@ -1278,7 +1281,7 @@ def hold_back(a, event, args):
 def emit(event, *args):
     global between
     if event in ("break_started", "break_ended"):
-        between = event == "break_started"
+        between = (args[0] or {}).get("id") if event == "break_started" else None
     with loading:  # not while the add-ons are loading again; the handlers run after, so a slow one holds nothing up
         if busy:  # sent from an add-on's setup: kept until every add-on has loaded (loading_all)
             held.append((event, copy.deepcopy(args)))
@@ -1800,10 +1803,10 @@ def try_out(folder, what=None, arg=None, again=False, out=None):
             songs = int(more["songs"]) if str(more.get("songs", "")).isdigit() else 2
             data = [{**entry, "qid": n, "singer": more.get("singer", entry["singer"])} for n in range(1, songs + 1)]
         elif words[0] in ("break_started", "break_ended"):  # seconds=30 left in the countdown
-            between = words[0] == "break_started"
+            between = 1 if words[0] == "break_started" else None
             data = {"next": {**entry, "singer_id": "g-" + str(more.get("singer", entry["singer"])).lower(), "singer": more.get("singer", entry["singer"])}}
             if between:
-                data["seconds"] = int(more["seconds"]) if str(more.get("seconds", "")).isdigit() else 60
+                data = {"id": 1, **data, "seconds": int(more["seconds"]) if str(more.get("seconds", "")).isdigit() else 60}
         else:
             data = {**entry, "singer_id": "g-" + str(more.get("singer", entry["singer"])).lower(), **({"how": "sung"} if words[0] == "song_ended" else {}), **more}
         for function in addon._handlers[words[0]]:
@@ -2685,7 +2688,7 @@ def check():
             "    o.on('break_started', lambda b: (heard.append(b), o.break_music('tune.wav', loop=True)))\n"
             "    o.on('break_ended', heard.append)\n")
         assert try_out(tmp / "addons" / "lounge", "event", ["break_started", "seconds=30"])[0][:2] == [
-            "break_music('tune.wav', loop=True)", 'break_started was sent to it: {"next": {"qid": 1, "song": "AAAAAAAAAAA", "title": "A Song", "artist": "An Artist", "singer": "Ann", "singer_id": "g-ann"}, "seconds": 30}']
+            "break_music('tune.wav', loop=True)", 'break_started was sent to it: {"id": 1, "next": {"qid": 1, "song": "AAAAAAAAAAA", "title": "A Song", "artist": "An Artist", "singer": "Ann", "singer_id": "g-ann"}, "seconds": 30}']
         lounge, puts, sent = loaded["lounge"], [], []
         lounge._ready, outbox = True, sent.append
         heard = sys.modules["opensing_addon_lounge"].heard
@@ -2699,12 +2702,12 @@ def check():
                 raise AssertionError("played outside a break")
             except Problem as e:
                 assert str(e) == "Not between songs."
-            emit("break_started", {"next": None, "seconds": None})
+            emit("break_started", {"id": 4, "next": None, "seconds": None})
             emit("break_ended", {"next": None})
-            emit("break_started", {"next": None, "seconds": 5})  # the next break: the same file isn't sent again
-            assert heard == [{"next": None}, {"next": None, "seconds": None}, {"next": None}, {"next": None, "seconds": 5}]
+            emit("break_started", {"id": 9, "next": None, "seconds": 5})  # the next break: the same file isn't sent again
+            assert heard == [{"next": None}, {"id": 4, "next": None, "seconds": None}, {"next": None}, {"id": 9, "next": None, "seconds": 5}]
             assert puts == [("http://s/api/break-music/lounge?type=wav", b"RIFF one")]
-            assert sent == [{"type": "breakMusic", "addon": "lounge", "loop": True}] * 2
+            assert sent == [{"type": "breakMusic", "addon": "lounge", "loop": True, "break": 4}, {"type": "breakMusic", "addon": "lounge", "loop": True, "break": 9}], sent
             (tmp / "addons" / "lounge" / "tune.wav").write_bytes(b"RIFF two")
             lounge.break_music(str(tmp / "addons" / "lounge" / "tune.wav"))  # a whole path, and a changed file is sent
             assert puts[-1] == ("http://s/api/break-music/lounge?type=wav", b"RIFF two") and sent[-1]["loop"] is False
@@ -2718,7 +2721,7 @@ def check():
                     assert str(e).startswith(said), e
             assert len(puts) == 2
         finally:
-            TRY, between = was_trying, False
+            TRY, between = was_trying, None
             if real:
                 sys.modules["requests"] = real
             else:
