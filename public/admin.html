@@ -225,6 +225,7 @@
   li small.bad { color: var(--warn); }
   li .acts { display: flex; flex-wrap: wrap; justify-content: end; gap: 6px; }
   li .acts button { min-height: 36px; padding: 4px 10px; font-size: .88rem; }
+  li .acts select { min-height: 36px; padding: 4px 6px; background: var(--pale); color: #000; border: 3px solid #000; font: inherit; font-size: .88rem; font-weight: 700; }
   /* A saved song's card: the lesser things to do with it are small icons in its top right corner, like the lights in the
      top bar, each with its name as a tooltip; deleting is the red one. Add sits under them, at the bottom right. */
   li.song { align-items: stretch; flex-wrap: nowrap; }
@@ -552,6 +553,7 @@
           <span>between songs</span>
         </div>
         <p id="upNext" class="note"></p>
+        <p id="fxNow" class="note" hidden></p>
         <p id="musicNow" class="note" hidden><span id="musicFrom"></span><button type="button" id="musicStop" class="mini">Stop the music</button></p>
       </div>
       <div id="mix">
@@ -914,7 +916,7 @@ function fill(id, items, row, empty) {
   const label = here && here.getAttribute('aria-label'), qid = here && here.dataset.qid;
   $(id).replaceChildren(...(items.length ? items.map(row) : empty ? [el('li', empty, 'note')] : []));
   if (qid) $(id).querySelector(`li[data-qid="${qid}"]`)?.focus(); // a card moved with the keyboard
-  else if (label) [...$(id).querySelectorAll('button')].find((b) => b.getAttribute('aria-label') === label && !b.disabled)?.focus();
+  else if (label) [...$(id).querySelectorAll('button, select')].find((b) => b.getAttribute('aria-label') === label && !b.disabled)?.focus();
 }
 
 function line({ name, colour, title, detail, bad, acts, note }) {
@@ -1016,14 +1018,27 @@ function showHostCards() {
 // What the guest filled in for the fields add-ons added to a request, after the row's own line.
 const withNotes = (q, text) => [text, ...(q.labels ?? []), ...(q.notes ?? []).map((n) => `${n.label}: ${n.text}`)].filter(Boolean).join(' · ');
 
+// An add-on's effect on one song (opensing.song_effect): its label, the choice, and how it's getting on.
+const fxLabel = (fx) => `${(state.effects ?? []).find((e) => e.id === fx.addon)?.label ?? fx.addon} ${fx.choice}`;
+const fxText = (fx) => fx && `${fxLabel(fx)}: ${{ making: 'getting ready', ready: 'ready' }[fx.state] ?? `failed${fx.error ? ` (${fx.error})` : ''}`}`;
+// A list on each song waiting for each add-on's effect: Off, or one of its choices. One effect per song: a choice replaces any other.
+function fxPick(e, q, about) {
+  const pick = document.createElement('select');
+  pick.append(new Option(`${e.label}: Off`, ''), ...e.choices.map((c) => new Option(`${e.label} ${c}`, c)));
+  pick.value = q.fx?.addon === e.id ? q.fx.choice : '';
+  pick.setAttribute('aria-label', `${e.label}: ${about}`);
+  pick.onchange = () => send({ type: 'fx', qid: q.qid, addon: e.id, choice: pick.value || null });
+  return pick;
+}
+
 function queueRow(q, n, list) {
   const about = `${q.singer}, ${q.title}`;
   const top = button('Top', () => send({ type: 'move', qid: q.qid, to: 0 }), `Move to the top: ${about}`);
   top.disabled = n === 0;
   const li = line({
-    name: q.singer, colour: q.colour, title: full(q), detail: withNotes(q, [status(q), q.moved].filter(Boolean).join(' · ')), bad: q.job?.stage === 'failed', // moved: which add-on moved it
-    // then a button from each add-on that has one for the host, and the host's own
-    acts: [...fixes(q), ...(state.hostButtons ?? []).map((b) => button(b.label, () => send({ type: 'hostPress', addon: b.id, qid: q.qid }), `${b.label}: ${about}`)),
+    name: q.singer, colour: q.colour, title: full(q), detail: withNotes(q, [status(q), q.moved, fxText(q.fx)].filter(Boolean).join(' · ')), bad: q.job?.stage === 'failed', // moved: which add-on moved it
+    // then each add-on's effect and button for the host, and the host's own
+    acts: [...fixes(q), ...(state.effects ?? []).map((e) => fxPick(e, q, about)), ...(state.hostButtons ?? []).map((b) => button(b.label, () => send({ type: 'hostPress', addon: b.id, qid: q.qid }), `${b.label}: ${about}`)),
       top, button('Remove', () => send({ type: 'remove', qid: q.qid }), `Remove: ${about}`)],
   });
   li.dataset.qid = q.qid;
@@ -2066,6 +2081,9 @@ function show() {
   // An add-on's music between songs (opensing.break_music): which add-on, and a stop.
   $('musicNow').hidden = !state.music;
   $('musicFrom').textContent = state.music ? `Music between songs from ${state.machine?.addons?.[state.music.addon]?.title ?? state.music.addon}` : '';
+  // The add-on's effect the host chose for the song up: it plays with it, or as it is if it wasn't ready in time.
+  $('fxNow').hidden = !cur?.fx && !cur?.missed;
+  $('fxNow').textContent = cur?.fx ? `With ${fxLabel(cur.fx)}` : cur?.missed ? `${fxLabel(cur.missed)} ${cur.missed.failed ? 'failed' : 'wasn’t ready in time'}, so it plays as it is` : '';
   showTime();
   // Known once the song has loaded on the TV.
   const curSong = cur && saved.songs.find((s) => s.id === cur.song);

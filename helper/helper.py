@@ -212,6 +212,59 @@ def run_job(job, progress):
         shutil.rmtree(folder, ignore_errors=True)
 
 
+TRACKS = ("backing", "lead", "bvox", "lead1", "lead2")  # a song's tracks, the first two in every song
+
+
+def render_effect(m):
+    """Runs in a thread. An add-on's effect on one song in the queue (opensing.song_effect), as the party asked: the
+    song's tracks fetched and decoded to WAV, changed by the add-on and checked as the tracks step's are
+    (make.edit_tracks), encoded as making does, and put beside the song under m["key"] (its add-on, version and
+    choice), "done" last. One made before is used again. Returns the answer for the party: ok, or why not."""
+    song, addon, choice = str(m.get("song")), str(m.get("addon")), str(m.get("choice"))
+    answer = {"type": "fxDone", "qid": m.get("qid"), "addon": addon, "choice": choice, "key": m.get("key")}
+    folder = make.WORK / f"effect-{m.get('qid')}"
+    try:
+        render = addons.song_effect(addon)
+        if not render:
+            raise make.SongError("That add-on isn't on")
+        if not make.VIDEO_ID.fullmatch(song) or not isinstance(m.get("key"), str):
+            raise make.SongError("That isn't a valid song ID")
+        at = f"{SERVER}/api/fx/{song}/{m['key']}"
+        r = requests.get(f"{at}/done", headers=AUTH, timeout=30)
+        if r.ok:
+            return {**answer, "ok": True}
+        if r.status_code != 404:
+            r.raise_for_status()
+        shutil.rmtree(folder, ignore_errors=True)
+        (folder / "copies").mkdir(parents=True)
+        tracks = {}
+        for name in TRACKS:
+            try:
+                get(song, f"{name}.m4a", folder / f"{name}.m4a")
+            except requests.HTTPError as e:
+                if name in TRACKS[:2] or not missing(e):
+                    raise make.SongError("Its tracks couldn't be fetched") from None
+                continue
+            tracks[name] = folder / f"{name}.wav"
+            make.ffmpeg("-i", folder / f"{name}.m4a", "-c:a", "pcm_f32le", tracks[name])
+        details = {"id": song, "title": str(m.get("title") or ""), "artist": str(m.get("artist") or "")}
+        edited, _ = make.edit_tracks(lambda t, s, progress: render(t, choice, s, progress), tracks, details, lambda step: None, folder / "copies")
+        for name, path in edited.items():
+            make.encode(path, folder / f"{name}-fx.m4a")
+        for name in edited:
+            with open(folder / f"{name}-fx.m4a", "rb") as f:
+                requests.put(f"{at}/{name}.m4a", data=f, timeout=120, headers=AUTH).raise_for_status()
+        requests.put(f"{at}/done", data=b"done", timeout=30, headers=AUTH).raise_for_status()
+        return {**answer, "ok": True}
+    except make.SongError as e:  # the add-on's own words, or why its tracks were refused
+        return {**answer, "ok": False, "error": str(e)[:120]}
+    except Exception as e:
+        logging.warning("%s's effect on %s failed: %s", addon, song, e)
+        return {**answer, "ok": False, "error": "It didn't work. The helper window has the details"}
+    finally:
+        shutil.rmtree(folder, ignore_errors=True)
+
+
 def karaoke_video(folder, progress, original, title, artist):
     """A karaoke video the host already has: the words are in its picture. Its sound is saved as the backing track
     and its picture, without sound, for the TV to show in time with it."""
@@ -418,6 +471,17 @@ class Helper:
             except Exception as e:
                 logging.warning("Couldn't keep %s: %s", song, e)
 
+    async def effects(self):
+        """Add-ons' effects on songs in the queue (opensing.song_effect), one at a time on a thread of their own, so
+        the songs being made never wait for them. Only the latest the party asked for each song is kept. An answer
+        that can't be sent is dropped: the party asks again when the helper is back."""
+        while True:
+            await self.effect_asked.wait()
+            self.effect_asked.clear()
+            while self.effects_wanted:
+                m = self.effects_wanted.pop(next(iter(self.effects_wanted)))
+                await self.send(await asyncio.to_thread(render_effect, m))
+
     async def recheck(self):
         """Once each time the helper starts. A new song waits for one recheck at most, because they take turns."""
         try:
@@ -469,6 +533,8 @@ class Helper:
         addons.outbox = outbox
         self.keeps = asyncio.Queue()
         self.spawn(self.keeper())
+        self.effects_wanted, self.effect_asked = {}, asyncio.Event()  # by qid
+        self.spawn(self.effects())
         url = SERVER.replace("http", "ws", 1) + "/api/party"
         wait = 1
         while True:
@@ -528,6 +594,9 @@ class Helper:
                             # A job that arrives while a result is being sent means the server has that result.
                             self.unsent, self.step, self.busy = None, None, m["id"]
                             self.spawn(self.job(m))
+                        elif m["type"] == "fx":  # an add-on's effect on a song in the queue, the host's latest choice for it
+                            self.effects_wanted[m.get("qid")] = m
+                            self.effect_asked.set()
                         elif m["type"] == "reload":  # the app changed an add-on
                             if not self.busy:
                                 # A fresh helper (start.mjs starts it again) loads the add-ons as they are now, and

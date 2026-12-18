@@ -77,7 +77,7 @@ step is one fixed method today.
 |---|---|---|---|
 | Voice effects | Reverb, Echo, Retro, Bass, Treble | An **effect**: one more slider on every microphone | Built |
 | Effects on the whole mix | The shared reverb and echo | A **whole-mix effect** on all the voices together: a limiter, a reverb for everyone | Built in 0.2.6 |
-| Effects on one song | Nothing | An **effect on one song's audio**, not only on the whole mix. From outside pull requests | 3 |
+| Effects on one song | Nothing | An **effect on one song's audio**, not only on the whole mix: the host chooses it on a song in the queue, such as its key. From outside pull requests | Built in 0.2.7 |
 | Effect presets | Six built-in | A **preset**, from code; as a pack with no code | Built; packs built in 0.2.6 |
 | Sound cards | The first four inputs, the first two outputs | A card's **layout**: which inputs are microphones, where the voices go. Then a **driver**, for cards the sound library can't open | Layout built; as a pack and the driver built in 0.2.6 |
 | Where the song plays | This computer, a TV | An **output**: other speakers, other rooms | 3 |

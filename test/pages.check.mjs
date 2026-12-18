@@ -114,7 +114,7 @@ try {
   await new Promise((r) => { helper.onopen = r; });
   const helperHello = { type: 'hello', role: 'helper', key: KEY, busy: null, search: 'on',
     request: [{ name: 'extras.note', label: 'A note for the host', placeholder: 'Anything to say?' }], colours: [{ name: 'Hot pink', c: '#ff4fa3', deep: '#3a0a22', pale: '#ffe6f2' }],
-    queue: [{ id: 'hello', label: 'Vote' }], browse: [{ id: 'hello', title: 'Hello' }], hostButtons: [{ id: 'hello', label: 'Star' }], songButtons: [{ id: 'hello', label: 'Peel', guests: true }], gates: ['hello'],
+    queue: [{ id: 'hello', label: 'Vote' }], browse: [{ id: 'hello', title: 'Hello' }], hostButtons: [{ id: 'hello', label: 'Star' }], effects: [{ id: 'hello', label: 'Key', version: '1.0.0', choices: ['-1', '+1', '+2'] }], songButtons: [{ id: 'hello', label: 'Peel', guests: true }], gates: ['hello'],
     host: [{ id: 'hello', title: 'Announce', note: 'Tell everyone something.', fields: [{ name: 'say', label: 'What to say' }], actions: [{ name: 'go', label: 'Announce', primary: true }] },
       ...['two', 'three', 'four'].map((id) => ({ id, title: `Card ${id}`, note: 'Another add-on’s card, to crowd the page.', fields: [{ name: 'a', label: 'A' }], actions: [{ name: 'on', label: 'Switch on', primary: true, ...(id === 'two' && { switch: 'on' }) }, { name: 'off', label: 'Switch off', ...(id === 'two' && { switch: 'off' }) }] }))],
     guest: [{ id: 'vote', title: 'Cheer', note: 'Cheer for whoever is singing.', fields: [{ name: 'for', label: 'Who for', placeholder: 'A name' }], actions: [{ name: 'cheer', label: 'Cheer', primary: true }] },
@@ -138,6 +138,14 @@ try {
     // Its request gate lets everything in, but sends a request with a note to the host.
     if (m.type === 'gate') ws.send(JSON.stringify({ type: 'gated', rid: m.rid, ...(m.request.notes['extras.note'] ? { answer: 'host', note: 'hello asked for your OK' } : { answer: 'in' }) }));
     if (m.type === 'job') ws.send(JSON.stringify({ type: 'progress', id: m.id, step: 'Removing the lead vocal' }));
+    // An effect on one song, rendered: here the song's own tracks, put beside it as a render.
+    if (m.type === 'fx') (async () => {
+      for (const name of ['backing.m4a', 'lead.m4a', 'bvox.m4a', 'lead1.m4a', 'lead2.m4a']) {
+        const r = await fetch(`${BASE}/api/files/${m.song}/${name}`, { headers: { Authorization: `Bearer ${KEY}` } });
+        if (r.ok) await fetch(`${BASE}/api/fx/${m.song}/${m.key}/${name}`, { method: 'PUT', body: await r.arrayBuffer(), headers: { Authorization: `Bearer ${KEY}` } });
+      }
+      ws.send(JSON.stringify({ type: 'fxDone', qid: m.qid, addon: m.addon, choice: m.choice, key: m.key, ok: true }));
+    })();
     if (m.type === 'search') ws.send(JSON.stringify({ type: 'results', rid: m.rid, items: [...(m.q === 'respect' ? [respect] : []), { id: 'aaaaaaaaaaa', title: 'A New Song With Quite A Long Name', artist: 'Somebody', duration: 201 }, { id: 'bbbbbbbbbbb', title: 'Another', artist: 'Singer', duration: 99 }] }));
   };
   helper.onmessage = answers(helper);
@@ -527,6 +535,13 @@ try {
   assert.ok(left.left > 0 && left.left < 80 && left.short > 10 && left.long > 10 && left.bottom > 0, `OpenSing at the top left: ${JSON.stringify(left)}`);
   console.log('logo and text:', JSON.stringify(left));
   await admin.shot('admin-break');
+  // An add-on's effect on one song: a list on each song waiting. Chosen, it is got ready while the song waits, and the
+  // song plays from its render, as admin's line for the song up says.
+  const nonnaRow = `[...document.querySelectorAll('#queue li')].find((li) => li.textContent.includes('Nonna'))`;
+  assert.deepEqual(await admin.js(`[...${nonnaRow}.querySelectorAll('select option')].map((o) => o.textContent)`), ['Key: Off', 'Key -1', 'Key +1', 'Key +2']);
+  await admin.js(`(() => { const s = ${nonnaRow}.querySelector('select'); s.value = '+2'; s.dispatchEvent(new Event('change')); })()`);
+  await admin.until(`${nonnaRow}.textContent.includes('Key +2: ready') && ${nonnaRow}.querySelector('select').value === '+2'`);
+  await admin.shot('admin-song-effect');
   // Skipping someone who isn't there gives the next singer a full break.
   await admin.click(`document.getElementById('next')`);
   await tv.until(`document.getElementById('now').textContent === 'Nonna'`);
@@ -554,6 +569,8 @@ try {
   assert.equal(await tv.js(`document.getElementById('warm').hidden`), true);
   await admin.until(`document.getElementById('phase').textContent === 'Playing'`, 20000);
   assert.equal(await admin.js(`document.getElementById('musicNow').hidden`), true);
+  assert.equal(await admin.text('fxNow'), 'With Key +2');
+  assert.ok(await admin.js(`performance.getEntriesByType('resource').some((e) => e.name.includes('/api/fx/') && e.name.endsWith('/hello/1~2e0~2e0/~2b2/backing.m4a'))`), 'the sound is the render’s');
 
   // Each duet singer has a volume. Compare the real volume with the line being sung.
   await admin.until(`!document.getElementById('duet').hidden && document.getElementById('solo').hidden`);
