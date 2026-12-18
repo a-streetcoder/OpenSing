@@ -1866,7 +1866,7 @@ def faults_in_song(ready, folder):
     if "stats" in ready and not isinstance(ready["stats"], dict):
         faults.append("\"stats\" must be a dict")
     names = ready.get("files") if isinstance(ready.get("files"), list) else []
-    allowed = ("backing.m4a", "lead.m4a", "bvox.m4a", "lyrics.json", "video.mp4", "graphics.cdg")
+    allowed = ("backing.m4a", "lead.m4a", "bvox.m4a", "lead1.m4a", "lead2.m4a", "lyrics.json", "video.mp4", "graphics.cdg")
     faults += [f"\"files\" has {name!r}, which isn't one of {', '.join(allowed)}" for name in names if name not in allowed]
     faults += [f"\"files\" must have {name}: every song has it" for name in ("backing.m4a", "lead.m4a", "lyrics.json") if name not in names]
     faults += [f"{name} is in \"files\" but wasn't written into the folder" for name in names if not (folder / name).is_file()]
@@ -3578,6 +3578,112 @@ def check():
         tuner = Path(__file__).resolve().parent.parent / "addons" / "banana-tune"
         lines, ok = try_out(tuner, "effect")
         assert ok and [(e["id"], e["song"]) for e in effects()] == [("fx-banana-tune", True)], lines
+        # banana-crate: a store in a folder of song folders (docs/addons.md, A song folder). Found, and browsed a page at
+        # a time sorted by title; fetched as listed, with only a song's keys; a song folder that isn't an id, half written
+        # (.part), not whole, too big or a link is left out; Put in crate replaces the song there before.
+        crater, box, outside = Path(__file__).resolve().parent.parent / "addons" / "banana-crate", tmp / "crate", tmp / "outside"
+        box.mkdir()
+        outside.mkdir()
+        whole = ("backing.m4a", "lead.m4a", "lyrics.json")
+
+        def crated(sid, title, artist="Ann", files=whole, at=box, **more):
+            (at / sid).mkdir()
+            for f in files:
+                (at / sid / f).write_text('{"lines": []}' if f == "lyrics.json" else sid)
+            (at / sid / "song.json").write_text(json.dumps({"format": 1, "title": title, "artist": artist, "duration": 3, "lyrics": "aligned",
+                                                            "stats": {"from": "crate"}, "files": list(files), **more}))
+
+        def link(to, at):  # a symlink; a junction for a folder where Windows doesn't allow this user symlinks
+            try:
+                os.symlink(to, at, target_is_directory=to.is_dir())
+            except OSError:
+                if not (to.is_dir() and os.name == "nt"):
+                    return False
+                import _winapi
+                _winapi.CreateJunction(str(to), str(at))
+            return True
+        for n in range(55):
+            crated(f"crate{n:06d}", f"Song {n:02d}")
+        crated("bBanana0001", "banana split", "Bob", files=(*whole, "video.mp4"))
+        crated("aApple00001", "Apple Pie", "BANANAS")
+        crated("short", "Short")
+        crated("cPart000001.part", "Half")
+        crated("zStale00001.old", "Old")
+        crated("dMissing001", "Missing", files=(*whole, "bvox.m4a"))
+        (box / "dMissing001" / "bvox.m4a").unlink()
+        crated("eEvil000001", "Evil", files=(*whole, "../song.json"))
+        crated("fBig0000001", "Big", stats={"x": "y" * 70_000})
+        crated("gFormat0001", "Format", format=2)
+        crated("hLink000001", "Linked", at=outside)
+        assert link(outside / "hLink000001", box / "hLink000001")
+        crated("iFileLink01", "File link")
+        (outside / "lead.m4a").write_text("not the crate's")
+        (box / "iFileLink01" / "lead.m4a").unlink()
+        filed = link(outside / "lead.m4a", box / "iFileLink01" / "lead.m4a")  # left out either way: a link, or no lead.m4a
+        assert try_out(crater, "save", json.dumps({"folder": str(box)}))[0][0] == "Saved. 57 songs in the crate."
+        assert not (box / "cPart000001.part").exists() and not (box / "zStale00001.old").exists(), "halves left by a put that stopped"
+        first, more, _ = browse("banana-crate", 0)
+        assert more and [s["id"] for s in first] == ["aApple00001", "bBanana0001"] + [f"crate{n:06d}" for n in range(48)], [s["id"] for s in first]
+        assert first[1] == {"id": "bBanana0001", "title": "banana split", "artist": "Bob", "duration": 3, "kind": "video"} and first[0]["kind"] == "audio"
+        assert browse("banana-crate", 1)[:2] == ([{"id": f"crate{n:06d}", "title": f"Song {n:02d}", "artist": "Ann", "duration": 3, "kind": "audio"}
+                                                  for n in range(48, 55)], False)
+        assert [s["id"] for s in find("BANANA")] == ["aApple00001", "bBanana0001"] and len(find("song")) == 50, "title or artist, any case"
+        assert try_out(crater, "find", "banana")[1] and try_out(crater, "browse", "1")[1]
+        lines, ok = try_out(crater, "fetch", "bBanana0001")
+        assert ok and "It wrote: backing.m4a" in "\n".join(lines), lines
+        (tmp / "fetched").mkdir()
+        got = loaded["banana-crate"]._store["fetch"]("bBanana0001", tmp / "fetched", lambda step: None)
+        assert got == {"title": "banana split", "artist": "Bob", "duration": 3, "lyrics": "aligned", "stats": {"from": "crate"}, "files": [*whole, "video.mp4"]}, got
+        assert (tmp / "fetched" / "video.mp4").read_text() == "bBanana0001" and faults_in_song(got, tmp / "fetched") == []
+        for gone in ("hLink000001", "iFileLink01", "eEvil000001", "short", "zzzzzzzzzzz"):
+            assert loaded["banana-crate"]._store["fetch"](gone, tmp / "fetched", lambda step: None) is None, gone
+        assert filed or os.name == "nt", "a file link is tried where links can be made"
+        # Put in crate, with OpenSing pretended: the song there before is replaced whole (its video goes), nothing half
+        # written is left, a song missing a file every song has isn't put, and nothing is put without a folder.
+        served = {"backing.m4a": b"new back", "lead.m4a": b"new lead", "lyrics.json": b'{"lines": []}'}
+
+        class Reply:
+            def __init__(self, body):
+                self.status_code, self.body = (404, b"") if body is None else (200, body)
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *a):
+                pass
+
+            def raise_for_status(self):
+                pass
+
+            def json(self):
+                return json.loads(self.body)
+
+            def iter_content(self, size):
+                yield self.body
+        listing = json.dumps([{"id": "bBanana0001", "title": "Banana Split (ripe)", "artist": "Bob", "duration": 4, "lyrics": "check"}]).encode()
+        answer = lambda url, **k: Reply(listing if url.endswith("/api/songs") else served.get(url.rsplit("/", 1)[1]))
+        real, sys.modules["requests"] = sys.modules.get("requests"), types.SimpleNamespace(get=answer)
+        crate_one = loaded["banana-crate"]
+        crate_one.server, crate_one.auth = "http://s", {}
+        banana = {"id": "bBanana0001", "title": "banana split", "artist": "Bob"}
+        try:
+            assert song_run("banana-crate", banana, None) == (True, "Put in the crate.")
+            assert sorted(p.name for p in (box / "bBanana0001").iterdir()) == ["backing.m4a", "lead.m4a", "lyrics.json", "song.json"]
+            assert json.loads((box / "bBanana0001" / "song.json").read_text(encoding="utf-8")) == {
+                "format": 1, "title": "Banana Split (ripe)", "artist": "Bob", "duration": 4, "lyrics": "check", "stats": {}, "files": list(whole)}
+            assert not [p for p in box.iterdir() if p.suffix in (".part", ".old")] and find("ripe")[0]["kind"] == "audio"
+            del served["lyrics.json"]
+            assert song_run("banana-crate", banana, None) == (False, "Its lyrics.json is missing, so it can't go in the crate.")
+            assert not (box / "bBanana0001.part").exists() and (box / "bBanana0001" / "lyrics.json").is_file(), "the song there before stays"
+            assert song_run("banana-crate", banana, {"name": "Ann", "id": "g1"})[0] is False, "the host's button alone"
+            crate_one.settings.set("folder", "")
+            assert song_run("banana-crate", banana, None) == (False, "Pick a folder for the crate first, on its card.")
+            assert report()["banana-crate"]["status"]["text"] == "Pick a folder for the crate."
+        finally:
+            if real:
+                sys.modules["requests"] = real
+            else:
+                del sys.modules["requests"]
         TRY, VERSION = was_trying, this
         # Moving songs in the queue: the call reaches the party with the add-on's name, the song, the place and ask;
         # what the party refuses is a Problem in the add-on's words, and the line it answers goes in the add-on's log.

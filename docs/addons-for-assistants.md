@@ -167,6 +167,8 @@ def browse(page):                     # optional; page 0, 1, ... -> {"items": so
 
 `fetch` returns `{"title", "artist", "duration", "lyrics", "stats", "files"}`. `files` is the list of names it wrote.
 `progress("a few words")` shows on screen. Return `None` for a song you don't have: OpenSing then makes it itself.
+OpenSing checks the answer as `try` does: a name in `files` outside the table below, or one not written, fails the
+song with "A store's copy of it couldn't be used" (the log has why). Keys other than those and `made_at` are dropped.
 
 About `find`:
 
@@ -752,6 +754,7 @@ If your own ids are different, derive one: for example the first 11 characters o
 | `lead.m4a` | The lead singer alone, same length; a silent track if there is none | Always |
 | `lyrics.json` | The words and their timing | Always |
 | `bvox.m4a` | Backing vocals alone | Optional |
+| `lead1.m4a`, `lead2.m4a` | The two singers apart, for lines they sing together | Optional, duets |
 | `video.mp4` | A karaoke video's picture (H.264, no sound) | Karaoke videos |
 | `graphics.cdg` | A karaoke disc's pictures (CD+G) | Karaoke discs |
 
@@ -773,6 +776,16 @@ any small dict that is kept with the song for the record; the original can't be 
 **The usual store keeps OpenSing's own files unchanged**: copy them out when a song is made, copy them back in
 `fetch`. Then nothing needs converting, and you also keep each song's title, artist, duration and `lyrics` word (a
 small JSON file of your own next to the song's files is the simple way).
+
+## A song folder (finished songs on disk, readable by any store)
+
+A crate is a folder of song folders, each named by the song's id, holding its files under the names above and
+`song.json`: `{"format": 1, "title", "artist", "duration", "lyrics", "stats", "files"}` (what `fetch` returns, plus
+`format`). Readers skip a folder whose name isn't an id, whose `song.json` is missing, invalid or over 64 KB, or
+whose `files` has a name outside the table or a file that isn't there; a name from `song.json` becomes a path only
+after that check. In a shared folder, also skip links, anything whose real path is outside the crate, and files over
+2 GB. Writers write `<id>.part`, rename an existing `<id>` to `<id>.old`, rename `.part` to `<id>`, then delete
+`.old`; stale `.part`/`.old` folders can be deleted. `addons/banana-crate` reads and writes this format.
 
 ## OpenSing on this computer (after `"ready"`)
 
@@ -859,7 +872,7 @@ the newest as fit in its share of about 12,000 characters, split among the add-o
 `examples/addons/hello` is the one to read first (a card, a setting, a store, an event). OpenSing's own add-ons,
 in the `addons` folder, are working examples of the rest:
 `fireworks` (events, bursts, and a scene of its own on the TV), `banana-welcome` (`singer_joined`, `queue_changed` and words on the TV), `banana-split` (a step of making a song: separating the voices), `tremolo` (an effect, a preset, a slider field), `banana-limiter` (an effect on the whole mix), `lrc-songs` (a file type, lyrics, a last step and two switches in
-one add-on), `banana-words` (a file type that hands over music and words to be made), `banana-folders` (a folder field and a list field on a card), `banana-lounge` (`break_started` and `break_music`), `banana-key` (`song_effect`), `banana-tune` (an effect with `song=True`), `banana-pitch` (`listener`), `banana-room` (`output`), `banana-bouncer` (`request_gate`) and `banana-votes` (`queue_button`, `move_queue` and `move_answered`). A last step (`finish`) and `song_made` can't be run by `try`: they need a song being made in the app.
+one add-on), `banana-words` (a file type that hands over music and words to be made), `banana-folders` (a folder field and a list field on a card), `banana-crate` (a store with `browse` kept in a song folder, and a `song_button` that writes to it), `banana-lounge` (`break_started` and `break_music`), `banana-key` (`song_effect`), `banana-tune` (an effect with `song=True`), `banana-pitch` (`listener`), `banana-room` (`output`), `banana-bouncer` (`request_gate`) and `banana-votes` (`queue_button`, `move_queue` and `move_answered`). A last step (`finish`) and `song_made` can't be run by `try`: they need a song being made in the app.
 Under `try`, a switch is given as `name=yes` or `name=no`, a slider as `name=7`, and a list as `name=one,two`.
 
 ## Common mistakes

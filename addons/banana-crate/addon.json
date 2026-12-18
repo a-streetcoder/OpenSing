@@ -1,0 +1,8 @@
+{
+  "name": "banana-crate",
+  "title": "Banana crate",
+  "description": "Needs OpenSing 0.2.7. A crate of finished songs in a folder you pick: Put in crate on a saved song packs it in, and Add a song finds and browses the crate. Point two computers at one shared folder to swap bananas.",
+  "version": "1.0.0",
+  "opensing": "0.2.7",
+  "api": 1
+}
