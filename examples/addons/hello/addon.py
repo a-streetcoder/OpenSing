@@ -7,6 +7,7 @@ Add a song. Or from the command line, without the app:
     python helper/addons.py try examples/addons/hello
     python helper/addons.py try examples/addons/hello find hello
     python helper/addons.py try examples/addons/hello fetch hello-addon
+    python helper/addons.py try examples/addons/hello browse
     python helper/addons.py try examples/addons/hello save greeting=Ciao
 """
 import shutil
@@ -38,11 +39,16 @@ def setup(opensing):
     )
 
     # --- A store: somewhere finished songs are kept. This one keeps a single song, in this folder.
+    def song():
+        return {"id": SONG, "title": opensing.settings.get("greeting", "Hello"), "artist": "The Add-ons", "duration": 12, "kind": "audio"}
+
     def find(text):
         """Called as the host types in Add a song."""
-        if "hello" not in text.lower():
-            return []
-        return [{"id": SONG, "title": opensing.settings.get("greeting", "Hello"), "artist": "The Add-ons", "duration": 12, "kind": "audio"}]
+        return [song()] if "hello" in text.lower() else []
+
+    def browse(page):
+        """Called when the host browses this store in Add a song, a page at a time: page 0 first."""
+        return {"items": [song()] if page == 0 else [], "more": False}
 
     def fetch(song, folder, progress):
         """Called when a song is added. Return None for a song this store doesn't have: OpenSing then makes it."""
@@ -54,7 +60,7 @@ def setup(opensing):
         return {"title": opensing.settings.get("greeting", "Hello"), "artist": "The Add-ons", "duration": 12, "lyrics": "aligned",
                 "stats": {"from": "hello add-on"}, "files": ["backing.m4a", "lead.m4a", "lyrics.json"]}
 
-    opensing.store(find, fetch)
+    opensing.store(find, fetch, browse=browse)
 
     # --- Events: count the songs made or added on this computer.
     opensing.on("song_made", lambda song: opensing.settings.set("made", opensing.settings.get("made", 0) + 1))

@@ -186,7 +186,7 @@ try {
     hostButtons: [{ id: 'quiz', label: 'Star' }], host: [{ id: 'quiz', title: 'Announce', note: 'Tell everyone.', fields: [{ name: 'say', label: 'What' }], actions: [{ name: 'go', label: 'Announce', primary: true }] }], makers: [{ id: 'far-away', label: 'Far away' }, { id: 'Bad Id', label: 'x' }, { id: 'asleep', label: 'Asleep', ready: false, why: 'Paste your key first' }],
     now: [{ id: 'quiz', title: 'Rate', labels: ['1', '2', '3'] }],
     request: [{ name: 'extras.note', label: 'A note for the host' }], colours: [{ name: 'Hot pink', c: '#ff4fa3', deep: '#3a0a22', pale: '#ffe6f2' }, { name: 'Bad', c: 'red' }],
-    queue: [{ id: 'votes', label: 'Vote' }], songButtons: [{ id: 'quiz', label: 'Peel' }, { id: 'votes', label: 'Like', guests: true }, { id: 'Bad Id', label: 'x' }],
+    queue: [{ id: 'votes', label: 'Vote' }], browse: [{ id: 'quiz', title: 'Quiz' }, { id: 'Bad Id', title: 'x' }], songButtons: [{ id: 'quiz', label: 'Peel' }, { id: 'votes', label: 'Like', guests: true }, { id: 'Bad Id', label: 'x' }],
     guest: [{ id: 'vote', title: 'Cheer', note: 'Cheer for a singer.', fields: [{ name: 'for', label: 'Who' }], actions: [{ name: 'cheer', label: 'Cheer', primary: true, run: 'no' }] }] };
   const newer = await client(helperHello);
   // The helper connects again, as after a restart: newer stays the helper, its log going on with what it hears now.
@@ -226,6 +226,25 @@ try {
   ann.send({ type: 'extra', addon: 'vote', action: 'no-such-button', values: {} });
   await until(() => ann.log.filter((m) => m.type === 'extra').length === 2, 'a button that isn’t there');
   assert.equal(ann.log.findLast((m) => m.type === 'extra').ok, false);
+  // A store browsed a page at a time, from guests' phones and admin: only a store the helper has, and a page from 0.
+  // The page goes to whoever asked, cleaned and at most 50 songs; an answer to a page they've moved on from is dropped.
+  assert.deepEqual(ann.state.browse, [{ id: 'quiz', title: 'Quiz' }], 'guests see the stores to browse, only real ones');
+  assert.deepEqual(admin.state.machine.browse, ann.state.browse, 'and so does admin');
+  const browsed = () => newer.log.filter((m) => m.type === 'files' && m.browse);
+  for (const bad of [{ browse: 'nope', page: 0 }, { browse: 'quiz', page: -1 }, { browse: 'quiz', page: 1.5 }, { browse: 'quiz' }]) ann.send({ type: 'files', ...bad });
+  ann.send({ type: 'files', browse: 'quiz', page: 0 });
+  await until(() => browsed().length, 'the helper is asked for a page');
+  assert.deepEqual(browsed().map(({ browse, page, q }) => [browse, page, q]), [['quiz', 0, undefined]], 'only a store it has, and a whole page from 0');
+  ann.send({ type: 'files', browse: 'quiz', page: 1 });
+  await until(() => browsed().length === 2, 'the next page');
+  newer.send({ type: 'files', rid: browsed()[0].rid, browse: 'quiz', page: 0, items: [{ id: B, title: 'Late' }], more: true });
+  newer.send({ type: 'files', rid: browsed()[1].rid, browse: 'quiz', page: 1, more: 'yes', error: '  It  was busy ',
+    items: [{ id: 'short', title: 'x' }, ...Array(60).fill({ id: B, title: ' Two  words ', artist: 'x', duration: 3, kind: 'audio' })] });
+  await until(() => ann.log.some((m) => m.type === 'files'), 'the guest gets the page');
+  const page = ann.log.filter((m) => m.type === 'files');
+  assert.deepEqual([page.length, page[0].browse, page[0].page, page[0].more, page[0].error, page[0].items.length], [1, 'quiz', 1, false, 'It was busy', 50], 'the newest page only, cleaned');
+  assert.deepEqual(page[0].items[0], { id: B, title: 'Two words', artist: 'x', duration: 3 });
+  assert.ok(!bob.log.some((m) => m.type === 'files'), 'nobody else gets it');
   // Add-ons can also sit inside the pages: more to fill in when asking for a song, and more colours to choose.
   assert.deepEqual(ann.state.requestFields.map((f) => [f.name, f.label]), [['extras.note', 'A note for the host']], 'guests see the extra field');
   assert.deepEqual(tv.state.gels, [{ name: 'Hot pink', c: '#ff4fa3', deep: '#3a0a22', pale: '#ffe6f2' }], 'every page gets the extra colours, and only real ones');
@@ -1104,6 +1123,8 @@ try {
   pad.send({ type: 'set', volume: wasSet.volume === 37 ? 38 : 37, out: wasSet.out === 'tv' ? 'computer' : 'tv', banana: !wasSet.banana, folder: 'C:\\elsewhere' });
   await until(() => admin.state.set.volume !== wasSet.volume, 'the phone changes the volume');
   assert.deepEqual([admin.state.set.out, admin.state.set.banana, admin.state.set.folder], [wasSet.out, wasSet.banana, wasSet.folder], 'but not the settings');
+  pad.send({ type: 'files', browse: 'quiz', page: 2 });
+  await until(() => browsed().at(-1).page === 2, 'the phone browses a store too');
   // The phone answers the moves add-ons ask for, too.
   const padSong = await hostAdd('Pia');
   await moveIt('quiz', { qid: padSong, to: 0, ask: true });

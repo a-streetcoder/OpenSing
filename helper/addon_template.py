@@ -56,14 +56,18 @@ PARTS = {
 ''',
     "store": '''
     # --- A store: somewhere finished songs are kept. find is asked as the host types in Add a song; fetch when one
-    # of its songs is added. Return None from fetch for a song this store doesn't have.
+    # of its songs is added. Return None from fetch for a song this store doesn't have. browse lists them all, a
+    # page at a time, when the host browses the store with nothing typed.
     def find(text):
         return []   # [{"id", "title", "artist", "duration", "kind": "audio"}]; an id is 11 letters, digits, - or _
 
     def fetch(song, folder, progress):
         return None
 
-    opensing.store(find, fetch)
+    def browse(page):
+        return {"items": [], "more": False}   # page 0 first; songs as find returns them, more=True if there's another page
+
+    opensing.store(find, fetch, browse=browse)
 ''',
     "source": '''
     # --- A source: somewhere songs come from. search is asked when the host searches; get saves a song's audio.

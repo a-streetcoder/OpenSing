@@ -397,6 +397,7 @@ export class Party extends DurableObject {
         msg.songButtons = ((helper && this.who(this.helper()).machine?.songButtons) || []).filter((b) => b.guests); // and on each saved song, where the add-on lets guests
         msg.news = Object.values(this.s.shown?.guests ?? {}); // a line from each add-on that has something to tell everyone
         msg.requestFields = (helper && this.who(this.helper()).machine?.request) || []; // more to fill in with a request
+        msg.browse = (helper && this.who(this.helper()).machine?.browse) || []; // stores whose songs can be looked through a page at a time
       } else Object.assign(msg, { set, playing, take, resumePos: this.s.resumePos ?? 0, session: this.s.session, lookStamp: this.s.lookStamp ?? 0, join: this.s.join?.url ?? '', joinShown: this.s.join?.shown ?? '', tvBox: Object.values(this.s.shown?.tv ?? {}), music: this.s.music ?? null });
       if (role === 'admin') {
         msg.pending = pending.map((q) => this.view(q));
@@ -568,6 +569,8 @@ export class Party extends DurableObject {
       // add-ons (helper/addons.py) says about itself and brings.
       if (Number.isInteger(m.maker) && m.maker !== this.s.maker) { this.s.maker = m.maker; this.ctx.storage.kv.put('state', this.s); } // kept, so it is known while the helper is off
       this.machine = { gpu: clean(m.gpu, 80), search: clean(m.search, 40), stores: m.stores === true, addons: addons(m.addons),
+        // Stores that can be browsed a page at a time, in Add song with nothing typed.
+        browse: (Array.isArray(m.browse) ? m.browse : []).slice(0, 10).filter((b) => /^[a-z0-9][a-z0-9-]{0,39}$/.test(b?.id)).map((b) => ({ id: b.id, title: clean(b.title, 60) || b.id })),
         guest: guestCards(m.guest),
         // Buttons on the song being sung, on the guests' phones: a few choices from an add-on, such as a rating.
         now: (Array.isArray(m.now) ? m.now : []).slice(0, 2).filter((b) => /^[a-z0-9][a-z0-9-]{0,39}$/.test(b?.id)).map((b) => ({ id: b.id, title: clean(b.title, 40),
@@ -637,12 +640,15 @@ export class Party extends DurableObject {
   }
 
   // Add song, on admin and phones, searches the music folder as people type. Only each page's newest search is answered.
+  // With nothing typed, a store that can be browsed sends its songs a page at a time (browse: its add-on, page from 0).
   files(ws, me, m) {
-    const q = clean(m.q, 120), helper = this.helper();
-    if (q.length < 2 || !helper || !(this.s.set.folder || this.who(helper).machine?.stores)) return; // nowhere to look
+    const q = clean(m.q, 120), helper = this.helper(), machine = helper && this.who(helper).machine;
+    if (m.browse !== undefined) {
+      if (!machine?.browse?.some((b) => b.id === m.browse) || !Number.isInteger(m.page) || m.page < 0 || m.page > 9999) return;
+    } else if (q.length < 2 || !helper || !(this.s.set.folder || machine?.stores)) return; // nowhere to look
     const fid = crypto.randomUUID();
     ws.serializeAttachment({ ...me, fid });
-    this.send(helper, { type: 'files', rid: fid, q, folder: this.s.set.folder });
+    this.send(helper, m.browse !== undefined ? { type: 'files', rid: fid, browse: m.browse, page: m.page } : { type: 'files', rid: fid, q, folder: this.s.set.folder });
   }
 
   // The song's saved names if we have it, or the ones sent with the request.
@@ -1370,8 +1376,9 @@ export class Party extends DurableObject {
     if (m.type === 'files') {
       const ws = [...this.byRole('guest'), ...this.byRole('admin')].find((w) => this.who(w).fid === m.rid);
       if (!ws) return; // they have typed again since, or gone
-      const items = Array.isArray(m.items) ? m.items.filter((i) => ID.test(i?.id)).slice(0, 20)
+      const items = Array.isArray(m.items) ? m.items.filter((i) => ID.test(i?.id)).slice(0, m.browse ? 50 : 20)
         .map((i) => ({ id: i.id, title: clean(i.title, 150), artist: clean(i.artist, 100), duration: Number(i.duration) || 0, kind: i.kind === 'audio' ? undefined : clean(i.kind, 30) || undefined })) : null;
+      if (m.browse) return this.send(ws, { type: 'files', browse: clean(m.browse, 40), page: Number.isInteger(m.page) ? m.page : 0, items: items ?? [], more: m.more === true, error: clean(m.error, 200) || undefined });
       // Admin is told which music folders can't be found. Guests never see the host's paths.
       const missing = this.who(ws)?.role === 'admin' && Array.isArray(m.missing) ? m.missing.slice(0, 20).map((f) => clean(f, 400)) : undefined;
       return this.send(ws, { type: 'files', q: clean(m.q, 120), items, missing });

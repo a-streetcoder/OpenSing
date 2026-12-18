@@ -70,6 +70,7 @@ uses it); nothing else of OpenSing needs to be installed or running:
 python helper/addons.py try examples/addons/hello                       what it offers
 python helper/addons.py try examples/addons/hello find hello            a store's search
 python helper/addons.py try examples/addons/hello fetch hello-addon     a store's song, written to a temporary folder
+python helper/addons.py try examples/addons/hello browse 0              a page of a store's songs
 python helper/addons.py try examples/addons/hello card                  its card, as admin gets it
 python helper/addons.py try examples/addons/hello save greeting=Ciao             one of its card's buttons
 python helper/addons.py try addons/tremolo effect                       a voice effect, timed on small blocks
@@ -229,7 +230,7 @@ One source is used at a time: the first one loaded.
 ### A store: somewhere finished songs are kept
 
 ```python
-opensing.store(find, fetch)
+opensing.store(find, fetch, browse=browse)
 ```
 
 - `find(text)` returns songs the store has: `{"id", "title", "artist", "duration", "kind"}`, with `kind` one of
@@ -240,6 +241,13 @@ opensing.store(find, fetch)
   `{"title", "artist", "duration", "lyrics", "stats", "files": [names]}`, or `None` if it doesn't have that song, and
   OpenSing makes it as usual. Call `progress("a few words")` to say what is happening. If the store has the song
   but can't hand it over, raise `opensing.Problem` with the reason, and the host sees it.
+- `browse(page)`, optional, lists everything the store has, a page at a time, from page `0`: it returns
+  `{"items": songs as find returns them, "more": True}` while there are more pages, or a plain list for the last.
+  How many songs a page has is the store's choice; at most 50 of a page are shown, and a song without an id or a
+  title is left out. In Add a song, with nothing typed, each store that can be browsed has a Browse button, on
+  admin, on the host's phone and on the guests' phones, wherever the store's search results show: its songs then
+  show a page at a time, with Previous and Next, and are added as a search's are. If it fails, or raises
+  `opensing.Problem`, a short line says so, in its words for a Problem. The hello example has one. Since 0.2.7.
 
 Several stores can be installed at once: all are searched, and the first that has a song supplies it. A store that
 keeps original recordings can pass `original=` too: it is asked when the host presses Make again on a song whose
