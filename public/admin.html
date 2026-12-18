@@ -1064,12 +1064,15 @@ function drag(e, li, from) {
   addEventListener('pointercancel', drop, on);
 }
 
+// A button from each add-on that has one on saved songs. Its add-on answers, and the answer is said.
+const songButtons = (s, id = s.id) => (state?.songButtons ?? []).map((b) => button(b.label, () => send({ type: 'songPress', addon: b.id, id }), `${b.label}: ${full(s)}`));
+
 const HOW = { sung: 'Sung', skipped: 'Skipped', removed: 'Removed' };
 function historyRow(h) {
   const time = new Date(h.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
   return line({
     name: h.singer, colour: h.colour, title: full(h), detail: `${HOW[h.how]} at ${time}`,
-    acts: [button('Put back', () => send({ type: 'again', hid: h.hid }), `Put back in the queue: ${h.singer}, ${h.title}`)],
+    acts: [...songButtons(h, h.song), button('Put back', () => send({ type: 'again', hid: h.hid }), `Put back in the queue: ${h.singer}, ${h.title}`)],
   });
 }
 
@@ -1261,7 +1264,7 @@ function icon(name, tip, onclick, label) {
 const songRow = (s, more = true) => {
   const go = button('Add', () => add(s), `Add: ${full(s)}`);
   go.className = 'primary';
-  const acts = [go];
+  const acts = [go, ...(more ? songButtons(s).reverse() : [])]; // add-ons' buttons in Songs, not in Add a song
   const l = more && own().find((x) => x.id === saved.chosen);
   const icons = el('div', null, 'icons');
   if (more) {
@@ -2079,6 +2082,8 @@ function show() {
   fill('pending', pending, pendingRow);
   if (!dragging) fill('queue', queue, queueRow, `The queue is empty. Add a song with ${KEYS}, or ask guests to join.`);
   $('queueTitle').textContent = queue.length ? `Queue (${queue.length})` : 'Queue';
+  const buttons = JSON.stringify(state.songButtons ?? []); // add-ons' buttons on saved songs came or went: draw the songs again
+  if (buttons !== $('songs').dataset.buttons) { $('songs').dataset.buttons = buttons; $('history').dataset.sig = ''; saved.show(); }
   fill('history', state.history, historyRow, 'Songs that are sung, skipped or removed show here, so you can put one back.');
   $('historyTitle').textContent = state.history.length ? `Played and removed (${state.history.length})` : 'Played and removed';
   // Requests waiting for an answer show in warm red on the tab, so they're seen from the Songs tab too.

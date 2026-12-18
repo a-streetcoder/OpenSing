@@ -342,17 +342,19 @@ function ask(song) {
 $('askCancel').onclick = () => { dropAdd(); $('ask').close(); };
 $('askName').onfocus = () => $('askName').select(); // typing replaces the name
 
-function row(song, detail, label) {
+function row(song, detail, label, saved) {
   const li = el('li'), text = el('div');
   text.append(el('b', song.title), el('span', song.artist), el('small', detail));
-  li.append(text, button(label, () => ask(song), `${label}: ${song.title}`));
+  // On a saved song, a button from each of the host's add-ons that lets guests have one.
+  const more = saved ? (state?.songButtons ?? []).map((b) => button(b.label, () => { if (!party.send({ type: 'songPress', addon: b.id, id: song.id })) offline(); }, `${b.label}: ${song.title}`)) : [];
+  li.append(text, ...more, button(label, () => ask(song), `${label}: ${song.title}`));
   return li;
 }
 
 const saved = songList({
   input: $('q'), chips: $('chips'), list: $('songs'), failed: (text) => say(text, true),
   auth: () => ({ 'X-Session-Code': store.get('code') || '' }),
-  row: (s) => row(s, `${mins(s.duration)}${s.lyrics === 'none' ? ', no lyrics' : ''}`, 'Add'),
+  row: (s) => row(s, `${mins(s.duration)}${s.lyrics === 'none' ? ', no lyrics' : ''}`, 'Add', true),
 });
 
 function endSearch() {
@@ -427,6 +429,8 @@ function receive(m) {
     $('nowBar').hidden = !bars.length;
     for (const card of m.extras ?? []) { const shown = $(`shown-${card.id}`); if (shown) shown.textContent = card.shown; } // words that change often
     saved.setLists(m.lists);
+    const buttons = JSON.stringify(m.songButtons ?? []); // add-ons' buttons on saved songs came or went
+    if (buttons !== $('songs').dataset.buttons) { $('songs').dataset.buttons = buttons; saved.show(); }
   }
   else if (m.type === 'catalogue') saved.load();
   else if (m.type === 'added') {

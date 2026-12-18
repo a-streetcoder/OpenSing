@@ -54,6 +54,8 @@ const guestCards = (cards) => (Array.isArray(cards) ? cards : []).slice(0, 4).fi
 // each" can be counted even when two guests share a name.
 const guestId = (gid) => { let h = 5381; for (const c of String(gid)) h = ((h * 33) ^ c.charCodeAt(0)) >>> 0; return `g${h.toString(36)}`; };
 const clean = (v, n) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, n) : '');
+// A saved song's names, however they came: made here, from a store, or changed by an add-on (opensing.update_song).
+const names = (title, artist) => ({ title: clean(title, 150), artist: clean(artist, 100) });
 // A colour someone chose, or undefined.
 const chosen = (v, more = 0) => (Number.isInteger(v) && v >= 0 && v < COLOURS + more ? v : undefined); // more: colours add-ons brought
 // A session's code: what the host chose, as capitals and digits. Guests may type it in any case, with spaces.
@@ -78,7 +80,7 @@ const BURST_MS = 10_000; // ...in this long
 
 // Admin on another device (the host's phone): off until the host turns it on in Settings and sets a password of
 // their own. It only gets the live controls below; the host key itself still only works on this computer.
-const REMOTE_TYPES = new Set(['search', 'next', 'play', 'restart', 'moreTime', 'seek', 'set', 'move', 'remove', 'add', 'again', 'approve', 'decline', 'files', 'hostPress']);
+const REMOTE_TYPES = new Set(['search', 'next', 'play', 'restart', 'moreTime', 'seek', 'set', 'move', 'remove', 'add', 'again', 'approve', 'decline', 'files', 'hostPress', 'songPress']);
 const REMOTE_SET = new Set(['type', 'volume', 'lead', 'lead1', 'lead2', 'bvox', 'sync', 'gap', 'screenDelay', 'requests', 'auto']);
 // ponytail: one salted SHA-256, because it's only reachable on the host's Wi-Fi and wrong tries are limited per device.
 // Use PBKDF2 if this password is ever accepted from the internet.
@@ -142,6 +144,16 @@ export default {
         return full ? { ...r, made_at, stats, old, ...(duet && { duet }), ...(mode && { mode }) }
           : { ...r, ...(old && { old }), ...(duet && { duet }), ...(mode && { mode }) };
       }));
+    }
+
+    // opensing.update_song(): the helper changes a saved song's names. 404: no such song; 400: no title once cleaned.
+    const named = url.pathname.match(/^\/api\/songs\/([\w-]{11})$/);
+    if (named && request.method === 'POST') {
+      const key = request.headers.get('Authorization')?.replace(/^Bearer /, '');
+      if (!fromHere(request) || !(await isHost(env, key))) return new Response('Unauthorized', { status: 401 });
+      const body = await request.json().catch(() => ({}));
+      const status = await env.PARTY.getByName('main').rename(named[1], body?.title, body?.artist);
+      return new Response(null, { status });
     }
 
     const file = url.pathname.match(/^\/api\/files\/([^/]+)\/([^/]+)$/);
@@ -330,6 +342,7 @@ export class Party extends DurableObject {
         msg.extras = ((helper && this.who(this.helper()).machine?.guest) || []).map((c) => ({ ...c, shown: this.s.shown?.more?.[c.id] ?? '' })); // more to do, from the helper's add-ons, with the words each is showing
         msg.nowButtons = ((helper && this.who(this.helper()).machine?.now) || []).filter((b) => !this.s.nowOff?.[b.id]);
         msg.queueButtons = (helper && this.who(this.helper()).machine?.queue) || []; // a button on each song in the queue
+        msg.songButtons = ((helper && this.who(this.helper()).machine?.songButtons) || []).filter((b) => b.guests); // and on each saved song, where the add-on lets guests
         msg.news = Object.values(this.s.shown?.guests ?? {}); // a line from each add-on that has something to tell everyone
         msg.requestFields = (helper && this.who(this.helper()).machine?.request) || []; // more to fill in with a request
       } else Object.assign(msg, { set, playing, take, resumePos: this.s.resumePos ?? 0, session: this.s.session, lookStamp: this.s.lookStamp ?? 0, join: this.s.join?.url ?? '', joinShown: this.s.join?.shown ?? '', tvBox: Object.values(this.s.shown?.tv ?? {}) });
@@ -346,11 +359,12 @@ export class Party extends DurableObject {
         const machine = helper ? this.who(this.helper()).machine : null;
         msg.hostCards = (machine?.host ?? []).map((c) => ({ ...c, shown: this.s.shown?.host?.[c.id] ?? '', on: this.s.shown?.switch?.[c.id] ?? c.on })); // add-ons' cards for the host, a switch on the side its add-on said
         msg.hostButtons = machine?.hostButtons ?? [];
+        msg.songButtons = machine?.songButtons ?? [];
         msg.cardWords = this.s.shown?.card ?? {}; // words an add-on put on its own row in the Add-ons tab
         msg.look = this.s.look ?? null; // which add-on's look the TV wears, and why it was taken off if it was
         msg.limited = !!this.who(ws).remote; // admin on another device: the live controls only
         msg.remote = { on: !!this.s.remote?.on, set: !!this.s.remote?.hash };
-        msg.history = this.s.history.map((h) => ({ hid: h.hid, title: h.title, artist: h.artist, how: h.how, at: h.at, singer: singers[h.gid]?.name ?? '', colour: h.colour ?? singers[h.gid]?.colour }));
+        msg.history = this.s.history.map((h) => ({ hid: h.hid, song: h.song, title: h.title, artist: h.artist, how: h.how, at: h.at, singer: singers[h.gid]?.name ?? '', colour: h.colour ?? singers[h.gid]?.colour }));
       }
       this.send(ws, msg);
     }
@@ -504,6 +518,8 @@ export class Party extends DurableObject {
         hostButtons: (Array.isArray(m.hostButtons) ? m.hostButtons : []).slice(0, 3).filter((b) => /^[a-z0-9][a-z0-9-]{0,39}$/.test(b?.id)).map((b) => ({ id: b.id, label: clean(b.label, 20) || b.id })),
         // A button on each song in the guests' queue, one for each add-on that wants one.
         queue: (Array.isArray(m.queue) ? m.queue : []).slice(0, 3).filter((b) => /^[a-z0-9][a-z0-9-]{0,39}$/.test(b?.id)).map((b) => ({ id: b.id, label: clean(b.label, 20) || b.id })),
+        // A button on each saved song, for the host, and for guests too where the add-on says so.
+        songButtons: (Array.isArray(m.songButtons) ? m.songButtons : []).slice(0, 3).filter((b) => /^[a-z0-9][a-z0-9-]{0,39}$/.test(b?.id)).map((b) => ({ id: b.id, label: clean(b.label, 20) || b.id, guests: b.guests === true })),
         // More to fill in when someone asks for a song, as fields like a card's.
         request: guestCards([{ id: 'request', fields: (Array.isArray(m.request) ? m.request : []).map((f) => ({ ...f, name: String(f?.name ?? '').replace('.', '--') })) }])[0].fields
           .map((f) => ({ ...f, name: f.name.replace('--', '.') })),
@@ -618,6 +634,8 @@ export class Party extends DurableObject {
       ws.serializeAttachment({ ...me, xid });
       this.send(helper, { type: 'guest', rid: xid, addon: m.addon, name: s.singers[me.gid]?.name ?? '', id: guestId(me.gid),
         entry: this.entry(q) });
+    } else if (m.type === 'songPress') {
+      await this.songPress(ws, me, m, true);
     } else if (m.type === 'extra') { // a button on an add-on's card: the helper's add-on answers, and only this guest hears
       const helper = this.helper(), card = helper && this.who(helper).machine?.guest?.find((c) => c.id === m.addon);
       if (!card?.actions.some((a) => a.name === m.action)) return this.send(ws, { type: 'extra', addon: clean(m.addon, 40), ok: false, text: 'That isn’t there any more.' });
@@ -652,6 +670,36 @@ export class Party extends DurableObject {
       const mine = (q) => q.qid === m.qid && belongs(q, me.gid);
       if (!this.answer(mine)) this.drop(mine);
     }
+  }
+
+  // An add-on's button on a saved song: the host's press, or a guest's where the add-on lets guests. Its add-on answers.
+  async songPress(ws, me, m, guest) {
+    const helper = this.helper(), b = helper && this.who(helper).machine?.songButtons?.find((x) => x.id === m.addon);
+    if (!b || (guest && !b.guests) || typeof m.id !== 'string' || !ID.test(m.id)) return;
+    const row = await this.env.DB.prepare('SELECT title, artist FROM songs WHERE id = ?').bind(m.id).first();
+    if (!row) return;
+    const xid = crypto.randomUUID();
+    ws.serializeAttachment({ ...me, xid });
+    this.send(helper, { type: 'guest', rid: xid, addon: b.id, song: { id: m.id, title: row.title, artist: row.artist },
+      ...(guest ? { name: this.s.singers[me.gid]?.name ?? '', id: guestId(me.gid) } : { host: true }) });
+  }
+
+  // A saved song's names changed: the songs in the queue take them, packs are matched again, and the pages reload the songs.
+  async renamed(id, title, artist) {
+    await this.matchPacks();
+    for (const q of [...this.s.queue, this.s.current]) if (q?.song === id) Object.assign(q, { title, artist });
+    for (const w of [...this.byRole('guest'), ...this.byRole('admin')]) this.send(w, { type: 'catalogue' });
+  }
+
+  // opensing.update_song(), through /api/songs/<id>: the HTTP status to answer with.
+  async rename(id, ...given) {
+    const { title, artist } = names(...given);
+    if (!title) return 400;
+    const { meta } = await this.env.DB.prepare('UPDATE songs SET title = ?, artist = ? WHERE id = ?').bind(title, artist, id).run();
+    if (!meta.changes) return 404;
+    await this.renamed(id, title, artist);
+    this.commit();
+    return 204;
   }
 
   // Takes a request off the waiting list and returns it.
@@ -877,6 +925,7 @@ export class Party extends DurableObject {
       }
       return;
     }
+    if (m.type === 'songPress') return this.songPress(ws, me, m, false);
     if (m.type === 'look') return this.screen(ws, { type: 'look' }); // the TV preview in admin wears the look too
     const { s } = this;
     if (me.remote) {
@@ -1207,8 +1256,7 @@ export class Party extends DurableObject {
     } else if (m.type === 'failed' && job) {
       this.s.jobs[m.id] = { stage: 'failed', error: clean(m.error, 200), ...(job.remake && { remake: true }), ...(typeof job.duet === 'boolean' && { duet: job.duet }), ...(job.mode && { mode: job.mode }), ...(m.here === true && { here: true }) };
     } else if (m.type === 'done') {
-      const title = clean(m.title, 150);
-      const artist = clean(m.artist, 100);
+      const { title, artist } = names(m.title, m.artist);
       // One that a store brought says when it was made; one made here was made now.
       const made = typeof m.made_at === 'string' && /^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d$/.test(m.made_at) ? m.made_at : null;
       // The host's choice is kept with the song, for the next Make again (true: a duet, false: one singer). A duet that
@@ -1225,15 +1273,13 @@ export class Party extends DurableObject {
       )
         .bind(...[m.id, title, artist, Number(m.duration) || 0, clean(m.lyrics, 20) || 'none', JSON.stringify(savedStats)], ...(made ? [made] : []))
         .run();
-      await this.matchPacks();
+      await this.renamed(m.id, title, artist);
       // The host asked for a duet, this computer tried (credited_duet), but couldn't tell the singers apart.
       if (job?.duet === true && savedStats.credited_duet && savedStats.duet !== true) {
         for (const w of this.byRole('admin')) this.send(w, { type: 'note', text: `${title}: couldn't tell the two singers apart, so it stays a single-singer song.` });
       }
       delete this.s.jobs[m.id];
       this.s.wishes = this.s.wishes.filter((w) => w.song !== m.id);
-      for (const q of [...this.s.queue, this.s.current]) if (q?.song === m.id) Object.assign(q, { title, artist });
-      for (const w of [...this.byRole('guest'), ...this.byRole('admin')]) this.send(w, { type: 'catalogue' });
       this.resume();
     } else return;
     this.commit();

@@ -69,8 +69,8 @@ page, not a way for the people using that page to add to it.
   plain `try` (where `try` prints what would have been shown).
 - **Who may `raise opensing.Problem`:** every function you register. Its words reach whoever was waiting: the host
   for a `card`, `host_card`, `host_button`, source, store, file type or maker; the guest for a `guest_card`,
-  `queue_button` or `now_buttons`. A song whose maker or source raised it is marked failed, with Try again.
-- **One of each per add-on:** `card`, `guest_card`, `host_card`, `queue_button`, `host_button`, `now_buttons`,
+  `queue_button` or `now_buttons`; whoever pressed it for a `song_button`. A song whose maker or source raised it is marked failed, with Try again.
+- **One of each per add-on:** `card`, `guest_card`, `host_card`, `queue_button`, `host_button`, `song_button`, `now_buttons`,
   `tv_look`, `request_fields` (one call, up to four fields). **As many as you like:** makers, effects, presets, file
   types, sound cards, drivers; `colours` takes up to six.
 - **Fields** everywhere are dicts with `"name"`, `"label"`, and `"kind"`: `"text"` (default) or `"choice"` with
@@ -345,6 +345,9 @@ opensing.label(qid, "3 votes")            # a few words (30 characters) on a que
 
 ```python
 opensing.host_button("Star", run)         # a button for the host on each queue row in admin; run(entry) -> a line for the host
+opensing.song_button("Peel", run, guests=False)   # a button on each saved song in admin (Songs, Played and removed),
+                                          # and on guests' phones with guests=True; run(song, guest or None for the host) -> a line
+opensing.update_song(song_id, "Title", "Artist")  # a saved song's names, cleaned as a made song's; Problem if no such song or no title
 opensing.host_card("Quiz", note="...", fields=[...], actions=[{"name", "label", "run", "primary"}])
                                           # a card on admin's Live tab (also on the host's phone); run(values) -> a line for the host
 opensing.show("guests", "text")           # a line at the top of every guest's page

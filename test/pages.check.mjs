@@ -114,7 +114,7 @@ try {
   await new Promise((r) => { helper.onopen = r; });
   const helperHello = { type: 'hello', role: 'helper', key: KEY, busy: null, search: 'on',
     request: [{ name: 'extras.note', label: 'A note for the host', placeholder: 'Anything to say?' }], colours: [{ name: 'Hot pink', c: '#ff4fa3', deep: '#3a0a22', pale: '#ffe6f2' }],
-    queue: [{ id: 'hello', label: 'Vote' }], hostButtons: [{ id: 'hello', label: 'Star' }],
+    queue: [{ id: 'hello', label: 'Vote' }], hostButtons: [{ id: 'hello', label: 'Star' }], songButtons: [{ id: 'hello', label: 'Peel', guests: true }],
     host: [{ id: 'hello', title: 'Announce', note: 'Tell everyone something.', fields: [{ name: 'say', label: 'What to say' }], actions: [{ name: 'go', label: 'Announce', primary: true }] },
       ...['two', 'three', 'four'].map((id) => ({ id, title: `Card ${id}`, note: 'Another add-on’s card, to crowd the page.', fields: [{ name: 'a', label: 'A' }], actions: [{ name: 'on', label: 'Switch on', primary: true, ...(id === 'two' && { switch: 'on' }) }, { name: 'off', label: 'Switch off', ...(id === 'two' && { switch: 'off' }) }] }))],
     guest: [{ id: 'vote', title: 'Cheer', note: 'Cheer for whoever is singing.', fields: [{ name: 'for', label: 'Who for', placeholder: 'A name' }], actions: [{ name: 'cheer', label: 'Cheer', primary: true }] },
@@ -767,7 +767,7 @@ try {
   assert.equal(await phone.text('songsTitle'), 'Ready to sing');
   await phone.type('#q', 'respect');
   assert.equal(await phone.text('songsTitle'), 'In the database');
-  assert.equal(await phone.js(`document.querySelectorAll('#songs li button').length`), 1);
+  assert.equal(await phone.js(`[...document.querySelectorAll('#songs li button')].filter((b) => b.textContent === 'Add').length`), 1); // beside the add-on's Peel
   await phone.click(`document.getElementById('go')`);
   await phone.until(`document.querySelectorAll('#results li').length === 2`);
   assert.equal(await phone.text('foundTitle'), 'Other versions');
@@ -854,6 +854,9 @@ try {
   await phone.until(`[...document.querySelectorAll('#queue button')].some((b) => b.textContent === 'Vote')`);
   await phone.shot('phone-queue-vote');
   await phone.click(`document.getElementById('tabAdd')`);
+  await phone.until(`[...document.querySelectorAll('#songs button')].some((b) => b.textContent === 'Peel')`); // and a Peel button on each saved song
+  assert.equal(await phone.overflow(), 0, 'the saved songs fit a phone with an add-on’s button');
+  await admin.until(`[...document.querySelectorAll('#songs button')].some((b) => b.textContent === 'Peel') && [...document.querySelectorAll('#history button')].some((b) => b.textContent === 'Peel')`);
   await admin.until(`[...document.querySelectorAll('#queue button')].some((b) => b.textContent === 'Star') && document.querySelector('#hostCards h3')?.textContent === 'Announce'`);
   await admin.js(`(() => { const f = document.querySelector('#hostCards form'); f.elements.say.value = 'The bar is open'; f.querySelector('.primary').click(); })()`);
   await sleep(500);
