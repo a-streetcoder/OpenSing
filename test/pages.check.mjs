@@ -1309,6 +1309,40 @@ try {
   await outsPage.cdp('Page.reload');
   await outsPage.until(`document.querySelectorAll('[data-output]').length === 3 && document.getElementById('out-room-song').value === '40'`); // its volume, even while off
   await outsPage.cdp('Page.close');
+  // A problem told while the microphones are on stays while it is read, then goes with a later look that has none.
+  // Time before the Sound tab is opened doesn't count.
+  const warned = await voicePage(`(w) => ({ boot: 'again', on: true, device: 'Desk', error: 'on' in w ? 'Sticky didn’t close: stuck.' : null })`);
+  await warned.until(`document.getElementById('micsOn').checked`);
+  await warned.js(`(() => { const d = document.getElementById('micsDevice'); d.value = 'S4'; d.dispatchEvent(new Event('change')); return 1; })()`);
+  await warned.until(`document.getElementById('micsNote').textContent.includes('Sticky')`);
+  await warned.js(`(() => { const real = Date.now; Date.now = () => real() + 20000; return 1; })()`); // unseen meanwhile
+  await warned.click(`document.getElementById('tab-voice')`);
+  const asked = await warned.js(`window.sent.length`);
+  await warned.until(`window.sent.length >= ${asked} + 3`); // the level meter's looks, each without a problem
+  assert.ok((await warned.text('micsNote')).includes('Sticky'), 'a problem just told is still there to be read');
+  await warned.js(`(() => { const real = Date.now; Date.now = () => real() + 20000; return 1; })()`); // on screen 20 s more
+  await warned.until(`!document.getElementById('micsNote').textContent.includes('Sticky')`);
+  await warned.cdp('Page.close');
+  // Two admin tabs after the helper starts again: the one that learns of it first turns the microphones back on, and
+  // the host turns them off there. The other tab, told of the same new start later, leaves them off.
+  const helperAt = (boot, on) => voicePage(`(w) => { window.boot ??= '${boot}'; window.on ??= ${on}; if ('on' in w) window.on = w.on;
+    return { boot: window.boot, on: window.on, device: window.on ? 'Desk' : null }; }`);
+  await admin.js(`(() => { localStorage.setItem('micsBoot', 'old'); localStorage.setItem('mics', JSON.stringify({ ...JSON.parse(localStorage.getItem('mics') || '{}'), on: true, device: 'Desk' })); return 1; })()`);
+  const tabB = await helperAt('old', true);
+  await tabB.until(`document.getElementById('micsOn').checked`);
+  const tabA = await helperAt('new', false);
+  await tabA.until(`window.sent.some((w) => w.on)`); // a new start: back on
+  await tabA.until(`document.getElementById('micsOn').checked`);
+  await tabA.js(`(() => { const on = document.getElementById('micsOn'); on.checked = false; on.dispatchEvent(new Event('change')); return 1; })()`);
+  await tabA.until(`window.sent.at(-1).on === false && !document.getElementById('micsOn').checked`);
+  const sentB = await tabB.js(`(window.boot = 'new', window.on = false, window.sent.length)`); // the same helper, now off
+  await tabB.click(`document.getElementById('tab-voice')`); // asks afresh
+  await tabB.until(`!document.getElementById('micsOn').checked`);
+  await sleep(1000);
+  assert.deepEqual(await tabB.js(`window.sent.slice(${sentB}).filter((w) => 'on' in w)`), [], 'the second tab leaves the microphones off');
+  assert.equal(await tabB.js(`localStorage.getItem('micsBoot')`), 'new');
+  await tabB.cdp('Page.close');
+  await tabA.cdp('Page.close');
   await admin.cdp('Page.bringToFront');
 
   for (const [w, h] of [[1100, 700], [800, 900], [390, 844]]) {

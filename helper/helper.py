@@ -126,6 +126,10 @@ def run_job(job, progress):
                     raise make.SongError(f"The {kind['name']} file type's audio couldn't be opened" if faults[0] == addons.AUDIO_FAULT
                                          else f"That {kind['name']} file couldn't be read: {faults[0]}")
                 original, ready = Path(ready["audio"]), None
+                # Kept with the song before it is made, so audio the host uploads after a failed first make has them too.
+                # Saved words used again (Make again, an upload) stay as they are.
+                (folder / "words.txt").write_bytes("\n".join(words).encode())
+                put(song, "words.txt", folder / "words.txt")
             elif addons.faults_in_song(ready, given):
                 logging.warning("%s files: %s", kind["name"], "; ".join(addons.faults_in_song(ready, given)))
                 raise make.SongError(f"That {kind['name']} file couldn't be read")
@@ -203,9 +207,8 @@ def run_job(job, progress):
             else:  # a song made again may have had one before
                 requests.delete(f"{SERVER}/api/files/{song}/{name}", timeout=60, headers=AUTH).raise_for_status()
         put(song, "original", done.pop("original"))
-        if kind and words:  # kept with the original, for Make again (saved words used again stay as they are)
-            (folder / "words.txt").write_bytes("\n".join(words).encode())
-            put(song, "words.txt", folder / "words.txt")
+        if not words:  # made without words handed over: any saved (from a failed try of a file type) aren't its own now
+            requests.delete(f"{SERVER}/api/files/{song}/words.txt", timeout=60, headers=AUTH).raise_for_status()
         done.pop("timingOnly", None)  # only a timing recheck says so: a maker's song is new audio
         return {"type": "done", "id": song, **done}
     except make.SongError as e:
