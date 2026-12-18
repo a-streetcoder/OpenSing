@@ -21,7 +21,7 @@ execFileSync(process.execPath, [WRANGLER, 'd1', 'migrations', 'apply', 'opensing
 });
 let dev = spawn(
   process.execPath,
-  [WRANGLER, 'dev', '--ip', '127.0.0.1', '--port', String(PORT), '--inspector-port', '9239', '--persist-to', STATE, '--var', 'BREAK_SECONDS:2'],
+  [WRANGLER, 'dev', '--ip', '127.0.0.1', '--port', String(PORT), '--inspector-port', '9239', '--persist-to', STATE, '--var', 'BREAK_SECONDS:2', '--var', 'FX_CLEANUP_FAILS:echoechoech'],
   { stdio: 'ignore' },
 );
 
@@ -187,7 +187,8 @@ try {
     now: [{ id: 'quiz', title: 'Rate', labels: ['1', '2', '3'] }],
     request: [{ name: 'extras.note', label: 'A note for the host' }], colours: [{ name: 'Hot pink', c: '#ff4fa3', deep: '#3a0a22', pale: '#ffe6f2' }, { name: 'Bad', c: 'red' }],
     queue: [{ id: 'votes', label: 'Vote' }], browse: [{ id: 'quiz', title: 'Quiz' }, { id: 'Bad Id', title: 'x' }], songButtons: [{ id: 'quiz', label: 'Peel' }, { id: 'votes', label: 'Like', guests: true }, { id: 'Bad Id', label: 'x' }],
-    guest: [{ id: 'vote', title: 'Cheer', note: 'Cheer for a singer.', fields: [{ name: 'for', label: 'Who' }], actions: [{ name: 'cheer', label: 'Cheer', primary: true, run: 'no' }] }] };
+    guest: [{ id: 'vote', title: 'Cheer', note: 'Cheer for a singer.', fields: [{ name: 'for', label: 'Who' }], actions: [{ name: 'cheer', label: 'Cheer', primary: true, run: 'no' }] }],
+    effects: [{ id: 'quiz', label: '  Key  ', version: '1.0.0', choices: ['+1', ' -1 ', '', '+1', '123456789', 'a', 'seventh'] }, { id: 'Bad Id', label: 'x', choices: ['x'] }, { id: 'votes', label: 'None', choices: [] }] };
   const newer = await client(helperHello);
   // The helper connects again, as after a restart: newer stays the helper, its log going on with what it hears now.
   const rehello = async (more = {}) => {
@@ -316,6 +317,121 @@ try {
   assert.equal(newer.log.filter((m) => m.type === 'guest').length, hostBefore + 2, 'a guest can’t press the host’s buttons, and a button that isn’t there does nothing');
   newer.send({ type: 'show', addon: 'quiz', where: 'guests', text: '' });
   await until(() => ann.state.news.length === 0, 'taken away again');
+  // An add-on's effect on one song (opensing.song_effect): the host's choice on a song waiting, kept on it as
+  // { addon, choice, state, key }, for the host and the page playing the sound only. The helper is handed one render
+  // at a time, as it is songs to make, and a song still being made waits for it.
+  assert.deepEqual(admin.state.effects, [{ id: 'quiz', label: 'Key', version: '1.0.0', choices: ['+1', '-1', '12345678', 'a'] }], 'only real effects, cleaned');
+  assert.ok(!('effects' in ann.state) && !('effects' in tv.state), 'only the host gets the choices');
+  const renders = () => newer.log.filter((m) => m.type === 'fx'), rendersBefore = renders().length;
+  const fxKnown = new Set(admin.state.queue.map((q) => q.qid)), fxAdded = () => admin.state.queue.filter((q) => !fxKnown.has(q.qid)).map((q) => q.qid);
+  admin.send({ type: 'add', id: B, name: 'Ann' });
+  admin.send({ type: 'add', id: B, name: 'Bob' });
+  await until(() => fxAdded().length === 2, 'two songs to change');
+  const [kip, lux] = fxAdded(), unmade = admin.state.queue.find((q) => q.song === A).qid;
+  const fxOf = (qid) => admin.state.queue.find((q) => q.qid === qid)?.fx;
+  for (const bad of [{ qid: kip, addon: 'quiz', choice: '+9' }, { qid: kip, addon: 'nope', choice: '+1' }, { qid: 999999, addon: 'quiz', choice: '+1' }, { qid: tv.state.current.qid, addon: 'quiz', choice: '+1' }]) admin.send({ type: 'fx', ...bad });
+  ann.send({ type: 'fx', qid: kip, addon: 'quiz', choice: '+1' }); // not a guest's
+  admin.send({ type: 'fx', qid: unmade, addon: 'quiz', choice: 'a' }); // still being made: it waits
+  await until(() => fxOf(unmade), 'kept on a song still being made');
+  await sleep(200);
+  assert.equal(renders().length, rendersBefore, 'which isn’t rendered yet');
+  assert.ok(!fxOf(kip) && !tv.state.current.fx, 'nothing else was taken: no such choice or add-on, not a guest’s, not the song up now');
+  admin.send({ type: 'fx', qid: kip, addon: 'quiz', choice: '+1' });
+  admin.send({ type: 'fx', qid: lux, addon: 'quiz', choice: '-1' });
+  await until(() => fxOf(kip) && fxOf(lux), 'kept on the songs');
+  assert.deepEqual(fxOf(kip), { addon: 'quiz', choice: '+1', state: 'making', key: fxOf(kip).key }, 'kept');
+  assert.match(fxOf(kip).key, /^quiz\/1~2e0~2e0\/\d+\/~2b1$/, 'its R2 key: the add-on, its version, the song’s audio revision and the choice, made safe');
+  assert.equal(tv.state.queue.find((q) => q.qid === kip).fx.key, fxOf(kip).key, 'the page playing the sound sees it');
+  assert.ok(!('fx' in ann.state.queue.find((q) => q.qid === kip)), 'guests don’t');
+  await until(() => renders().length === rendersBefore + 1, 'the helper is firstAsk for one');
+  await sleep(200);
+  const firstAsk = renders().at(-1), fxSpare = firstAsk.qid === kip ? lux : kip;
+  assert.equal(renders().length, rendersBefore + 1, 'one at a time');
+  assert.deepEqual([firstAsk.song, firstAsk.addon, firstAsk.key, firstAsk.title], [B, 'quiz', fxOf(firstAsk.qid).key, 'Two!']);
+  // A helper that starts again is firstAsk again for the render it was making, so none is left getting ready for ever.
+  await rehello({ busy: A });
+  await until(() => renders().length === rendersBefore + 2, 'firstAsk again after a restart');
+  assert.deepEqual(renders().at(-1), firstAsk);
+  // Only an answer for the choice the song still has counts: one for another choice or song is dropped.
+  newer.send({ type: 'fxDone', qid: firstAsk.qid, addon: 'quiz', choice: 'a', key: firstAsk.key, ok: true });
+  newer.send({ type: 'fxDone', qid: 999999, addon: 'quiz', choice: firstAsk.choice, key: firstAsk.key, ok: true });
+  await sleep(200);
+  assert.equal(fxOf(firstAsk.qid).state, 'making');
+  newer.send({ type: 'fxDone', qid: firstAsk.qid, addon: 'quiz', choice: firstAsk.choice, key: firstAsk.key, ok: true });
+  await until(() => fxOf(firstAsk.qid).state === 'ready', 'ready');
+  await until(() => renders().length === rendersBefore + 3 && renders().at(-1).qid === fxSpare, 'then the next song is firstAsk for');
+  newer.send({ type: 'fxDone', qid: fxSpare, addon: 'quiz', choice: renders().at(-1).choice, key: renders().at(-1).key, ok: false, error: `  Not   today ${'!'.repeat(200)}` });
+  await until(() => fxOf(fxSpare).state === 'failed', 'failed, with why');
+  assert.equal(fxOf(fxSpare).error, `Not today ${'!'.repeat(110)}`);
+  // Another choice replaces the last and is rendered afresh; Off takes it away.
+  admin.send({ type: 'fx', qid: fxSpare, addon: 'quiz', choice: '12345678' });
+  await until(() => renders().length === rendersBefore + 4, 'a new choice is rendered');
+  assert.deepEqual([fxOf(fxSpare).state, renders().at(-1).key], ['making', fxOf(firstAsk.qid).key.replace('~2b1', '12345678').replace('~2d1', '12345678')]);
+  admin.send({ type: 'fx', qid: fxSpare, choice: null });
+  admin.send({ type: 'fx', qid: unmade, choice: null });
+  await until(() => !fxOf(fxSpare) && !fxOf(unmade), 'Off');
+  // The helper puts a render in beside the song, and the page playing the sound gets it as it gets a song's audio.
+  const fxAt = `${BASE}/api/fx/${B}/${firstAsk.key}`;
+  assert.equal((await fetch(`${fxAt}/backing.m4a`, { method: 'PUT', body: 'x' })).status, 401, 'only the host');
+  assert.equal((await fetch(`${fxAt}/backing.m4a`, { headers: { ...auth, 'CF-Connecting-IP': '10.0.0.5' } })).status, 403, 'from this computer');
+  assert.equal((await fetch(`${fxAt}/lyrics.json`, { method: 'PUT', body: 'x', headers: auth })).status, 404, 'only its tracks');
+  assert.equal((await fetch(`${BASE}/api/fx/${B}/Quiz/1/0/x/backing.m4a`, { headers: auth })).status, 404, 'only an add-on’s name');
+  for (const [name, body] of [['backing.m4a', 'higher'], ['done', 'done']]) assert.equal((await fetch(`${fxAt}/${name}`, { method: 'PUT', body, headers: auth })).status, 204);
+  const heardFx = await fetch(`${fxAt}/backing.m4a`, { headers: auth });
+  assert.deepEqual([heardFx.headers.get('Content-Type'), await heardFx.text()], ['audio/mp4', 'higher']);
+  // When the song's audio is replaced, a song waiting with an effect on it is rendered again, under a new revision of
+  // its audio, and the old renders go.
+  const revOf = (key) => Number(key.split('/')[2]), oldKey = fxOf(firstAsk.qid).key;
+  newer.send({ type: 'done', id: B, title: 'Two!', artist: 'Y', duration: 10, lyrics: 'aligned', stats: {} });
+  await until(() => fxOf(firstAsk.qid).state === 'making', 'to be rendered again');
+  assert.equal(revOf(fxOf(firstAsk.qid).key), revOf(oldKey) + 1, 'under a new revision');
+  await until(async () => (await fetch(`${fxAt}/done`, { headers: auth })).status === 404, 'the old render is gone');
+  await until(() => renders().length === rendersBefore + 5 && renders().at(-1).key === fxOf(firstAsk.qid).key, 'and the helper is asked for the new one');
+  // A render of the old audio still under way then can't be taken for the new: its files land where nobody asks, and
+  // its answer is refused.
+  for (const name of ['backing.m4a', 'done']) await fetch(`${fxAt}/${name}`, { method: 'PUT', body: 'late', headers: auth });
+  newer.send({ type: 'fxDone', qid: firstAsk.qid, addon: 'quiz', choice: firstAsk.choice, key: oldKey, ok: true });
+  await sleep(200);
+  assert.equal(fxOf(firstAsk.qid).state, 'making', 'a late answer is refused');
+  assert.equal((await fetch(`${BASE}/api/fx/${B}/${fxOf(firstAsk.qid).key}/done`, { headers: auth })).status, 404, 'and a late upload isn’t the new render');
+  // Only the helper's timing recheck leaves the audio as it was; a store's copy brings new audio even if its details
+  // say it was rechecked once.
+  const revNow = revOf(fxOf(firstAsk.qid).key);
+  newer.send({ type: 'done', id: B, title: 'Two!', artist: 'Y', duration: 10, lyrics: 'aligned', stats: { rechecked: true }, timingOnly: true });
+  await sleep(300);
+  assert.equal(revOf(fxOf(firstAsk.qid).key), revNow, 'a timing recheck keeps the render');
+  newer.send({ type: 'done', id: B, title: 'Two!', artist: 'Y', duration: 10, lyrics: 'aligned', stats: { rechecked: true } });
+  await until(() => revOf(fxOf(firstAsk.qid).key) === revNow + 1, 'a store’s copy doesn’t');
+  // A cleanup removes only revisions older than the song's audio as it starts: one running late leaves a newer one's files.
+  const atRev = (rev) => `${BASE}/api/fx/${B}/${fxOf(firstAsk.qid).key.split('/').with(2, String(rev)).join('/')}/done`;
+  for (const rev of [revNow, revNow + 9]) assert.equal((await fetch(atRev(rev), { method: 'PUT', body: 'done', headers: auth })).status, 204);
+  newer.send({ type: 'done', id: B, title: 'Two!', artist: 'Y', duration: 10, lyrics: 'aligned', stats: {} });
+  await until(async () => (await fetch(atRev(revNow), { headers: auth })).status === 404, 'an older revision goes');
+  assert.equal((await fetch(atRev(revNow + 9), { headers: auth })).status, 200, 'a newer one stays');
+  // A cleanup that fails (made to, for this song) is only logged: the song is saved, its job is over, and the next render goes out.
+  const ECHO = 'echoechoech', echo = () => admin.state.queue.find((q) => q.song === ECHO);
+  admin.send({ type: 'add', id: ECHO, title: 'Echo', name: 'Ann' });
+  await until(() => echo()?.job, 'a song to make');
+  admin.send({ type: 'fx', qid: echo().qid, addon: 'quiz', choice: '+1' });
+  await until(() => echo().fx, 'with an effect, waiting for it to be made');
+  newer.send({ type: 'fxDone', qid: firstAsk.qid, addon: 'quiz', choice: firstAsk.choice, key: fxOf(firstAsk.qid).key, ok: true }); // so no render is under way
+  const echoAsks = renders().length;
+  newer.send({ type: 'done', id: ECHO, title: 'Echo', artist: '', duration: 10, lyrics: 'aligned', stats: {} });
+  await until(() => echo() && !echo().job && renders().length > echoAsks && renders().at(-1).song === ECHO, 'made, and its effect is rendered');
+  admin.send({ type: 'remove', qid: echo().qid });
+  // So do a deleted song's.
+  const GONE = 'fffffffffff';
+  newer.send({ type: 'done', id: GONE, title: 'Gone', artist: 'Soon', duration: 10, lyrics: 'aligned', stats: {} });
+  await until(async () => (await (await fetch(`${BASE}/api/songs`, { headers: auth })).json()).some((x) => x.id === GONE), 'a song to delete');
+  assert.equal((await fetch(`${BASE}/api/fx/${GONE}/quiz/1/0/x/done`, { method: 'PUT', body: 'done', headers: auth })).status, 204);
+  admin.send({ type: 'deleteSong', id: GONE });
+  await until(async () => (await fetch(`${BASE}/api/fx/${GONE}/quiz/1/0/x/done`, { headers: auth })).status === 404, 'a deleted song’s renders go with it');
+  // A helper whose add-on is gone drops its effect from the songs waiting; with it back, the host chooses again.
+  await rehello({ busy: A, effects: [] });
+  await until(() => !fxOf(firstAsk.qid) && admin.state.effects.length === 0, 'dropped with its add-on');
+  await rehello({ busy: A });
+  for (const qid of [kip, lux]) admin.send({ type: 'remove', qid });
+  await until(() => !admin.state.queue.some((q) => [kip, lux].includes(q.qid)), 'taken out again');
   // An add-on's button on each saved song: the host's on every one, a guest's only where the add-on lets them. A press
   // reaches the helper with the song as it is saved.
   assert.deepEqual(admin.state.songButtons, [{ id: 'quiz', label: 'Peel', guests: false }, { id: 'votes', label: 'Like', guests: true }]);
@@ -1295,6 +1411,70 @@ try {
   duetRemote.ws.close();
   admin.send({ type: 'remote', on: false });
   await until(() => !admin.state.remote.on, 'remote admin off');
+
+  // When a song comes up, its effect is settled and never changes while it is up, so a page that loads it again hears
+  // the same: a ready one plays, and one that isn't ready is dropped, the song playing as it is (admin says so).
+  const fxHelper = await client({ ...helperHello, busy: null }); // the last helper has gone
+  await until(() => admin.state.helper && admin.state.effects.length, 'a helper with an effect');
+  const effectAsks = () => fxHelper.log.filter((m) => m.type === 'fx');
+  for (const name of ['Pia', 'Quin']) admin.send({ type: 'add', id: B, name });
+  await until(() => ['Pia', 'Quin'].every((n) => admin.state.queue.some((q) => q.singer === n)), 'two more songs');
+  const [pia, quin] = ['Pia', 'Quin'].map((n) => admin.state.queue.find((q) => q.singer === n).qid), asksBefore = effectAsks().length;
+  admin.send({ type: 'fx', qid: pia, addon: 'quiz', choice: '+1' });
+  await until(() => effectAsks().length === asksBefore + 1, 'rendered');
+  const piaFx = effectAsks().at(-1);
+  fxHelper.send({ type: 'fxDone', qid: pia, addon: 'quiz', choice: '+1', key: piaFx.key, ok: true });
+  await until(() => admin.state.queue.find((q) => q.qid === pia).fx.state === 'ready', 'ready before it comes up');
+  admin.send({ type: 'fx', qid: quin, addon: 'quiz', choice: '-1' });
+  admin.send({ type: 'move', qid: pia, to: 0 });
+  await until(() => admin.state.queue[0].qid === pia && effectAsks().length === asksBefore + 2, 'up next, and the other one being rendered');
+  admin.send({ type: 'next', from: admin.state.current?.qid ?? null });
+  await until(() => admin.state.current?.qid === pia, 'it comes up');
+  assert.deepEqual(admin.state.current.fx, { addon: 'quiz', choice: '+1', state: 'ready', key: piaFx.key }, 'with its effect');
+  // Its audio replaced meanwhile, its render stays until it ends, so a TV that loads it again still can.
+  const piaAt = `${BASE}/api/fx/${B}/${piaFx.key}/backing.m4a`;
+  assert.equal((await fetch(piaAt, { method: 'PUT', body: 'higher', headers: auth })).status, 204);
+  fxHelper.send({ type: 'done', id: B, title: 'Two!', artist: 'Y', duration: 10, lyrics: 'aligned', stats: {} });
+  await until(() => effectAsks().length === asksBefore + 3, 'the song waiting is rendered again');
+  await sleep(300);
+  assert.deepEqual([admin.state.current.fx.key, (await fetch(piaAt, { headers: auth })).status], [piaFx.key, 200], 'the song up keeps its render');
+  admin.send({ type: 'fx', qid: pia, addon: 'quiz', choice: '-1' }); // not on the song up now
+  admin.send({ type: 'move', qid: quin, to: 0 });
+  await until(() => admin.state.queue[0].qid === quin, 'next up');
+  assert.equal(admin.state.current.fx.choice, '+1', 'which stays as it was');
+  admin.send({ type: 'next', from: pia });
+  await until(() => admin.state.current?.qid === quin, 'the next comes up before its render is ready');
+  fxHelper.send({ type: 'fxDone', qid: quin, addon: 'quiz', choice: '-1', key: effectAsks().at(-1).key, ok: true }); // too late
+  await sleep(200);
+  assert.deepEqual([admin.state.current.fx, admin.state.current.missed], [undefined, { addon: 'quiz', choice: '-1', failed: false }], 'so it plays as it is');
+  await until(async () => (await fetch(piaAt, { headers: auth })).status === 404, 'the render of the old audio goes once its song has ended');
+  // So does one whose song a new party takes off.
+  fxHelper.send({ type: 'fxDone', qid: quin, addon: 'quiz', choice: '-1', key: effectAsks().at(-1).key, ok: true });
+  admin.send({ type: 'add', id: B, name: 'Rae' });
+  await until(() => admin.state.queue.some((q) => q.singer === 'Rae'), 'one more song');
+  const rae = admin.state.queue.find((q) => q.singer === 'Rae').qid, raeAsks = effectAsks().length;
+  admin.send({ type: 'fx', qid: rae, addon: 'quiz', choice: 'a' });
+  await until(() => effectAsks().length > raeAsks && effectAsks().at(-1).qid === rae, 'rendered');
+  const raeFx = effectAsks().at(-1), raeAt = `${BASE}/api/fx/${B}/${raeFx.key}/backing.m4a`;
+  assert.equal((await fetch(raeAt, { method: 'PUT', body: 'higher', headers: auth })).status, 204);
+  fxHelper.send({ type: 'fxDone', qid: rae, addon: 'quiz', choice: 'a', key: raeFx.key, ok: true });
+  await until(() => admin.state.queue.find((q) => q.qid === rae)?.fx?.state === 'ready', 'ready');
+  admin.send({ type: 'move', qid: rae, to: 0 });
+  await until(() => admin.state.queue[0].qid === rae, 'up next');
+  admin.send({ type: 'next', from: quin });
+  await until(() => admin.state.current?.qid === rae && admin.state.current.fx?.key === raeFx.key, 'it comes up with its effect');
+  fxHelper.send({ type: 'done', id: B, title: 'Two!', artist: 'Y', duration: 10, lyrics: 'aligned', stats: {} });
+  await sleep(300);
+  assert.equal((await fetch(raeAt, { headers: auth })).status, 200, 'kept while it is up');
+  admin.send({ type: 'newSession', code: 'FXPARTY' });
+  await until(() => admin.state.session.code === 'FXPARTY' && !admin.state.current, 'a new party');
+  await until(async () => (await fetch(raeAt, { headers: auth })).status === 404, 'and the render of the old audio goes');
+  admin.send({ type: 'add', id: B, name: 'Ann' }); // the checks below expect a song up, as before the new party
+  await until(() => admin.state.queue.length, 'queued in the new party');
+  admin.send({ type: 'next', from: null });
+  await until(() => admin.state.current, 'and up');
+  fxHelper.ws.close();
+  await until(() => !admin.state.helper, 'that helper gone');
 
   // A newer TV page takes over from the old one.
   const tv2 = await client({ role: 'tv', key: KEY });

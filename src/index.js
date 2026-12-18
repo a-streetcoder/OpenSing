@@ -21,6 +21,14 @@ const MAX_WORDS = 2000 * (500 * 4 + 1); // bytes in a words.txt: 2,000 lines of 
 // Music an add-on plays between songs (opensing.break_music): the kinds it may be, and how big (helper/addons.py MUSIC_MOST).
 const MUSIC = { mp3: 'audio/mpeg', m4a: 'audio/mp4', ogg: 'audio/ogg', wav: 'audio/wav', flac: 'audio/flac' };
 const MAX_MUSIC = 50 * 1024 * 1024;
+// An add-on's effect on one song (opensing.song_effect): the files of a render, kept at
+// songs/<id>/fx/<add-on>/<version>/<audio revision>/<choice>/ (the revision goes up each time the song's audio is replaced).
+// done is written last, so a render with it is whole and can be used again.
+const FX_FILES = { 'backing.m4a': 'audio/mp4', 'lead.m4a': 'audio/mp4', 'bvox.m4a': 'audio/mp4', 'lead1.m4a': 'audio/mp4', 'lead2.m4a': 'audio/mp4', done: 'text/plain' };
+// A label made safe for a path: letters and digits stay, every other byte of it is ~ and two hex digits ("+2" is ~2b2).
+const pathSafe = (s) => [...new TextEncoder().encode(s)].map((b) => (/[A-Za-z0-9]/.test(String.fromCharCode(b)) ? String.fromCharCode(b) : `~${b.toString(16).padStart(2, '0')}`)).join('') || '~';
+// Text cleaned as clean() does, but cut by code point, as the helper cuts it (addons.py), so both agree on a label.
+const cleanPoints = (v, n) => Array.from(clean(v, 1000)).slice(0, n).join('');
 const COLOURS = 6;
 const MAX_WAITING = 5; // per guest
 const GATE_MS = 3000; // how long add-ons' request gates have to answer, before the request goes to the host (helper/addons.py GATE_SECONDS)
@@ -84,7 +92,7 @@ const BURST_MS = 10_000; // ...in this long
 
 // Admin on another device (the host's phone): off until the host turns it on in Settings and sets a password of
 // their own. It only gets the live controls below; the host key itself still only works on this computer.
-const REMOTE_TYPES = new Set(['search', 'next', 'play', 'restart', 'moreTime', 'seek', 'set', 'move', 'remove', 'add', 'again', 'approve', 'decline', 'files', 'hostPress', 'songPress', 'stopMusic', 'answerMove']);
+const REMOTE_TYPES = new Set(['search', 'next', 'play', 'restart', 'moreTime', 'seek', 'set', 'move', 'remove', 'add', 'again', 'approve', 'decline', 'files', 'hostPress', 'songPress', 'stopMusic', 'answerMove', 'fx']);
 const REMOTE_SET = new Set(['type', 'volume', 'lead', 'lead1', 'lead2', 'bvox', 'sync', 'gap', 'screenDelay', 'requests', 'auto']);
 // ponytail: one salted SHA-256, because it's only reachable on the host's Wi-Fi and wrong tries are limited per device.
 // Use PBKDF2 if this password is ever accepted from the internet.
@@ -193,6 +201,28 @@ export default {
         const object = await env.AUDIO.get(path);
         if (!object) return new Response('Not found', { status: 404 });
         return new Response(object.body, { headers: { 'Content-Type': object.httpMetadata?.contentType ?? 'application/octet-stream', 'Cache-Control': 'private, no-store' } });
+      }
+      return new Response('Method not allowed', { status: 405 });
+    }
+
+    // opensing.song_effect(): the helper puts in a song's tracks with an add-on's effect on them (<add-on>/<version>/<revision>/<choice>,
+    // as the party named them), and the page playing the sound gets them as it gets a song's audio.
+    const fx = url.pathname.match(/^\/api\/fx\/([\w-]{11})\/([a-z0-9][a-z0-9-]{0,39}\/[A-Za-z0-9~]{1,240}\/\d{1,9}\/[A-Za-z0-9~]{1,96})\/([\w.]+)$/);
+    if (fx) {
+      if (!Object.hasOwn(FX_FILES, fx[3])) return new Response('Not found', { status: 404 });
+      if (!fromHere(request)) return new Response('Only from the host’s computer', { status: 403 });
+      const key = request.headers.get('Authorization')?.replace(/^Bearer /, '');
+      if (!(await isHost(env, key))) return new Response('Host key needed', { status: 401 });
+      const path = `songs/${fx[1]}/fx/${fx[2]}/${fx[3]}`;
+      if (request.method === 'PUT') {
+        if (!request.body) return new Response('Empty file', { status: 400 });
+        await env.AUDIO.put(path, request.body, { httpMetadata: { contentType: FX_FILES[fx[3]] } });
+        return new Response(null, { status: 204 });
+      }
+      if (request.method === 'GET') {
+        const object = await env.AUDIO.get(path);
+        if (!object) return new Response('Not found', { status: 404 });
+        return new Response(object.body, { headers: { 'Content-Type': FX_FILES[fx[3]], 'Cache-Control': 'private, no-store' } });
       }
       return new Response('Method not allowed', { status: 405 });
     }
@@ -351,6 +381,10 @@ export class Party extends DurableObject {
       ...(q.notes && (!gid || belongs(q, gid)) && { notes: q.notes }), // what was filled in with the request: for the host, and whoever asked
       ...(q.why && !gid && { why: q.why }), // why an add-on's request gate sent it to the host: for them
       ...(q.moved && !gid && { moved: q.moved }), // which add-on moved it in the queue: for them too
+      // An add-on's effect the host chose for it (making, ready or failed, and why), and where its audio is: for the
+      // host and the page playing the sound. missed: one that wasn't ready when the song came up, so it plays as it is.
+      ...(q.fx && !gid && { fx: { addon: q.fx.addon, choice: q.fx.choice, state: q.fx.state, key: q.fx.key, ...(q.fx.error && { error: q.fx.error }) } }),
+      ...(q.missed && !gid && { missed: q.missed }),
       you: !!gid && q.gid === gid,
       // A saved song being made again is ready to sing as it is: only its line among the songs being made says so.
       job: jobView(job?.remake ? undefined : job),
@@ -415,6 +449,7 @@ export class Party extends DurableObject {
         const machine = helper ? this.who(this.helper()).machine : null;
         msg.hostCards = (machine?.host ?? []).map((c) => ({ ...c, shown: this.s.shown?.host?.[c.id] ?? '', on: this.s.shown?.switch?.[c.id] ?? c.on })); // add-ons' cards for the host, a switch on the side its add-on said
         msg.hostButtons = machine?.hostButtons ?? [];
+        msg.effects = machine?.effects ?? []; // add-ons' effects on one song, a choice on each song waiting
         msg.songButtons = machine?.songButtons ?? [];
         msg.cardWords = this.s.shown?.card ?? {}; // words an add-on put on its own row in the Add-ons tab
         msg.look = this.s.look ?? null; // which add-on's look the TV wears, and why it was taken off if it was
@@ -466,9 +501,17 @@ export class Party extends DurableObject {
       const wanted = jobs[next.song].maker ?? set.maker;
       if (this.who(helper).machine?.makers?.some((x) => x.id === wanted && x.ready)) where = wanted;
     }
+    // An add-on's effect on a song waiting (opensing.song_effect): one render at a time goes to the helper, as songs to
+    // make do, and a song still being made waits for it (one being made again is playable, and is rendered again once made).
+    let fx;
+    if (helper && !queue.some((q) => q.fx?.working)) {
+      fx = ordered(queue).find((q) => q.fx?.state === 'making' && (!jobs[q.song] || jobs[q.song].remake));
+      if (fx) fx.fx.working = true;
+    }
     clearTimeout(this.posTimer);
     this.posTimer = null;
     this.ctx.storage.kv.put('state', this.s);
+    if (fx) this.send(helper, { type: 'fx', qid: fx.qid, song: fx.song, title: fx.title, artist: fx.artist, addon: fx.fx.addon, choice: fx.fx.choice, key: fx.fx.key });
     if (next) {
       this.send(helper, {
         type: 'job',
@@ -587,6 +630,9 @@ export class Party extends DurableObject {
           .map((f) => ({ ...f, name: f.name.replace('--', '.') })),
         // Add-ons with a request gate: each guest's request waits for their answer (opensing.request_gate).
         gates: (Array.isArray(m.gates) ? m.gates : []).filter((g) => /^[a-z0-9][a-z0-9-]{0,39}$/.test(g)).slice(0, 20),
+        // Effects on one song (opensing.song_effect), each a choice for the host on every song waiting: up to three add-ons'.
+        effects: (Array.isArray(m.effects) ? m.effects : []).slice(0, 3).filter((e) => /^[a-z0-9][a-z0-9-]{0,39}$/.test(e?.id)).map((e) => ({ id: e.id, label: cleanPoints(e.label, 20) || e.id,
+          version: cleanPoints(e.version, 20), choices: [...new Set((Array.isArray(e.choices) ? e.choices : []).slice(0, 6).map((c) => cleanPoints(c, 8)).filter(Boolean))] })).filter((e) => e.choices.length),
         makers: Array.isArray(m.makers) ? m.makers.slice(0, 10).filter((x) => /^[a-z0-9][a-z0-9-]{0,39}$/.test(x?.id)).map((x) => ({ id: x.id, label: clean(x.label, 30) || x.id, ready: x.ready !== false, why: clean(x.why, 120) })) : [] };
       this.ctx.storage.kv.put('machine', this.machine);
       // Requests the last helper's gates were deciding won't be answered now: the host decides them.
@@ -604,6 +650,15 @@ export class Party extends DurableObject {
       if (this.s.music && !Object.hasOwn(this.machine.addons, this.s.music.addon)) this.s.music = null; // and its music
       for (const where of Object.values(this.s.shown ?? {})) for (const addon of Object.keys(where)) if (!Object.hasOwn(this.machine.addons, addon)) delete where[addon];
       this.s.proposals = (this.s.proposals ?? []).filter((p) => Object.hasOwn(this.machine.addons, p.addon)); // and the moves it asked for
+      // Effects on songs waiting: one whose add-on or choice is gone is dropped, one from a newer version of its add-on is
+      // made again, and a render under way goes back to waiting: this helper is asked for it afresh (commit).
+      for (const q of this.s.queue) {
+        const e = q.fx && this.machine.effects.find((x) => x.id === q.fx.addon);
+        if (!q.fx) continue;
+        if (!e?.choices.includes(q.fx.choice)) delete q.fx;
+        else if (e.version !== q.fx.version) q.fx = this.newFx(e, q.fx.choice, q.song);
+        else delete q.fx.working;
+      }
       for (const [qid, by] of Object.entries(this.s.labels ?? {})) { // and its labels on songs
         for (const addon of Object.keys(by)) if (!Object.hasOwn(this.machine.addons, addon)) delete by[addon];
         if (!Object.keys(by).length) delete this.s.labels[qid];
@@ -918,6 +973,45 @@ export class Party extends DurableObject {
     return { qid: q.qid, song: q.song, title: q.title, artist: q.artist, singer: this.s.singers[q.gid]?.name ?? '', singer_id: guestId(q.gid) };
   }
 
+  // An add-on's effect (machine.effects) with one of its choices, on a song waiting: to be made, under its R2 key, which
+  // names the song's audio revision, so a render of audio since replaced is never asked for or accepted again.
+  newFx(e, choice, song) {
+    return { addon: e.id, choice, version: e.version, key: `${e.id}/${pathSafe(e.version)}/${this.s.audioRev?.[song] ?? 0}/${pathSafe(choice)}`, state: 'making' };
+  }
+
+  // A song's audio was replaced (made again, a store's copy) or it was deleted: a new revision, and the songs waiting
+  // with an effect on it are rendered again under it. Renders of older revisions are cleaned up after (pruneFx).
+  newAudio(id) {
+    this.s.audioRev = { ...this.s.audioRev, [id]: (this.s.audioRev?.[id] ?? 0) + 1 };
+    for (const q of this.s.queue) if (q.song === id && q.fx) q.fx = this.newFx({ id: q.fx.addon, version: q.fx.version }, q.fx.choice, id);
+  }
+
+  // Best effort: removes a song's renders that can't be asked for any more, those of a revision older than its audio's
+  // as this cleanup starts (one that runs late never touches a newer one's), but never the one the song up now plays, so
+  // a TV that loads it again still can. A failure is logged, and what is left goes at the song's next cleanup (its audio
+  // replaced, it ending, it deleted: deleting raises the revision too).
+  async pruneFx(id) {
+    const rev = this.s.audioRev?.[id] ?? 0, up = this.s.current?.song === id && this.s.current.fx && `songs/${id}/fx/${this.s.current.fx.key}/`;
+    try {
+      if (this.env.FX_CLEANUP_FAILS === id) throw new Error('made to fail by test/party.check.mjs');
+      for (let cursor; ;) {
+        const page = await this.env.AUDIO.list({ prefix: `songs/${id}/fx/`, cursor });
+        const old = page.objects.map((o) => o.key).filter((k) => Number(k.split('/')[5]) < rev && !(up && k.startsWith(up)));
+        if (old.length) await this.env.AUDIO.delete(old);
+        if (!page.truncated) return;
+        cursor = page.cursor;
+      }
+    } catch (e) {
+      console.warn(`Couldn't clean up the effects on ${id}: ${e}`);
+    }
+  }
+
+  // A song is no longer up (it ended, was skipped, or a new party began): the render it played may be of audio replaced
+  // meanwhile, kept only for it, and can go now.
+  ended(was) {
+    if (was?.fx && was.fx.key.split('/')[2] !== String(this.s.audioRev?.[was.song] ?? 0)) this.ctx.waitUntil(this.pruneFx(was.song));
+  }
+
   // Takes a saved song out of the library for good: its row and its files. Not while it is in the queue or playing.
   // told: the host did it, so add-ons hear of it (a store passes it on); a store doing it itself is not told back.
   async forget(id, told) {
@@ -927,12 +1021,14 @@ export class Party extends DurableObject {
     if (!row) return false;
     await this.env.DB.prepare('DELETE FROM songs WHERE id = ?').bind(id).run();
     await this.env.AUDIO.delete(Object.keys(FILES).map((name) => `songs/${id}/${name}`));
+    this.newAudio(id); // a render still under way lands where nobody looks
     delete s.jobs[id];
     s.wishes = s.wishes.filter((w) => w.song !== id);
     await this.matchPacks();
     for (const w of [...this.byRole('guest'), ...this.byRole('admin')]) this.send(w, { type: 'catalogue' });
     if (told) this.tell('song_removed', { id, title: row.title, artist: row.artist });
     this.commit();
+    await this.pruneFx(id);
     return true;
   }
 
@@ -978,15 +1074,23 @@ export class Party extends DurableObject {
 
   // Moves on to the first song that's ready, and either starts it or shows the holding screen first.
   advance(start) {
-    const ended = !!this.s.current;
+    const ended = !!this.s.current, was = this.s.current;
     // A song that never started (the host chose Next singer during the break) was skipped.
     if (this.s.current) {
       this.tell('song_ended', { ...this.entry(this.s.current), how: this.s.rest ? 'skipped' : 'sung' });
       this.remember(this.s.current, this.s.rest ? 'skipped' : 'sung');
     }
     const pick = nextReady(this.s.queue, this.s.jobs);
+    // Its effect is settled now and never changes while it is up, so a TV that loads it again hears the same: one that
+    // isn't ready is dropped, and the song plays as it is (admin says so).
+    if (pick?.fx?.state === 'ready') delete pick.fx.working;
+    else if (pick?.fx) {
+      pick.missed = { addon: pick.fx.addon, choice: pick.fx.choice, failed: pick.fx.state === 'failed' };
+      delete pick.fx;
+    }
     this.s.current = pick ?? null;
     this.s.queue = this.s.queue.filter((q) => q !== pick);
+    this.ended(was);
     this.s.playing = !!pick && start;
     this.s.take++;
     this.s.rest = null;
@@ -1165,9 +1269,11 @@ export class Party extends DurableObject {
       // Closed requests would keep everyone out of the new session, so they open again.
       if (s.set.requests === 'closed') s.set.requests = 'open';
       if (s.between) this.endBreak(null);
+      const was = s.current;
       Object.assign(s, { session: { code, started: Date.now() }, current: null, queue: [], pending: [], gating: [], singers: {}, history: [], playing: false, rest: null, resumePos: 0,
         labels: {}, shown: s.shown?.switch ? { switch: s.shown.switch } : {}, started: null }); // what add-ons were showing belonged to the last party; their switches stay as they are
       this.tell('party_started', {}); // so add-ons can start afresh too: scores, votes
+      this.ended(was);
       s.take++;
       this.lastPos = null;
       // Phones from the last session must not add to this one. 4003 tells them to ask for the new code.
@@ -1238,6 +1344,14 @@ export class Party extends DurableObject {
     } else if (m.type === 'stopMusic') { // the host stops an add-on's music between songs, for the rest of this break
       s.music = null;
       if (s.between) s.between.stopped = true;
+      this.commit();
+    } else if (m.type === 'fx') { // the host chose an add-on's effect for a song waiting, or Off (no choice): it replaces the last
+      const q = s.queue.find((x) => x.qid === m.qid), helper = this.helper();
+      const e = helper && this.who(helper).machine?.effects?.find((x) => x.id === m.addon);
+      if (!q) return;
+      if (m.choice === null || m.choice === undefined) delete q.fx;
+      else if (e?.choices.includes(m.choice)) q.fx = this.newFx(e, m.choice, q.song);
+      else return;
       this.commit();
     } else if (m.type === 'answerMove') { // the host accepts or turns down a move an add-on asked for
       const p = (s.proposals ?? []).find((x) => x.pid === m.pid);
@@ -1465,6 +1579,13 @@ export class Party extends DurableObject {
       else return; // not in a break, or for one that has ended (a slow upload)
       return this.commit();
     }
+    if (m.type === 'fxDone') { // an effect rendered, or why not: only for the choice the song waiting still has
+      const q = this.s.queue.find((x) => x.qid === m.qid);
+      if (!q?.fx || q.fx.state !== 'making' || q.fx.addon !== m.addon || q.fx.choice !== m.choice || q.fx.key !== m.key) return;
+      q.fx = { ...q.fx, state: m.ok === true ? 'ready' : 'failed', ...(m.ok !== true && { error: clean(m.error, 120) || 'It didn’t work' }) };
+      delete q.fx.working;
+      return this.commit();
+    }
     if (m.type === 'nowOn') { // an add-on shows or hides its choices on the song being sung
       const addon = clean(m.addon, 40);
       this.s.nowOff = { ...this.s.nowOff, [addon]: m.on === false };
@@ -1533,6 +1654,9 @@ export class Party extends DurableObject {
         .bind(...[m.id, title, artist, Number(m.duration) || 0, clean(m.lyrics, 20) || 'none', JSON.stringify(savedStats)], ...(made ? [made] : []))
         .run();
       await this.renamed(m.id, title, artist);
+      // Its audio is new, unless only its timing was checked again (timingOnly, from the helper's recheck alone): the songs
+      // waiting with an effect on it are rendered again, under a new revision. The old renders go after (below).
+      if (m.timingOnly !== true) this.newAudio(m.id);
       // The host asked for a duet, this computer tried (credited_duet), but couldn't tell the singers apart.
       if (job?.duet === true && savedStats.credited_duet && savedStats.duet !== true) {
         for (const w of this.byRole('admin')) this.send(w, { type: 'note', text: `${title}: couldn't tell the two singers apart, so it stays a single-singer song.` });
@@ -1542,6 +1666,7 @@ export class Party extends DurableObject {
       this.resume();
     } else return;
     this.commit();
+    if (m.type === 'done' && m.timingOnly !== true) await this.pruneFx(m.id); // after the song is saved and its job is done
   }
 
   webSocketClose(ws) {

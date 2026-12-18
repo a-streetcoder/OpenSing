@@ -295,6 +295,39 @@ record `"steps": {"tracks": "<add-on title>"}` or `"OpenSing (<title> failed)"`.
 Try: `python helper/addons.py try <folder> tracks [audio file]` (without a file, 4 seconds of made-up tracks; with
 one, its first minute as every track, nothing separated).
 
+### `opensing.song_effect(label, render, choices)`: an effect on one song
+
+```python
+opensing.song_effect("Key", render, ["-1", "+1"])   # once per add-on (a second call raises Problem); label cut to 20
+def render(tracks, choice, song, progress):          # tracks: {name: pathlib.Path to a WAV}; song: {"id", "title", "artist"}
+    ...                                              # edits every file in place; the return is ignored
+```
+
+`choices`: the first 6, each whitespace-collapsed and cut to 8 code points (the party cuts the same way), empty and repeated ones dropped; none left
+raises `Problem`. Hello field `effects`: `[{id, label, choices, version}]`, the first three add-ons with one. Admin
+shows a select (Off plus the choices) on each queue entry; the party stores `fx: {addon, choice, version, key,
+state}` on it (`making`, `ready`, `failed` with `error`), key = `<addon>/<version>/<rev>/<choice>`, `rev` the song's
+audio revision (party state `audioRev`), version and choice made path-safe (letters and digits kept, every other UTF-8 byte `~` and two hex digits). The party hands one render at a
+time to the helper (`{type: "fx", qid, song, title, artist, addon, choice, key}`, from `commit()`; not while the
+song's job exists unless it is a remake; a render in progress goes back to waiting on every helper hello). The helper
+keeps the latest request per qid and renders on its own thread, outside the song-making lock: `GET /api/fx/<id>/<key>/done`
+200 reuses it; else it fetches the song's `.m4a` tracks (`backing` and `lead` required, others if present), decodes
+them to float WAV, runs `render` through `make.edit_tracks` (same checks as the `"tracks"` step), encodes with
+`make.encode` (AAC 192k), PUTs each to `/api/fx/<id>/<key>/<name>.m4a` and `done` last (host key, from this computer;
+R2 `songs/<id>/fx/<key>/`), and answers `{type: "fxDone", qid, addon, choice, key, ok, error}` (`Problem`/check text
+cut to 120, else a generic line). The party accepts it only while that entry still has that addon, choice and key at
+`making`. At `advance()`, a non-ready fx is dropped (the entry gets `missed`, admin says it plays as it is) and the
+current song's fx never changes. The player loads the fx tracks instead of `/api/files` when `current.fx.state` is
+`ready`; lyrics, video and pictures stay the song's. A `done` replacing a song's audio (any but the helper's timing
+recheck, which sends `timingOnly: true`; a maker's own `timingOnly` is dropped), or deleting it, raises its revision: entries with an fx on it get the new key
+at `making`, so a render or answer of the old audio still under way is never used. Then, best effort after the state
+is saved (a failure is logged and retried at the next cleanup), renders of revisions older than the song's as the
+cleanup starts are deleted, except the one the current song plays, which goes once that song is no longer up (it
+ended, or a new party began). A helper hello drops fx
+whose add-on or choice is gone, and renders again one whose version changed. Example: `addons/banana-key`
+(ffmpeg `asetrate,aresample,atempo`, padded and trimmed to the exact length). Try: `python helper/addons.py try
+<folder> song-effect [choice] [audio file]`. Since 0.2.7.
+
 ### `opensing.maker(name, label, make, ready=None)`: somewhere else songs are made
 
 ```python
@@ -761,7 +794,7 @@ the newest as fit in its share of about 12,000 characters, split among the add-o
 `examples/addons/hello` is the one to read first (a card, a setting, a store, an event). OpenSing's own add-ons,
 in the `addons` folder, are working examples of the rest:
 `fireworks` (events, bursts, and a scene of its own on the TV), `banana-welcome` (`singer_joined`, `queue_changed` and words on the TV), `banana-split` (a step of making a song: separating the voices), `tremolo` (an effect, a preset, a slider field), `banana-limiter` (an effect on the whole mix), `lrc-songs` (a file type, lyrics, a last step and two switches in
-one add-on), `banana-words` (a file type that hands over music and words to be made), `banana-folders` (a folder field and a list field on a card), `banana-lounge` (`break_started` and `break_music`), `banana-bouncer` (`request_gate`) and `banana-votes` (`queue_button`, `move_queue` and `move_answered`). A last step (`finish`) and `song_made` can't be run by `try`: they need a song being made in the app.
+one add-on), `banana-words` (a file type that hands over music and words to be made), `banana-folders` (a folder field and a list field on a card), `banana-lounge` (`break_started` and `break_music`), `banana-key` (`song_effect`), `banana-bouncer` (`request_gate`) and `banana-votes` (`queue_button`, `move_queue` and `move_answered`). A last step (`finish`) and `song_made` can't be run by `try`: they need a song being made in the app.
 Under `try`, a switch is given as `name=yes` or `name=no`, a slider as `name=7`, and a list as `name=one,two`.
 
 ## Common mistakes

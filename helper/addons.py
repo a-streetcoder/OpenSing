@@ -37,6 +37,7 @@ add-on as it starts and calls its setup(opensing) once. There the add-on says wh
     opensing.show(where, text)                   words for everybody: "guests", "tv", or "host"
     opensing.burst(text, by)                     something that floats up the TV and fades: a reaction
     opensing.break_music(file, loop)             music on the TV between songs, from a file it brings; None stops it
+    opensing.song_effect(label, render, choices)  a choice for the host on each song in the queue: an effect on its audio
     opensing.join_address(url), opensing.door    another way in for guests than this Wi-Fi, which the add-on brings
     opensing.effect(name, label, create, tip)    an effect on the microphones, with a slider of its own
     opensing.mix_effect(name, label, create, tip)  an effect on all the voices together: a limiter, a reverb for everyone
@@ -277,6 +278,7 @@ class Addon:
         self._host_button, self._host_card, self._now, self._song_button, self._gate = None, None, None, None, None
         self._switch, self._now_on = None, None   # what it last said: sent with every hello, so a restart or reconnect keeps it
         self._deciding = []   # when each call of its request gate still running began (time.monotonic())
+        self._song_effect = None   # song_effect(): its label, choices and render
         self._music = None   # the digest of the music it last put on the server (break_music), so the same file isn't sent again
         self._pressing = __import__("threading").Lock()   # one switch press at a time, so its side matches what ran
         self._drivers = []
@@ -610,6 +612,31 @@ class Addon:
         if outbox:
             outbox({"type": "breakMusic", "addon": self.name, "loop": bool(loop), "break": brk})
 
+    def song_effect(self, label, render, choices):
+        """An effect on one song's audio, chosen by the host for a song in the queue: a key change, say. label: what the
+        host sees ("Key"), 20 characters at most. choices: 1 to 6 short labels ("-1", "+1"), 8 characters each; admin
+        shows them in a list after Off, on each song waiting. One song effect per add-on; the first three add-ons' are
+        offered.
+        render(tracks, choice, song, progress) is called in the helper, one song at a time, while the song waits:
+        tracks is {name: path to a WAV}, a copy of each track the song has ("backing", "lead", and if it has them
+        "bvox", "lead1", "lead2"), choice the label chosen, song {"id", "title", "artist"}, progress(text) says what it
+        is doing. It changes every file in place, at the same length, rate and channels, so the words stay in time (no
+        tempo change). The copies are checked as the "tracks" step's are; if it fails, raises opensing.Problem, or a
+        copy fails the checks, the song plays as it is and the host sees why. A render is kept with the song and used
+        again for the same choice, until the song is made again or the add-on's version changes."""
+        if self._song_effect:
+            raise Problem("One song effect per add-on")
+        if not callable(render):
+            raise Problem("song_effect needs a render function")
+        tidy = lambda text, n: " ".join(str(text).split())[:n]  # as the party cleans them (src/index.js clean)
+        picked = []
+        for c in list(choices)[:6]:
+            if tidy(c, 8) and tidy(c, 8) not in picked:
+                picked.append(tidy(c, 8))
+        if not picked:
+            raise Problem('song_effect needs 1 to 6 choices: short labels such as "+1"')
+        self._song_effect = {"label": tidy(label, 20) or self.title[:20], "choices": picked, "render": self._timed("song effect", render)}
+
     def now_buttons_on(self, on):
         """Shows or hides this add-on's now_buttons on the guests' phones, for a host's off switch."""
         self._now_on = bool(on)
@@ -876,7 +903,7 @@ def load_folder(folder, off=(), only=None):
         addon._makers, addon._cards, addon._looks, addon._guest, addon._request, addon._colours, addon._queue = [], [], [], None, [], [], None
         addon._styles, addon._lists = [], []
         addon._host_button, addon._host_card, addon._now, addon._song_button, addon._gate = None, None, None, None, None
-        addon._switch, addon._now_on = None, None
+        addon._switch, addon._now_on, addon._song_effect = None, None, None
         addon._drivers = []
         logging.warning("The %s add-on didn't load: %s", name, e)
     return addon
@@ -1244,6 +1271,18 @@ def song_run(name, song, guest):
         return False, "That didn't work."
 
 
+def song_effects():
+    """For the hello: the first three add-ons' effects on one song, each {"id", "label", "choices", "version"}."""
+    return [{"id": name, "label": a._song_effect["label"], "choices": a._song_effect["choices"], "version": a.version}
+            for name, a in loaded.items() if a._song_effect][:3]
+
+
+def song_effect(name):
+    """The render function of an add-on's effect on one song, or None if it has none now (switched off since)."""
+    addon = loaded.get(name)
+    return addon._song_effect["render"] if addon and addon._song_effect else None
+
+
 def queue_buttons():
     return [{"id": name, "label": a._queue["label"]} for name, a in loaded.items() if a._queue]
 
@@ -1509,6 +1548,7 @@ def adds(a):
         + ([f"a {a._host_button['label']} button for you on each song in the queue"] if a._host_button else []) \
         + ([f"a {a._song_button['label']} button on each saved song" + (", for you and the guests" if a._song_button["guests"] else ", for you")] if a._song_button else []) \
         + ([f"{a._now['title'] or 'buttons'} on the song being sung, on the guests' phones ({', '.join(a._now['labels'])})"] if a._now else []) \
+        + ([f"{a._song_effect['label']} ({', '.join(a._song_effect['choices'])}), a choice for you on each song in the queue"] if a._song_effect else []) \
         + ([f"{a._host_card['title']}, a card for you on the Live tab"] if a._host_card else []) + [f"the effect {e['label']} (in the Sound tab, " + ("under Whole mix)" if e["mix"] else "under each microphone's Effects)") for e in a._effects] \
         + ([f"the preset{'s' if len(a._presets) > 1 else ''} {', '.join(a._presets)} (in the Sound tab's preset list)" if len(a._presets) <= 3
             else f"{len(a._presets)} presets (in the Sound tab's preset list)"] if a._presets else []) \
@@ -1536,7 +1576,7 @@ def hello_parts():
     then every card's title, note and error are cut short, and last whole cards are left out from the end, with one
     entry ("-left-out", never an add-on's name) saying how many."""
     said = {"search": "on" if sources() else "", "stores": stores(), "browse": browsable(), "makers": maker_list(), "now": now_buttons(),
-            "guest": guest_cards(), "queue": queue_buttons(), "hostButtons": host_buttons(), "songButtons": song_buttons(), "host": host_cards(),
+            "guest": guest_cards(), "queue": queue_buttons(), "hostButtons": host_buttons(), "songButtons": song_buttons(), "host": host_cards(), "effects": song_effects(),
             "request": request_fields(), "gates": gates(), "colours": colours(), "addons": report()}
     cards, fits = said["addons"], lambda: len(json.dumps(said)) <= HELLO_ROOM
     total = len(cards)
@@ -1882,7 +1922,7 @@ def try_out(folder, what=None, arg=None, again=False, out=None):
         out.append("Try: " + ", ".join((["search <text>", "get <id>"] if addon._source else []) + (["find <text>", "fetch <id>"] if addon._store else []) + (["browse [page]"] if addon._store and addon._store.get("browse") else [])
                                         + (["guest", "guest <action> field=value [as=Name]"] if addon._guest else []) + (["host", "host <action> field=value"] if addon._host_card else []) \
             + (["now <choice> [singer=Name] [qid=2] [as=Name]"] if addon._now else []) + (["queue [singer=Name] [qid=2] [as=Name]"] if addon._queue else []) \
-            + (["host-button [singer=Name] [qid=2]"] if addon._host_button else []) + (["gate title=Name singer=Name [queue=Title,Title] [sung=Title,Title]"] if addon._gate else []) + (["song-button [title=Name] [artist=Name] [as=Name]"] if addon._song_button else []) + (["move qid=2 to=0 [ask]"] if "move_answered" in addon._handlers else []) + [f"event {e} [singer=Name] " + ("[songs=3]" if e == "queue_changed" else "[qid=2]") for e in addon._handlers] + (["look"] if addon._looks else []) + (["make <audio file>"] if addon._makers else []) + (["read <file>"] if addon._formats else []) + (["lyrics <audio file>"] if addon._lyrics else []) + (["credits [title=Name] [artist=Name] [singers=Name,Name] [duet=yes|no]"] if "credits" in addon._steps else []) + (["separate <audio file>"] if "separate" in addon._steps else []) + (["tracks [audio file]"] if "tracks" in addon._steps else []) + (["effect"] if addon._effects else []) + (["card"] + [f"{a} [field=value ...]" for a in actions] if addon._card else [])))
+            + (["host-button [singer=Name] [qid=2]"] if addon._host_button else []) + (["gate title=Name singer=Name [queue=Title,Title] [sung=Title,Title]"] if addon._gate else []) + (["song-button [title=Name] [artist=Name] [as=Name]"] if addon._song_button else []) + (["move qid=2 to=0 [ask]"] if "move_answered" in addon._handlers else []) + [f"event {e} [singer=Name] " + ("[songs=3]" if e == "queue_changed" else "[qid=2]") for e in addon._handlers] + (["look"] if addon._looks else []) + (["make <audio file>"] if addon._makers else []) + (["read <file>"] if addon._formats else []) + (["lyrics <audio file>"] if addon._lyrics else []) + (["credits [title=Name] [artist=Name] [singers=Name,Name] [duet=yes|no]"] if "credits" in addon._steps else []) + (["separate <audio file>"] if "separate" in addon._steps else []) + (["tracks [audio file]"] if "tracks" in addon._steps else []) + ([f"song-effect [{'|'.join(addon._song_effect['choices'])}] [audio file]"] if addon._song_effect else []) + (["effect"] if addon._effects else []) + (["card"] + [f"{a} [field=value ...]" for a in actions] if addon._card else [])))
     elif what in ("search", "find"):
         have = addon._source if what == "search" else addon._store
         if not have:
@@ -2082,12 +2122,19 @@ def try_out(folder, what=None, arg=None, again=False, out=None):
             else:
                 out.append(f"It separated {seconds:.1f} seconds (the first minute at most). OpenSing made from it: "
                            + ", ".join(sorted(p.name for p in tmp.iterdir() if p.name != "mix.wav")))
-    elif what == "tracks":  # [audio file]: its first minute as every track (nothing is separated), or a few made here
+    elif what in ("tracks", "song-effect"):  # [choice] [audio file]: its first minute as every track (nothing is separated), or a few made here
         import numpy as np
         import soundfile as sf
-        mine, path = addon._steps.get("tracks"), Path(text) if text else None
+        effect, choice = what == "song-effect" and addon._song_effect, None
+        if effect:  # the choice named first, else its first; the song would play as it is if it goes wrong
+            choice = words.pop(0) if words and words[0] in effect["choices"] else effect["choices"][0]
+            text = " ".join(words)
+            mine = lambda tracks, song, progress: effect["render"](tracks, choice, song, progress)
+        else:
+            mine = what == "tracks" and addon._steps.get("tracks")
+        path, kept = Path(text) if text else None, "the song would play as it is" if effect else "OpenSing would keep its own tracks"
         if not mine or (path and not path.is_file()):
-            return ["There's no such audio file, or this add-on doesn't work on the tracks"], False
+            return ["There's no such audio file, or this add-on " + ("has no effect on one song" if what == "song-effect" else "doesn't work on the tracks")], False
         with tempfile.TemporaryDirectory() as tmp:
             tmp, rate = Path(tmp), 44100
             if path:
@@ -2104,8 +2151,11 @@ def try_out(folder, what=None, arg=None, again=False, out=None):
                 sf.write(tracks[name], np.broadcast_to(np.reshape(audio, (len(audio), -1)), (len(audio), 2)).astype("float32"), rate, subtype="FLOAT")
             level = lambda p: float(np.sqrt(np.mean(np.square(sf.read(p, dtype="float32")[0]))))
             before = {name: level(p) for name, p in tracks.items()}
-            song = {"title": "A Song", "artist": "An Artist", "duet": False, "duration": round(sf.info(str(tracks["lead"])).duration, 1)}
-            refused = []
+            song = {"id": "AAAAAAAAAAA", "title": "A Song", "artist": "An Artist"} if effect else \
+                {"title": "A Song", "artist": "An Artist", "duet": False, "duration": round(sf.info(str(tracks["lead"])).duration, 1)}
+            # the strongest frequency in the lead, to hear a key change by
+            pitch = lambda p: (lambda a: float(np.argmax(np.abs(np.fft.rfft(a[:, 0]))) * rate / len(a)))(sf.read(p, dtype="float32", always_2d=True)[0])
+            refused, heard = [], pitch(tracks["lead"])
 
             def asked(tracks, song, progress):  # a Problem from the add-on itself is a refusal; OpenSing's own checks aren't
                 try:
@@ -2119,10 +2169,11 @@ def try_out(folder, what=None, arg=None, again=False, out=None):
                 edited, note = make.edit_tracks(asked, tracks, song, lambda step: out.append(f"progress: {step}"), tmp / "copies")
             except Exception as e:  # in a song, OpenSing would keep its own
                 if refused:
-                    return out + [f"It passed, in its own words: {e}. OpenSing would keep its own tracks.", "That has the right shape."], True
-                return out + [f"WRONG: OpenSing would keep its own tracks: {type(e).__name__}: {e}"], False
+                    return out + [f"It passed, in its own words: {e}. {kept[0].upper() + kept[1:]}.", "That has the right shape."], True
+                return out + [f"WRONG: {kept}: {type(e).__name__}: {e}"], False
             out += ([f"Its note for the log: {note}"] if note else []) + [
-                f"{name}: loudness (RMS) {before[name]:.4f} -> {level(p):.4f}" for name, p in edited.items()]
+                f"{name}: loudness (RMS) {before[name]:.4f} -> {level(p):.4f}" for name, p in edited.items()] \
+                + ([f"{choice}: the lead's strongest frequency {heard:.1f} Hz -> {pitch(edited['lead']):.1f} Hz, at the same length"] if effect else [])
     elif what == "credits":  # title= artist= singers=A,B duet=yes|no: a song about to be made, from a file
         mine = addon._steps.get("credits")
         if not mine:
@@ -2579,6 +2630,31 @@ def check():
                          ("cut", "WRONG: OpenSing would keep its own tracks: SongError: lead came back with a different length, rate or channels")):
             Settings("touch").set("do", do)
             assert said in try_out(touch, "tracks")[0], do
+        # An effect on one song tried the same way, with the choice named or its first: an edit is shown, a refusal is
+        # fine, and a track it shortens or a crash is wrong (the song would play as it is).
+        (tmp / "addons" / "keyed").mkdir()
+        (tmp / "addons" / "keyed" / "addon.json").write_text('{"name": "keyed", "api": 1}')
+        (tmp / "addons" / "keyed" / "addon.py").write_text(
+            "import soundfile as sf\n"
+            "def setup(o):\n"
+            "    def render(tracks, choice, song, progress):\n"
+            "        progress(choice + ' ' + song['id'] + ' ' + ','.join(sorted(tracks)))\n"
+            "        lead, rate = sf.read(tracks['lead'])\n"
+            "        if choice == 'no':\n"
+            "            raise o.Problem('Not today')\n"
+            "        sf.write(tracks['lead'], lead[:10] if choice == 'cut' else lead / 2 if choice == 'half' else 1 / 0, rate)\n"
+            "    o.song_effect('Do', render, ['half', 'no', 'cut', 'crash'])\n")
+        keyed = tmp / "addons" / "keyed"
+        assert "song-effect [half|no|cut|crash] [audio file]" in try_out(keyed)[0][-1]
+        lines, ok = try_out(keyed, "song-effect")
+        assert ok and lines[:3] == ["progress: half AAAAAAAAAAA backing,bvox,lead", "backing: loudness (RMS) 0.2121 -> 0.2121", "lead: loudness (RMS) 0.2450 -> 0.1225"], lines
+        assert lines[4:] == ["half: the lead's strongest frequency 440.0 Hz -> 440.0 Hz, at the same length", "That has the right shape."], lines
+        assert try_out(keyed, "song-effect", ["half", str(tmp / "tone.wav")])[1] and not try_out(keyed, "song-effect", ["half", str(tmp / "none.wav")])[1]
+        for choice, said in (("no", "It passed, in its own words: Not today. The song would play as it is."),
+                             ("cut", "WRONG: the song would play as it is: SongError: lead came back with a different length, rate or channels"),
+                             ("crash", "WRONG: the song would play as it is: ZeroDivisionError: division by zero")):
+            assert said in try_out(keyed, "song-effect", [choice])[0], choice
+        assert not try_out(touch, "song-effect")[1], "no effect on one song"
         empty = try_steps(steps, ["card", "--then"])
         assert not empty[1] and empty == try_steps(steps, ["--then", "card"]) == try_steps(steps, ["card", "--then", "--then", "card"]), empty
         # The third: a file type, a place to find lyrics and a last step, around .lrc files.
@@ -2976,6 +3052,36 @@ def check():
         assert making_steps() == {"credits": ("Quiz", len)}
         del loaded["later"]
         quiz._steps.clear()
+        # An effect on one song: the label and choices cleaned as the party cleans them (six at most, eight characters,
+        # no empty or repeated one), one per add-on, the first three add-ons' in the hello, with their version.
+        for bad in ((repr, []), (repr, ["", "  "]), ("not a function", ["+1"])):
+            try:
+                quiz.song_effect("Key", *bad)
+                raise AssertionError(f"refused: {bad}")
+            except Problem:
+                pass
+        quiz.version = "1.0.0"
+        quiz.song_effect("  A label far   too long to show  ", repr, [" +1 ", "", "+1", "-1", "123456789", "a", "seventh"])
+        assert quiz._song_effect["label"] == "A label far too long" and quiz._song_effect["choices"] == ["+1", "-1", "12345678", "a"], quiz._song_effect
+        # Cut by code point, as the party cuts them (src/index.js cleanPoints): labels past the BMP stay apart.
+        smile, emoji = "😀", Addon(tmp, {"name": "emoji"})
+        emoji.song_effect(smile * 21, repr, [smile * 7 + "a", smile * 7 + "b", smile * 9])
+        assert emoji._song_effect == {**emoji._song_effect, "label": smile * 20, "choices": [smile * 7 + "a", smile * 7 + "b", smile * 8]}, emoji._song_effect
+        assert song_effect("quiz") is repr and song_effect("nobody") is None and "A label far too long (+1, -1, 12345678, a), a choice for you on each song in the queue" in adds(quiz)
+        try:
+            quiz.song_effect("Again", repr, ["x"])
+            raise AssertionError("one per add-on")
+        except Problem:
+            pass
+        others = [Addon(tmp, {"name": f"fx{n}"}) for n in range(3)]
+        for n, a in enumerate(others):
+            loaded[a.name] = a
+            a.song_effect(f"Fx {n}", repr, ["on"])
+        assert hello_parts()["effects"] == song_effects() == [{"id": "quiz", "label": "A label far too long", "choices": ["+1", "-1", "12345678", "a"], "version": "1.0.0"},
+                                                             {"id": "fx0", "label": "Fx 0", "choices": ["on"], "version": ""}, {"id": "fx1", "label": "Fx 1", "choices": ["on"], "version": ""}]
+        for a in others:
+            del loaded[a.name]
+        quiz._song_effect = None
         card = loaded["quiz"]._host_card  # a pair of actions marked as a switch reaches the page with its sides
         kept, card["actions"] = card["actions"], [{"name": "a", "label": "Off", "run": str, "switch": "off", "active": True}, {"name": "b", "label": "On", "run": str, "switch": "on"}]
         assert host_cards()[0]["actions"] == [{"name": "a", "label": "Off", "switch": "off", "active": True}, {"name": "b", "label": "On", "switch": "on"}]
@@ -3203,6 +3309,22 @@ def check():
         back, lead = smoothed()
         assert np.allclose(back[1323:-1323], sung[1323:-1323]) and rms(lead[span(2.4, 2.8)]) < rms(sung[span(2.4, 2.8)]) * 10 ** (-23 / 20), "24 dB down"
         assert lead[0] == back[0] == lead[-1] == 0, "30 ms fades"
+        # banana-key: every track moved by the semitones chosen, at the same length to the sample, rate and channels: a
+        # 440 Hz tone goes to 440 * 2 ** (n / 12). A choice it doesn't have is its own refusal.
+        key = Path(__file__).resolve().parent.parent / "addons" / "banana-key"
+        for choice in ("+2", "-3", "+1"):
+            lines, ok = try_out(key, "song-effect", [choice])
+            heard = float(lines[-2].split("-> ")[1].split(" Hz")[0])
+            assert ok and lines[0] == f"progress: Moving the backing track {choice}" and abs(heard - 440 * 2 ** (int(choice) / 12)) < 1, lines
+        sf.write(tmp / "odd.wav", np.random.default_rng(2).normal(0, 0.1, (44101, 1)).astype("float32"), 48000, subtype="FLOAT")
+        loaded["banana-key"]._song_effect["render"]({"lead": tmp / "odd.wav"}, "-1", {}, lambda step: None)
+        info = sf.info(str(tmp / "odd.wav"))
+        assert (info.frames, info.samplerate, info.channels) == (44101, 48000, 1) and not list(tmp.glob("odd-key*")), info
+        try:
+            loaded["banana-key"]._song_effect["render"]({"lead": tmp / "odd.wav"}, "0", {}, print)
+            raise AssertionError("no key 0")
+        except Problem:
+            pass
         TRY, VERSION = was_trying, this
         # Moving songs in the queue: the call reaches the party with the add-on's name, the song, the place and ask;
         # what the party refuses is a Problem in the add-on's words, and the line it answers goes in the add-on's log.

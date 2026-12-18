@@ -376,6 +376,11 @@ def split(wav, folder, progress, step=two_models):
     return n / rate
 
 
+def encode(wav, m4a):
+    """A track as songs keep it: AAC at 192 kbit/s, ready to stream. Also an add-on's effect on one song (helper.py)."""
+    ffmpeg("-i", wav, "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", m4a)
+
+
 def edit_tracks(step, tracks, song, progress, work):
     """An add-on's tracks step: step(tracks, song, progress) edits copies of the tracks ({name: path to a WAV}), made
     in the folder work, in place. Returns ({name: path of its copy}, its note) if every entry in work is a regular
@@ -1382,17 +1387,17 @@ def make(folder, progress, original, info=None, title="", artist="", duet=None, 
 
         progress("Saving the song")
 
-        def encode(wavs):
+        def encode_all(wavs):
             for part, path in wavs.items():
-                ffmpeg("-i", path, "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", folder / f"{part}.m4a")
+                encode(path, folder / f"{part}.m4a")
         try:
-            encode(sources)
+            encode_all(sources)
         except Exception as e:  # the add-on's tracks can't be encoded: OpenSing's own, untouched, are
             if sources is own:
                 raise
             logging.warning("%s's tracks couldn't be saved, so OpenSing keeps its own: %s", who["tracks"], e)
             who["tracks"] = f"OpenSing ({who['tracks']} failed)"
-            encode(own)
+            encode_all(own)
     finally:
         if work:
             import shutil

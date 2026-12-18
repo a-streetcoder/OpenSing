@@ -75,9 +75,9 @@ export function soundPlayer(key, changed) {
     sources = [];
   }
 
-  // optional: null if the song doesn't have this file.
-  async function getFile(song, name, optional = false) {
-    const r = await fetch(`/api/files/${song}/${name}`, { headers: { Authorization: `Bearer ${key}` } });
+  // optional: null if the song doesn't have this file. fx: an add-on's effect on the song, whose audio is used instead.
+  async function getFile(song, name, optional = false, fx = null) {
+    const r = await fetch(fx ? `/api/fx/${song}/${fx}/${name}` : `/api/files/${song}/${name}`, { headers: { Authorization: `Bearer ${key}` } });
     if (optional && r.status === 404) return null;
     if (!r.ok) throw new Error(`${name} (${r.status})`);
     return r;
@@ -122,7 +122,10 @@ export function soundPlayer(key, changed) {
     setPhase('loading');
     try {
       await ac.resume();
-      const sound = (name, optional) => getFile(cur.song, name, optional).then((r) => r && r.arrayBuffer()).then((b) => b && ac.decodeAudioData(b));
+      // An add-on's effect the host chose for it (a key change): its tracks, with the song's own words. It is settled
+      // when the song comes up, so loading it again gives the same.
+      const fx = cur.fx?.state === 'ready' ? cur.fx.key : null;
+      const sound = (name, optional) => getFile(cur.song, name, optional, fx).then((r) => r && r.arrayBuffer()).then((b) => b && ac.decodeAudioData(b));
       // Backing vocals have their own track in songs made since 2026-12-01. In older ones they're in backing.m4a.
       const [backing, lead, words, backingVocals, lead1, lead2] = await Promise.all([
         sound('backing.m4a'),

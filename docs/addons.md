@@ -206,6 +206,7 @@ all around one idea. Its card says what it adds.
 | [A look for the TV](#a-look-for-the-tv) | Everything on the TV but the join code |
 | [Another way in](#another-way-in-for-guests) | Where guests join, and what the TV writes for it |
 | [Music between songs](#music-between-songs) | What the room hears in a break |
+| [An effect on one song](#an-effect-on-one-song) | How one song in the queue sounds: its key, say |
 | [A party rule for requests](#a-party-rule-for-requests) | Which guests' requests get in |
 | [Moving songs in the queue](#moving-songs-in-the-queue) | The queue's order, straight away or with the host's OK |
 | [More to fill in with a request](#more-to-fill-in-with-a-request), [more colours](#more-colours), [a button](#a-button-on-each-song-in-the-queue) and [a label](#a-label-on-a-song-in-the-queue) in the queue, [a card](#something-more-for-guests-to-do) | The guests' page, in its own places |
@@ -765,6 +766,36 @@ again until the break ends; without, once.
 
 `addons/banana-lounge` plays a random track from a folder each break, or a little loop it makes itself. Since 0.2.7.
 
+### An effect on one song
+
+```python
+opensing.song_effect("Key", render, ["-2", "-1", "+1", "+2"])
+def render(tracks, choice, song, progress):   # tracks: {"backing": path, "lead": path, ...}; song: {"id", "title", "artist"}
+    ...                                       # changes every WAV file where it is, at the same length
+```
+
+The host gets a list on each song in the queue, in admin: **Key: Off**, then your choices (one to six short labels,
+eight characters each; the label is cut to 20). Once they choose one, OpenSing gets that song ready while it waits:
+the helper fetches its tracks, gives `render` a WAV copy of each one the song has (`backing`, `lead`, and if it has
+them `bvox`, `lead1`, `lead2`), encodes what comes back as a song's tracks are, and keeps it beside the song. The song
+row says **Key +2: getting ready**, then **ready**, or **failed** with why. When the song comes up, the sound plays
+from your tracks; the words, the video and the pictures stay the song's own.
+
+- Change the files where they are, and keep each one's length (to within 10 ms), sample rate and channels, so the
+  words stay in time: no tempo change. The copies are checked as [the tracks step's](#a-step-of-making-a-song-the-tracks)
+  are; if one fails the checks, or `render` raises (`opensing.Problem` with your own words, or anything else), the
+  song plays as it is.
+- One song at a time, on a thread of its own, so it never holds up songs being made. A song still being made waits.
+- Not ready when the song comes up: it plays as it is, and admin says so. The song up now can't be switched.
+- The host's latest choice wins, and Off takes it away. One effect per song, one per add-on, and the first three
+  add-ons' are offered.
+- A render is kept and used again for the same song and choice, until the song is made again or deleted, or your
+  add-on's version changes.
+
+Try one with `python helper/addons.py try <folder> song-effect [choice]` (a few seconds of tracks made for it), or
+`song-effect <choice> <audio file>` (its first minute as every track). It says how the lead's strongest frequency
+moved, to check a key change by. `addons/banana-key` moves a song by up to three semitones. Since 0.2.7.
+
 ### Something more for guests to do
 
 ```python
@@ -1005,6 +1036,7 @@ add-on uses whichever it needs. OpenSing draws what goes there, in its own look 
 | | The Sound tab, each microphone | [An effect](#a-voice-effect)'s slider, [a preset](#a-preset) | Built |
 | | The Sound tab, the whole mix | [An effect on the whole mix](#an-effect-on-the-whole-mix), picked from a list | Built |
 | | Each song in the queue | [A button for the host](#a-button-for-the-host-on-each-song) | Built |
+| | Each song in the queue | [An effect on one song](#an-effect-on-one-song), picked from a list: its key | Built |
 | | The Live tab, and admin on a phone | [A card for the host](#a-card-for-the-host-on-the-live-tab) to use during the party | Built |
 | | Each saved song: Songs, and Played and removed | [A button](#a-button-on-each-saved-song) | Built |
 | The TV | The whole page but the join code | [A look](#a-look-for-the-tv) | Built |
