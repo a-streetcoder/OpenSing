@@ -35,5 +35,9 @@ contextBridge.exposeInMainWorld('opensing', {
     status: () => ipcRenderer.invoke('models-status'),
     get: (mode) => ipcRenderer.invoke('models-get', String(mode)),
     onProgress: (show) => ipcRenderer.on('models-progress', (e, update) => show(update)),
+    // After switching from old to now (#133): what only old's models take ({ bytes, modes: the modes losing their model }
+    // or null), and removing them ({ ok, bytes, modes, error }).
+    spare: (old, now) => ipcRenderer.invoke('models-spare', String(old), String(now)),
+    free: (old, now) => ipcRenderer.invoke('models-free', String(old), String(now)),
   },
 });

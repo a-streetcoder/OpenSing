@@ -691,6 +691,7 @@
       <div id="modes" role="group" aria-label="How new songs are made"></div>
     </div>
     <div id="modeGet" hidden><p id="modeStep" role="status"></p><div class="track" aria-hidden="true"><span id="modeFill"></span></div><p class="note" id="modeAmount"></p></div>
+    <div class="row" id="freeRow" hidden><button type="button" id="freeOld"></button><span class="note">It downloads again if you choose it.</span></div>
     <p id="modeText" class="note" aria-live="polite"></p>
   </div>
 
@@ -1204,6 +1205,7 @@ let modesHere = null, getting = null; // the modes whose models are on this comp
 // True once mode's models are here: downloaded first if they aren't. A failed download leaves songs made as before.
 async function getMode(mode) {
   if (!window.opensing?.models) return true;
+  if (freeing) { $('modeText').textContent = 'Models are being removed. Try again in a moment.'; return false; } // what's here is about to change
   modesHere ??= await window.opensing.models.status(); // not known yet: asked now, so a click before it's known still downloads
   if (!modesHere || modesHere.includes(mode)) return true; // unknown still: the helper uses a way that is here
   if (getting) { $('modeText').textContent = 'Another download is running. Try again when it’s done.'; return false; }
@@ -1217,14 +1219,36 @@ async function getMode(mode) {
   showModes();
   return !!r?.ok;
 }
+// After a switch (#133): asked once, on this page, whether to delete the models only the old mode uses, with their size.
+let spare = null, freeing = false; // { old, now, bytes, modes: the modes losing their model }; Free running
+const names = (modes) => modes.map((m) => MODES[m][0]).join(' and '); // Standard and Fast share theirs
+async function offerFree(old, now) {
+  const r = old && old !== now ? await window.opensing?.models?.spare?.(old, now) : null;
+  spare = r?.bytes > 0 && r.modes?.length ? { old, now, ...r } : null; // shown once the party has the new mode (showModes)
+  showModes();
+}
+$('freeOld').onclick = async () => {
+  const { old, now, modes } = spare;
+  freeing = true; // no mode chosen meanwhile: what's here is known again after
+  showModes();
+  const r = await window.opensing.models.free(old, now);
+  modesHere = (await window.opensing.models.status()) ?? modesHere;
+  freeing = false;
+  if (r?.ok) spare = null;
+  $('modeText').textContent = r?.ok ? `Freed ${(r.bytes / 1e9).toFixed(1)} GB. Choosing ${names(modes)} again downloads its model.` : r?.error ?? 'The models couldn’t be removed.';
+  showModes();
+};
 function showModes() {
   for (const b of $('modes').children) {
     const [, what, size] = MODES[b.dataset.mode];
     b.setAttribute('aria-pressed', b.dataset.mode === state?.set.mode);
-    b.disabled = !!getting;
+    b.disabled = !!getting || freeing;
     b.querySelector('small').textContent = modesHere && !modesHere.includes(b.dataset.mode) ? `${what}. Downloads ${size} MB first` : what;
   }
   $('modeGet').hidden = !getting;
+  $('freeRow').hidden = !(spare && state?.set.mode === spare.now); // gone once the mode changes again
+  $('freeOld').disabled = freeing;
+  if (spare) $('freeOld').textContent = `Free ${(spare.bytes / 1e9).toFixed(1)} GB from ${names(spare.modes)}?`;
   // An add-on's maker separates songs its own way.
   const note = 'An add-on makes songs now. This is how they’re made when this computer makes them.';
   const addon = state?.machine?.makers?.some((x) => x.id === state.set.maker && x.ready);
@@ -1248,13 +1272,15 @@ $('fastYes').onclick = async () => {
   showAddons();
   if (!modesHere?.includes('fast')) say('Downloading the Standard model. Settings shows how far it’s got.', true);
   if (!(await getMode('fast'))) return say(`Songs are still made with High quality. ${$('modeText').textContent}`, true);
-  if (send({ type: 'set', mode: 'fast' })) say('New songs are made with Standard now.');
+  if (send({ type: 'set', mode: 'fast' })) { say('New songs are made with Standard now.'); offerFree('standard', 'fast'); }
 };
-async function remake(s, mode) {
-  if (window.opensing?.models && modesHere && !modesHere.includes(mode) && !getting) say(`Downloading what ${MODES[mode][0]} needs first. Settings shows how far it’s got.`, true);
-  if (!(await getMode(mode))) return say(`${s.title} wasn’t made again. ${$('modeText').textContent}`, true);
-  if (!send({ type: 'remake', id: s.id, mode })) return;
-  say(`${s.title} will be made again (${MODES[mode][0]}). It plays as it is until then.`);
+// duet: Make as duet or single singer, which keep the way the song was made (mode: its own, or none for the default).
+async function remake(s, mode, duet) {
+  if (mode && window.opensing?.models && modesHere && !modesHere.includes(mode) && !getting && !freeing) say(`Downloading what ${MODES[mode][0]} needs first. Settings shows how far it’s got.`, true);
+  if (mode && !(await getMode(mode))) return say(`${s.title} wasn’t made again. ${$('modeText').textContent}`, true);
+  if (!send({ type: 'remake', id: s.id, ...(mode && { mode }), ...(typeof duet === 'boolean' && { duet }) })) return;
+  say(typeof duet === 'boolean' ? `${s.title} will be made again as ${duet ? 'a duet' : 'a single-singer song'}. It plays as it is until then.`
+    : `${s.title} will be made again (${MODES[mode][0]}). It plays as it is until then.`);
 }
 // Make again always asks how: the ways, with the one the song was made with marked, or "old version" for one made before.
 function remakeMenu(s, from) {
@@ -1313,8 +1339,8 @@ const songRow = (s, more = true) => {
       // An add-on's maker ignores the choice, so it is only offered while songs are made on this computer.
       ...(!['cdg', 'video'].includes(s.lyrics) && !state.machine?.makers?.some((x) => x.id === state.set.maker && x.ready)
         ? [s.duet
-          ? icon('solo', 'Make as single singer', () => { send({ type: 'remake', id: s.id, duet: false }); say(`${s.title} will be made again as a single-singer song. It plays as it is until then.`); }, `Make ${full(s)} as a single singer`)
-          : icon('duet', 'Make as duet', () => { send({ type: 'remake', id: s.id, duet: true }); say(`${s.title} will be made again as a duet. It plays as it is until then.`); }, `Make ${full(s)} as a duet`)]
+          ? icon('solo', 'Make as single singer', () => remake(s, MODES[s.mode] ? s.mode : undefined, false), `Make ${full(s)} as a single singer`)
+          : icon('duet', 'Make as duet', () => remake(s, MODES[s.mode] ? s.mode : undefined, true), `Make ${full(s)} as a duet`)]
         : []),
       ...(s.duet && !['cdg', 'video', 'none', 'check'].includes(s.lyrics)
         ? [icon('duetLines', 'Edit duet line voices', () => openDuetLines(s), `Edit duet lines: ${full(s)}`)]
@@ -2359,7 +2385,7 @@ $('maker').append(...Object.entries(MAKERS).map(([where, text]) => {
   return b;
 }));
 $('modes').append(...Object.entries(MODES).map(([mode, [name]]) => {
-  const b = button('', async () => { if (await getMode(mode)) send({ type: 'set', mode }); });
+  const b = button('', async () => { const old = state?.set.mode; if (await getMode(mode) && send({ type: 'set', mode })) offerFree(old, mode); });
   b.dataset.mode = mode;
   b.append(el('b', mode === 'ultra' ? `${name} (beta)` : name), el('small'));
   return b;

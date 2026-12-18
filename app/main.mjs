@@ -190,7 +190,7 @@ function run() {
     // A failed or cut download changes nothing (helper/make.py chosen() keeps using a mode that's here) and carries on
     // where it was next time.
     const firstrun = path.join(root, 'helper/firstrun.py');
-    let fetching = null, fetchingMode = null;
+    let fetching = null, fetchingMode = null, freeing = null; // freeing: a mode's models being removed (#133), never during a download
     ipcMain.handle('models-status', async (e) => {
       if (!atAdmin(e)) return null;
       try { return JSON.parse((await runPython([firstrun, '--status'])).text).modes; } catch { return null; }
@@ -198,6 +198,7 @@ function run() {
     ipcMain.handle('models-get', (e, mode) => {
       if (!atAdmin(e) || !/^[a-z]{1,20}$/.test(mode)) return { ok: false };
       if (fetching && mode !== fetchingMode) return { ok: false, error: 'Another download is running. Try again when it’s done.' };
+      if (freeing) return { ok: false, error: 'Models are being removed. Try again in a moment.' };
       fetchingMode = mode;
       fetching ??= runPython([firstrun, '--mode', mode], '', (line) => {
         try { const said = JSON.parse(line); if (said.text && !win.isDestroyed()) win.webContents.send('models-progress', { mode, ...said }); } catch { /* other output */ }
@@ -207,6 +208,21 @@ function run() {
         return r.ok ? { ok: true } : { ok: false, error: error ?? 'The download stopped. Check the internet connection and try again.' };
       }).finally(() => { fetching = null; });
       return fetching;
+    });
+    // After a switch from one mode to another (#133): the bytes only the old one's models take (spare), and deleting them
+    // (free), which firstrun.py refuses while a song is being made. Not during a download: both write its record.
+    const modePair = (e, old, now) => atAdmin(e) && /^[a-z]{1,20}$/.test(old) && /^[a-z]{1,20}$/.test(now);
+    ipcMain.handle('models-spare', async (e, old, now) => {
+      if (!modePair(e, old, now)) return null;
+      try { const said = JSON.parse((await runPython([firstrun, '--spare', old, now])).text); return said.error ? null : { bytes: said.bytes, modes: said.modes }; } catch { return null; }
+    });
+    ipcMain.handle('models-free', async (e, old, now) => {
+      if (!modePair(e, old, now)) return { ok: false };
+      if (fetching) return { ok: false, error: 'A download is running. Try again when it’s done.' };
+      if (freeing) return { ok: false, error: 'Models are being removed. Try again in a moment.' };
+      freeing = runPython([firstrun, '--free', old, now]).finally(() => { freeing = null; });
+      const r = await freeing;
+      try { const said = JSON.parse(r.text); return said.error ? { ok: false, error: said.error } : { ok: true, bytes: said.bytes, modes: said.modes }; } catch { return { ok: false, error: 'The models couldn’t be removed.' }; }
     });
     // Admin's Restart button and the error screen's Start again. Only this window may ask.
     ipcMain.on('restart', async (e) => {
