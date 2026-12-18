@@ -641,13 +641,16 @@ export class Party extends DurableObject {
 
   // Add song, on admin and phones, searches the music folder as people type. Only each page's newest search is answered.
   // With nothing typed, a store that can be browsed sends its songs a page at a time (browse: its add-on, page from 0).
+  // One page at a time for each page that asks (bid): a newer one waits for its answer, and only the newest is asked.
   files(ws, me, m) {
     const q = clean(m.q, 120), helper = this.helper(), machine = helper && this.who(helper).machine;
     if (m.browse !== undefined) {
       if (!machine?.browse?.some((b) => b.id === m.browse) || !Number.isInteger(m.page) || m.page < 0 || m.page > 9999) return;
+      // ponytail: a helper that never answers frees the page after 30 s; the one waiting then is forgotten
+      if (me.bid && Date.now() - me.bat < 30_000) return ws.serializeAttachment({ ...me, fid: null, bnext: { browse: m.browse, page: m.page } });
     } else if (q.length < 2 || !helper || !(this.s.set.folder || machine?.stores)) return; // nowhere to look
     const fid = crypto.randomUUID();
-    ws.serializeAttachment({ ...me, fid });
+    ws.serializeAttachment({ ...me, fid, bnext: null, ...(m.browse !== undefined && { bid: fid, bat: Date.now() }) }); // a search drops the page waiting too
     this.send(helper, m.browse !== undefined ? { type: 'files', rid: fid, browse: m.browse, page: m.page } : { type: 'files', rid: fid, q, folder: this.s.set.folder });
   }
 
@@ -1373,6 +1376,14 @@ export class Party extends DurableObject {
   }
 
   async fromHelper(m) {
+    if (m.type === 'files' && m.browse) { // a store's page: the page that asked may ask for the one it wants now
+      const ws = [...this.byRole('guest'), ...this.byRole('admin')].find((w) => this.who(w).bid === m.rid);
+      if (!ws) return;
+      const me = this.who(ws), next = me.bnext;
+      ws.serializeAttachment({ ...me, bid: null, bnext: null });
+      if (next) this.files(ws, this.who(ws), next);
+      if (me.fid !== m.rid) return; // they moved on since
+    }
     if (m.type === 'files') {
       const ws = [...this.byRole('guest'), ...this.byRole('admin')].find((w) => this.who(w).fid === m.rid);
       if (!ws) return; // they have typed again since, or gone

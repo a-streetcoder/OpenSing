@@ -367,6 +367,7 @@ function endSearch() {
 
 function type() { // the search has changed, so the external results no longer match it
   const q = $('q').value.trim();
+  browsing = null; // and browsing a store stops: cleared again, the box shows the Browse buttons afresh
   if (searching) say('');
   endSearch();
   $('found').hidden = true;

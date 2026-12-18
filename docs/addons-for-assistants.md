@@ -179,7 +179,7 @@ About `find`:
 - Several stores can be installed at once. All are searched, and for `fetch` the first that has the song supplies it.
 - `browse(page)` (since 0.2.7) is asked when someone presses Browse in Add a song with nothing typed (admin, the
   host's phone, guests' phones): one store's songs a page at a time, Previous and Next. Page size is yours; at most 50
-  of a page are shown, songs without a valid `id` or a `title` are dropped, and songs this computer has stay in (shown
+  of a page are shown (fewer if their names add up to more than about 30,000 characters: the end of the page is cut), songs without a valid `id` or a non-blank `title` are dropped, and songs this computer has stay in (shown
   as ready). Order is yours too: alphabetical is what people expect. An exception shows a short line; an
   `opensing.Problem` shows its text. Test it with `python helper/addons.py try <folder> browse 1`.
 - `original(song_id, folder)`, if you keep original recordings: write that song's into `folder` and return its path,

@@ -998,6 +998,7 @@ def find(query):
 
 
 BROWSE_PAGE = 50  # songs of a store's page shown, at most
+BROWSE_ROOM = 30_000  # characters of a page's songs as sent, inside the 32,000 a message to the party may have
 
 
 def browsable():
@@ -1007,7 +1008,8 @@ def browsable():
 
 def browse(name, page):
     """A page of one add-on's store: (its songs, whether there's another page, words for the host if it failed).
-    A song without an id OpenSing can use, or a title, is left out."""
+    A song without an id OpenSing can use, or a title, is left out; names are cut to what the party keeps. A page too
+    long to send loses songs from its end and says there's more: those songs are skipped, as Next asks for the next page."""
     a = loaded.get(name)
     if not (a and a._store and a._store.get("browse")):
         return [], False, "That store isn't there any more."
@@ -1019,9 +1021,14 @@ def browse(name, page):
         logging.warning("%s: its browse failed: %s", a.title, e)
         return [], False, f"{a.title} can't show its songs right now. Try again soon."
     items, more = (got.get("items"), got.get("more") is True) if isinstance(got, dict) else (got, False)
-    items = [x for x in items if isinstance(x, dict) and isinstance(x.get("id"), str) and SONG_ID.fullmatch(x["id"])
-             and isinstance(x.get("title"), str)] if isinstance(items, list) else []
-    return items[:BROWSE_PAGE], more, ""
+    items = [{"id": x["id"], "title": x["title"].strip()[:150], "artist": str(x.get("artist") or "").strip()[:100],
+              "duration": x.get("duration") if isinstance(x.get("duration"), (int, float)) else 0, "kind": str(x.get("kind") or "audio")[:30]}
+             for x in items if isinstance(x, dict) and isinstance(x.get("id"), str) and SONG_ID.fullmatch(x["id"])
+             and isinstance(x.get("title"), str) and x["title"].strip()][:BROWSE_PAGE] if isinstance(items, list) else []
+    while len(json.dumps(items)) > BROWSE_ROOM:  # as the helper sends it: json.dumps, so other scripts count six times
+        items.pop()
+        more = True
+    return items, more, ""
 
 
 def fetch(song, folder, progress):
@@ -2182,13 +2189,20 @@ def check():
         def pages(page):
             if page > 2:
                 raise Problem("The crate is locked") if page == 3 else RuntimeError("down")
-            return {"items": crated[page * 55:page * 55 + 55], "more": page == 0} if page < 2 else [crated[0], {"id": "short", "title": "x"}, "junk", {"id": "crate000001"}]
+            if page == 2:
+                return [crated[0], {"id": "short", "title": "x"}, "junk", {"id": "crate000001"}, {"id": "crate000002", "title": " 	 "}]
+            return {"items": crated[page * 55:page * 55 + 55], "more": page == 0}
         crate.store(lambda q: [], lambda s, f, p: None, browse=pages)
         assert browsable() == [{"id": "hello", "title": "Hello"}, {"id": "crate", "title": "Crate"}] and hello_parts()["browse"] == browsable()
         assert browse("hello", 0) == ([find("hello")[0]], False, "") and browse("hello", 1) == ([], False, ""), "the example's one song"
         assert browse("crate", 0) == (crated[:50], True, "") and browse("crate", 1) == (crated[55:], False, "")
         assert browse("crate", 2) == ([crated[0]], False, ""), "a plain list is the last page, without its bad songs"
         assert browse("crate", 3) == ([], False, "The crate is locked") and browse("crate", 4) == ([], False, "Crate can't show its songs right now. Try again soon.")
+        # A page too long to send: names cut as the party keeps them, then songs dropped from its end, with more pages.
+        crated[:] = [{"id": f"crate{n:06d}", "title": "🍌" * 200, "artist": "é" * 200, "duration": 1, "kind": "audio", "junk": "x" * 9000} for n in range(50)]
+        long, more, _ = browse("crate", 0)
+        assert 0 < len(long) < 50 and more and len(json.dumps(long)) <= BROWSE_ROOM and long[0] == {
+            "id": "crate000000", "title": "🍌" * 150, "artist": "é" * 100, "duration": 1, "kind": "audio"}, (len(long), long[0])
         assert browse("gone", 0)[2] == "That store isn't there any more." and browse("nameless", 0)[2], "an add-on without a store to browse"
         del loaded["crate"]
         said = report()["hello"]

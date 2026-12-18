@@ -235,9 +235,13 @@ try {
   ann.send({ type: 'files', browse: 'quiz', page: 0 });
   await until(() => browsed().length, 'the helper is asked for a page');
   assert.deepEqual(browsed().map(({ browse, page, q }) => [browse, page, q]), [['quiz', 0, undefined]], 'only a store it has, and a whole page from 0');
-  ann.send({ type: 'files', browse: 'quiz', page: 1 });
-  await until(() => browsed().length === 2, 'the next page');
+  // While a page is being fetched, newer ones wait and only the newest is asked for, once it answers.
+  for (const p of [3, 2, 1]) ann.send({ type: 'files', browse: 'quiz', page: p });
+  await sleep(200);
+  assert.equal(browsed().length, 1, 'one page at a time for each page that asks');
   newer.send({ type: 'files', rid: browsed()[0].rid, browse: 'quiz', page: 0, items: [{ id: B, title: 'Late' }], more: true });
+  await until(() => browsed().length === 2, 'the newest page waiting is asked for');
+  assert.equal(browsed()[1].page, 1);
   newer.send({ type: 'files', rid: browsed()[1].rid, browse: 'quiz', page: 1, more: 'yes', error: '  It  was busy ',
     items: [{ id: 'short', title: 'x' }, ...Array(60).fill({ id: B, title: ' Two  words ', artist: 'x', duration: 3, kind: 'audio' })] });
   await until(() => ann.log.some((m) => m.type === 'files'), 'the guest gets the page');

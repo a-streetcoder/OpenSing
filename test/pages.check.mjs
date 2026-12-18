@@ -233,6 +233,13 @@ try {
   host.send(JSON.stringify({ type: 'remove', qid: Number(await admin.js(`[...document.querySelectorAll('#queue li')].find((li) => li.textContent.includes('Browser')).dataset.qid`)) }));
   await admin.until(`!document.getElementById('queue').textContent.includes('Browser')`);
   await admin.click(`document.getElementById('openFind')`);
+  // Typing leaves the store's pages; cleared again, the Browse buttons are back, with no page or Loading left behind.
+  await admin.click(inFiles('Browse Hello'));
+  await admin.until(`document.querySelector('#files li').textContent.startsWith('Hello, page 1')`);
+  await admin.type('#q', 'the');
+  await admin.until(`document.querySelectorAll('#files li').length === 4 && !${inFiles('Next')}`);
+  await admin.js(`document.getElementById('q').value = ''; document.getElementById('q').dispatchEvent(new Event('input')); 1`);
+  await admin.until(`document.querySelectorAll('#files li').length === 1 && ${inFiles('Browse Hello')} && !document.getElementById('files').textContent.includes('Loading')`);
   host.send(JSON.stringify({ type: 'set', banana: true }));
   await admin.until(`!document.getElementById('bananaState').hidden`);
   host.send(JSON.stringify({ type: 'set', folder: '' }));
@@ -807,6 +814,10 @@ try {
   await phone.click(`[...document.querySelectorAll('#files button')].find((b) => b.textContent === 'Next')`);
   await phone.until(`document.querySelectorAll('#files li').length === 2 && document.getElementById('files').textContent.includes('Respect')`);
   await phone.shot('phone-browse');
+  await phone.type('#q', 'zo');
+  await phone.until(`document.getElementById('folder').hidden`);
+  await phone.js(`document.getElementById('q').value = ''; document.getElementById('q').dispatchEvent(new Event('input')); 1`);
+  await phone.until(`document.querySelectorAll('#files li').length === 1 && ${btn('Browse Hello')}`);
   await phone.click(`document.getElementById('tabQueue')`);
   // Searching from a phone. The button appears after typing. Saved songs come first, then other versions underneath.
   assert.equal(await phone.js(`getComputedStyle(document.getElementById('go')).display`), 'none');

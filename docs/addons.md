@@ -244,7 +244,8 @@ opensing.store(find, fetch, browse=browse)
 - `browse(page)`, optional, lists everything the store has, a page at a time, from page `0`: it returns
   `{"items": songs as find returns them, "more": True}` while there are more pages, or a plain list for the last.
   How many songs a page has is the store's choice; at most 50 of a page are shown, and a song without an id or a
-  title is left out. In Add a song, with nothing typed, each store that can be browsed has a Browse button, on
+  title is left out. A page too long to send (about 30,000 characters, long names in other scripts count more) loses
+  songs from its end, and Next goes on to your next page. In Add a song, with nothing typed, each store that can be browsed has a Browse button, on
   admin, on the host's phone and on the guests' phones, wherever the store's search results show: its songs then
   show a page at a time, with Previous and Next, and are added as a search's are. If it fails, or raises
   `opensing.Problem`, a short line says so, in its words for a Problem. The hello example has one. Since 0.2.7.

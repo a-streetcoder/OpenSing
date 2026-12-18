@@ -1562,6 +1562,7 @@ function showHits() {
 }
 
 function type() { // the search has changed, so the external results no longer match it
+  browsing = browsed = null; // and browsing a store stops: cleared again, the box shows the Browse buttons afresh
   askFiles();
   $('found').hidden = true;
   $('results').replaceChildren();
