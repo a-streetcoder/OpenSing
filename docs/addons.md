@@ -203,6 +203,7 @@ all around one idea. Its card says what it adds.
 | [A look for the TV](#a-look-for-the-tv) | Everything on the TV but the join code |
 | [Another way in](#another-way-in-for-guests) | Where guests join, and what the TV writes for it |
 | [Music between songs](#music-between-songs) | What the room hears in a break |
+| [A party rule for requests](#a-party-rule-for-requests) | Which guests' requests get in |
 | [More to fill in with a request](#more-to-fill-in-with-a-request), [more colours](#more-colours), [a button](#a-button-on-each-song-in-the-queue) and [a label](#a-label-on-a-song-in-the-queue) in the queue, [a card](#something-more-for-guests-to-do) | The guests' page, in its own places |
 | [A voice effect](#a-voice-effect) and [a preset](#a-preset) | The microphones |
 | [An effect on the whole mix](#an-effect-on-the-whole-mix) | All the voices together |
@@ -462,6 +463,38 @@ opensing.on("song_requested", lambda request: ...)   # {"song", "title", "artist
 When a guest asks for a song, the sheet that asks who is singing also has these fields (`text` or `choice`, four at
 most). What they fill in is kept with the request: the host sees it on that song in the queue, the guest who asked
 sees it too, and `song_requested` carries it to the add-on.
+
+### A party rule for requests
+
+```python
+def decide(request, party):
+    if any(x["song"] == request["song"] for x in party["queue"]):
+        return "no", "That one is already in the queue. Pick another!"   # turned down: the guest reads the reason
+    return "in"                                    # or "host": the host says yes or no
+
+opensing.request_gate(decide)
+```
+
+A request gate sees each guest's request before it is queued and answers one question from what it is handed:
+let it in (`"in"`), send it to the host (`"host"`), or turn it down (`("no", "the reason")`).
+
+- `request` is `{"song", "title", "artist", "singer", "by", "notes"}`, as `song_requested`'s: names, not ids.
+- `party` is `{"queue", "now", "history", "waiting"}`: the songs waiting in order, the song being sung (or None), the
+  last songs played or taken out, newest first, each with `"how"` (`"sung"`, `"skipped"`, `"removed"`) and `"at"` (as
+  `time.time()`), and the requests waiting for the host. Each song is `{"song", "title", "artist", "singer"}`.
+- With several add-ons' gates, all are asked at once: any no wins (the first reason), then any host, else it gets in.
+  The host's own setting only makes it stricter: with requests set to ask first, what a gate lets in still goes to them.
+  Closed requests and the five songs a guest may have waiting are checked before any gate.
+- The gates have about 3 seconds together. One that is slower, raises, or answers anything else sends the request to
+  the host, never lost and never let in by mistake; the host sees why on it ("banana-bouncer didn't answer in time").
+  So does a helper that stops or starts again meanwhile.
+- The guest hears once it is decided: in the queue, waiting for the host, or the reason, cut to 200 characters.
+  `song_requested` comes for a request that got in or went to the host, not for one turned down.
+- Only guests' requests are asked about: what the host adds goes in. Under `try`:
+  `python helper/addons.py try <folder> gate title=Respect singer=Ann queue=Hello,Respect:Bob sung=Other`.
+
+`addons/banana-bouncer` turns away a song waiting or sung lately, and sends the host a second song from a guest while
+someone else has none. Since 0.2.7.
 
 ### More colours
 
@@ -757,7 +790,7 @@ opensing.on("break_ended", lambda b: ...)    # it is over: {"next": the song sta
 opensing.on("singer_joined", lambda singer: ...) # someone new: {"singer", "singer_id"}; not a phone coming back
 opensing.on("queue_changed", lambda queue: ...)  # added, removed, moved, or gone up to sing: the songs waiting, in order
 # queue is [{"qid", "song", "title", "artist", "singer"}], without anyone's id
-opensing.on("song_requested", lambda request: ...)   # a guest asked for one (see the request, below)
+opensing.on("song_requested", lambda request: ...)   # a guest asked for one (see the request, below), once any gate let it in or sent it to the host
 opensing.on("song_made", lambda song: ...)   # a song was just made, or supplied by a store
 # song is {"id", "title", "artist", "duration", "lyrics"}; its files can be read from opensing.server now
 ```
@@ -869,6 +902,7 @@ add-on uses whichever it needs. OpenSing draws what goes there, in its own look 
 | | The top of the page | [A line for everybody](#words-for-everybody) | Built |
 | | The song lists | A list of songs | Later |
 | Admin | Each song in the queue | What was filled in with the request, and add-ons' labels | Built |
+| | Each request waiting for the host | Why [a party rule](#a-party-rule-for-requests) sent it there | Built |
 | | The Add-ons tab | [The add-on's own card](#a-card) | Built |
 | | Settings, Making songs | [A maker](#somewhere-else-to-make-songs) as one more choice | Built |
 | | The Sound tab, each microphone | [An effect](#a-voice-effect)'s slider, [a preset](#a-preset) | Built |

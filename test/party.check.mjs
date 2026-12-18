@@ -190,11 +190,11 @@ try {
     guest: [{ id: 'vote', title: 'Cheer', note: 'Cheer for a singer.', fields: [{ name: 'for', label: 'Who' }], actions: [{ name: 'cheer', label: 'Cheer', primary: true, run: 'no' }] }] };
   const newer = await client(helperHello);
   // The helper connects again, as after a restart: newer stays the helper, its log going on with what it hears now.
-  const rehello = async () => {
+  const rehello = async (more = {}) => {
     const hellos = newer.log.filter((m) => m.name === 'lists_changed' && m.data?.hello).length, again = await client();
     again.log = newer.log;
     Object.assign(newer, { ws: again.ws, send: again.send });
-    again.send({ type: 'hello', ...helperHello });
+    again.send({ type: 'hello', ...helperHello, ...more });
     await until(() => newer.log.filter((m) => m.name === 'lists_changed' && m.data?.hello).length > hellos, 'the helper is back');
   };
   await until(() => helper.closed === 4000, 'old helper replaced');
@@ -770,6 +770,79 @@ try {
   await until(() => cat.state.colour === 2 && seen(cat, own)?.singer === 'Kate', 'changed name and colour');
   assert.equal(seen(cat, own).you, true);
   assert.equal(seen(dan, danTwo).singer, 'Dan');
+
+  // A request gate (opensing.request_gate): with one among the helper's add-ons, a guest's request waits for its answer.
+  await rehello({ gates: ['bouncer', 'Bad Id'] });
+  admin.send({ type: 'set', requests: 'open' });
+  await until(() => dan.state.requests === 'open', 'open again');
+  const eve = await client({ role: 'guest', gid: 'eve-eve-eve-eve-1', name: 'Eve', code: CODE });
+  await until(() => eve.state, 'a guest with nothing waiting');
+  const gate = async (who, m = {}) => {
+    const asked = newer.log.filter((x) => x.type === 'gate').length, told = who.log.length;
+    who.send({ type: 'add', id: B, ...m });
+    await until(() => newer.log.filter((x) => x.type === 'gate').length > asked, 'the helper is asked');
+    await sleep(100);
+    assert.ok(!who.log.slice(told).some((x) => x.type === 'added'), 'the guest hears only once it is decided');
+    return { ...newer.log.filter((x) => x.type === 'gate').at(-1), heard: () => who.log.slice(told) };
+  };
+  const answer = (g, a) => newer.send({ type: 'gated', rid: g.rid, ...a });
+  const requestedBefore = newer.log.filter((x) => x.type === 'requested').length;
+  let g = await gate(eve, { name: 'Eve' });
+  assert.deepEqual(g.request, { song: B, title: 'Two!', artist: 'Y', singer: 'Eve', by: 'Eve', notes: {} }); // its saved names
+  assert.deepEqual(g.party.queue, asTold(admin.state.queue).map(({ qid, ...q }) => q), 'it decides from the queue, as add-ons are told it');
+  assert.ok(Array.isArray(g.party.history) && Array.isArray(g.party.waiting) && 'now' in g.party && g.party.history.every((h) => h.at < 1e11), 'with the history, at in seconds');
+  assert.equal(newer.log.filter((x) => x.type === 'requested').length, requestedBefore, 'song_requested waits for the answer');
+  answer(g, { answer: 'in' });
+  await until(() => g.heard().some((x) => x.type === 'added' && x.ask === false), 'let in');
+  assert.ok(admin.state.queue.some((q) => q.singer === 'Eve'));
+  assert.equal(newer.log.filter((x) => x.type === 'requested').length, requestedBefore + 1, 'and song_requested goes out');
+  g = await gate(eve);
+  answer(g, { answer: 'no', reason: '  Already   sung tonight!  ' });
+  await until(() => g.heard().some((x) => x.type === 'error' && x.text === 'Already sung tonight!'), 'turned down, with the add-on’s reason');
+  assert.ok(!g.heard().some((x) => x.type === 'added') && admin.state.pending.length === 0, 'nothing waits');
+  assert.equal(newer.log.filter((x) => x.type === 'requested').length, requestedBefore + 1, 'and no song_requested');
+  g = await gate(eve);
+  answer(g, { answer: 'host', note: 'bouncer asked for your OK' });
+  await until(() => admin.state.pending.some((q) => q.why === 'bouncer asked for your OK'), 'sent to the host, saying why');
+  await until(() => eve.state.pending.length === 1, 'the guest sees it waiting');
+  assert.ok(g.heard().some((x) => x.type === 'added' && x.ask === true) && !('why' in eve.state.pending[0]), 'for the host, without the host’s note');
+  answer(g, { answer: 'in' });
+  await sleep(200);
+  assert.equal(eve.log.filter((x) => x.type === 'added').length, 2, 'a second answer to the same request is ignored');
+  g = await gate(eve);
+  answer(g, { answer: 'no', reason: '' });
+  await until(() => admin.state.pending.some((q) => q.why === 'bouncer gave no answer OpenSing knows'), 'a no without a reason goes to the host');
+  for (const q of admin.state.pending) admin.send({ type: 'decline', qid: q.qid });
+  await until(() => !admin.state.pending.length, 'declined');
+  // The host's Ask first only makes it stricter: what a gate lets in still goes to the host.
+  admin.send({ type: 'set', requests: 'ask' });
+  await until(() => eve.state.requests === 'ask', 'asking first');
+  g = await gate(eve);
+  answer(g, { answer: 'in' });
+  await until(() => admin.state.pending.length === 1 && !admin.state.pending[0].why, 'in, but the host asked to decide');
+  // No answer in time, or a helper that goes away: the request goes to the host, never lost, and they see why.
+  g = await gate(eve);
+  await until(() => admin.state.pending.some((q) => q.why === 'bouncer didn’t answer in time'), 'out of time');
+  answer(g, { answer: 'in' });
+  await sleep(200);
+  assert.equal(admin.state.pending.length, 2, 'a late answer changes nothing');
+  // Requests waiting for a gate count toward the guest's limit: Eve has a song in the queue, two for the host, two deciding.
+  await gate(eve);
+  await gate(eve);
+  eve.send({ type: 'add', id: B });
+  await until(() => eve.log.some((x) => x.type === 'error' && /up to 5 songs/.test(x.text)), 'the limit counts it');
+  newer.ws.close();
+  await until(() => admin.state.pending.some((q) => q.why === 'bouncer didn’t answer: the helper went away'), 'the helper went away');
+  await rehello({ gates: ['bouncer'] });
+  for (const q of admin.state.pending) admin.send({ type: 'decline', qid: q.qid });
+  await until(() => !admin.state.pending.length, 'declined');
+  g = await gate(eve);
+  await rehello(); // and without gates from now on
+  await until(() => admin.state.pending.some((q) => q.why === 'bouncer didn’t answer: the helper started again'), 'the helper started again');
+  for (const q of admin.state.pending) admin.send({ type: 'decline', qid: q.qid });
+  admin.send({ type: 'remove', qid: admin.state.queue.find((q) => q.singer === 'Eve').qid });
+  await until(() => !admin.state.pending.length && !admin.state.queue.some((q) => q.singer === 'Eve'), 'Eve’s songs gone');
+  eve.ws.close();
 
   // Lists: admin edits them, guests see the ones that aren't hidden, the TV gets none.
   const listed = (c) => c.state.lists?.map((l) => l.name);

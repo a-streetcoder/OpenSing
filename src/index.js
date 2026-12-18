@@ -23,6 +23,7 @@ const MUSIC = { mp3: 'audio/mpeg', m4a: 'audio/mp4', ogg: 'audio/ogg', wav: 'aud
 const MAX_MUSIC = 50 * 1024 * 1024;
 const COLOURS = 6;
 const MAX_WAITING = 5; // per guest
+const GATE_MS = 3000; // how long add-ons' request gates have to answer, before the request goes to the host (helper/addons.py GATE_SECONDS)
 const MAX_WISHES = 500;
 const MAX_LISTS = 50;
 const MAX_LIST_SONGS = 500;
@@ -233,6 +234,7 @@ export class Party extends DurableObject {
     // rest: the current song hasn't started yet. It starts at { until }, or when the host says if that's null.
     // between: a break, from a song ending until the next one starts: { id, stopped (the host stopped music in it) }.
     // music: an add-on's, playing in it.
+    // gating: guests' requests waiting for add-ons' request gates, each until a time; then they go to the host (alarm).
     this.s = {
       seq: 0, current: null, queue: [], singers: {}, jobs: {}, pending: [], wishes: [], playing: false, take: 0, rest: null, resumePos: 0,
       ...ctx.storage.kv.get('state'),
@@ -335,6 +337,7 @@ export class Party extends DurableObject {
       mine: belongs(q, gid),
       ...(this.s.labels?.[q.qid] && { labels: Object.values(this.s.labels[q.qid]) }), // a few words from add-ons: "3 votes"
       ...(q.notes && (!gid || belongs(q, gid)) && { notes: q.notes }), // what was filled in with the request: for the host, and whoever asked
+      ...(q.why && !gid && { why: q.why }), // why an add-on's request gate sent it to the host: for them
       you: !!gid && q.gid === gid,
       // A saved song being made again is ready to sing as it is: only its line among the songs being made says so.
       job: jobView(job?.remake ? undefined : job),
@@ -560,8 +563,12 @@ export class Party extends DurableObject {
         // More to fill in when someone asks for a song, as fields like a card's.
         request: guestCards([{ id: 'request', fields: (Array.isArray(m.request) ? m.request : []).map((f) => ({ ...f, name: String(f?.name ?? '').replace('.', '--') })) }])[0].fields
           .map((f) => ({ ...f, name: f.name.replace('--', '.') })),
+        // Add-ons with a request gate: each guest's request waits for their answer (opensing.request_gate).
+        gates: (Array.isArray(m.gates) ? m.gates : []).filter((g) => /^[a-z0-9][a-z0-9-]{0,39}$/.test(g)).slice(0, 20),
         makers: Array.isArray(m.makers) ? m.makers.slice(0, 10).filter((x) => /^[a-z0-9][a-z0-9-]{0,39}$/.test(x?.id)).map((x) => ({ id: x.id, label: clean(x.label, 30) || x.id, ready: x.ready !== false, why: clean(x.why, 120) })) : [] };
       this.ctx.storage.kv.put('machine', this.machine);
+      // Requests the last helper's gates were deciding won't be answered now: the host decides them.
+      for (const g of [...(this.s.gating ?? [])]) this.gated(g, 'host', `${g.gates.join(', ')} didn’t answer: the helper started again`);
       // A helper that starts in the middle of a song is told who is singing, so its add-ons know too.
       if (this.s.current && this.s.playing) this.send(ws, { type: 'event', name: 'song_started', data: this.entry(this.s.current) });
       // Which break is on (null: none), so break_music works; and that it's a break, so an add-on can put music on:
@@ -689,29 +696,62 @@ export class Party extends DurableObject {
       const found = await this.song(m.id, m);
       if (!found) return;
       if (s.set.requests === 'closed') return this.send(ws, { type: 'error', text: 'The host isn’t taking requests right now.' });
-      if ([...s.queue, ...s.pending].filter((q) => (q.by ?? q.gid) === me.gid).length >= MAX_WAITING) {
+      if ([...s.queue, ...s.pending, ...(s.gating ?? [])].filter((q) => (q.by ?? q.gid) === me.gid).length >= MAX_WAITING) {
         return this.send(ws, { type: 'error', text: `You can have up to ${MAX_WAITING} songs waiting, including songs for other people.` });
       }
       // Their own name always means them, even if someone else has the same name.
       const own = s.singers[me.gid].name, name = clean(m.name, 24) || own, colour = chosen(m.colour, s.gels?.length);
       const gid = name.toLowerCase() === own.toLowerCase() ? me.gid : this.singer(name, colour);
-      const ask = s.set.requests === 'ask';
       // What they filled in for the fields add-ons added to the request, kept with it and told to those add-ons.
       const helper = this.helper(), fields = (helper && this.who(helper).machine?.request) || [];
       const filled = fields.map((f) => [f, clean(m.notes?.[f.name], 200)]).filter(([, text]) => text);
       const notes = filled.length ? filled.map(([f, text]) => ({ label: f.label, text })) : undefined;
-      if (helper && fields.length) {
-        this.send(helper, { type: 'requested', request: { song: found.song, title: found.title, artist: found.artist, singer: s.singers[gid].name, by: own,
-          notes: Object.fromEntries(filled.map(([f, text]) => [f.name, text])) } });
-      }
-      this.send(ws, { type: 'added', title: found.title, name: s.singers[gid].name, ask });
-      if (!ask) return this.enqueue(gid, found, { by: me.gid, colour, notes });
-      s.pending.push({ qid: ++s.seq, gid, by: me.gid, colour, notes, song: found.song, title: found.title, artist: found.artist });
+      const request = { song: found.song, title: found.title, artist: found.artist, singer: s.singers[gid].name, by: own, notes: Object.fromEntries(filled.map(([f, text]) => [f.name, text])) };
+      const q = { qid: ++s.seq, gid, by: me.gid, colour, notes, song: found.song, title: found.title, artist: found.artist };
+      const gates = (helper && this.who(helper).machine?.gates) || [];
+      if (!gates.length) return this.admit(q, found.saved, request, 'in');
+      // Add-ons' party rules decide first. The request waits in the state with a time limit, so it is answered even if
+      // the party sleeps meanwhile (alarm), and the guest hears once the answer is known.
+      s.gating = [...(s.gating ?? []), { ...q, saved: found.saved, request, gates, until: Date.now() + GATE_MS }];
+      this.send(helper, { type: 'gate', rid: q.qid, request, party: this.gateParty() });
+      this.wake();
       this.commit();
     } else if (m.type === 'remove') {
       const mine = (q) => q.qid === m.qid && belongs(q, me.gid);
       if (!this.answer(mine)) this.drop(mine);
     }
+  }
+
+  // A guest's request, once add-ons' request gates have answered (or there were none): let in, sent to the host (why: for
+  // them, on it), or turned down (why: for the guest). The host's Ask first sends to them what got in.
+  admit(q, saved, request, answer, why = '') {
+    const { s } = this, helper = this.helper(), name = s.singers[q.gid].name;
+    const phones = this.byRole('guest').filter((w) => this.who(w).gid === q.by);
+    if (answer === 'no') {
+      for (const w of phones) this.send(w, { type: 'error', text: why });
+      return this.commit();
+    }
+    const ask = answer === 'host' || s.set.requests === 'ask';
+    if (helper && this.who(helper).machine?.request?.length) this.send(helper, { type: 'requested', request });
+    for (const w of phones) this.send(w, { type: 'added', title: q.title, name, ask });
+    if (!ask) return this.enqueue(q.gid, { song: q.song, title: q.title, artist: q.artist, saved }, q);
+    s.pending.push({ ...q, ...(answer === 'host' && why && { why }) });
+    this.commit();
+  }
+
+  // A request the gates have answered, or that ran out of time.
+  gated(g, answer, why) {
+    this.s.gating = this.s.gating.filter((x) => x !== g);
+    const { saved, request, gates, until, ...q } = g;
+    this.admit(q, saved, request, answer, why);
+  }
+
+  // What a request gate decides from: the songs waiting, the one being sung, the last ones played, the requests waiting
+  // for the host. Names, not anyone's id.
+  gateParty() {
+    const song = (q) => ({ song: q.song, title: q.title, artist: q.artist, singer: this.s.singers[q.gid]?.name ?? '' });
+    return { queue: ordered(this.s.queue).map(song), now: this.s.current && song(this.s.current), waiting: this.s.pending.map(song),
+      history: this.s.history.slice(0, 50).map((h) => ({ ...song(h), how: h.how, at: Math.round(h.at / 1000) })) };
   }
 
   // An add-on's button on a saved song: the host's press, or a guest's where the add-on lets guests. Its add-on answers.
@@ -882,15 +922,23 @@ export class Party extends DurableObject {
   rest() {
     const until = this.s.set.auto ? Date.now() + (Number(this.env.BREAK_SECONDS) || this.s.set.gap) * 1000 : null;
     this.s.rest = { until };
-    if (until) this.ctx.storage.setAlarm(until);
+    this.wake();
   }
 
-  // The break may have been skipped, stopped or started again since this alarm was set.
+  // The party's one alarm: at the end of the break's countdown, or when the first request waiting for add-ons' gates runs
+  // out of time, whichever comes first.
+  wake() {
+    const at = Math.min(this.s.rest?.until || Infinity, ...(this.s.gating ?? []).map((g) => g.until));
+    if (at < Infinity) this.ctx.storage.setAlarm(at);
+    else this.ctx.waitUntil(this.ctx.storage.deleteAlarm());
+  }
+
+  // The break may have been skipped, stopped or started again since this alarm was set, and requests answered.
   alarm() {
+    for (const g of (this.s.gating ?? []).filter((x) => x.until <= Date.now())) this.gated(g, 'host', `${g.gates.join(', ')} didn’t answer in time`);
     const until = this.s.rest?.until;
-    if (!until) return;
-    if (Date.now() < until) this.ctx.storage.setAlarm(until);
-    else this.play({ qid: this.s.current.qid, on: true });
+    if (until && Date.now() >= until) this.play({ qid: this.s.current.qid, on: true });
+    this.wake();
   }
 
   pauseOnLaunch() {
@@ -901,7 +949,7 @@ export class Party extends DurableObject {
       this.lastPos = null;
       if (this.s.rest?.until) {
         this.s.rest = { until: null };
-        this.ctx.waitUntil(this.ctx.storage.deleteAlarm());
+        this.wake();
       }
       this.commit();
     }
@@ -1012,7 +1060,7 @@ export class Party extends DurableObject {
       this.play(m);
     } else if (m.type === 'moreTime' && s.rest?.until && m.take === s.take) {
       s.rest.until = Math.min(Date.now() + 600_000, Math.max(Date.now(), s.rest.until) + 30_000); // a break is 10 minutes at most
-      this.ctx.storage.setAlarm(s.rest.until);
+      this.wake();
       this.commit();
     } else if (m.type === 'newSession') {
       // A fresh queue, singers, requests and played list, with the host's code. Songs, lists and settings stay.
@@ -1021,7 +1069,7 @@ export class Party extends DurableObject {
       // Closed requests would keep everyone out of the new session, so they open again.
       if (s.set.requests === 'closed') s.set.requests = 'open';
       if (s.between) this.endBreak(null);
-      Object.assign(s, { session: { code, started: Date.now() }, current: null, queue: [], pending: [], singers: {}, history: [], playing: false, rest: null, resumePos: 0,
+      Object.assign(s, { session: { code, started: Date.now() }, current: null, queue: [], pending: [], gating: [], singers: {}, history: [], playing: false, rest: null, resumePos: 0,
         labels: {}, shown: s.shown?.switch ? { switch: s.shown.switch } : {}, started: null }); // what add-ons were showing belonged to the last party; their switches stay as they are
       this.tell('party_started', {}); // so add-ons can start afresh too: scores, votes
       s.take++;
@@ -1231,6 +1279,12 @@ export class Party extends DurableObject {
       const items = (Array.isArray(m.items) ? m.items : []).filter((i) => ID.test(i?.id)).slice(0, 8);
       return this.send(ws, { type: 'results', items, error: clean(m.error, 200) || undefined });
     }
+    if (m.type === 'gated') { // add-ons' request gates answered: an answer it doesn't know sends the request to the host
+      const g = (this.s.gating ?? []).find((x) => x.qid === m.rid), reason = clean(m.reason, 200);
+      if (!g) return; // too late: it went to the host already
+      if (m.answer === 'no' && reason) return this.gated(g, 'no', reason);
+      return this.gated(g, m.answer === 'in' ? 'in' : 'host', m.answer === 'in' || m.answer === 'host' ? clean(m.note, 200) : `${g.gates.join(', ')} gave no answer OpenSing knows`);
+    }
     if (m.type === 'guestDone') {
       const ws = [...this.byRole('guest'), ...this.byRole('admin')].find((w) => this.who(w).xid === m.rid);
       return ws && this.send(ws, { type: 'extra', addon: clean(m.addon, 40), ok: m.ok === true, text: clean(m.text, 300), toast: m.toast === true });
@@ -1375,6 +1429,8 @@ export class Party extends DurableObject {
       const pos = this.lastPos?.take === this.s.take ? this.lastPos.pos : me.player.pos;
       this.savePos(pos, { flush: true });
     }
+    // Requests its add-ons' gates were deciding won't be answered: the host decides them.
+    if (me?.role === 'helper') for (const g of [...(this.s.gating ?? [])]) this.gated(g, 'host', `${g.gates.join(', ')} didn’t answer: the helper went away`);
     this.broadcast();
   }
 

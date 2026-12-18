@@ -2,6 +2,17 @@
   "name": "OpenSing",
   "addons": [
     {
+      "name": "banana-bouncer",
+      "title": "Banana bouncer",
+      "description": "Needs OpenSing 0.2.7. A party rule at the door of the queue: a song already waiting, or sung in the last hour, is turned away with a friendly word, and a guest's second song while others have none goes to you to decide.",
+      "version": "1.0.0",
+      "path": "addons/banana-bouncer",
+      "files": {
+        "addon.json": "28f0d2bf5d2bec9c7301ae6c598f04c580ec33a9b84f5de59aaf825030cc8942",
+        "addon.py": "b9e61b51551ff3e3731afc2fff98592c8abd4dd67a4c08fe79842a4f4ffedfb9"
+      }
+    },
+    {
       "name": "banana-desk",
       "title": "Banana desk",
       "description": "Needs OpenSing 0.2.6. No code: the layout of a Focusrite Scarlett 2i2, for the voice mix. Its two front inputs are the microphones, the voices go out of outputs 1 and 2, and it opens with a low delay at 48 kHz. It knows the card by the name Scarlett 2i2, as a Mac shows it; on Windows the card is called Focusrite USB, so the usual settings are used there instead. On a Mac, make the Scarlett the system's sound output: the voices go to that device.",
