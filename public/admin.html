@@ -1083,7 +1083,7 @@ function pendingRow(q) {
   const yes = button('Accept', () => send({ type: 'approve', qid: q.qid }), `Accept: ${q.singer}, ${q.title}`);
   yes.className = 'primary';
   return line({
-    name: q.singer, colour: q.colour, title: full(q), detail: withNotes(q, 'Wants to sing this'),
+    name: q.singer, colour: q.colour, title: full(q), detail: withNotes(q, ['Wants to sing this', q.why].filter(Boolean).join(' · ')), // why: an add-on's request gate sent it here
     acts: [yes, button('Decline', () => send({ type: 'decline', qid: q.qid }), `Decline: ${q.singer}, ${q.title}`)],
   });
 }

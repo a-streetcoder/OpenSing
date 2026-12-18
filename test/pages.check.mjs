@@ -114,7 +114,7 @@ try {
   await new Promise((r) => { helper.onopen = r; });
   const helperHello = { type: 'hello', role: 'helper', key: KEY, busy: null, search: 'on',
     request: [{ name: 'extras.note', label: 'A note for the host', placeholder: 'Anything to say?' }], colours: [{ name: 'Hot pink', c: '#ff4fa3', deep: '#3a0a22', pale: '#ffe6f2' }],
-    queue: [{ id: 'hello', label: 'Vote' }], hostButtons: [{ id: 'hello', label: 'Star' }], songButtons: [{ id: 'hello', label: 'Peel', guests: true }],
+    queue: [{ id: 'hello', label: 'Vote' }], hostButtons: [{ id: 'hello', label: 'Star' }], songButtons: [{ id: 'hello', label: 'Peel', guests: true }], gates: ['hello'],
     host: [{ id: 'hello', title: 'Announce', note: 'Tell everyone something.', fields: [{ name: 'say', label: 'What to say' }], actions: [{ name: 'go', label: 'Announce', primary: true }] },
       ...['two', 'three', 'four'].map((id) => ({ id, title: `Card ${id}`, note: 'Another add-on’s card, to crowd the page.', fields: [{ name: 'a', label: 'A' }], actions: [{ name: 'on', label: 'Switch on', primary: true, ...(id === 'two' && { switch: 'on' }) }, { name: 'off', label: 'Switch off', ...(id === 'two' && { switch: 'off' }) }] }))],
     guest: [{ id: 'vote', title: 'Cheer', note: 'Cheer for whoever is singing.', fields: [{ name: 'for', label: 'Who for', placeholder: 'A name' }], actions: [{ name: 'cheer', label: 'Cheer', primary: true }] },
@@ -133,6 +133,8 @@ try {
   const answers = (ws) => (e) => {
     const m = JSON.parse(e.data);
     if (m.type === 'files') ws.send(JSON.stringify({ type: 'files', rid: m.rid, q: m.q, items: m.q === 'zombie' ? [{ id: 'fAbCdEfGhIj', title: 'Zombie', artist: 'The Cranberries', duration: 306 }] : m.q === 'the' ? SITE_SONGS : [] }));
+    // Its request gate lets everything in, but sends a request with a note to the host.
+    if (m.type === 'gate') ws.send(JSON.stringify({ type: 'gated', rid: m.rid, ...(m.request.notes['extras.note'] ? { answer: 'host', note: 'hello asked for your OK' } : { answer: 'in' }) }));
     if (m.type === 'job') ws.send(JSON.stringify({ type: 'progress', id: m.id, step: 'Removing the lead vocal' }));
     if (m.type === 'search') ws.send(JSON.stringify({ type: 'results', rid: m.rid, items: [...(m.q === 'respect' ? [respect] : []), { id: 'aaaaaaaaaaa', title: 'A New Song With Quite A Long Name', artist: 'Somebody', duration: 201 }, { id: 'bbbbbbbbbbb', title: 'Another', artist: 'Singer', duration: 99 }] }));
   };
@@ -867,6 +869,10 @@ try {
   await tab(admin, 'live');
   await admin.until(`[...document.querySelectorAll('#queue li, #pending li')].some((li) => li.textContent.includes('A note for the host: For my nonna'))`);
   assert.equal(await admin.js(`getComputedStyle([...document.querySelectorAll('#queue li, #pending li')].find((li) => li.textContent.includes('For my nonna'))).getPropertyValue('--c').trim()`), '#ff4fa3', 'in the add-on’s colour');
+  // The add-on's request gate sent it to the host, who sees why on it.
+  assert.match(await admin.js(`document.querySelector('#pending li').textContent`), /Wants to sing this · hello asked for your OK · A note for the host: For my nonna/);
+  await admin.click(`document.querySelector('#pending li button.primary')`);
+  await admin.until(`!document.querySelectorAll('#pending li').length && [...document.querySelectorAll('#queue li')].some((li) => li.textContent.includes('For my nonna'))`);
 
   // The places for the host and for everybody. On the guests' phones each waiting song has the add-on's Vote button;
   // in admin each has its Star button, and the Live tab has its card. What it shows reaches the guests' page, the TV

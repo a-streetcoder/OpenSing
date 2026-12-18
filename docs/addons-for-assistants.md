@@ -71,7 +71,7 @@ page, not a way for the people using that page to add to it.
   for a `card`, `host_card`, `host_button`, source, store, file type or maker; the guest for a `guest_card`,
   `queue_button` or `now_buttons`; whoever pressed it for a `song_button`. A song whose maker or source raised it is marked failed, with Try again.
 - **One of each per add-on:** `card`, `guest_card`, `host_card`, `queue_button`, `host_button`, `song_button`, `now_buttons`,
-  `tv_look`, `request_fields` (one call, up to four fields). **As many as you like:** makers, effects, presets, file
+  `tv_look`, `request_fields` (one call, up to four fields), `request_gate`. **As many as you like:** makers, effects, presets, file
   types, sound cards, drivers; `colours` takes up to six.
 - **Fields** everywhere are dicts with `"name"`, `"label"`, and `"kind"`: `"text"` (default) or `"choice"` with
   `"options": [...]`, and on a `card` also `"secret"`, `"switch"`, `"slider"`. A choice sends the option's text. On
@@ -338,6 +338,7 @@ Prefer these to a card: they put the feature where it belongs on the page.
 ```python
 opensing.request_fields([{"name": "note", "label": "A note for the host"}])   # extra fields when a guest asks for a song (text or choice, 4 at most)
 opensing.on("song_requested", handler)    # handler(request): {"song", "title", "artist", "singer", "by", "notes": {field: text}}
+opensing.request_gate(decide)             # a party rule: decide(request, party) -> "in", "host" or ("no", "reason the guest sees")
 opensing.colours([{"name": "Hot pink", "c": "#ff4fa3", "deep": "#3a0a22", "pale": "#ffe6f2"}])   # more singer colours, all #rrggbb, 6 at most
 opensing.queue_button("Vote", run)        # a button on each waiting song on guests' phones; run(entry, guest) -> a line for that guest
 opensing.label(qid, "3 votes")            # a few words (30 characters) on a queue entry, for host and guests; "" removes it
@@ -368,6 +369,15 @@ opensing.now_buttons(["1", "2", "3", "4", "5"], run, title="Rate")   # choices o
 - `entry` is `{"qid", "song", "title", "artist", "singer", "singer_id"}`; `guest` is `{"name", "id"}`. `qid` is a number that
   identifies that request for the whole party.
 - What a guest filled in for `request_fields` is shown to the host on that song in the queue automatically.
+- `request_gate`: `request` is as `song_requested`'s; `party` is `{"queue": [song], "now": song or None, "history":
+  [song + "how", "at" (seconds, as time.time())], newest first, "waiting": [song], "deciding": [song]}` (waiting: for
+  the host; deciding: other requests the gates are deciding now), each song
+  `{"song", "title", "artist", "singer"}`. All add-ons' gates run at once, about 3 seconds in all: any no wins (the first
+  reason, cut to 200 characters), then any host; with the host's Ask first an "in" still goes to the host. Slow,
+  raising, or any other answer, or the helper off: the request goes to the host with a note saying why, never lost; a
+  gate stuck on an earlier request isn't asked again until it returns. Closed requests and
+  the 5-songs limit are checked first; the host's own adds aren't asked about. `song_requested` follows only a request
+  that got in or went to the host. Since 0.2.7.
 - To rate or react to the song being sung, use `now_buttons` (the guest sees them while someone sings) with
   `song_started` / `song_ended` to open and close the count. `queue_button` is for songs still waiting.
   The buttons don't show which one a guest pressed, and the singer sees them too: say so in your answer, and
@@ -488,7 +498,7 @@ same way: it raises, returns the wrong length or a non-finite value, or is slow 
 | `"break_ended"` | `b`: `{"next": entry or None}` | The break is over: `next` is the song starting (its `song_started` follows), or None when the host began a new party. Any `break_music` has stopped. |
 | `"singer_joined"` | `singer`: `{"singer", "singer_id"}` | Someone new is at the party: a guest joining from their phone, or a name the host or a guest added a song for. Once per singer: not when a phone comes back. A new party starts the count again. |
 | `"queue_changed"` | `queue`: `[{"qid", "song", "title", "artist", "singer"}]` | A song was added, removed or moved, or left the queue to be sung. `queue` is the songs waiting, in order, without anyone's id. Also sent when the helper starts, and it can come again with the same queue. A name the host added who later joins from their phone is a second `singer_joined`; one that comes while the helper is off isn't sent later. These events from the party (with `party_started`, `song_started`, `song_ended` and the two break events) arrive one at a time, in order, so the last queue is the queue now. |
-| `"song_requested"` | `request`: `{"song", "title", "artist", "singer", "by", "notes"}` | A guest asked for a song. `singer` and `by` (who asked) are names. It has no `qid` yet. `notes` has what was filled in for this add-on's `request_fields`. |
+| `"song_requested"` | `request`: `{"song", "title", "artist", "singer", "by", "notes"}` | A guest asked for a song, and any `request_gate` let it in or sent it to the host. `singer` and `by` (who asked) are names. It has no `qid` yet. `notes` has what was filled in for this add-on's `request_fields`. |
 | `"song_made"` | `song`: `{"id", "title", "artist", "duration", "lyrics"}` | A song was just made (here, or by an add-on's maker), or supplied by a store's `fetch` (your own included). Its files can be read from `opensing.server` now. It appears in `/api/songs` a moment later, so use the dict you are given. |
 
 Handlers are called from the helper's threads. Start your own `threading.Thread(daemon=True)` for anything slow or
@@ -660,6 +670,8 @@ python helper/addons.py try <your folder> queue singer=Ann as=Bob               
 python helper/addons.py try <your folder> host-button singer=Ann                 its button for the host on a song
 python helper/addons.py try <your folder> event song_started singer=Ann qid=2    as if it happened (any event it listens for)
 python helper/addons.py try <your folder> event break_started seconds=30          a break, so break_music can play
+python helper/addons.py try <your folder> gate title=Respect singer=Ann queue=Hello,Respect:Bob sung=Other
+                                          its request gate on a request; queue= and sung= (a minute ago) are titles, Title:Name for another singer
 
 In these, `singer=`, `qid=` (default 1: give each song its own), `as=Name` (a guest; `id=` too, for two guests with
 one name) and, for `song_ended`, `how=skipped` change what the add-on is told.
@@ -694,7 +706,7 @@ the newest as fit in its share of about 12,000 characters, split among the add-o
 `examples/addons/hello` is the one to read first (a card, a setting, a store, an event). OpenSing's own add-ons,
 in the `addons` folder, are working examples of the rest:
 `fireworks` (events, bursts, and a scene of its own on the TV), `banana-welcome` (`singer_joined`, `queue_changed` and words on the TV), `banana-split` (a step of making a song: separating the voices), `tremolo` (an effect, a preset, a slider field), `banana-limiter` (an effect on the whole mix), `lrc-songs` (a file type, lyrics, a last step and two switches in
-one add-on), `banana-words` (a file type that hands over music and words to be made), `banana-folders` (a folder field and a list field on a card) and `banana-lounge` (`break_started` and `break_music`). A last step (`finish`) and `song_made` can't be run by `try`: they need a song being made in the app.
+one add-on), `banana-words` (a file type that hands over music and words to be made), `banana-folders` (a folder field and a list field on a card), `banana-lounge` (`break_started` and `break_music`) and `banana-bouncer` (`request_gate`). A last step (`finish`) and `song_made` can't be run by `try`: they need a song being made in the app.
 Under `try`, a switch is given as `name=yes` or `name=no`, a slider as `name=7`, and a list as `name=one,two`.
 
 ## Common mistakes

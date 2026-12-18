@@ -353,6 +353,11 @@ class Helper:
             ok, text = await asyncio.to_thread(addons.guest_run, str(m.get("addon")), str(m.get("action")), m.get("values") or {}, who)
         await self.send({"type": "guestDone", "rid": m["rid"], "addon": m.get("addon"), "ok": ok, "text": text, "toast": bool(m.get("entry") or m.get("host") or m.get("now") or m.get("song"))})
 
+    async def gate(self, m):
+        """Every add-on's request gate on a guest's request: in, to the host, or no with a reason (addons.gate_answer)."""
+        answer, reason, note = await asyncio.to_thread(addons.gate_answer, m.get("request") or {}, m.get("party") or {})
+        await self.send({"type": "gated", "rid": m.get("rid"), "answer": answer, "reason": reason, "note": note})
+
     async def files(self, m):
         """Admin's Add song, as the host types: songs in the music folder, found by their tags."""
         try:
@@ -510,6 +515,8 @@ class Helper:
                             asyncio.get_running_loop().run_in_executor(IN_ORDER, setattr, addons, "between", m.get("id"))
                         elif m["type"] == "requested":  # a guest asked for a song: add-ons that listen are told
                             self.spawn(asyncio.to_thread(addons.requested, m.get("request") or {}))
+                        elif m["type"] == "gate":  # a guest asked for a song: add-ons' party rules decide first
+                            self.spawn(self.gate(m))
                         elif m["type"] == "guest":  # a guest pressed a button on an add-on's card
                             self.spawn(self.guest(m))
                         elif m["type"] == "job" and (not self.busy or self.unsent):
