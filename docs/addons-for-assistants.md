@@ -287,8 +287,10 @@ def smooth(tracks, song, progress):   # tracks: {name: pathlib.Path to a WAV}; s
 `"tracks"` runs after `duet`, just before the tracks are encoded to `.m4a`. `tracks` holds the parts this song keeps:
 `backing` and `lead` always, `bvox`, `lead1`, `lead2` when it has them (float WAVs at 44.1 kHz, as separated; a duet
 whose lead is every voice has no `bvox`). Timing is already done on the unedited tracks. The step gets copies in a
-folder of their own; they replace the tracks only if each still exists, opens with soundfile, has the same rate and
-channels, a length within 10 ms, and is finite. Otherwise, or on any exception, the original tracks are kept; stats
+folder of their own; the song is encoded from them only if every entry there is a regular file (no symlink or
+junction) and each copy still exists, opens with soundfile, has the same rate and channels, a length within 10 ms, is
+finite and has no |sample| > 4.0. Otherwise, on any exception, or if encoding the copies fails, it is encoded from the
+original tracks, which are never overwritten; a non-str return is ignored; stats
 record `"steps": {"tracks": "<add-on title>"}` or `"OpenSing (<title> failed)"`. Example: `addons/banana-smoothie`.
 Try: `python helper/addons.py try <folder> tracks [audio file]` (without a file, 4 seconds of made-up tracks; with
 one, its first minute as every track, nothing separated).

@@ -354,8 +354,8 @@ class Addon:
         timed (tracks: {name: path to a WAV}, from "backing" (the music), "lead", "bvox" (backing vocals), "lead1"
         and "lead2" (a duet's two singers), whichever the song has) and song {"title", "artist", "duet",
         "duration"}, and changes the files in place: the same length, rate and channels. It may return a short note
-        for the log. If it fails, or a track comes back gone, unreadable, another length, rate or channels, or with
-        NaN or infinity, OpenSing keeps its own tracks."""
+        for the log. It works on copies: if it fails, or a track comes back gone, unreadable, not a plain file,
+        another length, rate or channels, or with NaN, infinity or a sample past 4.0, OpenSing keeps its own tracks."""
         if name not in ("credits", "separate", "tracks"):
             raise Problem('step() can replace "credits", "separate" and "tracks" so far')
         self._steps[name] = self._timed(name, function)
@@ -2115,13 +2115,14 @@ def try_out(folder, what=None, arg=None, again=False, out=None):
                     raise
 
             try:
-                note = make.edit_tracks(asked, tracks, song, lambda step: out.append(f"progress: {step}"))
+                (tmp / "copies").mkdir()
+                edited, note = make.edit_tracks(asked, tracks, song, lambda step: out.append(f"progress: {step}"), tmp / "copies")
             except Exception as e:  # in a song, OpenSing would keep its own
                 if refused:
                     return out + [f"It passed, in its own words: {e}. OpenSing would keep its own tracks.", "That has the right shape."], True
                 return out + [f"WRONG: OpenSing would keep its own tracks: {type(e).__name__}: {e}"], False
             out += ([f"Its note for the log: {note}"] if note else []) + [
-                f"{name}: loudness (RMS) {before[name]:.4f} -> {level(p):.4f}" for name, p in tracks.items()]
+                f"{name}: loudness (RMS) {before[name]:.4f} -> {level(p):.4f}" for name, p in edited.items()]
     elif what == "credits":  # title= artist= singers=A,B duet=yes|no: a song about to be made, from a file
         mine = addon._steps.get("credits")
         if not mine:
@@ -3175,21 +3176,33 @@ def check():
             "a duet", "a duet", "a group", "one singer's", "one singer's"]
         assert kind("artist=Oasis, Noel Gallagher", "singers=Oasis") == "one singer's", "still left out with groups on"
         assert said("title=HELLO", "artist=Ann").startswith("OpenSing would make 'HELLO' by 'Ann'"), "capitals switched off"
-        # banana-smoothie: the voices turned down where nobody sings (the music stays), every track faded in and out.
+        # banana-smoothie: a voice turned down where only the bleed is left, but not where it sings softly or as a
+        # word starts; the music left alone; every track faded in and out.
         import numpy as np
         import soundfile as sf
         smoothie = Path(__file__).resolve().parent.parent / "addons" / "banana-smoothie"
-        assert try_out(smoothie, "tracks")[0][0] == "Its note for the log: lead quieter for 22%, bvox quieter for 22%, every track faded"
-        t = np.arange(44100 * 4) / 44100
-        bled = np.where((t > 1.5) & (t < 2.5), 0.01, 0.4) * np.sin(2 * np.pi * 440 * t).astype("float32")
-        for name in ("backing", "lead"):
-            sf.write(tmp / f"{name}.wav", bled, 44100, subtype="FLOAT")
+        lines = try_out(smoothie, "tracks")[0]
+        assert lines[0].startswith("Its note for the log: lead quieter for ") and lines[0].endswith(", every track faded"), lines
+        t, rate = np.arange(44100 * 5) / 44100, 44100
+        db = np.select([t < 1, t < 2, t < 3], [0, -18, -50], 0)  # loud, soft, only bleed, loud again from 3 s
+        sung = (0.4 * 10 ** (db / 20) * np.sin(2 * np.pi * 440 * t)).astype("float32")
+        rms = lambda x: float(np.sqrt(np.mean(np.square(x))))
+        span = lambda a, b: slice(int(a * rate), int(b * rate))
+
+        def smoothed():
+            for name in ("backing", "lead"):
+                sf.write(tmp / f"{name}.wav", sung, rate, subtype="FLOAT")
+            (tmp / "copies").mkdir(exist_ok=True)
+            edited = make.edit_tracks(loaded["banana-smoothie"]._steps["tracks"], {n: tmp / f"{n}.wav" for n in ("backing", "lead")}, {}, print, tmp / "copies")[0]
+            return [sf.read(edited[n], dtype="float32")[0] for n in ("backing", "lead")]
+        back, lead = smoothed()  # as it starts: gentle
+        assert 20 * np.log10(rms(lead[span(1.3, 1.8)]) / rms(sung[span(1.3, 1.8)])) > -2, "soft singing stays"
+        assert 20 * np.log10(rms(lead[span(2.4, 2.8)]) / rms(sung[span(2.4, 2.8)])) < -6, "the bleed goes down"
+        assert np.allclose(lead[span(3, 3.04)], sung[span(3, 3.04)]), "a word's first 40 ms kept"
         try_out(smoothie, "save", ["gate=yes", "fades=yes", "strength=100"])
-        make.edit_tracks(loaded["banana-smoothie"]._steps["tracks"], {n: tmp / f"{n}.wav" for n in ("backing", "lead")}, {}, print)
-        back, lead = (sf.read(tmp / f"{n}.wav", dtype="float32")[0] for n in ("backing", "lead"))
-        quiet, loud = slice(44100 * 2, 44100 * 2 + 4410), slice(44100, 44100 + 4410)
-        assert np.allclose(back[quiet], bled[quiet]) and np.allclose(lead[loud], bled[loud]) and np.abs(lead[quiet]).max() < 0.01 * 10 ** (-29 / 20), "30 dB down"
-        assert lead[0] == back[0] == lead[-1] == 0 and np.allclose(back[1323:-1323], bled[1323:-1323]), "30 ms fades"
+        back, lead = smoothed()
+        assert np.allclose(back[1323:-1323], sung[1323:-1323]) and rms(lead[span(2.4, 2.8)]) < rms(sung[span(2.4, 2.8)]) * 10 ** (-23 / 20), "24 dB down"
+        assert lead[0] == back[0] == lead[-1] == 0, "30 ms fades"
         TRY, VERSION = was_trying, this
         # Moving songs in the queue: the call reaches the party with the add-on's name, the song, the place and ask;
         # what the party refuses is a Problem in the add-on's words, and the line it answers goes in the add-on's log.

@@ -382,11 +382,12 @@ After the voices are separated and the words timed, and before the tracks are sa
 out noise, even them out, fade them. `tracks` has the ones this song keeps, each a WAV file: `backing` (the music),
 `lead`, and if the song has them `bvox` (the backing vocals) and `lead1` and `lead2` (a duet's two singers, for the
 lines they sing together). It changes the files where they are and keeps each one's length, sample rate and channels.
-It works on copies: OpenSing keeps them only if every track is still there, can be read, is the same length (to within
-10 ms), rate and channels, and has no NaN or infinity. Otherwise, or if `smooth` fails, the song keeps OpenSing's own
-tracks and its details say so. What it returns, if anything, goes in the helper's log. The words were timed on the
-tracks as they were. Try one with `python helper/addons.py try <folder> tracks` (a few seconds of tracks made for
-it), or `tracks <audio file>` (its first minute as every track).
+It works on copies, and OpenSing saves the song from them only if each is a plain file (not a link), still there, can
+be read, is the same length (to within 10 ms), rate and channels, and has no NaN, infinity or sample louder than 4.0.
+Otherwise, or if `smooth` fails, or the copies can't be saved, the song is saved from OpenSing's own tracks, which are
+never changed, and its details say so. A text it returns goes in the helper's log; anything else is ignored.
+The words were timed on the tracks as they were. Try one with `python helper/addons.py try <folder> tracks` (a
+few seconds of tracks made for it), or `tracks <audio file>` (its first minute as every track).
 
 ### Somewhere else to make songs
 
