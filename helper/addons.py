@@ -400,13 +400,14 @@ class Addon:
     def move_queue(self, qid, to, ask=False):
         """Moves a song waiting in the queue to place to: 0 is next up, in the order the guests see (queue_changed's).
         It joins the round it lands in, as when the host drags it, so turns stay fair. ask=True moves nothing yet:
-        the host sees the move in admin and accepts or turns it down; the move_answered event says which. The host
+        the host sees the move in admin and accepts or turns it down; the move_answered event says which. Accepted, it
+        goes as many places as asked from where the song is then (songs ahead may have left). The host
         sees on the song which add-on moved it. Raises opensing.Problem for a qid not waiting or a place the queue
         hasn't got. From the helper, once it is ready."""
         self._move({"qid": qid, "to": to}, ask)
 
     def swap_queue(self, qid_a, qid_b, ask=False):
-        """Two songs waiting in the queue change places, as move_queue moves one; ask=True asks the host first."""
+        """Two songs waiting in the queue trade places and rounds; ask=True asks the host first, as for move_queue."""
         self._move({"qid": qid_a, "with": qid_b}, ask)
 
     def _move(self, how, ask):
@@ -740,7 +741,7 @@ class Addon:
         song_requested(request): someone asked for a song. request is {"song", "title", "artist", "singer", "by",
         "notes": {field: text}}, with what they filled in for this add-on's request_fields.
         move_answered(answer): a move this add-on asked the host for (move_queue or swap_queue with ask) is over.
-        answer is {"qid", "to" or "with", "accepted": True or False, "why": "accepted", "turned down" or "left the
+        answer is {"qid", "to" or "with", "accepted": True or False, "why": "accepted", "already there", "turned down" or "left the
         queue"}. Only to the add-on that asked; not for one it replaced by asking again for the same song.
         ready(): the helper has started, and opensing.server and opensing.auth are set.
         song_made(song): a song was just made or added on this computer, also one a store supplied. song is
@@ -2953,6 +2954,9 @@ def check():
         assert try_out(votes, "event", ["move_answered", "qid=3", "accepted=no"])[0][0] == "label(3): 🍌 not ripe yet, says the host"
         assert try_out(votes, "move", ["qid=2", "to=0", "ask"])[0][:2] == ["move_queue(2, 0, ask=True)", "The host accepted it: move_answered was sent to it"]
         assert try_out(votes, "move", ["qid=2", "to=-1"]) == (["OpenSing would refuse it: The queue has no such place."], False)
+        try_out(votes, "event", ["ready"])  # just started: its labels from before go, once it knows the queue
+        assert try_out(votes, "event", ["queue_changed", "songs=2"], again=True)[0][:2] == ["label(1): ", "label(2): "]
+        assert not try_out(votes, "event", ["queue_changed", "songs=2"], again=True)[0][0].startswith("label"), "only the first time"
         TRY, VERSION = was_trying, this
         # Moving songs in the queue: the call reaches the party with the add-on's name, the song, the place and ask;
         # what the party refuses is a Problem in the add-on's words, and the line it answers goes in the add-on's log.

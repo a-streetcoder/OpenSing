@@ -16,10 +16,11 @@ export function move(queue, qid, to) {
   return list;
 }
 
-// Two songs change places (an add-on's opensing.swap_queue): two moves, so each joins the round it lands in.
+// Two songs change places (an add-on's opensing.swap_queue), each taking the other's round, so a second turn moved
+// forward doesn't jump a newcomer's first.
 export function swap(queue, a, b) {
   const list = ordered(queue), i = list.findIndex((q) => q.qid === a), j = list.findIndex((q) => q.qid === b);
   if (i < 0 || j < 0 || i === j) return list;
-  const [first, last] = i < j ? [a, b] : [b, a];
-  return move(move(list, first, Math.max(i, j)), last, Math.min(i, j));
+  [list[i], list[j]] = [{ ...list[j], round: list[i].round }, { ...list[i], round: list[j].round }];
+  return list;
 }

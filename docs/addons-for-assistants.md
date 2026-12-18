@@ -381,9 +381,10 @@ opensing.now_buttons(["1", "2", "3", "4", "5"], run, title="Rate")   # choices o
   the 5-songs limit are checked first; the host's own adds aren't asked about. `song_requested` follows only a request
   that got in or went to the host. Since 0.2.7.
 - `move_queue` / `swap_queue`: places count in the order guests see (`queue_changed`'s), 0 for next up; a moved song
-  joins the round it lands in, as when the host drags it. Both return at once, and raise `opensing.Problem` for a
+  joins the round it lands in, as when the host drags it; two swapped trade places and rounds. Both return at once, and raise `opensing.Problem` for a
   `qid` not waiting (the song being sung isn't) or a place the queue hasn't got. Straight away (`ask=False`): done
-  now, and the host sees "Moved by <add-on>" on the song and the line in the add-on's log. `ask=True`: nothing moves
+  now, and the host sees "Moved by <add-on>" on the song, and the line on the add-on's row in the Add-ons tab and in its log.
+  An accepted move goes as many places as asked from where the song is then, within the queue. `ask=True`: nothing moves
   until the host accepts it in admin (or on their phone); turned down, or a song in it leaving the queue first (sung,
   removed, a new party), changes nothing. One open move per song per add-on: asking again for the same song replaces
   it, with no answer for the old one. The outcome comes as `move_answered`, to that add-on only. From the helper.
@@ -509,7 +510,7 @@ same way: it raises, returns the wrong length or a non-finite value, or is slow 
 | `"singer_joined"` | `singer`: `{"singer", "singer_id"}` | Someone new is at the party: a guest joining from their phone, or a name the host or a guest added a song for. Once per singer: not when a phone comes back. A new party starts the count again. |
 | `"queue_changed"` | `queue`: `[{"qid", "song", "title", "artist", "singer"}]` | A song was added, removed or moved, or left the queue to be sung. `queue` is the songs waiting, in order, without anyone's id. Also sent when the helper starts, and it can come again with the same queue. A name the host added who later joins from their phone is a second `singer_joined`; one that comes while the helper is off isn't sent later. These events from the party (with `party_started`, `song_started`, `song_ended` and the two break events) arrive one at a time, in order, so the last queue is the queue now. |
 | `"song_requested"` | `request`: `{"song", "title", "artist", "singer", "by", "notes"}` | A guest asked for a song, and any `request_gate` let it in or sent it to the host. `singer` and `by` (who asked) are names. It has no `qid` yet. `notes` has what was filled in for this add-on's `request_fields`. |
-| `"move_answered"` | `answer`: `{"qid", "to" or "with", "accepted": bool, "why"}` | A move this add-on asked the host for (`move_queue` / `swap_queue` with `ask=True`) is over. `why`: `"accepted"` (done, on the queue as it was then), `"turned down"`, or `"left the queue"` (a song in it was sung or removed, or a new party began: nothing changed). Only to the add-on that asked, after the `queue_changed` it caused. Not sent while the helper is off. Since 0.2.7. |
+| `"move_answered"` | `answer`: `{"qid", "to" or "with", "accepted": bool, "why"}` | A move this add-on asked the host for (`move_queue` / `swap_queue` with `ask=True`) is over. `why`: `"accepted"` (done: as many places as asked from where the song was then; `to` is where it went), `"already there"` (accepted, but it would stay where it is: nothing moved), `"turned down"`, or `"left the queue"` (a song in it was sung or removed, or a new party began: nothing changed). Only to the add-on that asked, after the `queue_changed` it caused. Not sent while the helper is off. Since 0.2.7. |
 | `"song_made"` | `song`: `{"id", "title", "artist", "duration", "lyrics"}` | A song was just made (here, or by an add-on's maker), or supplied by a store's `fetch` (your own included). Its files can be read from `opensing.server` now. It appears in `/api/songs` a moment later, so use the dict you are given. |
 
 Handlers are called from the helper's threads. Start your own `threading.Thread(daemon=True)` for anything slow or

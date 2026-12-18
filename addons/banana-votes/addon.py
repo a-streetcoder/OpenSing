@@ -15,6 +15,7 @@ VOTES = 3  # how many make a song ripe, until the host says otherwise
 
 def setup(opensing):
     queue, votes, lock = [], {}, threading.Lock()  # the qids waiting, in order (queue_changed); who voted for each
+    fresh = threading.Event()  # just started: votes are kept in memory only, so the labels the party still has are old
 
     def need():
         return int(opensing.settings.get("votes", VOTES))
@@ -26,6 +27,10 @@ def setup(opensing):
         return "1 vote moves" if n == 1 else f"{n} votes move"
 
     def changed(now):
+        if fresh.is_set():  # the first queue since it started: take its old labels off
+            fresh.clear()
+            for x in now:
+                opensing.label(x["qid"], "")
         with lock:
             queue[:] = [x["qid"] for x in now]
             for qid in [q for q in votes if q not in queue]:  # sung or taken out: its votes go with it
@@ -61,6 +66,7 @@ def setup(opensing):
         opensing.settings.set("ask", bool(values.get("ask")))
         return f"Saved. {count(n)} a song up" + (", once you accept." if values.get("ask") else ", straight away.")
 
+    opensing.on("ready", fresh.set)
     opensing.on("queue_changed", changed)
     opensing.on("party_started", lambda: votes.clear())
     opensing.on("move_answered", answered)

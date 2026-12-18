@@ -601,6 +601,10 @@ export class Party extends DurableObject {
       if (this.s.music && !Object.hasOwn(this.machine.addons, this.s.music.addon)) this.s.music = null; // and its music
       for (const where of Object.values(this.s.shown ?? {})) for (const addon of Object.keys(where)) if (!Object.hasOwn(this.machine.addons, addon)) delete where[addon];
       this.s.proposals = (this.s.proposals ?? []).filter((p) => Object.hasOwn(this.machine.addons, p.addon)); // and the moves it asked for
+      for (const [qid, by] of Object.entries(this.s.labels ?? {})) { // and its labels on songs
+        for (const addon of Object.keys(by)) if (!Object.hasOwn(this.machine.addons, addon)) delete by[addon];
+        if (!Object.keys(by).length) delete this.s.labels[qid];
+      }
       // The hello says where each switch and each add-on's buttons on the song stand now: it wins over the last helper's.
       if (this.s.shown) delete this.s.shown.switch;
       for (const b of Array.isArray(m.now) ? m.now : []) if (this.machine.now.some((x) => x.id === b.id) && typeof b.on === 'boolean') this.s.nowOff = { ...this.s.nowOff, [b.id]: !b.on };
@@ -813,15 +817,17 @@ export class Party extends DurableObject {
 
   // opensing.move_queue() / swap_queue(), through /api/queue/<add-on>: { qid, to } or { qid, with }, and ask. Only an
   // add-on the helper said it has (one switched off isn't loaded) moves songs waiting, in the order guests see.
-  // Direct: done now, and the song says which add-on moved it. ask: the host accepts or turns it down in admin; one
-  // open move per song per add-on, the newest replacing the last. The answer goes to that add-on (move_answered).
+  // Direct: done now, and the song (and the add-on's row in the Add-ons tab) says which add-on moved it. ask: the host
+  // accepts or turns it down in admin; one open move per song per add-on, the newest replacing the last. It keeps the
+  // place the song had (from), so an accepted move is as many places from where the song is then: "up one" stays up
+  // one when songs ahead have left. The answer goes to that add-on (move_answered).
   moveFor(addon, b) {
     const { s } = this, helper = this.helper(), list = ordered(s.queue), at = (qid) => list.findIndex((q) => q.qid === qid);
     if (!helper || !Object.hasOwn(this.who(helper).machine?.addons ?? {}, addon)) return { status: 403 };
     const swapping = b.with !== undefined;
     if (at(b.qid) < 0 || (swapping && at(b.with) < 0)) return { status: 404 };
     if (swapping ? b.with === b.qid : !(Number.isInteger(b.to) && b.to >= 0 && b.to < list.length)) return { status: 400 };
-    const p = { addon, qid: b.qid, ...(swapping ? { with: b.with } : { to: b.to }) };
+    const p = { addon, qid: b.qid, ...(swapping ? { with: b.with } : { to: b.to, from: at(b.qid) }) };
     if (b.ask === true) {
       // ponytail: the 20 newest open moves are kept; an add-on asking more often than the host answers loses its oldest
       s.proposals = [...(s.proposals ?? []).filter((x) => !(x.addon === addon && x.qid === p.qid)), { pid: ++s.seq, ...p }].slice(-20);
@@ -829,32 +835,41 @@ export class Party extends DurableObject {
       return { status: 200, line: `Asked the host to ${swapping ? 'swap' : 'move'} ${this.moveWords(p)}` };
     }
     if (!swapping && at(b.qid) === b.to) return { status: 200, line: `${list[b.to].title} is at place ${b.to + 1} already` };
-    const line = `${swapping ? 'Swapped' : 'Moved'} ${this.moveWords(p)}`;
-    this.moveNow(p);
-    return { status: 200, line };
+    return { status: 200, line: this.moveNow(p) };
+  }
+
+  // Where a move takes its song now: as many places from where it is as when it was asked for, within the queue.
+  aim({ qid, to, from }) {
+    const list = ordered(this.s.queue), now = list.findIndex((q) => q.qid === qid);
+    return Math.max(0, Math.min(list.length - 1, now + to - (from ?? now)));
   }
 
   // A move in words, with the places as the queue has them now (1 is next up): "Hello (Ann) from place 3 to 2".
-  moveWords({ qid, to, with: other }) {
+  moveWords(p) {
     const list = ordered(this.s.queue), at = (id) => list.findIndex((q) => q.qid === id);
-    const name = (i) => `${list[i]?.title} (${this.s.singers[list[i]?.gid]?.name ?? ''})`, a = at(qid), b = at(other);
-    return other === undefined ? `${name(a)} from place ${a + 1} to ${to + 1}` : `${name(a)} and ${name(b)}, places ${a + 1} and ${b + 1}`;
+    const name = (i) => `${list[i]?.title} (${this.s.singers[list[i]?.gid]?.name ?? ''})`, a = at(p.qid), b = at(p.with);
+    return p.with === undefined ? `${name(a)} from place ${a + 1} to ${this.aim(p) + 1}` : `${name(a)} and ${name(b)}, places ${a + 1} and ${b + 1}`;
   }
 
-  // Moves songs for an add-on, as the host's own move does: each joins the round it lands in.
-  moveNow({ addon, qid, to, with: other }) {
-    const { s } = this;
-    s.queue = other === undefined ? move(s.queue, qid, to) : swap(s.queue, qid, other);
+  // Moves songs for an add-on: one joins the round it lands in, as the host's own move does; two swapped trade places and
+  // rounds. The songs, and the add-on's row in the Add-ons tab, say which add-on moved them. Returns that line.
+  moveNow(p) {
+    const { s } = this, { addon, qid, with: other } = p, line = `${other === undefined ? 'Moved' : 'Swapped'} ${this.moveWords(p)}`;
+    s.queue = other === undefined ? move(s.queue, qid, this.aim(p)) : swap(s.queue, qid, other);
     for (const q of s.queue) if (q.qid === qid || q.qid === other) { q.moved = `Moved by ${addon}`; this.settle(q.gid); }
+    s.shown ??= {};
+    s.shown.card = { ...s.shown.card, [addon]: clean(line, 300) };
     this.commit();
+    return line;
   }
 
   // A move an add-on asked for is over: accepted, turned down, or dropped. Only that add-on is told.
-  answered(p, accepted, why) {
+  // to: the place it went to, when that isn't the one asked for (songs ahead left meanwhile).
+  answered(p, accepted, why, to = p.to) {
     this.s.proposals = (this.s.proposals ?? []).filter((x) => x !== p);
     const helper = this.helper();
     if (helper) this.send(helper, { type: 'event', name: 'move_answered', addon: p.addon,
-      data: { qid: p.qid, ...(p.with !== undefined ? { with: p.with } : { to: p.to }), accepted, why } });
+      data: { qid: p.qid, ...(p.with !== undefined ? { with: p.with } : { to }), accepted, why } });
   }
 
   // Takes a request off the waiting list and returns it.
@@ -1223,8 +1238,13 @@ export class Party extends DurableObject {
         return this.commit();
       }
       s.proposals = s.proposals.filter((x) => x !== p);
-      this.moveNow(p); // on the queue as it is now
-      this.answered(p, true, 'accepted'); // after its queue_changed
+      const to = p.with === undefined ? this.aim(p) : undefined;
+      if (to !== undefined && ordered(s.queue).findIndex((q) => q.qid === p.qid) === to) { // there already: nothing to move
+        this.answered(p, true, 'already there', to);
+        return this.commit();
+      }
+      this.moveNow(p); // as many places from where it is now
+      this.answered(p, true, 'accepted', to); // after its queue_changed
     } else if (m.type === 'uncast') {
       for (const x of this.byRole('screen')) if (this.who(x).cast) this.send(x, { type: 'uncast' });
     } else if (m.type === 'again') {

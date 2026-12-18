@@ -558,19 +558,20 @@ opensing.on("move_answered", lambda answer: ...)    # {"qid", "to" or "with", "a
 Two ways, and the add-on chooses which:
 
 - **Straight away** (`ask=False`, the usual): the song moves at once. On that song in admin the host sees which
-  add-on moved it ("Moved by banana-votes"), and the add-on's log says what it moved. The host can move it back,
+  add-on moved it ("Moved by banana-votes"), and the add-on's row in the Add-ons tab says what it moved last. The host can move it back,
   or switch the add-on off as any other.
 - **Ask the host first** (`ask=True`): nothing changes yet. Admin shows the move with the requests waiting, which
   add-on asks, which song and from where to where (both songs for a swap), with Accept and Turn down; the host's
-  phone can answer too. Accepted, it is done on the queue as it is then. Turned down, or left unanswered while a song
+  phone can answer too. Accepted, the song moves as many places as asked from where it is then (songs ahead may have
+  left), within the queue; one that would stay where it is doesn't move. Turned down, or left unanswered while a song
   in it leaves the queue (it is sung, removed, or a new party begins), nothing changes. An add-on has one open move per
   song: asking again for the same song replaces the last, without an answer for that one.
 
 `to` is a place in the order guests see (the same as `queue_changed`), from 0 for next up. A moved song joins the
-round it lands in, as when the host drags it, so turns stay fair. Both calls return at once and raise
+round it lands in, as when the host drags it; two swapped songs trade places and rounds. So turns stay fair. Both calls return at once and raise
 `opensing.Problem` for a `qid` that isn't waiting (the song being sung isn't) or a place the queue hasn't got.
-`move_answered` comes only to the add-on that asked, after the queue it changed: `"why"` is `"accepted"`,
-`"turned down"` or `"left the queue"`. From the helper, once it is ready; under `try` they print what they would ask:
+`move_answered` comes only to the add-on that asked, after the queue it changed: `"why"` is `"accepted"`
+(`"to"` is where it went), `"already there"` (accepted, nothing to move), `"turned down"` or `"left the queue"`. From the helper, once it is ready; under `try` they print what they would ask:
 `python helper/addons.py try <folder> move qid=2 to=0 ask` also sends the host's yes, and
 `event move_answered qid=2 accepted=no` a no.
 
