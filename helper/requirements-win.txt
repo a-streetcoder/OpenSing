@@ -1,0 +1,32 @@
+# The helper on Windows (#133). PyTorch is installed before this file (firstrun.py, torch_args), and audio-separator
+# and librosa after it, without their own requirements (pip install --no-deps audio-separator==0.49.0 librosa==1.0.1):
+# those add about 140 MB that nothing OpenSing runs loads. audio-separator's other model kinds (onnx, onnx2torch and
+# torchvision, diffq and Cython, julius), resampy and samplerate (other ways to resample; ours is soxr) and
+# scikit-learn (librosa's segment and decompose). These are the rest of what the two need, with their version ranges.
+# requirements.txt is the whole list, for the Modal add-on.
+audioop-lts>=0.2.1; python_version >= "3.13"
+audioread==3.1.0  # audio-separator needs it but doesn't list it
+beartype>=0.18.5,<0.19.0
+einops>=0.7
+ml_collections
+numpy>=2.1.0
+onnxruntime>=1.17
+packaging
+pydub>=0.25
+pyyaml
+rotary-embedding-torch>=0.6.1,<0.7.0
+scipy>=1.15.0,<2.0.0
+six>=1.16
+soundfile>=0.12.1
+tqdm
+numba>=0.61.0  # librosa loads it (with llvmlite, 150 MB) as it starts
+joblib>=1.2.0
+decorator>=5.2.1
+pooch>=1.7.0
+soxr>=1.0.0
+lazy_loader>=0.3
+msgpack>=1.0.5
+websockets==17.4
+requests==2.34.2
+sounddevice==0.5.6  # the voice mix (voice.py)
+keyring==25.7.0  # add-ons' secrets, in the computer's keychain (addons.py)

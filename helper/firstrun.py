@@ -240,8 +240,8 @@ def nvidia():
 
 
 # Windows' PyTorch. torch 2.8 for CUDA 12.6 still supports older cards such as the GTX 1060; the processor's build is
-# the same versions from PyPI. torchvision comes with onnx2torch, and must be the same build as torch.
-TORCH = ["torch==2.8.0", "torchaudio==2.8.0", "torchvision==0.23.0"]
+# the same versions from PyPI. Installs from before #133 also have torchvision, which nothing OpenSing runs loads.
+TORCH = ["torch==2.8.0", "torchaudio==2.8.0"]
 CUDA = ["--extra-index-url", "https://download.pytorch.org/whl/cu126"]
 
 
@@ -256,7 +256,7 @@ def torch_args(card=..., have=None):
     card = nvidia() if card is ... else card
     cuda = card is True if have["torch"] and not is_cuda(have["torch"]) else card is not False
     if all(have.values()) and {is_cuda(v) for v in have.values()} == {cuda}:
-        return None  # all three, of the build it wants: a missing one or the other build's is installed again
+        return None  # both, of the build it wants: a missing one or the other build's is installed again
     pins = [p + "+cu126" for p in TORCH] if cuda else TORCH
     return [*CUDA * cuda, *(["--force-reinstall", "--no-deps"] if any(have.values()) else []), *pins]
 
@@ -266,8 +266,7 @@ def is_cuda(version):
 
 
 def torch_versions(have=None):
-    """{torch, torchaudio, torchvision: the version installed or ""}. have: one version for all three, or this, for the
-    checks."""
+    """{torch, torchaudio: the version installed or ""}. have: one version for both, or this, for the checks."""
     import importlib.metadata
     if isinstance(have, dict):
         return have
@@ -282,7 +281,7 @@ def torch_versions(have=None):
 
 
 def torch_mixed():
-    """Some of the three, or both builds at once, as a switch cut short by a full disk leaves them: repaired at the next
+    """One of the two, or both builds at once, as a switch cut short by a full disk leaves them: repaired at the next
     start rather than a day later."""
     have = torch_versions()
     return any(have.values()) and (not all(have.values()) or len({is_cuda(v) for v in have.values() if v}) > 1)
@@ -305,13 +304,13 @@ def prune_torch(lib=None):
 
 
 def install_packages(mode=None):
-    """pip, with progress. Mac and Windows need different PyTorch builds (requirements-mac.txt says why)."""
+    """pip, with progress. Mac and Windows need different PyTorch builds (requirements-mac.txt says why), and
+    audio-separator and librosa come without their own requirements (requirements-win.txt says why)."""
     mac = sys.platform == "darwin"
     torch = torch_args()
     runs = [torch] if torch else []  # first, so the rest finds it and doesn't fetch another build
-    runs.append(["-r", HERE / ("requirements-mac.txt" if mac else "requirements.txt")])
-    if mac:
-        runs.append(["--no-deps", "audio-separator==0.49.0"])
+    runs.append(["-r", HERE / ("requirements-mac.txt" if mac else "requirements-win.txt")])
+    runs.append(["--no-deps", "audio-separator==0.49.0", "librosa==1.0.1"])
     if mlx_wanted(mode) and importlib.util.find_spec("mlx_audio_separator") is None:  # last, so it's the only one that can fail without stopping the setup
         runs.append(["--no-deps", "--require-hashes", "-r", HERE / "requirements-mlx.txt"])
     for args in runs:
@@ -329,10 +328,10 @@ def install_packages(mode=None):
         if p.wait() and args[-1] == HERE / "requirements-mlx.txt":
             NO_MLX.parent.mkdir(parents=True, exist_ok=True)
             NO_MLX.write_text("Standard is made with PyTorch, because installing MLX failed:\n" + "\n".join(tail), encoding="utf-8")
-        elif p.returncode and "--force-reinstall" in args:  # a switch: pip replaces nothing until it has it all
+        elif p.returncode and "--force-reinstall" in args and not torch_mixed():  # a switch: pip replaces nothing until it has it all
             NO_SWITCH.parent.mkdir(parents=True, exist_ok=True)
             NO_SWITCH.write_text("Kept this PyTorch build, because installing the other failed:\n" + "\n".join(tail), encoding="utf-8")
-        elif p.returncode:
+        elif p.returncode:  # a repair that failed too (only torch, or both builds): no song can be timed without it
             raise RuntimeError("Installing the packages failed:\n" + "\n".join(tail))
         elif args[-1] == HERE / "requirements-mlx.txt":
             NO_MLX.unlink(missing_ok=True)
@@ -409,7 +408,7 @@ def download_models(models=MODELS, mode=None):
 
 
 def check():
-    global FILES
+    global FILES, NO_SWITCH, torch_mixed, torch_args
     import tempfile
     tmp = Path(tempfile.mkdtemp())
     try:
@@ -523,10 +522,10 @@ def check():
         assert torch_args(True, cu) is None and torch_args(None, cu) is None and torch_args(False, cpu) is None
         assert torch_args(False, "2.8.0+cpu") is None and torch_args(None, cpu) is None and torch_args(True, "") [:1] == ["--extra-index-url"], "unsure keeps it; new gets CUDA"
         assert torch_args(None, "")[:1] == ["--extra-index-url"], "a new PC that can't tell gets CUDA, as before"
-        assert torch_args(True, {"torch": cu, "torchaudio": "", "torchvision": cu})[-3:] == [p + "+cu126" for p in TORCH], "one missing"
-        assert torch_args(None, {"torch": cpu, "torchaudio": cu, "torchvision": cu})[-3:] == TORCH, "a mixed build follows torch's"
+        assert torch_args(True, {"torch": cu, "torchaudio": ""})[-2:] == [p + "+cu126" for p in TORCH], "one missing"
+        assert torch_args(None, {"torch": cpu, "torchaudio": cu})[-2:] == TORCH, "a mixed build follows torch's"
         new = torch_args(False, "")
-        assert new == ["torch==2.8.0", "torchaudio==2.8.0", "torchvision==0.23.0"], new
+        assert new == ["torch==2.8.0", "torchaudio==2.8.0"], new
         switch = torch_args(False, cu)
         assert switch[:2] == ["--force-reinstall", "--no-deps"] and switch[2:] == new, switch
         assert torch_args(True, cpu)[0] == "--extra-index-url" and "torch==2.8.0+cu126" in torch_args(True, cpu), "a card added"
@@ -534,6 +533,28 @@ def check():
         assert waited(failed)
         failed.write_text("offline")
         assert not waited(failed) and waited(failed, time.time() + RETRY + 1), "a failed switch waits a day"
+        # A failed PyTorch run (#133): a switch keeps the build there, but a repair of half an install stops the setup.
+        kept = NO_SWITCH, torch_mixed, torch_args, subprocess.Popen
+
+        class Pip:
+            def __init__(self, cmd, **_):
+                self.stdout, self.returncode = iter(["no network\n"]), int("--force-reinstall" in cmd)
+
+            def wait(self):
+                return self.returncode
+        try:
+            NO_SWITCH, subprocess.Popen = tmp / "switch.txt", Pip
+            torch_args = lambda: ["--force-reinstall", "--no-deps", *TORCH]
+            for mixed in (False, True):
+                torch_mixed = lambda: mixed
+                try:
+                    install_packages()
+                    assert not mixed, "only torch, and the setup said it was ready"
+                    assert NO_SWITCH.read_text(encoding="utf-8").startswith("Kept"), "a failed switch keeps the build"
+                except RuntimeError:
+                    assert mixed, "a failed switch stopped the setup"
+        finally:
+            NO_SWITCH, torch_mixed, torch_args, subprocess.Popen = kept
         timing = next(f for f in FILES if f[0] == TIMING)
         (tmp / TIMING).parent.mkdir(parents=True, exist_ok=True)
         (tmp / TIMING).write_bytes(b"x" * 5)
