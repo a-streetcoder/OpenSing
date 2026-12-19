@@ -106,23 +106,36 @@ VOICE_FILES = set().union(*map(mode_files, MODES))
 def stale(models, f, done):
     """Not there, not at full size, or a different version from the one in FILES. Checksums are checked when a file is
     downloaded and recorded then, so this is quick. A model at half size (shrink) counts as its full-size self."""
-    if f[3] and (packed := done.get(f[0], "")).startswith(f"fp16:{f[3]}:"):  # with its size at half precision
-        # or still full size, checked when downloaded, if shrink stopped between its record and the file
-        return not (p := models / f[0]).exists() or p.stat().st_size not in (int(packed.rsplit(":", 1)[1]), f[2])
+    if f[3] and (packed := done.get(f[0], "")).startswith(f"fp16:{f[3]}:"):  # fp16:sha:size[:its own sha], at half
+        # precision, or still full size, checked when downloaded, if shrink stopped between its record and the file
+        return not (p := models / f[0]).exists() or p.stat().st_size not in (int(packed.split(":")[2]), f[2])
     return not (p := models / f[0]).exists() or (f[2] and p.stat().st_size != f[2]) or (f[3] and done.get(f[0]) != f[3])
 
 
 HALF = [TIMING, KARAOKE, VOCALS, LIGHT]  # the models shrink saves at half precision
 
 
-def shrink(models=MODELS):
+def shrink(models=MODELS, lock=None):
     """Each model in HALF saved at half precision, once, after it's downloaded and checked. The word timing model: 631 MB
     less, none of its weights changes (checked here) (#137). The separation models: half their size (#133), their tracks
     within 62 dB of the full-size ones on the bench; their rotary angles stay full, as audio-separator's own fp16 keeps
     them. Each loads back at full precision (into PyTorch's float32 weights, and make.MLX_RUN for MLX), so only the
     storage changes. Not hosted smaller: the timing model's licence doesn't allow passing it on (CC-BY-NC), and the
-    separation models come from audio-separator's mirrors (make.separate takes the record for its checksum)."""
-    done = record(models)
+    separation models come from audio-separator's mirrors. Recorded as fp16:<its sha in FILES>:<size>:<sha of the
+    smaller file>, which make.halved checks at each load instead of audio-separator's checksum."""
+    held = making(wait=False, lock=lock)
+    try:
+        held.__enter__()  # two setups at once (an admin reload) don't share a .new file, nor convert during a song
+    except OSError:  # held, or the lock can't be taken: tried again at the next start
+        return
+    try:
+        _shrink(models)
+    finally:
+        held.__exit__(None, None, None)
+
+
+def _shrink(models):
+    done = record(models)  # read with the lock held: another setup may have just converted
     for name, _, size, sha, what in [f for f in FILES if f[0] in HALF]:
         p, rec = models / name, done.get(name, "")
         if not (rec == sha or rec.startswith(f"fp16:{sha}:")) or not p.is_file() or p.stat().st_size != size:
@@ -131,6 +144,10 @@ def shrink(models=MODELS):
         say(stage="models", text=f"Making {what} smaller. Only the first time")
         tmp = p.with_name(p.name + ".new")
         try:
+            if sha256_of(p) != sha:  # changed since it was checked: downloaded again, not made smaller
+                del done[name]
+                save_record(models, done)
+                continue
             full = torch.load(p, map_location="cpu", weights_only=True)
             half = {k: v.half() if v.is_floating_point() and not k.endswith("rotary_embed.freqs") else v
                     for k, v in full.items()}
@@ -138,7 +155,7 @@ def shrink(models=MODELS):
                 continue  # a different file: kept as it is
             del full
             torch.save(half, tmp)
-            done[name] = f"fp16:{sha}:{tmp.stat().st_size}"  # first: stale() takes either size meanwhile
+            done[name] = f"fp16:{sha}:{tmp.stat().st_size}:{sha256_of(tmp)}"  # first: stale() takes either size meanwhile
             save_record(models, done)
             tmp.replace(p)
         except Exception as e:  # a full disk, a file in use: the full-size one still works, and it's tried next start
@@ -162,8 +179,8 @@ def missing_files(models=MODELS, mode=None):
     checked and recorded rather than replaced. The model itself is what counts: a missing settings file is just fetched."""
     done = record(models)
     file = {f[0]: f for f in FILES}
-    have = [m for m in MODES if (p := models / MODES[m][0]).is_file() and p.name in file  # or at half size (shrink)
-            and (file[p.name][2] in (None, p.stat().st_size) or not stale(models, file[p.name], done))]
+    have = [m for m in MODES if (p := models / MODES[m][0]).is_file() and p.name in file  # or made smaller (shrink),
+            and (file[p.name][2] in (None, p.stat().st_size) or done.get(p.name, "").startswith("fp16:"))]  # any version
     want = set().union(*map(mode_files, have + [mode or ("fast" if not have else have[0])]))
     return [f for f in FILES if (f[0] not in VOICE_FILES or f[0] in want) and stale(models, f, done)]
 
@@ -580,24 +597,44 @@ def check():
         FILES = [(n, [], (small / n).stat().st_size, sha256_of(small / n), "a model") for n in (VOCALS, TIMING)]
         FILES.append((LIGHT, [], 9, "light", "a model"))
         try:
+            lock, sha = tmp / "shrink.lock", FILES[0][3]
             save_record(small, {f[0]: f[3] for f in FILES[:2]} | {VOCALS: "other"})
-            shrink(small)
+            shrink(small, lock)
             assert (small / VOCALS).stat().st_size == FILES[0][2], "only the file FILES names"
             save_record(small, {f[0]: f[3] for f in FILES[:2]})
+            with making(lock=lock):  # another setup converting, or a song being made: left for the next start
+                shrink(small, lock)
+            assert (small / VOCALS).stat().st_size == FILES[0][2] and record(small)[VOCALS] == sha, "not while locked"
+            original = (small / VOCALS).read_bytes()
+            (small / VOCALS).write_bytes(original[:-1] + bytes([original[-1] ^ 1]))  # damaged since it was checked
+            shrink(small, lock)
+            assert VOCALS not in record(small) and stale(small, FILES[0], record(small)), "downloaded again, not converted"
+            (small / VOCALS).write_bytes(original)
+            save_record(small, {f[0]: f[3] for f in FILES[:2]})
             timing_bytes = (small / TIMING).read_bytes()
-            shrink(small)
+            shrink(small, lock)
             w = torch.load(small / VOCALS, weights_only=True)
             assert [w[k].dtype for k in w] == [torch.float16, torch.float32, torch.int64], w
-            assert record(small)[VOCALS] == f"fp16:{FILES[0][3]}:{(small / VOCALS).stat().st_size}" and halved(small / VOCALS)
+            size = (small / VOCALS).stat().st_size
+            assert record(small)[VOCALS] == f"fp16:{sha}:{size}:{sha256_of(small / VOCALS)}" and halved(small / VOCALS, sha)
             assert (small / TIMING).read_bytes() == timing_bytes and record(small)[TIMING] == FILES[1][3], "changed: kept"
             assert not any(stale(small, f, record(small)) for f in FILES[:2]) and not (small / (VOCALS + ".new")).exists()
             assert [f[0] for f in missing_files(small)] == [], "High quality's model at half size is still High quality"
-            shrink(small)
+            shrink(small, lock)
             assert torch.load(small / VOCALS, weights_only=True)["w"].dtype == torch.float16, "once"
             net = torch.nn.Linear(2, 1)
             net.load_state_dict({"weight": w["w"][None], "bias": w["l.rotary_embed.freqs"]})
             assert net.weight.dtype == torch.float32, "loads back at full precision"
-            assert not halved(small / TIMING) and not halved(tmp / "nothing.ckpt")
+            assert not halved(small / TIMING, FILES[1][3]) and not halved(tmp / "nothing.ckpt", sha)
+            half = (small / VOCALS).read_bytes()
+            (small / VOCALS).write_bytes(half[:-1] + bytes([half[-1] ^ 1]))  # the same size, a bit flipped
+            assert not halved(small / VOCALS, sha), "a damaged file gets audio-separator's check, which downloads it"
+            (small / VOCALS).write_bytes(half)
+            FILES[0] = (VOCALS, [], FILES[0][2], "0" * 64, "a model")  # a new version of the model in FILES
+            assert not halved(small / VOCALS, FILES[0][3]) and stale(small, FILES[0], record(small))
+            assert [f[0] for f in missing_files(small)] == [VOCALS], "that model again, not another mode's"
+            assert modes_here(small) == [], "the old version doesn't count as here"
+            assert not stale(tmp, timing, {TIMING: f"fp16:{timing[3]}:5:{'1' * 64}"}), "both forms of the record"
         finally:
             FILES = real
         lib = tmp / "torchlib"

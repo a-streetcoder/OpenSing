@@ -166,14 +166,22 @@ def ffmpeg(*args):
 _separator = {"name": None, "sep": None}  # name: the model and its settings
 
 
-def halved(path):
-    """Whether firstrun.py saved this model at half precision (shrink, #133): checked when downloaded, and recorded with
-    the size it was saved at. audio-separator would find a checksum other than its own, throw it away and download it."""
+def halved(path, sha):
+    """Whether this is the model firstrun.py saved at half precision (shrink, #133) from the version sha names, as it
+    saved it: its record's size and SHA-256, checked at each load as audio-separator checks its own, which would find
+    a checksum other than its own, throw it away and download it again. Anything else gets audio-separator's check."""
+    import hashlib
     path = Path(path)
     try:
-        rec = json.loads((path.parent / "downloaded.json").read_text(encoding="utf-8")).get(path.name, "")
-        return rec.startswith("fp16:") and path.stat().st_size == int(rec.rsplit(":", 1)[1])
-    except (OSError, ValueError):
+        rec = json.loads((path.parent / "downloaded.json").read_text(encoding="utf-8")).get(path.name, "").split(":")
+        if len(rec) != 4 or rec[:2] != ["fp16", sha] or path.stat().st_size != int(rec[2]):
+            return False
+        digest = hashlib.sha256()
+        with open(path, "rb") as f:
+            for block in iter(lambda: f.read(1 << 20), b""):
+                digest.update(block)
+        return digest.hexdigest() == rec[3]
+    except (OSError, ValueError, AttributeError):
         return False
 
 
@@ -196,8 +204,10 @@ def separate(wav, model, folder, overlap=OVERLAP, fade=0):
             # audio_separator goes by torch.cuda.is_available() alone, so on a card this torch has no kernels for it
             # would fail the first split. It takes the device from this, so put it where the rest of the helper goes.
             sep.torch_device = torch.device("cpu")
-        verify = sep.verify_model_file_checksum
-        sep.verify_model_file_checksum = lambda path, filename=None: halved(path) or verify(path, filename)
+        from firstrun import FILES  # the version of each model OpenSing downloads
+        sha, verify = next((f[3] for f in FILES if f[0] == model), None), sep.verify_model_file_checksum
+        sep.verify_model_file_checksum = lambda path, filename=None: (
+            Path(path).name == model and halved(path, sha)) or verify(path, filename)
         sep.load_model(model_filename=model)
         if overlap == 1 and fade:  # each moment once; the library's own windowed overlap-add fades the chunks together
             starts = sep.model_instance._roformer_chunk_starts
