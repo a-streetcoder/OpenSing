@@ -7,7 +7,7 @@ The OpenSing installers bundle these programs, unchanged. Each keeps its own lic
 | Python 3.13 (python-build-standalone) | PSF License | https://github.com/astral-sh/python-build-standalone |
 | Electron, with the Node.js inside it | MIT | https://github.com/electron/electron, https://github.com/nodejs/node |
 | Wrangler and workerd | MIT / Apache-2.0 | https://github.com/cloudflare/workers-sdk |
-| FFmpeg 9.1, Windows (FFmpeg-Builds, LGPL build) | LGPL-2.1-or-later | https://github.com/BtbN/FFmpeg-Builds, https://ffmpeg.org/download.html |
+| FFmpeg 9.1, Windows (FFmpeg-Builds, LGPL shared build: ffmpeg.exe, ffprobe.exe and the FFmpeg libraries, `*.dll`, beside them) | LGPL-2.1-or-later | https://github.com/BtbN/FFmpeg-Builds, https://ffmpeg.org/download.html |
 | FFmpeg 9.1, Mac (Martin Riedl's build) | GPL-3.0-or-later | https://ffmpeg.martin-riedl.de, https://git.martin-riedl.de/ffmpeg/build-script, https://ffmpeg.org/download.html |
 | Microsoft Visual C++ runtime (Windows) | Microsoft redistributable licence | https://learn.microsoft.com/cpp/windows/latest-supported-vc-redist |
 
