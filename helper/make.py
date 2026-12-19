@@ -166,6 +166,17 @@ def ffmpeg(*args):
 _separator = {"name": None, "sep": None}  # name: the model and its settings
 
 
+def halved(path):
+    """Whether firstrun.py saved this model at half precision (shrink, #133): checked when downloaded, and recorded with
+    the size it was saved at. audio-separator would find a checksum other than its own, throw it away and download it."""
+    path = Path(path)
+    try:
+        rec = json.loads((path.parent / "downloaded.json").read_text(encoding="utf-8")).get(path.name, "")
+        return rec.startswith("fp16:") and path.stat().st_size == int(rec.rsplit(":", 1)[1])
+    except (OSError, ValueError):
+        return False
+
+
 def separate(wav, model, folder, overlap=OVERLAP, fade=0):
     """Writes vocals.wav in folder. overlap: how many times each moment is processed; with 1, fade is the crossfade at
     the joins, in seconds. The model stays loaded, with its settings, for the next song."""
@@ -185,6 +196,8 @@ def separate(wav, model, folder, overlap=OVERLAP, fade=0):
             # audio_separator goes by torch.cuda.is_available() alone, so on a card this torch has no kernels for it
             # would fail the first split. It takes the device from this, so put it where the rest of the helper goes.
             sep.torch_device = torch.device("cpu")
+        verify = sep.verify_model_file_checksum
+        sep.verify_model_file_checksum = lambda path, filename=None: halved(path) or verify(path, filename)
         sep.load_model(model_filename=model)
         if overlap == 1 and fade:  # each moment once; the library's own windowed overlap-add fades the chunks together
             starts = sep.model_instance._roformer_chunk_starts
@@ -327,6 +340,9 @@ def watch():
         time.sleep(2)
     os._exit(1)
 threading.Thread(target=watch, daemon=True).start()
+from mlx_audio_separator.separator.models.roformer import loader  # models kept at half precision (#133) back to
+load = loader._load_state_dict  # float32, so MLX computes in float32 as before: only the storage changes
+loader._load_state_dict = lambda path: {k: v.float() if v.is_floating_point() else v for k, v in load(path).items()}
 sys.argv[0] = "mlx-audio-separator"
 runpy.run_module("mlx_audio_separator.utils.cli", run_name="__main__")"""
 
