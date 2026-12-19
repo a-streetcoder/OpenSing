@@ -1,5 +1,5 @@
-# PyTorch is installed before these, the build for this PC (firstrun.py, torch_args). These match either build, so they
-# change nothing here; they're for the Modal add-on before 1.0.1, which installs only this file.
+# The helper on Modal (the Modal add-on installs this file, after its own PyTorch). Before 1.0.1 it installs only this
+# file, so PyTorch is here too. This PC installs requirements-win.txt or requirements-mac.txt instead (firstrun.py).
 torch==2.8.0
 torchaudio==2.8.0
 audio-separator[cpu]==0.49.0

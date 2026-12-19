@@ -240,8 +240,8 @@ def nvidia():
 
 
 # Windows' PyTorch. torch 2.8 for CUDA 12.6 still supports older cards such as the GTX 1060; the processor's build is
-# the same versions from PyPI. torchvision comes with onnx2torch, and must be the same build as torch.
-TORCH = ["torch==2.8.0", "torchaudio==2.8.0", "torchvision==0.23.0"]
+# the same versions from PyPI. Installs from before #133 also have torchvision, which nothing OpenSing runs loads.
+TORCH = ["torch==2.8.0", "torchaudio==2.8.0"]
 CUDA = ["--extra-index-url", "https://download.pytorch.org/whl/cu126"]
 
 
@@ -256,7 +256,7 @@ def torch_args(card=..., have=None):
     card = nvidia() if card is ... else card
     cuda = card is True if have["torch"] and not is_cuda(have["torch"]) else card is not False
     if all(have.values()) and {is_cuda(v) for v in have.values()} == {cuda}:
-        return None  # all three, of the build it wants: a missing one or the other build's is installed again
+        return None  # both, of the build it wants: a missing one or the other build's is installed again
     pins = [p + "+cu126" for p in TORCH] if cuda else TORCH
     return [*CUDA * cuda, *(["--force-reinstall", "--no-deps"] if any(have.values()) else []), *pins]
 
@@ -266,8 +266,7 @@ def is_cuda(version):
 
 
 def torch_versions(have=None):
-    """{torch, torchaudio, torchvision: the version installed or ""}. have: one version for all three, or this, for the
-    checks."""
+    """{torch, torchaudio: the version installed or ""}. have: one version for both, or this, for the checks."""
     import importlib.metadata
     if isinstance(have, dict):
         return have
@@ -282,7 +281,7 @@ def torch_versions(have=None):
 
 
 def torch_mixed():
-    """Some of the three, or both builds at once, as a switch cut short by a full disk leaves them: repaired at the next
+    """One of the two, or both builds at once, as a switch cut short by a full disk leaves them: repaired at the next
     start rather than a day later."""
     have = torch_versions()
     return any(have.values()) and (not all(have.values()) or len({is_cuda(v) for v in have.values() if v}) > 1)
@@ -305,13 +304,13 @@ def prune_torch(lib=None):
 
 
 def install_packages(mode=None):
-    """pip, with progress. Mac and Windows need different PyTorch builds (requirements-mac.txt says why)."""
+    """pip, with progress. Mac and Windows need different PyTorch builds (requirements-mac.txt says why), and
+    audio-separator and librosa come without their own requirements (requirements-win.txt says why)."""
     mac = sys.platform == "darwin"
     torch = torch_args()
     runs = [torch] if torch else []  # first, so the rest finds it and doesn't fetch another build
-    runs.append(["-r", HERE / ("requirements-mac.txt" if mac else "requirements.txt")])
-    if mac:
-        runs.append(["--no-deps", "audio-separator==0.49.0"])
+    runs.append(["-r", HERE / ("requirements-mac.txt" if mac else "requirements-win.txt")])
+    runs.append(["--no-deps", "audio-separator==0.49.0", "librosa==1.0.1"])
     if mlx_wanted(mode) and importlib.util.find_spec("mlx_audio_separator") is None:  # last, so it's the only one that can fail without stopping the setup
         runs.append(["--no-deps", "--require-hashes", "-r", HERE / "requirements-mlx.txt"])
     for args in runs:
@@ -523,10 +522,10 @@ def check():
         assert torch_args(True, cu) is None and torch_args(None, cu) is None and torch_args(False, cpu) is None
         assert torch_args(False, "2.8.0+cpu") is None and torch_args(None, cpu) is None and torch_args(True, "") [:1] == ["--extra-index-url"], "unsure keeps it; new gets CUDA"
         assert torch_args(None, "")[:1] == ["--extra-index-url"], "a new PC that can't tell gets CUDA, as before"
-        assert torch_args(True, {"torch": cu, "torchaudio": "", "torchvision": cu})[-3:] == [p + "+cu126" for p in TORCH], "one missing"
-        assert torch_args(None, {"torch": cpu, "torchaudio": cu, "torchvision": cu})[-3:] == TORCH, "a mixed build follows torch's"
+        assert torch_args(True, {"torch": cu, "torchaudio": ""})[-2:] == [p + "+cu126" for p in TORCH], "one missing"
+        assert torch_args(None, {"torch": cpu, "torchaudio": cu})[-2:] == TORCH, "a mixed build follows torch's"
         new = torch_args(False, "")
-        assert new == ["torch==2.8.0", "torchaudio==2.8.0", "torchvision==0.23.0"], new
+        assert new == ["torch==2.8.0", "torchaudio==2.8.0"], new
         switch = torch_args(False, cu)
         assert switch[:2] == ["--force-reinstall", "--no-deps"] and switch[2:] == new, switch
         assert torch_args(True, cpu)[0] == "--extra-index-url" and "torch==2.8.0+cu126" in torch_args(True, cpu), "a card added"
