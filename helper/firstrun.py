@@ -95,6 +95,21 @@ def save_record(models, done):
             time.sleep(wait)
 
 
+def note(models, changes):
+    """Changes entries of the record ({name: its checksum, or None to remove it}), read again and written whole under a
+    lock of its own, so two setups at once (an admin reload) keep each other's. Returns the record as it is now."""
+    models.mkdir(parents=True, exist_ok=True)
+    with making(lock=models / (RECORD + ".lock")):
+        done = record(models)
+        for name, value in changes.items():
+            if value is None:
+                done.pop(name, None)
+            else:
+                done[name] = value
+        save_record(models, done)
+        return done
+
+
 def mode_files(mode):
     """A mode's every-voice model and its settings file. The other models are the same in every mode."""
     return {MODES[mode][0], MODES[mode][0].replace(".ckpt", ".yaml")}
@@ -105,41 +120,66 @@ VOICE_FILES = set().union(*map(mode_files, MODES))
 
 def stale(models, f, done):
     """Not there, not at full size, or a different version from the one in FILES. Checksums are checked when a file is
-    downloaded and recorded then, so this is quick. The word timing model at half size (shrink_timing) counts as its
-    full-size self."""
-    if f[3] and (packed := done.get(f[0], "")).startswith(f"fp16:{f[3]}:"):  # with its size at half precision
-        # or still full size, checked when downloaded, if shrink_timing stopped between its record and the file
-        return not (p := models / f[0]).exists() or p.stat().st_size not in (int(packed.rsplit(":", 1)[1]), f[2])
+    downloaded and recorded then, so this is quick. A model at half size (shrink) counts as its full-size self."""
+    if f[3] and (packed := done.get(f[0], "")).startswith(f"fp16:{f[3]}:"):  # fp16:sha:size[:its own sha], at half
+        # precision, or still full size, checked when downloaded, if shrink stopped between its record and the file
+        return not (p := models / f[0]).exists() or p.stat().st_size not in (int(packed.split(":")[2]), f[2])
     return not (p := models / f[0]).exists() or (f[2] and p.stat().st_size != f[2]) or (f[3] and done.get(f[0]) != f[3])
 
 
-def shrink_timing(models=MODELS):
-    """The word timing model saved at half precision, once, after it's downloaded and checked: 631 MB less (#137). None
-    of its weights changes (checked here), and torchaudio loads it back at full precision without a checksum. Not hosted
-    smaller: its licence doesn't allow passing it on (CC-BY-NC), so it's made smaller on each computer."""
-    done, p = record(models), models / TIMING
-    sha = next(f[3] for f in FILES if f[0] == TIMING)
-    rec = done.get(TIMING, "")
-    if not (rec == sha or rec.startswith(f"fp16:{sha}:")) or not p.is_file() or p.stat().st_size != FULL_TIMING:
-        return  # only the file FILES names, checked when downloaded, still at full size
-    import torch
-    say(stage="models", text="Making the word timing model smaller. Only the first time")
-    tmp = p.with_name(p.name + ".new")
+HALF = [TIMING, KARAOKE, VOCALS, LIGHT]  # the models shrink saves at half precision
+
+
+def shrink(models=MODELS, lock=None):
+    """Each model in HALF saved at half precision, once, after it's downloaded and checked. The word timing model: 631 MB
+    less, none of its weights changes (checked here) (#137). The separation models: half their size (#133), their tracks
+    within 62 dB of the full-size ones on the bench; their rotary angles stay full, as audio-separator's own fp16 keeps
+    them. Each loads back at full precision (into PyTorch's float32 weights, and make.MLX_RUN for MLX), so only the
+    storage changes. Not hosted smaller: the timing model's licence doesn't allow passing it on (CC-BY-NC), and the
+    separation models come from audio-separator's mirrors. Recorded as fp16:<its sha in FILES>:<size>:<sha of the
+    smaller file>, which make.halved checks at each load instead of audio-separator's checksum."""
+    held = making(wait=False, lock=lock)
     try:
-        full = torch.load(p, map_location="cpu", weights_only=True)
-        half = {k: v.half() if v.is_floating_point() else v for k, v in full.items()}
-        if any(not torch.equal(half[k].to(v.dtype), v) for k, v in full.items()):
-            return  # a different file: kept as it is
-        torch.save(half, tmp)
-        done[TIMING] = f"fp16:{sha}:{tmp.stat().st_size}"  # first: stale() takes either size meanwhile
-        save_record(models, done)
-        tmp.replace(p)
-    except Exception as e:  # a full disk, a file in use: the full-size one still works, and it's tried next start
-        say(stage="models", text=f"The word timing model stays full size for now: {e}")
+        held.__enter__()  # two setups at once (an admin reload) don't share a .new file, nor convert during a song
+    except OSError:  # held, or the lock can't be taken: tried again at the next start
+        return
+    try:
+        _shrink(models)
+    finally:
+        held.__exit__(None, None, None)
+
+
+def _shrink(models):
+    done = record(models)  # read with the lock held: another setup may have just converted
+    for name, _, size, sha, what in [f for f in FILES if f[0] in HALF]:
+        p, rec = models / name, done.get(name, "")
+        if rec.startswith(f"fp16:{sha}:") and rec.count(":") == 2 and p.is_file() and p.stat().st_size == int(rec.split(":")[2]):
+            note(models, {name: f"{rec}:{sha256_of(p)}"})  # made smaller before #133: its checksum, for make.halved
+            continue
+        if not (rec == sha or rec.startswith(f"fp16:{sha}:")) or not p.is_file() or p.stat().st_size != size:
+            continue  # only the file FILES names, checked when downloaded, still at full size
+        import torch
+        say(stage="models", text=f"Making {what} smaller. Only the first time")
+        tmp = p.with_name(p.name + ".new")
         try:
-            tmp.unlink(missing_ok=True)
-        except OSError:
-            pass
+            if sha256_of(p) != sha:  # changed since it was checked: downloaded again, not made smaller
+                note(models, {name: None})
+                continue
+            full = torch.load(p, map_location="cpu", weights_only=True)
+            half = {k: v.half() if v.is_floating_point() and not k.endswith("rotary_embed.freqs") else v
+                    for k, v in full.items()}
+            if name == TIMING and any(not torch.equal(half[k].to(v.dtype), v) for k, v in full.items()):
+                continue  # a different file: kept as it is
+            del full
+            torch.save(half, tmp)
+            note(models, {name: f"fp16:{sha}:{tmp.stat().st_size}:{sha256_of(tmp)}"})  # first: stale() takes either size
+            tmp.replace(p)
+        except Exception as e:  # a full disk, a file in use: the full-size one still works, and it's tried next start
+            say(stage="models", text=f"{what.capitalize()} stays full size for now: {e}")
+            try:
+                tmp.unlink(missing_ok=True)
+            except OSError:
+                pass
 
 
 def modes_here(models=MODELS):
@@ -154,8 +194,9 @@ def missing_files(models=MODELS, mode=None):
     gets Fast's (#93). On disk at full size counts as having a mode, so models from before the record was kept are
     checked and recorded rather than replaced. The model itself is what counts: a missing settings file is just fetched."""
     done = record(models)
-    size = {f[0]: f[2] for f in FILES}.get
-    have = [m for m in MODES if (p := models / MODES[m][0]).is_file() and size(p.name) in (None, p.stat().st_size)]
+    file = {f[0]: f for f in FILES}
+    have = [m for m in MODES if (p := models / MODES[m][0]).is_file() and p.name in file  # or made smaller (shrink),
+            and (file[p.name][2] in (None, p.stat().st_size) or done.get(p.name, "").startswith("fp16:"))]  # any version
     want = set().union(*map(mode_files, have + [mode or ("fast" if not have else have[0])]))
     return [f for f in FILES if (f[0] not in VOICE_FILES or f[0] in want) and stale(models, f, done)]
 
@@ -184,8 +225,7 @@ def free(old, new, models=MODELS, lock=None):
         files, freed = only_old(old, new, models), 0
         try:
             for name, size in files.items():
-                done.pop(name, None)  # first: a file left half removed is downloaded again, not trusted
-                save_record(models, done)
+                note(models, {name: None})  # first: a file left half removed is downloaded again, not trusted
                 for p in (models / name, models / (name + ".part")):
                     p.unlink(missing_ok=True)
                 freed += size
@@ -377,22 +417,19 @@ def download(urls, dest, size, sha256, report):
 
 def download_models(models=MODELS, mode=None):
     """What's missing (missing_files), and mode's models if they aren't here."""
-    done = record(models)
     for name in old_files(models):
         say(stage="models", text="Removing a model OpenSing no longer uses")
         for p in (models / name, models / (name + ".part")):
             p.unlink(missing_ok=True)
-        del done[name]
-    models.mkdir(parents=True, exist_ok=True)
-    save_record(models, done)
+        note(models, {name: None})
+    done = note(models, {})
     # Models already here from before the record was kept: checked once, then recorded, instead of downloaded again.
     for name, _, size, sha, what in missing_files(models, mode):
         p = models / name
         if p.exists() and (not size or p.stat().st_size == size) and name not in done:
             say(stage="models", text=f"Checking {what}")
             if not sha or sha256_of(p) == sha:
-                done[name] = sha
-                save_record(models, done)
+                note(models, {name: sha})
     # Small files first: a mode's model is then the last of it to arrive, so a cut leaves no mode half there.
     todo = sorted(missing_files(models, mode), key=lambda f: f[2] or 0)
     total = sum(f[2] or 0 for f in todo)
@@ -402,9 +439,18 @@ def download_models(models=MODELS, mode=None):
             say(stage="models", text=f"Downloading {what}" + (f" ({i} of {len(todo)})" if len(todo) > 1 else ""),
                 done=before + min(done, file_total) if total else done, total=total or file_total)
         download(urls, models / name, size, sha, report)
-        done[name] = sha
-        save_record(models, done)
+        note(models, {name: sha})
         before += size or 0
+
+
+def get_models(mode=None, models=MODELS, lock=None):
+    """download_models, then shrink. A model shrink finds damaged is downloaded again in the same run."""
+    for _ in range(3):  # each shrink may find one damaged, the first may skip a busy lock
+        download_models(models, mode)
+        shrink(models, lock)
+        if not missing_files(models, mode):
+            return
+    raise RuntimeError("A model was damaged after it was downloaded. Try again")
 
 
 def check():
@@ -560,6 +606,101 @@ def check():
         (tmp / TIMING).write_bytes(b"x" * 5)
         assert stale(tmp, timing, {TIMING: f"fp16:{timing[3]}:10"}) and not stale(tmp, timing, {TIMING: f"fp16:{timing[3]}:5"}), "a cut file"
         assert not stale(tmp, (TIMING, [], 5, timing[3], ""), {TIMING: f"fp16:{timing[3]}:3"}), "still full size: recorded, not yet replaced"
+        # Models at half size (#133, #137), with small tensors: once, after the checksum, rotary angles kept full, the
+        # timing model only if no weight changes, and still a mode that's here.
+        import torch
+        from make import SongError, halved
+        small = tmp / "small"
+        (small / TIMING).parent.mkdir(parents=True)
+        torch.save({"w": torch.tensor([.1, .5]), "l.rotary_embed.freqs": torch.tensor([.1]), "n": torch.tensor([3])},
+                   small / VOCALS)
+        torch.save({"w": torch.tensor([.1])}, small / TIMING)  # .1 isn't exact at half precision
+        FILES = [(n, [], (small / n).stat().st_size, sha256_of(small / n), "a model") for n in (VOCALS, TIMING)]
+        FILES.append((LIGHT, [], 9, "light", "a model"))
+        try:
+            lock, sha = tmp / "shrink.lock", FILES[0][3]
+            save_record(small, {f[0]: f[3] for f in FILES[:2]} | {VOCALS: "other"})
+            shrink(small, lock)
+            assert (small / VOCALS).stat().st_size == FILES[0][2], "only the file FILES names"
+            save_record(small, {f[0]: f[3] for f in FILES[:2]})
+            with making(lock=lock):  # another setup converting, or a song being made: left for the next start
+                shrink(small, lock)
+            assert (small / VOCALS).stat().st_size == FILES[0][2] and record(small)[VOCALS] == sha, "not while locked"
+            original = (small / VOCALS).read_bytes()
+            (small / VOCALS).write_bytes(original[:-1] + bytes([original[-1] ^ 1]))  # damaged since it was checked
+            shrink(small, lock)
+            assert VOCALS not in record(small) and stale(small, FILES[0], record(small)), "downloaded again, not converted"
+            (small / VOCALS).write_bytes(original)
+            save_record(small, {f[0]: f[3] for f in FILES[:2]})
+            timing_bytes = (small / TIMING).read_bytes()
+            shrink(small, lock)
+            w = torch.load(small / VOCALS, weights_only=True)
+            assert [w[k].dtype for k in w] == [torch.float16, torch.float32, torch.int64], w
+            size = (small / VOCALS).stat().st_size
+            assert record(small)[VOCALS] == f"fp16:{sha}:{size}:{sha256_of(small / VOCALS)}" and halved(small, FILES[0])
+            assert (small / TIMING).read_bytes() == timing_bytes and record(small)[TIMING] == FILES[1][3], "changed: kept"
+            assert not any(stale(small, f, record(small)) for f in FILES[:2]) and not (small / (VOCALS + ".new")).exists()
+            assert [f[0] for f in missing_files(small)] == [], "High quality's model at half size is still High quality"
+            shrink(small, lock)
+            assert torch.load(small / VOCALS, weights_only=True)["w"].dtype == torch.float16, "once"
+            net = torch.nn.Linear(2, 1)
+            net.load_state_dict({"weight": w["w"][None], "bias": w["l.rotary_embed.freqs"]})
+            assert net.weight.dtype == torch.float32, "loads back at full precision"
+            assert not halved(small, FILES[1]) and not halved(small, FILES[2]), "full size, or not there: as before"
+            half = (small / VOCALS).read_bytes()
+            FILES[0] = (VOCALS, [], FILES[0][2], "0" * 64, "a model")  # a new version of the model in FILES
+            assert not halved(small, FILES[0]) and (small / VOCALS).is_file() and stale(small, FILES[0], record(small))
+            assert [f[0] for f in missing_files(small)] == [VOCALS], "that model again, not another mode's"
+            assert modes_here(small) == [], "the old version doesn't count as here"
+            FILES[0] = (VOCALS, [], len(original), sha, "a model")
+            (small / VOCALS).write_bytes(half[:-1] + bytes([half[-1] ^ 1]))  # the same size, a bit flipped
+            assert not halved(small, FILES[0]) and not (small / VOCALS).exists(), "damaged: deleted, so it's fetched again"
+            (small / VOCALS).write_bytes(half[:-1] + bytes([half[-1] ^ 1]))
+            kept_unlink, Path.unlink = Path.unlink, lambda *a, **k: (_ for _ in ()).throw(PermissionError("in use"))
+            try:
+                halved(small, FILES[0])
+                raise AssertionError("a damaged file that couldn't be deleted was loaded")
+            except SongError as e:
+                assert "Restart OpenSing" in str(e)
+            finally:
+                Path.unlink = kept_unlink
+            assert not stale(tmp, timing, {TIMING: f"fp16:{timing[3]}:5:{'1' * 64}"}), "both forms of the record"
+            # The timing model, in its folder: a record from #137 gets its checksum at the next start, then it's checked.
+            exact = tmp / "exact"
+            (exact / TIMING).parent.mkdir(parents=True)
+            torch.save({"w": torch.tensor([.5])}, exact / TIMING)
+            FILES[1] = (TIMING, [], (exact / TIMING).stat().st_size, sha256_of(exact / TIMING), "a model")
+            save_record(exact, {TIMING: FILES[1][3]})
+            shrink(exact, lock)
+            old = record(exact)[TIMING].rsplit(":", 1)[0]
+            save_record(exact, {TIMING: old})  # as #137 recorded it
+            assert not halved(exact, FILES[1]) and (exact / TIMING).is_file(), "no checksum yet: loaded as before"
+            shrink(exact, lock)
+            assert record(exact)[TIMING] == f"{old}:{sha256_of(exact / TIMING)}" and halved(exact, FILES[1])
+            # A damaged full model that shrink finds is downloaded again in the same run, even after a first shrink
+            # that skipped a busy lock.
+            fetch, got, shrinks = tmp / "fetch", [], []
+            fetch.mkdir()
+            (fetch / VOCALS).write_bytes(original[:-1] + bytes([original[-1] ^ 1]))
+            save_record(fetch, {VOCALS: sha})
+            kept_download, kept_shrink = download, shrink
+            globals()["download"] = lambda urls, dest, size, sha, report: got.append(dest.write_bytes(original))
+            globals()["shrink"] = lambda *a: shrinks.append(1) if not shrinks else kept_shrink(*a)
+            try:
+                FILES = [FILES[0]]
+                get_models("standard", fetch, lock)  # busy: ready, with the full file as downloaded
+                assert not got and shrinks
+                get_models("standard", fetch, lock)  # the next start's finds it damaged
+            finally:
+                globals()["download"], globals()["shrink"] = kept_download, kept_shrink
+            assert len(got) == 1 and halved(fetch, FILES[0]) and not missing_files(fetch, "standard")
+            # Two setups at once: each change is made to the record as it is then, so neither loses the other's.
+            note(fetch, {"a": "1"})
+            save_record(fetch, record(fetch) | {"b": "2"})  # the other setup
+            now = note(fetch, {"a": None, "c": "3"})
+            assert {"b", "c", VOCALS} <= set(now) and "a" not in now and now == record(fetch)
+        finally:
+            FILES = real
         lib = tmp / "torchlib"
         lib.mkdir()
         for name in ("dnnl.lib", "torch_cpu.lib", "c10.lib", "torch_cpu.dll"):
@@ -589,7 +730,7 @@ if __name__ == "__main__":
         check()
     elif "--status" in sys.argv:
         prune_torch()  # installs from before #134 lose the build-only files at the next start
-        shrink_timing()  # and from before #137, half the word timing model
+        shrink()  # and from before #137 and #133, the models at half size
         for model in (VOCALS, KARAOKE):  # and from 0.2.6 on a Mac, MLX's copies of two models (#136)
             try:
                 (MODELS / model).with_suffix(".safetensors").unlink(missing_ok=True)
@@ -618,8 +759,7 @@ if __name__ == "__main__":
                 say(stage="packages", text="Getting ready to install the packages")
                 install_packages(mode)
                 prune_torch()
-            download_models(mode=mode)
-            shrink_timing()
+            get_models(mode)
             say(ready=True)
         except Exception as e:  # shown on the setup screen, with Try again
             say(error=str(e))

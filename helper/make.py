@@ -166,6 +166,52 @@ def ffmpeg(*args):
 _separator = {"name": None, "sep": None}  # name: the model and its settings
 
 
+_halved = set()  # (file, size, mtime, recorded sha) checked this run, as audio-separator keeps its own
+
+
+def halved(models, f):
+    """Before each load of a model (f: its entry in firstrun.FILES): whether it's the file firstrun.py saved at half
+    precision (shrink, #133), from the version FILES names, with the size and SHA-256 recorded then. One that doesn't
+    match is deleted, so it's downloaded again: by audio-separator, MLX or torchaudio when they load it, or by setup.
+    False, and nothing deleted, for a file at full size (each library checks it as before), one of an older version
+    (setup replaces it at the next start), or one recorded at half size before its own checksum was (#137; firstrun.py
+    adds it at the next start)."""
+    import hashlib
+    p = models / f[0]
+    try:
+        rec = json.loads((models / "downloaded.json").read_text(encoding="utf-8")).get(f[0], "")
+        if not isinstance(rec, str) or not rec.startswith("fp16:") or not p.is_file():
+            return False
+        rec, stat = rec.split(":"), p.stat()
+        if rec[1] != f[3] or len(rec) == 3 or stat.st_size == f[2]:
+            return False  # an older version, which setup downloads again, or as said above
+        if (key := (str(p), stat.st_size, stat.st_mtime_ns, rec[-1])) in _halved:
+            return True
+        if len(rec) == 4 and stat.st_size == int(rec[2]):
+            digest = hashlib.sha256()
+            with open(p, "rb") as file:
+                for block in iter(lambda: file.read(1 << 20), b""):
+                    digest.update(block)
+            if digest.hexdigest() == rec[3]:
+                _halved.add(key)
+                return True
+    except (OSError, ValueError):
+        return False
+    logging.warning("%s isn't the model OpenSing saved at half size, so it's downloaded again", f[0])
+    try:
+        p.unlink()
+    except OSError as e:  # in use on Windows: never loaded as it is
+        raise SongError("A model file is damaged. Restart OpenSing to fetch it again") from e
+    return False
+
+
+def half(name):
+    """halved() for a model in MODELS by its name there (checkpoints/model.pt for word timing)."""
+    from firstrun import FILES  # the version of each model OpenSing downloads
+    f = next((f for f in FILES if f[0] == name), None)
+    return bool(f) and halved(MODELS, f)
+
+
 def separate(wav, model, folder, overlap=OVERLAP, fade=0):
     """Writes vocals.wav in folder. overlap: how many times each moment is processed; with 1, fade is the crossfade at
     the joins, in seconds. The model stays loaded, with its settings, for the next song."""
@@ -185,6 +231,8 @@ def separate(wav, model, folder, overlap=OVERLAP, fade=0):
             # audio_separator goes by torch.cuda.is_available() alone, so on a card this torch has no kernels for it
             # would fail the first split. It takes the device from this, so put it where the rest of the helper goes.
             sep.torch_device = torch.device("cpu")
+        ok, verify = half(model), sep.verify_model_file_checksum  # its own checksum in place of the library's
+        sep.verify_model_file_checksum = lambda path, filename=None: (ok and Path(path).name == model) or verify(path, filename)
         sep.load_model(model_filename=model)
         if overlap == 1 and fade:  # each moment once; the library's own windowed overlap-add fades the chunks together
             starts = sep.model_instance._roformer_chunk_starts
@@ -327,6 +375,9 @@ def watch():
         time.sleep(2)
     os._exit(1)
 threading.Thread(target=watch, daemon=True).start()
+from mlx_audio_separator.separator.models.roformer import loader  # models kept at half precision (#133) back to
+load = loader._load_state_dict  # float32, so MLX computes in float32 as before: only the storage changes
+loader._load_state_dict = lambda path: {k: v.float() if v.is_floating_point() else v for k, v in load(path).items()}
 sys.argv[0] = "mlx-audio-separator"
 runpy.run_module("mlx_audio_separator.utils.cli", run_name="__main__")"""
 
@@ -351,6 +402,7 @@ def mlx_models(wav, folder, progress):
     free_gpu()
     for model, text in ((VOCALS, "Separating all the voices"), (KARAOKE, "Separating the lead vocal")):
         progress(text)
+        half(model)  # at half size, checked, as separate() does
         out = folder / "mlx"
         mlx(wav, "-m", model, "--output_dir", out, "--output_format", "WAV", "--single_stem", "Vocals",
             "--normalization", "1.0", "--mdxc_overlap", MLX_STEP)
@@ -688,7 +740,9 @@ def listen(lead_wav):
     length = -(-len(mono) // step) * step
     mono = torch.nn.functional.pad(mono, (pad, length - len(mono) + pad + 400))
     device = gpu()
-    model = MMS_FA.get_model().to(device).eval()
+    with making():  # firstrun.py doesn't make the timing model smaller while it's read (#133)
+        half("checkpoints/model.pt")  # at half size (#137), checked, as separate() does; torchaudio checks nothing
+        model = MMS_FA.get_model().to(device).eval()
     pieces = []
     with torch.inference_mode():
         for at in range(0, length, step):
