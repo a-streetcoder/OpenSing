@@ -328,10 +328,10 @@ def install_packages(mode=None):
         if p.wait() and args[-1] == HERE / "requirements-mlx.txt":
             NO_MLX.parent.mkdir(parents=True, exist_ok=True)
             NO_MLX.write_text("Standard is made with PyTorch, because installing MLX failed:\n" + "\n".join(tail), encoding="utf-8")
-        elif p.returncode and "--force-reinstall" in args:  # a switch: pip replaces nothing until it has it all
+        elif p.returncode and "--force-reinstall" in args and not torch_mixed():  # a switch: pip replaces nothing until it has it all
             NO_SWITCH.parent.mkdir(parents=True, exist_ok=True)
             NO_SWITCH.write_text("Kept this PyTorch build, because installing the other failed:\n" + "\n".join(tail), encoding="utf-8")
-        elif p.returncode:
+        elif p.returncode:  # a repair that failed too (only torch, or both builds): no song can be timed without it
             raise RuntimeError("Installing the packages failed:\n" + "\n".join(tail))
         elif args[-1] == HERE / "requirements-mlx.txt":
             NO_MLX.unlink(missing_ok=True)
@@ -408,7 +408,7 @@ def download_models(models=MODELS, mode=None):
 
 
 def check():
-    global FILES
+    global FILES, NO_SWITCH, torch_mixed, torch_args
     import tempfile
     tmp = Path(tempfile.mkdtemp())
     try:
@@ -533,6 +533,28 @@ def check():
         assert waited(failed)
         failed.write_text("offline")
         assert not waited(failed) and waited(failed, time.time() + RETRY + 1), "a failed switch waits a day"
+        # A failed PyTorch run (#133): a switch keeps the build there, but a repair of half an install stops the setup.
+        kept = NO_SWITCH, torch_mixed, torch_args, subprocess.Popen
+
+        class Pip:
+            def __init__(self, cmd, **_):
+                self.stdout, self.returncode = iter(["no network\n"]), int("--force-reinstall" in cmd)
+
+            def wait(self):
+                return self.returncode
+        try:
+            NO_SWITCH, subprocess.Popen = tmp / "switch.txt", Pip
+            torch_args = lambda: ["--force-reinstall", "--no-deps", *TORCH]
+            for mixed in (False, True):
+                torch_mixed = lambda: mixed
+                try:
+                    install_packages()
+                    assert not mixed, "only torch, and the setup said it was ready"
+                    assert NO_SWITCH.read_text(encoding="utf-8").startswith("Kept"), "a failed switch keeps the build"
+                except RuntimeError:
+                    assert mixed, "a failed switch stopped the setup"
+        finally:
+            NO_SWITCH, torch_mixed, torch_args, subprocess.Popen = kept
         timing = next(f for f in FILES if f[0] == TIMING)
         (tmp / TIMING).parent.mkdir(parents=True, exist_ok=True)
         (tmp / TIMING).write_bytes(b"x" * 5)
