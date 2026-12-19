@@ -166,23 +166,47 @@ def ffmpeg(*args):
 _separator = {"name": None, "sep": None}  # name: the model and its settings
 
 
-def halved(path, sha):
-    """Whether this is the model firstrun.py saved at half precision (shrink, #133) from the version sha names, as it
-    saved it: its record's size and SHA-256, checked at each load as audio-separator checks its own, which would find
-    a checksum other than its own, throw it away and download it again. Anything else gets audio-separator's check."""
+_halved = set()  # (file, size, mtime) checked this run, as audio-separator keeps its own
+
+
+def halved(models, f):
+    """Before each load of a model (f: its entry in firstrun.FILES): whether it's the file firstrun.py saved at half
+    precision (shrink, #133), from the version FILES names, with the size and SHA-256 recorded then. One that doesn't
+    match is deleted, so it's downloaded again: by audio-separator, MLX or torchaudio when they load it, or by setup.
+    False, and nothing deleted, for a file at full size (each library checks it as before), one of an older version
+    (setup replaces it at the next start), or one recorded at half size before its own checksum was (#137; firstrun.py
+    adds it at the next start)."""
     import hashlib
-    path = Path(path)
+    p = models / f[0]
     try:
-        rec = json.loads((path.parent / "downloaded.json").read_text(encoding="utf-8")).get(path.name, "").split(":")
-        if len(rec) != 4 or rec[:2] != ["fp16", sha] or path.stat().st_size != int(rec[2]):
+        rec = json.loads((models / "downloaded.json").read_text(encoding="utf-8")).get(f[0], "")
+        if not isinstance(rec, str) or not rec.startswith("fp16:") or not p.is_file():
             return False
-        digest = hashlib.sha256()
-        with open(path, "rb") as f:
-            for block in iter(lambda: f.read(1 << 20), b""):
-                digest.update(block)
-        return digest.hexdigest() == rec[3]
-    except (OSError, ValueError, AttributeError):
-        return False
+        rec, stat = rec.split(":"), p.stat()
+        if rec[1] != f[3] or len(rec) == 3 or stat.st_size == f[2]:
+            return False  # an older version, which setup downloads again, or as said above
+        if (key := (str(p), stat.st_size, stat.st_mtime_ns)) in _halved:
+            return True
+        if len(rec) == 4 and stat.st_size == int(rec[2]):
+            digest = hashlib.sha256()
+            with open(p, "rb") as file:
+                for block in iter(lambda: file.read(1 << 20), b""):
+                    digest.update(block)
+            if digest.hexdigest() == rec[3]:
+                _halved.add(key)
+                return True
+        logging.warning("%s isn't the model OpenSing saved at half size, so it's downloaded again", f[0])
+        p.unlink()
+    except (OSError, ValueError):
+        pass
+    return False
+
+
+def half(name):
+    """halved() for a model in MODELS by its name there (checkpoints/model.pt for word timing)."""
+    from firstrun import FILES  # the version of each model OpenSing downloads
+    f = next((f for f in FILES if f[0] == name), None)
+    return bool(f) and halved(MODELS, f)
 
 
 def separate(wav, model, folder, overlap=OVERLAP, fade=0):
@@ -204,10 +228,8 @@ def separate(wav, model, folder, overlap=OVERLAP, fade=0):
             # audio_separator goes by torch.cuda.is_available() alone, so on a card this torch has no kernels for it
             # would fail the first split. It takes the device from this, so put it where the rest of the helper goes.
             sep.torch_device = torch.device("cpu")
-        from firstrun import FILES  # the version of each model OpenSing downloads
-        sha, verify = next((f[3] for f in FILES if f[0] == model), None), sep.verify_model_file_checksum
-        sep.verify_model_file_checksum = lambda path, filename=None: (
-            Path(path).name == model and halved(path, sha)) or verify(path, filename)
+        ok, verify = half(model), sep.verify_model_file_checksum  # its own checksum in place of the library's
+        sep.verify_model_file_checksum = lambda path, filename=None: (ok and Path(path).name == model) or verify(path, filename)
         sep.load_model(model_filename=model)
         if overlap == 1 and fade:  # each moment once; the library's own windowed overlap-add fades the chunks together
             starts = sep.model_instance._roformer_chunk_starts
@@ -377,6 +399,7 @@ def mlx_models(wav, folder, progress):
     free_gpu()
     for model, text in ((VOCALS, "Separating all the voices"), (KARAOKE, "Separating the lead vocal")):
         progress(text)
+        half(model)  # at half size, checked, as separate() does
         out = folder / "mlx"
         mlx(wav, "-m", model, "--output_dir", out, "--output_format", "WAV", "--single_stem", "Vocals",
             "--normalization", "1.0", "--mdxc_overlap", MLX_STEP)
@@ -714,7 +737,9 @@ def listen(lead_wav):
     length = -(-len(mono) // step) * step
     mono = torch.nn.functional.pad(mono, (pad, length - len(mono) + pad + 400))
     device = gpu()
-    model = MMS_FA.get_model().to(device).eval()
+    with making():  # firstrun.py doesn't make the timing model smaller while it's read (#133)
+        half("checkpoints/model.pt")  # at half size (#137), checked, as separate() does; torchaudio checks nothing
+        model = MMS_FA.get_model().to(device).eval()
     pieces = []
     with torch.inference_mode():
         for at in range(0, length, step):
