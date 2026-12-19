@@ -790,11 +790,21 @@ export class Party extends DurableObject {
       ws.serializeAttachment({ ...me, xid });
       this.send(helper, { type: 'guest', rid: xid, addon: card.id, action: m.action, values, name: s.singers[me.gid]?.name ?? '', id: guestId(me.gid) });
     } else if (m.type === 'add') {
+      // rid: the phone's id for this request. It sends it again after a reconnect until it hears back, so one already
+      // taken only gets its answer again, or nothing while add-ons still decide (the answer comes then) (#179). Kept
+      // with the state (replied), so this holds after a crash too. Without one, the request is taken as it is.
+      // Checked after the wait for the song, as another message can come in meanwhile; nothing waits from here on.
+      const started = s.session.started;
       const found = await this.song(m.id, m);
-      if (!found) return;
-      if (s.set.requests === 'closed') return this.send(ws, { type: 'error', text: 'The host isn’t taking requests right now.' });
+      if (!found || s.session.started !== started) return; // a new session began meanwhile: this phone is gone from it
+      const rid = typeof m.rid === 'string' && /^[\w-]{1,40}$/.test(m.rid) ? m.rid : null;
+      const had = rid && s.singers[me.gid].rids?.find((r) => r.id === rid);
+      if (had) return had.reply && this.send(ws, { ...had.reply, rid });
+      // Not kept: nothing was taken, so a resend is decided again.
+      const refuse = (text) => this.send(ws, { type: 'error', text, ...(rid && { rid }) });
+      if (s.set.requests === 'closed') return refuse('The host isn’t taking requests right now.');
       if ([...s.queue, ...s.pending, ...(s.gating ?? [])].filter((q) => (q.by ?? q.gid) === me.gid).length >= MAX_WAITING) {
-        return this.send(ws, { type: 'error', text: `You can have up to ${MAX_WAITING} songs waiting, including songs for other people.` });
+        return refuse(`You can have up to ${MAX_WAITING} songs waiting, including songs for other people.`);
       }
       // Their own name always means them, even if someone else has the same name.
       const own = s.singers[me.gid].name, name = clean(m.name, 24) || own, colour = chosen(m.colour, s.gels?.length);
@@ -806,7 +816,8 @@ export class Party extends DurableObject {
       const notes = filled.length ? filled.map(([f, text]) => ({ label: f.label, text })) : undefined;
       const request = { song: found.song, title: found.title, artist: found.artist, singer: gid ? s.singers[gid].name : name, by: own, notes: Object.fromEntries(filled.map(([f, text]) => [f.name, text])) };
       // ask: whether the host wanted to approve requests when this one came, kept while add-ons decide.
-      const q = { qid: ++s.seq, gid, name, by: me.gid, colour, notes, song: found.song, title: found.title, artist: found.artist, ask: s.set.requests === 'ask' };
+      const q = { qid: ++s.seq, gid, name, by: me.gid, colour, notes, song: found.song, title: found.title, artist: found.artist, ask: s.set.requests === 'ask', rid };
+      this.replied([], me.gid, rid, null); // taken, no answer yet: kept with the request, as every way on from here commits
       // The gates the helper last said it has (kept while it is off): with none connected to answer, the host decides.
       const gates = (this.machine ??= this.ctx.storage.kv.get('machine') ?? {}).gates ?? [];
       if (gates.length && !helper) return this.admit(q, found.saved, request, 'host', 'the add-ons that check requests aren’t running');
@@ -825,20 +836,30 @@ export class Party extends DurableObject {
 
   // A guest's request, once add-ons' request gates have answered (or there were none): let in, sent to the host (why: for
   // them, on it), or turned down (why: for the guest). The host's Ask first sends to them what got in.
-  admit({ name: named, ask: strict, ...q }, saved, request, answer, why = '') {
+  admit({ name: named, ask: strict, rid, ...q }, saved, request, answer, why = '') {
     const { s } = this, helper = this.helper();
     const phones = this.byRole('guest').filter((w) => this.who(w).gid === q.by);
     if (answer === 'no') {
-      for (const w of phones) this.send(w, { type: 'error', text: why });
+      this.replied(phones, q.by, rid, { type: 'error', text: why });
       return this.commit();
     }
     q.gid ??= this.singer(named, q.colour); // someone new joins now
     const ask = answer === 'host' || strict || s.set.requests === 'ask', name = s.singers[q.gid].name;
     if (helper) this.send(helper, { type: 'requested', request });
-    for (const w of phones) this.send(w, { type: 'added', title: q.title, name, ask });
+    this.replied(phones, q.by, rid, { type: 'added', title: q.title, name, ask });
     if (!ask) return this.enqueue(q.gid, { song: q.song, title: q.title, artist: q.artist, saved }, q);
     s.pending.push({ ...q, ...(answer === 'host' && why && { why }) });
     this.commit();
+  }
+
+  // The answer to a guest's request (reply; null while add-ons decide), sent to their phones with its id. Requests with
+  // an id (rid) keep their answer with the singer, so a phone that missed it and sends the request again gets the same
+  // one (#179). The last 20 per guest, shared by all their tabs (a request answered, then 20 more before its resend
+  // comes, is past what a party sees), and gone with the singers at a new session. Bounded, as it is in the state.
+  replied(phones, gid, rid, reply) {
+    if (reply) for (const w of phones) this.send(w, { ...reply, ...(rid && { rid }) });
+    const singer = this.s.singers[gid];
+    if (rid && singer) singer.rids = [...(singer.rids ?? []).filter((r) => r.id !== rid), { id: rid, reply }].slice(-20);
   }
 
   // A request the gates have answered, or that ran out of time.
@@ -1428,9 +1449,10 @@ export class Party extends DurableObject {
       s.history = s.history.filter((x) => x !== h);
       this.enqueue(h.gid, found, h);
     } else if (m.type === 'approve') {
-      const gone = this.answer((q) => q.qid === m.qid);
-      const found = gone && (await this.song(gone.song, gone));
-      if (found) this.enqueue(gone.gid, found, gone);
+      // The song looked up first, then taken off the waiting list and queued in one go, so a crash between can't lose it.
+      const q = s.pending.find((x) => x.qid === m.qid);
+      const found = q && (await this.song(q.song, q));
+      if (found && this.answer((x) => x === q)) this.enqueue(q.gid, found, q);
     } else if (m.type === 'decline') {
       this.answer((q) => q.qid === m.qid);
     } else if (m.type === 'make' && Array.isArray(m.items)) {

@@ -46,3 +46,48 @@ export function relay({ host, port, inner, as }) {
   });
   return new Promise((ok, no) => { server.once('error', no); server.listen(port, host, () => ok(server)); });
 }
+
+// Calls deaf() once Wrangler stops answering on its port (start.mjs; here so the kill test runs the same check). Its
+// runtime (workerd) can die alone, killed by another program's clean-up or an antivirus, and Wrangler then stays up
+// but deaf: refused, or started again and left hanging (#179). Any answer counts, however slow. It tells dead from
+// busy (a computer making a song can be slow to answer, and a needless restart can repeat the helper's work):
+// - dead: refused or cut off, or no answer just after a connection kept open to it closed (the runtime went, even if
+//   Wrangler started another straight away). Twice running: deaf, within seconds.
+// - busy: no answer in time (timeout), and nothing else wrong. Deaf only after nothing for `busy` ms.
+// Asked every `every` ms, and again soon after a miss. The times can be changed for the checks (test/watch.test.js).
+export function watch(inner, deaf, { every = 2000, timeout = 5000, busy = 25_000 } = {}) {
+  let heard = Date.now(), misses = 0, suspect = false, asking = false, held = null, timer;
+  const next = (ms) => { clearTimeout(timer); timer = setTimeout(ask, ms); timer.unref(); };
+  // Asked on at each check, as the runtime closes a connection left idle for 15 s. Its answers count however late
+  // they come, so a server that is slow but alive is never deaf for being slower than the timeout.
+  const hold = () => {
+    held = net.connect(inner, '127.0.0.1');
+    held.unref();
+    held.on('data', () => { heard = Date.now(); });
+    held.on('error', () => {});
+    held.on('close', () => { held = null; suspect = true; if (!asking) next(0); });
+  };
+  const ask = async () => {
+    asking = true;
+    held?.write('HEAD / HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n');
+    try {
+      // Just after the kept connection closed, a short wait: a live server answers at once.
+      await (await fetch(`http://127.0.0.1:${inner}/`, { signal: AbortSignal.timeout(suspect ? timeout / 2 : timeout) })).body?.cancel();
+      heard = Date.now();
+      misses = 0;
+      suspect = false;
+      if (!held) hold();
+    } catch (e) {
+      if (suspect || e.name !== 'TimeoutError') misses++;
+      if (misses >= 2 || Date.now() - heard >= busy) {
+        held?.removeAllListeners('close').destroy();
+        return deaf();
+      }
+    } finally {
+      asking = false;
+    }
+    next(misses ? 500 : every);
+  };
+  hold(); // from the start: it is called once the server answers
+  next(every);
+}

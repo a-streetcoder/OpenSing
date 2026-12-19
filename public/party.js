@@ -170,13 +170,14 @@ export function status(q) {
 // Stays connected, and says hello again after every reconnect.
 export function connect(hello, onMessage, onLink) {
   let ws, closed = false, timer = null;
-  let wait = 500;
+  let wait = 500, lost = null;
   const open = () => {
     clearTimeout(timer);
     timer = null;
     ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/api/party`);
     ws.onopen = () => {
       wait = 500;
+      lost = null;
       ws.send(JSON.stringify({ type: 'hello', ...hello() }));
       onLink(true);
     };
@@ -188,8 +189,11 @@ export function connect(hello, onMessage, onLink) {
       onLink(false, e.code);
       if (closed) return;
       clearTimeout(timer);
-      timer = setTimeout(open, wait);
-      wait = Math.min(wait * 2, 8000);
+      // The server is on the local network, and a restart is back within seconds (#179): every second at most for the
+      // first 20 s, then every few. Spread out, so a room of phones that lost it together don't all come back at once.
+      lost ??= Date.now();
+      timer = setTimeout(open, wait * (0.5 + Math.random() / 2));
+      wait = Math.min(wait * 2, Date.now() - lost < 20_000 ? 1000 : 4000);
     };
   };
   // A phone that slept or lost its signal may be waiting seconds for the next try: try again now.

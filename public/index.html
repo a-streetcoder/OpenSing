@@ -225,10 +225,25 @@ const askLabel = () => { $('askGo').textContent = state.requests === 'ask' ? 'As
 const waiting = 'Reconnecting… your song will be added automatically.';
 const dropAdd = () => {
   pendingAdd = null;
+  clearTimeout(addTimer);
   $('askGo').disabled = false;
   askLabel();
   if ($('status').textContent === waiting) say(letIn ? '' : 'Reconnecting…', true); // no song is coming any more
 };
+// Sends the request waiting, and again every few seconds until its answer comes (#179): one the server drops for
+// going too fast gets no answer. The server takes each request id once, so a resend never adds it twice.
+let addTimer;
+function sendAdd() {
+  clearTimeout(addTimer);
+  if (!pendingAdd || !letIn) return;
+  pendingAdd.sent = party.send(pendingAdd.payload);
+  if (!pendingAdd.sent) return; // the next connection's first state sends it
+  $('askGo').textContent = 'Adding…';
+  addTimer = setTimeout(sendAdd, 5000);
+}
+// The answer to the request waiting, if this is it: the server sends every answer to a request with its id. Others,
+// such as "You're going too fast", leave it waiting, and it goes again.
+const answers = (m) => pendingAdd && m.rid === pendingAdd.payload.rid;
 $('ask').oncancel = dropAdd; // Escape
 $('ask').onclose = () => {
   dropAdd();
@@ -298,7 +313,9 @@ function enter() {
       if (closed === 4003) { store.set('code', ''); say('The host has started a new session. Enter its code from the TV.', true); }
       return profile();
     }
-    say(up ? '' : 'Reconnecting…', true);
+    // A request that hasn't been answered goes again on the next state, and the phone keeps saying so meanwhile.
+    if (!up && pendingAdd) { pendingAdd.sent = false; $('askGo').textContent = 'Reconnecting…'; }
+    say(pendingAdd ? waiting : up ? '' : 'Reconnecting…', true);
     // The songs load once the server has let this phone in (its first state), not on connecting: with a wrong code
     // the load would fail and its message would hide the reason.
     if (up) letIn = false; else endSearch();
@@ -325,15 +342,15 @@ function ask(song) {
     e.preventDefault();
     const { who, colour } = $('askForm').elements;
     const notes = Object.fromEntries([...$('askMore').querySelectorAll('[data-note]')].map((b) => [b.dataset.note, b.value]));
-    const payload = { type: 'add', id: song.id, title: song.title, artist: song.artist, name: who.value.trim(), colour: Number(colour.value), notes };
-    // Only once this connection's first state has come: it says whether the host started a new session meanwhile.
-    if (letIn && party?.send(payload)) {
-      pendingAdd = null;
-      $('ask').close();
-      return;
-    }
-    pendingAdd = { payload, session: state.sessionStarted }; // only for the session it was asked in
+    // rid: sent again with it until the answer (added or error) comes, the server adds it only once (#179).
+    const rid = [...crypto.getRandomValues(new Uint8Array(8))].map((b) => b.toString(16).padStart(2, '0')).join('');
+    const payload = { type: 'add', id: song.id, title: song.title, artist: song.artist, name: who.value.trim(), colour: Number(colour.value), notes, rid };
+    pendingAdd = { payload, session: state.sessionStarted, sent: false }; // only for the session it was asked in
     $('askGo').disabled = true;
+    // Only once this connection's first state has come: it says whether the host started a new session meanwhile.
+    // The window stays open, the button saying so, until the answer.
+    sendAdd();
+    if (pendingAdd.sent) return;
     $('askGo').textContent = 'Reconnecting…';
     say(waiting, true);
     party?.reconnect?.();
@@ -456,11 +473,11 @@ function receive(m) {
     state = m;
     // A song asked for while offline goes now, unless the host started a new session meanwhile (even with the same
     // code): then it belongs to the last party, and the window closes without it.
-    if (pendingAdd) {
-      const stale = pendingAdd.session !== m.sessionStarted;
-      if (stale || party?.send(pendingAdd.payload)) { dropAdd(); $('ask').close(); }
-      if (stale) say('The host has started a new session. Ask for your song again.');
-    }
+    if (pendingAdd && pendingAdd.session !== m.sessionStarted) {
+      dropAdd();
+      $('ask').close();
+      say('The host has started a new session. Ask for your song again.');
+    } else if (pendingAdd && !pendingAdd.sent) sendAdd();
     if (colour === null) {
       colour = m.colour;
       if ($('join').hidden) paint(document.documentElement, colour);
@@ -489,6 +506,7 @@ function receive(m) {
   }
   else if (m.type === 'catalogue') saved.load();
   else if (m.type === 'added') {
+    if (answers(m)) { dropAdd(); $('ask').close(); }
     const who = m.name === name ? '' : ` for ${m.name}`;
     say(m.ask ? `Asked the host for ${m.title}${who}.` : `${m.title} is in the queue${who}.`);
     $('q').value = '';
@@ -497,7 +515,10 @@ function receive(m) {
     tab('queue');
   }
   else if (m.type === 'extra') { const said = !m.toast && $(`said-${m.addon}`); if (said) said.textContent = m.text; else say(m.text); }
-  else if (m.type === 'error') say(m.text);
+  else if (m.type === 'error') {
+    if (answers(m)) { dropAdd(); $('ask').close(); }
+    say(m.text);
+  }
   else if (m.type === 'refused') say(m.text, true);
   else if (m.type === 'files') m.browse ? showBrowse(m) : showFiles(m);
   else if (m.type === 'results') {
@@ -525,7 +546,7 @@ function show() {
     : pending.length ? `${pending[0].title}: the host needs to say yes` : state.requests === 'closed' ? 'The host isn’t taking requests right now.' : 'Add a song to take a turn.';
   $('tabQueue').textContent = queue.length ? `Queue (${queue.length})` : 'Queue';
   $('closed').hidden = state.requests !== 'closed';
-  askLabel(); // follows the host while the sheet is open
+  if (!pendingAdd) askLabel(); // follows the host while the sheet is open, unless it is waiting for its answer
   const entry = (q, detail) => {
     const li = el('li', null, `${q.mine ? 'mine' : ''} ${q === current ? 'now' : ''}`), text = el('div');
     li.style.setProperty('--c', GELS[q.colour].c);
