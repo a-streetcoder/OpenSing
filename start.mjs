@@ -5,7 +5,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { randomBytes } from 'node:crypto';
 import { networkInterfaces } from 'node:os';
 import path from 'node:path';
-import { relay } from './relay.mjs';
+import { relay, watch } from './relay.mjs';
 import { data, installed, python } from './runtime-paths.mjs';
 
 const root = import.meta.dirname;
@@ -98,8 +98,8 @@ for (let i = 0; ; i++) {
   } catch {
     // still starting
   }
-  if (i > 80) { console.error('The Worker didn’t start.'); stop(1); }
-  await new Promise((r) => setTimeout(r, 500));
+  if (i > 400) { console.error('The Worker didn’t start.'); stop(1); } // 40 s, as before
+  await new Promise((r) => setTimeout(r, 100)); // a refused connection costs nothing, so ask often
 }
 
 if (!process.argv.includes('--carry-on')) {
@@ -126,18 +126,9 @@ try {
 
 // The server can stop answering without stopping: its runtime killed from outside (another program's clean-up, an
 // antivirus), or started again by Wrangler and deaf. Nothing would say so, and admin would wait on "Reconnecting…" for
-// ever. So it is asked every ten seconds, and after three silences in a row this stops with a code of its own (75),
-// which the app answers by starting everything again.
-let deaf = 0;
-setInterval(async () => {
-  if (stopping) return;
-  try {
-    await fetch(`${local}/`, { signal: AbortSignal.timeout(5000) });
-    deaf = 0;
-  } catch {
-    if (++deaf >= 3) { console.error('The server stopped answering.'); stop(75); }
-  }
-}, 10_000).unref();
+// ever. So it is asked every few seconds (relay.mjs watch), and once it is deaf this stops with a code of its own (75),
+// which the app answers by starting everything again. Only from here: a slow first start is waited for above.
+watch(INNER, () => { console.error('The server stopped answering.'); stop(75); });
 
 // If the helper stops, start it again, unless it keeps stopping: then something needs fixing, and admin says it's off.
 const helperStops = [];

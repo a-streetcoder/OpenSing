@@ -790,8 +790,14 @@ export class Party extends DurableObject {
       ws.serializeAttachment({ ...me, xid });
       this.send(helper, { type: 'guest', rid: xid, addon: card.id, action: m.action, values, name: s.singers[me.gid]?.name ?? '', id: guestId(me.gid) });
     } else if (m.type === 'add') {
+      // rid: the phone's id for this request. It sends it again after a reconnect until it hears back, so one already
+      // handled is only answered (#179). Each guest's last few are kept with the state, so a resend after a crash
+      // doesn't add the song twice. Without one, the request is taken as it is. Checked after the wait for the song,
+      // as another message can come in meanwhile, and nothing waits from here until it is kept.
       const found = await this.song(m.id, m);
       if (!found) return;
+      const rid = typeof m.rid === 'string' && /^[\w-]{1,40}$/.test(m.rid) ? m.rid : null, mine = s.singers[me.gid];
+      if (rid && mine.rids?.includes(rid)) return this.send(ws, { type: 'added', title: found.title, name: clean(m.name, 24) || mine.name, ask: s.set.requests === 'ask' });
       if (s.set.requests === 'closed') return this.send(ws, { type: 'error', text: 'The host isn’t taking requests right now.' });
       if ([...s.queue, ...s.pending, ...(s.gating ?? [])].filter((q) => (q.by ?? q.gid) === me.gid).length >= MAX_WAITING) {
         return this.send(ws, { type: 'error', text: `You can have up to ${MAX_WAITING} songs waiting, including songs for other people.` });
@@ -807,6 +813,7 @@ export class Party extends DurableObject {
       const request = { song: found.song, title: found.title, artist: found.artist, singer: gid ? s.singers[gid].name : name, by: own, notes: Object.fromEntries(filled.map(([f, text]) => [f.name, text])) };
       // ask: whether the host wanted to approve requests when this one came, kept while add-ons decide.
       const q = { qid: ++s.seq, gid, name, by: me.gid, colour, notes, song: found.song, title: found.title, artist: found.artist, ask: s.set.requests === 'ask' };
+      if (rid) mine.rids = [...(mine.rids ?? []), rid].slice(-8); // saved with the request: every way on from here commits
       // The gates the helper last said it has (kept while it is off): with none connected to answer, the host decides.
       const gates = (this.machine ??= this.ctx.storage.kv.get('machine') ?? {}).gates ?? [];
       if (gates.length && !helper) return this.admit(q, found.saved, request, 'host', 'the add-ons that check requests aren’t running');

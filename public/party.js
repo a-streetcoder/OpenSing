@@ -189,7 +189,7 @@ export function connect(hello, onMessage, onLink) {
       if (closed) return;
       clearTimeout(timer);
       timer = setTimeout(open, wait);
-      wait = Math.min(wait * 2, 8000);
+      wait = Math.min(wait * 2, 1000); // the server is on the local network: a restart is back within seconds (#179)
     };
   };
   // A phone that slept or lost its signal may be waiting seconds for the next try: try again now.

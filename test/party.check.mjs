@@ -1579,6 +1579,17 @@ try {
   const stopped = clockHelper.log.findLast((m) => m.type === 'clock');
   assert.ok(stopped.playing === false && stopped.pos >= 30 && stopped.pos < 32, JSON.stringify(stopped));
   clockHelper.ws.close();
+  // A phone sends a request again after a reconnect until it hears back. Its request id means it is added once, also
+  // when the resend comes after a restart (#179). Requests without an id are taken as before (above).
+  const kims = (st) => [...st.queue, ...st.pending].filter((q) => q.singer === 'Kim').length;
+  const kim = await client({ role: 'guest', gid: 'kim-kim-kim-kim-1', name: 'Kim', code: admin.state.session.code });
+  await until(() => kim.state, 'Kim joined');
+  kim.send({ type: 'add', id: B, title: 'Two', artist: 'X', rid: 'kim-req-1' });
+  kim.send({ type: 'add', id: B, title: 'Two', artist: 'X', rid: 'kim-req-1' });
+  await until(() => kim.log.filter((m) => m.type === 'added').length === 2 && kims(admin.state), 'both answered');
+  await sleep(300);
+  assert.equal(kims(admin.state), 1, 'a resent request is added once');
+  kim.ws.close();
   admin.ws.close();
   const oldStopped = new Promise((r) => dev.once('exit', r));
   if (process.platform === 'win32') execFileSync('taskkill', ['/PID', String(dev.pid), '/T', '/F'], { stdio: 'ignore' });
@@ -1608,6 +1619,13 @@ try {
   assert.equal(pausedAgain.status, 200, 'pause-on-launch on paused song succeeds');
   const admin2 = await client({ role: 'admin', key: KEY });
   await until(() => admin2.state, 'admin reconnected after restart');
+  const kim2 = await client({ role: 'guest', gid: 'kim-kim-kim-kim-1', name: 'Kim', code: admin2.state.session.code });
+  await until(() => kim2.state, 'Kim back after the restart');
+  kim2.send({ type: 'add', id: B, title: 'Two', artist: 'X', rid: 'kim-req-1' });
+  await until(() => kim2.log.some((m) => m.type === 'added'), 'the resend after the restart is answered');
+  await sleep(300);
+  assert.equal(kims(admin2.state), 1, 'and not added again');
+  kim2.ws.close();
   assert.equal(admin2.state.current?.qid, savedQid, 'same song after restart');
   assert.equal(admin2.state.playing, false, 'playing song comes back paused after pause-on-launch');
   assert.equal(admin2.state.take, savedTake + 2, 'pause-on-launch bumps take for both playing and paused songs');

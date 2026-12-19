@@ -46,3 +46,22 @@ export function relay({ host, port, inner, as }) {
   });
   return new Promise((ok, no) => { server.once('error', no); server.listen(port, host, () => ok(server)); });
 }
+
+// Calls deaf() once Wrangler stops answering on its port (start.mjs; here so the kill test runs the same check). Its
+// runtime (workerd) can die alone, killed by another program's clean-up or an antivirus, and Wrangler then stays up
+// but deaf: refused, or started again and left hanging (#179). Any answer counts. Asked every 2 s, and again half a
+// second after a silence (refused, or nothing in 2 s); two in a row mean deaf, 3-7 s after it went. Not one slow
+// answer, which a computer busy making a song may give.
+export function watch(inner, deaf) {
+  let silent = 0;
+  const ask = async () => {
+    try {
+      await (await fetch(`http://127.0.0.1:${inner}/`, { signal: AbortSignal.timeout(2000) })).body?.cancel();
+      silent = 0;
+    } catch {
+      if (++silent >= 2) return deaf();
+    }
+    setTimeout(ask, silent ? 500 : 2000).unref();
+  };
+  setTimeout(ask, 2000).unref();
+}
