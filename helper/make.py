@@ -166,7 +166,7 @@ def ffmpeg(*args):
 _separator = {"name": None, "sep": None}  # name: the model and its settings
 
 
-_halved = set()  # (file, size, mtime) checked this run, as audio-separator keeps its own
+_halved = set()  # (file, size, mtime, recorded sha) checked this run, as audio-separator keeps its own
 
 
 def halved(models, f):
@@ -185,7 +185,7 @@ def halved(models, f):
         rec, stat = rec.split(":"), p.stat()
         if rec[1] != f[3] or len(rec) == 3 or stat.st_size == f[2]:
             return False  # an older version, which setup downloads again, or as said above
-        if (key := (str(p), stat.st_size, stat.st_mtime_ns)) in _halved:
+        if (key := (str(p), stat.st_size, stat.st_mtime_ns, rec[-1])) in _halved:
             return True
         if len(rec) == 4 and stat.st_size == int(rec[2]):
             digest = hashlib.sha256()
@@ -195,10 +195,13 @@ def halved(models, f):
             if digest.hexdigest() == rec[3]:
                 _halved.add(key)
                 return True
-        logging.warning("%s isn't the model OpenSing saved at half size, so it's downloaded again", f[0])
-        p.unlink()
     except (OSError, ValueError):
-        pass
+        return False
+    logging.warning("%s isn't the model OpenSing saved at half size, so it's downloaded again", f[0])
+    try:
+        p.unlink()
+    except OSError as e:  # in use on Windows: never loaded as it is
+        raise SongError("A model file is damaged. Restart OpenSing to fetch it again") from e
     return False
 
 

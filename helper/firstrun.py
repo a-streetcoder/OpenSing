@@ -445,11 +445,12 @@ def download_models(models=MODELS, mode=None):
 
 def get_models(mode=None, models=MODELS, lock=None):
     """download_models, then shrink. A model shrink finds damaged is downloaded again in the same run."""
-    for _ in range(2):
+    for _ in range(3):  # each shrink may find one damaged, the first may skip a busy lock
         download_models(models, mode)
         shrink(models, lock)
-    if missing_files(models, mode):
-        raise RuntimeError("A model was damaged after it was downloaded. Try again")
+        if not missing_files(models, mode):
+            return
+    raise RuntimeError("A model was damaged after it was downloaded. Try again")
 
 
 def check():
@@ -608,7 +609,7 @@ def check():
         # Models at half size (#133, #137), with small tensors: once, after the checksum, rotary angles kept full, the
         # timing model only if no weight changes, and still a mode that's here.
         import torch
-        from make import halved
+        from make import SongError, halved
         small = tmp / "small"
         (small / TIMING).parent.mkdir(parents=True)
         torch.save({"w": torch.tensor([.1, .5]), "l.rotary_embed.freqs": torch.tensor([.1]), "n": torch.tensor([3])},
@@ -654,6 +655,15 @@ def check():
             FILES[0] = (VOCALS, [], len(original), sha, "a model")
             (small / VOCALS).write_bytes(half[:-1] + bytes([half[-1] ^ 1]))  # the same size, a bit flipped
             assert not halved(small, FILES[0]) and not (small / VOCALS).exists(), "damaged: deleted, so it's fetched again"
+            (small / VOCALS).write_bytes(half[:-1] + bytes([half[-1] ^ 1]))
+            kept_unlink, Path.unlink = Path.unlink, lambda *a, **k: (_ for _ in ()).throw(PermissionError("in use"))
+            try:
+                halved(small, FILES[0])
+                raise AssertionError("a damaged file that couldn't be deleted was loaded")
+            except SongError as e:
+                assert "Restart OpenSing" in str(e)
+            finally:
+                Path.unlink = kept_unlink
             assert not stale(tmp, timing, {TIMING: f"fp16:{timing[3]}:5:{'1' * 64}"}), "both forms of the record"
             # The timing model, in its folder: a record from #137 gets its checksum at the next start, then it's checked.
             exact = tmp / "exact"
@@ -667,18 +677,22 @@ def check():
             assert not halved(exact, FILES[1]) and (exact / TIMING).is_file(), "no checksum yet: loaded as before"
             shrink(exact, lock)
             assert record(exact)[TIMING] == f"{old}:{sha256_of(exact / TIMING)}" and halved(exact, FILES[1])
-            # A damaged full model that shrink finds is downloaded again in the same run.
-            fetch, got = tmp / "fetch", []
+            # A damaged full model that shrink finds is downloaded again in the same run, even after a first shrink
+            # that skipped a busy lock.
+            fetch, got, shrinks = tmp / "fetch", [], []
             fetch.mkdir()
             (fetch / VOCALS).write_bytes(original[:-1] + bytes([original[-1] ^ 1]))
             save_record(fetch, {VOCALS: sha})
-            kept_download = download
+            kept_download, kept_shrink = download, shrink
             globals()["download"] = lambda urls, dest, size, sha, report: got.append(dest.write_bytes(original))
+            globals()["shrink"] = lambda *a: shrinks.append(1) if not shrinks else kept_shrink(*a)
             try:
                 FILES = [FILES[0]]
-                get_models("standard", fetch, lock)
+                get_models("standard", fetch, lock)  # busy: ready, with the full file as downloaded
+                assert not got and shrinks
+                get_models("standard", fetch, lock)  # the next start's finds it damaged
             finally:
-                globals()["download"] = kept_download
+                globals()["download"], globals()["shrink"] = kept_download, kept_shrink
             assert len(got) == 1 and halved(fetch, FILES[0]) and not missing_files(fetch, "standard")
             # Two setups at once: each change is made to the record as it is then, so neither loses the other's.
             note(fetch, {"a": "1"})
