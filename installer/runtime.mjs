@@ -16,11 +16,12 @@ const PARTS = {
     { name: 'python', url: 'https://github.com/astral-sh/python-build-standalone/releases/download/20261201/cpython-3.13.18%2B20261201-x86_64-pc-windows-msvc-install_only.tar.gz',
       sha256: 'f8d22ea1ca7274e0f48910911c0082b5b0562b1dd254d1aafa56887a2b4eee10', inside: 'python' },
     // The LGPL build: it has everything OpenSing uses, and fewer licence conditions than the GPL one. The shared one:
-    // ffmpeg.exe and ffprobe.exe use one copy of the libraries beside them (162 MB instead of 277 MB, #133).
+    // ffmpeg.exe and ffprobe.exe use one copy of the libraries beside them (162 MB instead of 277 MB, #133). Its
+    // licence (LGPL v3: the build has --enable-version3) goes beside them too.
     { name: 'ffmpeg', url: 'https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/autobuild-2026-11-30-12-45/ffmpeg-n9.1-7-gb19b76de55-win64-lgpl-shared-9.1.zip',
       sha256: '6a8af335105d39a89a4314b03d913e5e2d37a54301ba3c88e9d4a02b04fdced7', inside: 'ffmpeg-n9.1-7-gb19b76de55-win64-lgpl-shared-9.1/bin',
       keep: ['ffmpeg.exe', 'ffprobe.exe', 'avcodec-63.dll', 'avdevice-63.dll', 'avfilter-12.dll', 'avformat-63.dll', 'avutil-61.dll',
-        'swresample-7.dll', 'swscale-10.dll'] },
+        'swresample-7.dll', 'swscale-10.dll', '../LICENSE.txt'] },
   ],
   darwin: [ // Apple silicon
     { name: 'python', url: 'https://github.com/astral-sh/python-build-standalone/releases/download/20261201/cpython-3.13.18%2B20261201-aarch64-apple-darwin-install_only.tar.gz',
@@ -59,7 +60,7 @@ for (const part of PARTS) {
   const from = path.join(tmp, part.inside), to = path.join(out, part.into ?? part.name);
   if (part.keep) {
     mkdirSync(to, { recursive: true });
-    for (const f of part.keep) cpSync(path.join(from, f), path.join(to, f));
+    for (const f of part.keep) cpSync(path.join(from, f), path.join(to, path.basename(f)));
   } else renameSync(from, to);
   rmSync(tmp, { recursive: true, force: true });
   console.log(`${part.name}: ${readdirSync(to).length} files`);
