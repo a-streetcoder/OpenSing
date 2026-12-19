@@ -800,7 +800,8 @@ export class Party extends DurableObject {
       const rid = typeof m.rid === 'string' && /^[\w-]{1,40}$/.test(m.rid) ? m.rid : null;
       const had = rid && s.singers[me.gid].rids?.find((r) => r.id === rid);
       if (had) return had.reply && this.send(ws, { ...had.reply, rid });
-      const refuse = (text) => this.replied([ws], me.gid, rid, { type: 'error', text });
+      // Not kept: nothing was taken, so a resend is decided again.
+      const refuse = (text) => this.send(ws, { type: 'error', text, ...(rid && { rid }) });
       if (s.set.requests === 'closed') return refuse('The host isn’t taking requests right now.');
       if ([...s.queue, ...s.pending, ...(s.gating ?? [])].filter((q) => (q.by ?? q.gid) === me.gid).length >= MAX_WAITING) {
         return refuse(`You can have up to ${MAX_WAITING} songs waiting, including songs for other people.`);

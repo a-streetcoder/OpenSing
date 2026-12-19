@@ -58,11 +58,12 @@ export function relay({ host, port, inner, as }) {
 export function watch(inner, deaf, { every = 2000, timeout = 5000, busy = 25_000 } = {}) {
   let heard = Date.now(), misses = 0, suspect = false, asking = false, held = null, timer;
   const next = (ms) => { clearTimeout(timer); timer = setTimeout(ask, ms); timer.unref(); };
-  // Asked on at each check (answers read and dropped), as the runtime closes a connection left idle for 15 s.
+  // Asked on at each check, as the runtime closes a connection left idle for 15 s. Its answers count however late
+  // they come, so a server that is slow but alive is never deaf for being slower than the timeout.
   const hold = () => {
     held = net.connect(inner, '127.0.0.1');
     held.unref();
-    held.resume();
+    held.on('data', () => { heard = Date.now(); });
     held.on('error', () => {});
     held.on('close', () => { held = null; suspect = true; if (!asking) next(0); });
   };

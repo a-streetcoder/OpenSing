@@ -32,6 +32,12 @@ test('a slow server is left alone, however long it stays slow', async () => {
   await s.kill();
 });
 
+test('so is one slower than the timeout, as its late answers still count', async () => {
+  const s = await server(600); // every answer after the 400 ms timeout, for longer than the busy time
+  assert.equal(await deafAfter(s.address().port, 4000), null);
+  await s.kill();
+});
+
 test('one that hangs is deaf, but only once it has been silent for the busy time', async () => {
   const s = await server(Infinity);
   const at = await deafAfter(s.address().port, 5000);

@@ -2162,7 +2162,7 @@ function show() {
   $('castState').hidden = !state.casts;
   light('helperState', state.helper ? 'Helper on' : 'Helper off: saved songs still play, new ones wait');
   $('helperState').classList.toggle('bad', !state.helper);
-  $('restartApp').hidden = state.helper || !window.opensing;
+  showRestart();
   $('code').textContent = state.session.code;
   // The app asks before closing during a song.
   if ((!!cur && playing) !== appPlaying) window.opensing?.playing(appPlaying = !!cur && playing);
@@ -2823,7 +2823,14 @@ if (!remote) {
 // An optional add-on script for this computer's admin. Nothing ships one.
 if (!remote) import('/extra.js').then((m) => m.default?.({ addTab })).catch(() => {});
 
-let downTimer;
+// Restart OpenSing: in the app, when the helper is off, or when the server has been away for 8 s (stuck on
+// Reconnecting: the app starts its server again by itself, but the host gets the button too). While the server is
+// away this page can't learn that the helper is off, so the time since the connection was lost decides, at every
+// redraw too. Not from each try to get it back, which come every second.
+let downTimer, lostAt = null;
+function showRestart() {
+  $('restartApp').hidden = !window.opensing || (state?.helper !== false && !(lostAt && Date.now() - lostAt >= 8000));
+}
 refused = unlock($('unlock'), key, () => {
   if (!remote) startPreview(); // the TV page, like the sound, only opens on this computer
   party = connect(() => ({ role: 'admin', key }), receive, (up) => {
@@ -2840,10 +2847,10 @@ refused = unlock($('unlock'), key, () => {
         $('duetLinesErr').hidden = false;
       }
     }
-    // Stuck on Reconnecting: the app starts its server again by itself, but the host gets the button too. (While the
-    // server is away this page can't learn that the helper is off, which is what shows the button otherwise.) Timed
-    // from when the connection was lost, not from each try to get it back, which come every second.
-    if (up) { clearTimeout(downTimer); downTimer = null; } else if (window.opensing && !downTimer) downTimer = setTimeout(() => { $('restartApp').hidden = false; }, 8000);
+    clearTimeout(downTimer);
+    lostAt = up ? null : lostAt ?? Date.now();
+    if (lostAt) downTimer = setTimeout(showRestart, lostAt + 8000 - Date.now());
+    showRestart();
   });
 });
 </script>

@@ -241,8 +241,9 @@ function sendAdd() {
   $('askGo').textContent = 'Adding…';
   addTimer = setTimeout(sendAdd, 5000);
 }
-// The answer to the request waiting, if this is it. An answer without an id is from a server before #179.
-const answers = (m) => pendingAdd && (!m.rid || m.rid === pendingAdd.payload.rid);
+// The answer to the request waiting, if this is it: the server sends every answer to a request with its id. Others,
+// such as "You're going too fast", leave it waiting, and it goes again.
+const answers = (m) => pendingAdd && m.rid === pendingAdd.payload.rid;
 $('ask').oncancel = dropAdd; // Escape
 $('ask').onclose = () => {
   dropAdd();
