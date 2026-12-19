@@ -225,10 +225,24 @@ const askLabel = () => { $('askGo').textContent = state.requests === 'ask' ? 'As
 const waiting = 'Reconnecting… your song will be added automatically.';
 const dropAdd = () => {
   pendingAdd = null;
+  clearTimeout(addTimer);
   $('askGo').disabled = false;
   askLabel();
   if ($('status').textContent === waiting) say(letIn ? '' : 'Reconnecting…', true); // no song is coming any more
 };
+// Sends the request waiting, and again every few seconds until its answer comes (#179): one the server drops for
+// going too fast gets no answer. The server takes each request id once, so a resend never adds it twice.
+let addTimer;
+function sendAdd() {
+  clearTimeout(addTimer);
+  if (!pendingAdd || !letIn) return;
+  pendingAdd.sent = party.send(pendingAdd.payload);
+  if (!pendingAdd.sent) return; // the next connection's first state sends it
+  $('askGo').textContent = 'Adding…';
+  addTimer = setTimeout(sendAdd, 5000);
+}
+// The answer to the request waiting, if this is it. An answer without an id is from a server before #179.
+const answers = (m) => pendingAdd && (!m.rid || m.rid === pendingAdd.payload.rid);
 $('ask').oncancel = dropAdd; // Escape
 $('ask').onclose = () => {
   dropAdd();
@@ -334,8 +348,8 @@ function ask(song) {
     $('askGo').disabled = true;
     // Only once this connection's first state has come: it says whether the host started a new session meanwhile.
     // The window stays open, the button saying so, until the answer.
-    if (letIn) pendingAdd.sent = !!party?.send(payload);
-    if (pendingAdd.sent) { $('askGo').textContent = 'Adding…'; return; }
+    sendAdd();
+    if (pendingAdd.sent) return;
     $('askGo').textContent = 'Reconnecting…';
     say(waiting, true);
     party?.reconnect?.();
@@ -462,10 +476,7 @@ function receive(m) {
       dropAdd();
       $('ask').close();
       say('The host has started a new session. Ask for your song again.');
-    } else if (pendingAdd && !pendingAdd.sent) {
-      pendingAdd.sent = party.send(pendingAdd.payload);
-      if (pendingAdd.sent) $('askGo').textContent = 'Adding…';
-    }
+    } else if (pendingAdd && !pendingAdd.sent) sendAdd();
     if (colour === null) {
       colour = m.colour;
       if ($('join').hidden) paint(document.documentElement, colour);
@@ -494,7 +505,7 @@ function receive(m) {
   }
   else if (m.type === 'catalogue') saved.load();
   else if (m.type === 'added') {
-    if (pendingAdd) { dropAdd(); $('ask').close(); } // the answer to the request waiting
+    if (answers(m)) { dropAdd(); $('ask').close(); }
     const who = m.name === name ? '' : ` for ${m.name}`;
     say(m.ask ? `Asked the host for ${m.title}${who}.` : `${m.title} is in the queue${who}.`);
     $('q').value = '';
@@ -504,7 +515,7 @@ function receive(m) {
   }
   else if (m.type === 'extra') { const said = !m.toast && $(`said-${m.addon}`); if (said) said.textContent = m.text; else say(m.text); }
   else if (m.type === 'error') {
-    if (pendingAdd) { dropAdd(); $('ask').close(); }
+    if (answers(m)) { dropAdd(); $('ask').close(); }
     say(m.text);
   }
   else if (m.type === 'refused') say(m.text, true);

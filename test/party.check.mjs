@@ -1031,6 +1031,20 @@ try {
   await until(() => admin.state.pending.some((q) => q.why === 'bouncer gave no answer OpenSing knows'), 'a no without a reason goes to the host');
   for (const q of admin.state.pending) admin.send({ type: 'decline', qid: q.qid });
   await until(() => !admin.state.pending.length, 'declined');
+  // With a request id (#179): a resend while the gate decides gets nothing and isn't asked about again; the real
+  // answer comes with the id, and a resend after it gets that same answer, a refusal too.
+  g = await gate(eve, { rid: 'eve-gate-1' });
+  const gatesAsked = newer.log.filter((x) => x.type === 'gate').length;
+  eve.send({ type: 'add', id: B, rid: 'eve-gate-1' });
+  await sleep(200);
+  assert.ok(!g.heard().some((x) => x.type === 'added' || x.type === 'error'), 'nothing while it is decided');
+  answer(g, { answer: 'no', reason: 'Not this one' });
+  await until(() => g.heard().some((x) => x.type === 'error' && x.text === 'Not this one' && x.rid === 'eve-gate-1'), 'the real answer, with its id');
+  const eveTold = eve.log.length;
+  eve.send({ type: 'add', id: B, rid: 'eve-gate-1' });
+  await until(() => eve.log.slice(eveTold).some((x) => x.type === 'error' && x.text === 'Not this one' && x.rid === 'eve-gate-1'), 'a resend gets the same answer');
+  assert.equal(newer.log.filter((x) => x.type === 'gate').length, gatesAsked, 'and the gate was asked once');
+  assert.ok(!admin.state.pending.length && !admin.state.queue.some((q) => q.singer === 'Eve' && q.qid === g.rid), 'nothing added');
   // The host's Ask first only makes it stricter: what a gate lets in still goes to the host.
   admin.send({ type: 'set', requests: 'ask' });
   await until(() => eve.state.requests === 'ask', 'asking first');

@@ -92,13 +92,15 @@ const worker = spawn(process.execPath,
   { ...base, stdio: ['ignore', 'inherit', 'inherit'] });
 running.push(worker);
 worker.on('exit', (code) => { if (!stopping) { console.error('The Worker stopped.'); stop(code || 1); } });
-for (let i = 0; ; i++) {
+for (const t0 = Date.now(); ;) {
   try {
-    if ((await fetch(`http://127.0.0.1:${INNER}/api/songs`, { headers: { Authorization: `Bearer ${key}` } })).ok) break;
+    const r = await fetch(`http://127.0.0.1:${INNER}/api/songs`, { headers: { Authorization: `Bearer ${key}` }, signal: AbortSignal.timeout(5000) });
+    await r.body?.cancel();
+    if (r.ok) break;
   } catch {
     // still starting
   }
-  if (i > 400) { console.error('The Worker didn’t start.'); stop(1); } // 40 s, as before
+  if (Date.now() - t0 > 40_000) { console.error('The Worker didn’t start.'); stop(1); }
   await new Promise((r) => setTimeout(r, 100)); // a refused connection costs nothing, so ask often
 }
 
