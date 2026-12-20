@@ -261,7 +261,7 @@ jobs:
           sleep 5; OLD=$(pgrep -fo "$APP/Contents/MacOS/OpenSing")
           $DRIVE click 9333 300 Update now
           for i in $(seq 1 180); do
-            NEW=$(pgrep -fo "$APP/Contents/MacOS/OpenSing")
+            NEW=$(pgrep -fo "$APP/Contents/MacOS/OpenSing" || true) # none while the app is being swapped
             [ -n "$NEW" ] && [ "$NEW" != "$OLD" ] && break; sleep 5
           done
           [ -n "$NEW" ] && [ "$NEW" != "$OLD" ] || { echo "OpenSing did not open again"; exit 1; }
@@ -321,7 +321,7 @@ jobs:
           sleep 5; WAS=$(pgrep -fo "$APP/Contents/MacOS/OpenSing")
           $DRIVE click 9333 300 Update now
           for i in $(seq 1 180); do
-            NOW=$(pgrep -fo "$APP/Contents/MacOS/OpenSing")
+            NOW=$(pgrep -fo "$APP/Contents/MacOS/OpenSing" || true) # none while the app is being swapped
             [ -n "$NOW" ] && [ "$NOW" != "$WAS" ] && break; sleep 5
           done
           [ -n "$NOW" ] && [ "$NOW" != "$WAS" ] || { echo "OpenSing did not open again"; exit 1; }
