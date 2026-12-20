@@ -582,6 +582,7 @@
       <h2>Requests</h2>
       <div class="row" id="requests" role="group" aria-label="When a guest asks for a song"></div>
       <p id="requestsText" class="note"></p>
+      <p id="phones" class="note"></p>
     </div>
     <ul id="pending"></ul>
   </div>
@@ -2182,6 +2183,7 @@ function show() {
   $('helperState').classList.toggle('bad', helperOff());
   showRestart();
   $('code').textContent = state.session.code;
+  $('phones').textContent = `${state.phones || 'No'} phone${state.phones === 1 ? '' : 's'} connected`;
   // The app asks before closing during a song.
   if ((!!cur && playing) !== appPlaying) window.opensing?.playing(appPlaying = !!cur && playing);
 
