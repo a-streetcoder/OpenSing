@@ -571,6 +571,7 @@ try {
   await admin.until(`document.getElementById('phase').textContent === 'Playing'`, 20000);
   assert.equal(await admin.js(`document.getElementById('musicNow').hidden`), true);
   assert.equal(await admin.text('fxNow'), 'With Key +2');
+  assert.equal(await admin.js(`document.getElementById('fxNow').parentElement.id`), 'now', 'the effect sits with the song playing, not the next one (#187)');
   assert.ok(await admin.js(`performance.getEntriesByType('resource').some((e) => e.name.includes('/api/fx/') && e.name.includes('/hello/1~2e0~2e0/') && e.name.endsWith('/~2b2/backing.m4a'))`), 'the sound is the render’s');
 
   // Each duet singer has a volume. Compare the real volume with the line being sung.
@@ -1177,13 +1178,15 @@ try {
   await inApp.until(`document.querySelectorAll('#addonList details.addon').length === 3`);
   const words = (find) => inApp.js(`${find}.innerText`).then((t) => t.split(/\s+/).join(' '));
   const has = (text, parts, what) => { for (const part of parts) assert.ok(text.includes(part), `${what}: “${part}” in “${text}”`); };
-  // Single ones first, then each marketplace. A row is closed until it's clicked: its name and how it is.
-  has(await words(`document.querySelectorAll('#addonList .group')[0]`), ['On their own', 'Sleepy', '0.1.0', 'Switched off.'], 'the single add-ons, closed');
-  has(await words(`document.querySelectorAll('#addonList .group')[1]`), ['Someone’s add-ons', 'someone/addons', 'Remove', 'Hello', '1.0.0', 'It says: <b>Hello</b>', 'Other', '2.0.0', 'Another one.', 'Add'], 'a marketplace: what is installed from it and what it offers');
+  // Everything installed first, wherever it came from, then each marketplace with what it still offers (#190). A row
+  // is closed until it's clicked: its name and how it is.
+  has(await words(`document.querySelectorAll('#addonList .group')[0]`), ['Installed (3)', 'Sleepy', '0.1.0', 'Switched off.', 'Hello', '1.0.0, from Someone’s add-ons', 'It says: <b>Hello</b>'], 'everything installed, closed');
+  has(await words(`document.querySelectorAll('#addonList .group')[1]`), ['Someone’s add-ons', 'someone/addons', 'Remove', 'Other', '2.0.0', 'Another one.', 'Add'], 'a marketplace: what it offers');
+  assert.ok(!(await inApp.js(`!!document.querySelectorAll('#addonList .group')[1].querySelector('details.addon')`)) && !(await words(`document.querySelectorAll('#addonList .group')[1]`)).includes('Hello'), 'a marketplace no longer lists what is installed from it');
   assert.ok(!(await words(`document.getElementById('addonList')`)).includes('Greeting'), 'a closed row keeps its settings to itself');
-  // What it offers, in sections that open and close: Core and Other open, Examples closed; what is installed sits above them.
-  assert.deepEqual(await inApp.js(`[...document.querySelectorAll('#addonList .group')[1].querySelectorAll('details.cat')].map((d) => [d.querySelector('summary').textContent, d.open, d.previousElementSibling.matches('details.addon, details.cat')])`),
-    [['Core (1)', true, true], ['Examples (1)', false, true], ['Other (1)', true, true]]);
+  // What it offers, in sections that open and close: Core and Other open, Examples closed.
+  assert.deepEqual(await inApp.js(`[...document.querySelectorAll('#addonList .group')[1].querySelectorAll('details.cat')].map((d) => [d.querySelector('summary').textContent, d.open])`),
+    [['Core (1)', true], ['Examples (1)', false], ['Other (1)', true]]);
   await inApp.click(`[...document.querySelectorAll('#addonList summary')].find((s) => s.textContent.startsWith('Hello'))`);
   await inApp.click(`[...document.querySelectorAll('#addonList summary')].find((s) => s.textContent.startsWith('Sleepy'))`);
   has(await words(`document.querySelector('#addonList details.addon[data-name=hello]')`), ['An example.', 'It adds: the effect Tremolo', 'Greeting', 'Save', 'On', 'Update to 1.1.0', 'Remove'], 'an open row: its settings and managing it');
