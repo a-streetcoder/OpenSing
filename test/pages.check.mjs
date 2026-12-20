@@ -501,6 +501,20 @@ try {
   await tv.js(`document.getElementById('singer').textContent = 'W'.repeat(24)`);
   assert.ok(await tv.js(`document.getElementById('singer').getBoundingClientRect().left >= 0`), 'a long name fits');
   await tv.js(`document.getElementById('singer').textContent = 'Ann'`);
+  // A karaoke video (16:9) or disc (3:2) takes the strip's height too: big in a wide browser window (2560 x 1271, #195)
+  // and on a TV, with the join corner, logo, singer and song all clear of the picture. Measured on the picture inside
+  // the element (object-fit: contain).
+  for (const [id, ratio, least] of [['film', 16 / 9, 0.84], ['disc', 1.5, 0.72]]) {
+    await tv.js(`document.getElementById('${id}').hidden = false; 1`);
+    for (const [width, height] of [[2560, 1271], [1920, 1080]]) {
+      await tv.cdp('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
+      const fit = await tv.js(`(() => { const r = (q) => document.querySelector(q).getBoundingClientRect(), e = r('#${id}'), w = Math.min(e.width, e.height * ${ratio}), h = w / ${ratio}, p = { left: e.left + (e.width - w) / 2, top: e.top + (e.height - h) / 2, right: e.left + (e.width + w) / 2, bottom: e.top + (e.height + h) / 2 }, meets = (b, a = p) => b.width > 0 && b.left < a.right && b.right > a.left && b.top < a.bottom && b.bottom > a.top; return { share: Math.round(w / innerWidth * 1000) / 1000, covered: ['#join', '#logo', '#singer', '#song', '#full'].filter((q) => meets(r(q))), button: ['#join', '#logo', '#singer', '#song'].filter((q) => meets(r('#full'), r(q))), off: ['#logo', '#singer', '#song'].filter((q) => r(q).bottom > innerHeight || r(q).right > innerWidth) }; })()`);
+      console.log(`${id} on the TV at ${width} x ${height}:`, JSON.stringify(fit));
+      assert.ok(fit.share >= least, `the ${id} picture is big at ${width} x ${height}`);
+      assert.deepEqual([fit.covered, fit.button, fit.off], [[], [], []], `nothing covers the ${id} picture, the button covers none of the corner, nothing falls off the screen, at ${width} x ${height}`);
+    }
+    await tv.js(`document.getElementById('${id}').hidden = true; 1`);
+  }
 
   // Automatic start off: the holding screen waits for the host.
   await admin.click(`document.getElementById('auto')`);
