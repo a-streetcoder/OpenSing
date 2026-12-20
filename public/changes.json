@@ -16,7 +16,8 @@
       "Add-ons can also work on the separated tracks, add effects to one song or to what listeners hear, and do the separation themselves."
     ],
     "thanks": [
-      "bilago, for the duet line editor and for picking songs up where they were paused."
+      "bilago, for the duet line editor and for picking songs up where they were paused.",
+      "nantostars, for making songs work on older graphics cards."
     ]
   },
   "0.2.6": {
