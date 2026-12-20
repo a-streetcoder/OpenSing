@@ -626,8 +626,8 @@
   </div>
 </section>
 
-<!-- Add-ons (docs/addons.md): extras other people make. Single ones loaded from a folder come first, then each
-     marketplace with what is installed from it and what it offers. A row opens to show the add-on's own settings,
+<!-- Add-ons (docs/addons.md): extras other people make. Everything installed comes first, wherever it came from,
+     then each marketplace with what it still offers. A row opens to show the add-on's own settings,
      drawn from what the add-on says about itself. -->
 <section role="tabpanel" id="addonsPanel" aria-labelledby="tab-addons" hidden>
   <div class="card">
@@ -1967,7 +1967,7 @@ function showAddons() {
     form.onsubmit = (e) => { e.preventDefault(); buttons.find((b) => b.className === 'primary')?.click(); };
     // One row, closed until it's clicked: its name and how it is. Open, its own settings and the ways to manage it.
     const row = rows[a.name] = part('details', { className: 'addon', open: open.has(a.name) },
-      part('summary', {}, a.title, part('small', { textContent: a.version }), part('span', { className: 'says', textContent: says })),
+      part('summary', {}, a.title, part('small', { textContent: [a.version, markets.find((m) => m.source === a.source)?.name].filter(Boolean).join(', from ') }), part('span', { className: 'says', textContent: says })),
       part('p', { className: 'note', textContent: l?.note || a.description }), ...(steps ? [steps] : []),
       ...(l?.adds?.length ? [part('p', { className: 'note', textContent: `It adds: ${l.adds.join(', ')}.` })] : []), part('p', { textContent: says }),
       ...(state.cardWords?.[a.name] && !a.off ? [part('p', { textContent: state.cardWords[a.name] })] : []), // what it is doing now, in its own words
@@ -1979,21 +1979,21 @@ function showAddons() {
   }
   const group = (title, detail, extra, ...kids) => part('div', { className: 'card group' },
     part('div', { className: 'row' }, part('h2', {}, title, part('span', { textContent: detail })), ...extra), ...kids);
-  // Single add-ons first: loaded from a folder, or (in a browser, where only the helper's word is known) all of them.
-  const single = here.filter((a) => !a.source || !markets.some((m) => m.source === a.source));
-  const groups = single.length ? [group(inApp ? 'On their own' : 'Add-ons', inApp ? 'added one at a time' : '', [], ...single.map((a) => rows[a.name]))] : [];
-  // Then each marketplace: what is installed from it, and what else it offers.
+  // Everything installed first, wherever it came from (#190). In a browser only the helper's word is known, so with
+  // the helper not there yet nothing is said.
+  const groups = inApp || state.machine ? [group(`Installed (${here.length})`, '', [],
+    ...(here.length ? here.map((a) => rows[a.name]) : [part('p', { className: 'note', textContent: 'No add-ons are installed yet.' })]))] : [];
+  // Then each marketplace: what it still offers.
   for (const m of markets) {
     const drop = part('button', { type: 'button', textContent: 'Remove', title: 'Forget this marketplace. What is installed from it stays.' });
     drop.onclick = () => appTask('addonsNote', [drop], 'Removing…', () => window.opensing.addons.removeMarket(m.source)).finally(loadAddons);
-    const from = here.filter((a) => a.source === m.source);
     const offer = (x) => {
       const get = part('button', { type: 'button', className: 'primary', textContent: 'Add' });
       get.onclick = () => appTask('addonsNote', [get], 'Adding it. This can take a minute…', () => window.opensing.addons.install(m.source, x.name)).finally(loadAddons);
       return part('div', { className: 'offer' }, part('span', {}, part('strong', { textContent: x.title }), part('small', { textContent: ` ${x.version}` }), part('br'), part('span', { className: 'note', textContent: x.description })), get);
     };
     // What else it offers: a section for each category (the app makes an unknown one "other") that opens and closes,
-    // Examples closed to start, and as the host left it when the list is drawn again. What is installed stays above them.
+    // Examples closed to start, and as the host left it when the list is drawn again.
     const offers = m.addons.filter((x) => !here.some((a) => a.name === x.name));
     const sections = [['core', 'Core'], ['examples', 'Examples'], ['other', 'Other']].map(([cat, label]) => {
       const these = offers.filter((x) => x.category === cat), key = `${m.source} ${cat}`;
@@ -2004,9 +2004,8 @@ function showAddons() {
     }).filter(Boolean);
     groups.push(group(m.name, m.name === m.source ? 'marketplace' : m.source, [drop],
       ...(m.error ? [part('p', { className: 'note', textContent: m.error })] : []),
-      ...from.map((a) => rows[a.name]),
       ...sections,
-      ...(!m.error && !from.length && !m.addons.length ? [part('p', { className: 'note', textContent: 'This marketplace has no add-ons.' })] : [])));
+      ...(!m.error && !offers.length ? [part('p', { className: 'note', textContent: m.addons.length ? 'Everything it offers is installed.' : 'This marketplace has no add-ons.' })] : [])));
   }
   $('addonList').replaceChildren(...groups);
 }
