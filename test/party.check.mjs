@@ -606,6 +606,11 @@ try {
   newer.send({ type: 'done', id: KEEP, title: 'Kept', artist: 'Store', duration: 10, lyrics: 'aligned', stats: { models: ['new.ckpt'], credited_duet: true } });
   await until(() => !admin.state.wishes.some((w) => w.song === KEEP && w.job), 'done again');
   assert.equal(await chosen(), undefined, 'a duet that couldn’t be split isn’t kept as the choice');
+  // Made without words because none were found: the host is told, and what to do (#186).
+  admin.send({ type: 'remake', id: KEEP });
+  await until(() => admin.state.wishes.find((w) => w.song === KEEP)?.job, 'made again, to find no words');
+  newer.send({ type: 'done', id: KEEP, title: 'Kept', artist: 'Store', duration: 10, lyrics: 'none', stats: {} });
+  await until(() => admin.log.some((m) => m.type === 'note' && /^Kept: its words weren’t found.*add it again\.$/.test(m.text)), 'the host is told its words weren’t found');
   admin.send({ type: 'deleteSong', id: KEEP });
   await until(() => newer.log.some((m) => m.type === 'event' && m.name === 'song_removed' && m.data.id === KEEP), 'add-ons are told a song was deleted');
   assert.ok(!(await songsNow()).some((x) => x.id === KEEP), 'and it is gone from the library');
