@@ -6,7 +6,7 @@ import { randomBytes } from 'node:crypto';
 import { networkInterfaces } from 'node:os';
 import path from 'node:path';
 import { relay, watch } from './relay.mjs';
-import { data, installed, python } from './runtime-paths.mjs';
+import { data, installed, python, tidy } from './runtime-paths.mjs';
 
 const root = import.meta.dirname;
 const lan = !process.argv.includes('--local');
@@ -62,6 +62,7 @@ for (const p of [PORT, INNER]) {
     // the port is free
   }
 }
+tidy();
 
 // windowsHide: the app runs this on OpenSing.exe, which has no console, so a console program it starts (Python,
 // taskkill) would open a window of its own.
