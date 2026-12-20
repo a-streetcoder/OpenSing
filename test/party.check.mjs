@@ -115,6 +115,16 @@ try {
   await until(() => badAdmin.log.some((m) => m.type === 'denied'), 'wrong admin key refused');
   assert.equal(silent.log.length, 0);
 
+  // Admin sees how many phones are connected, before anyone asks for a song (#185): not the TV, admin, the
+  // refused or the silent, and a second tab of the same guest counts once. A phone leaving: Kim, near the end.
+  assert.equal(admin.state.phones, 2, 'Ann and Bob are connected');
+  assert.ok(!('phones' in ann.state), 'only admin is told');
+  const ann2 = await client({ role: 'guest', gid: 'ann-ann-ann-ann-1', name: 'Ann', code: CODE });
+  await until(() => ann2.state, 'Ann opened a second tab');
+  await sleep(200); // admin hears of it in the same broadcast
+  assert.equal(admin.state.phones, 2, 'Ann counted once');
+  ann2.ws.close();
+
   // Songs wait while there's no helper, and turns are fair.
   ann.send({ type: 'add', id: A, title: 'One', artist: 'X' });
   ann.send({ type: 'add', id: B, title: 'Two', artist: 'X' });
@@ -1639,7 +1649,9 @@ try {
   await until(() => kim2.log.some((m) => m.type === 'added'), 'the resend after the restart is answered');
   await sleep(300);
   assert.equal(kims(admin2.state), 1, 'and not added again');
+  assert.equal(admin2.state.phones, 1, 'Kim’s phone is connected');
   kim2.ws.close();
+  await until(() => admin2.state.phones === 0, 'admin sees Kim’s phone leave (#185)');
   assert.equal(admin2.state.current?.qid, savedQid, 'same song after restart');
   assert.equal(admin2.state.playing, false, 'playing song comes back paused after pause-on-launch');
   assert.equal(admin2.state.take, savedTake + 2, 'pause-on-launch bumps take for both playing and paused songs');

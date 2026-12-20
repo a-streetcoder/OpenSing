@@ -443,6 +443,7 @@ export class Party extends DurableObject {
         msg.singers = [...new Set(Object.values(singers).map((x) => x.name))];
         msg.player = this.player();
         msg.screens = this.byRole('screen').length;
+        msg.phones = new Set(this.byRole('guest').map((x) => this.who(x).gid)).size; // guests' phones connected now; two tabs of one guest count once
         msg.casts = this.byRole('screen').filter((x) => this.who(x).cast).length;
         msg.machine = this.helper() && { ...this.who(this.helper()).machine, browse: this.browsable() };
         msg.version = VERSION;
