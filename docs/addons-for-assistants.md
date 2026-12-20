@@ -836,7 +836,7 @@ else delete it. `addons/banana-crate` reads and writes this format.
 ```python
 import requests
 songs = requests.get(f"{opensing.server}/api/songs", headers=opensing.auth, timeout=30).json()
-# -> [{"id", "title", "artist", "duration", "lyrics"}], every song on this computer (2,000 at most), by artist then
+# -> [{"id", "title", "artist", "duration", "lyrics"}], every song on this computer, by artist then
 #    title; with opensing.auth also "mode", and "old": True and "duet": True when so (see opensing.songs())
 r = requests.get(f"{opensing.server}/api/files/{song_id}/{name}", headers=opensing.auth, timeout=120)
 # name: one of the files above, or "original" (the recording it was made from). 404 if the song has no such file.

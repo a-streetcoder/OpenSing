@@ -1256,7 +1256,7 @@ Once `ready` has happened, `opensing.server` is the address of OpenSing's own se
 
 | Request | Answer |
 |---|---|
-| `GET {server}/api/songs` | Every song on this computer (2,000 at most): a list of `{"id", "title", "artist", "duration", "lyrics"}`, with `opensing.auth` also `"mode"` (`"fast"`, `"ultra"`, `"standard"`, or `"old"`), and `"old": true` and `"duet": true` when so. |
+| `GET {server}/api/songs` | Every song on this computer: a list of `{"id", "title", "artist", "duration", "lyrics"}`, with `opensing.auth` also `"mode"` (`"fast"`, `"ultra"`, `"standard"`, or `"old"`), and `"old": true` and `"duet": true` when so. |
 | `GET {server}/api/files/<id>/<name>` | One file of a song, by the names in the table above. Also `original`: the recording the song was made from, when it was kept. `404` if the song doesn't have that file, which is also how to find out which optional files it has. |
 
 ```python
