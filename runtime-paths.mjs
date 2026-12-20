@@ -4,7 +4,7 @@
 // (helper/.venv) and ffmpeg from the PATH. Importing this puts runtime/ first on the PATH, and tells the
 // helper where the data is (OPENSING_DATA), for everything started from here. Node is the app's own: Electron's,
 // run as Node (app/main.mjs), or whichever node started start.mjs in development.
-import { existsSync } from 'node:fs';
+import { existsSync, readdirSync, rmSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
@@ -24,4 +24,18 @@ if (installed) {
   process.env.CLOUDFLARE_CF_FETCH_ENABLED = 'false';
   process.env.PATH = [path.join(bundled, 'ffmpeg'), path.dirname(python),
     process.env.PATH].join(path.delimiter);
+}
+// Wrangler keeps a local log of every request (.wrangler/state/v3/observability) with no size limit, and nothing
+// here reads it, so it is off.
+process.env.X_LOCAL_OBSERVABILITY = 'false';
+
+// Leftovers of earlier runs, deleted when OpenSing starts (start.mjs), before its server is: the temporary folder
+// each server makes (miniflare-<32 hex>), which a hard stop leaves behind, and the request log of versions that kept
+// one. Nothing else in .wrangler: the songs and the party are there.
+export function tidy(dir = data) {
+  const tmp = path.join(dir, 'helper/.tmp');
+  const old = existsSync(tmp) ? readdirSync(tmp).filter((f) => /^miniflare-[0-9a-f]{32}$/.test(f)).map((f) => path.join(tmp, f)) : [];
+  for (const f of [...old, path.join(dir, '.wrangler/state/v3/observability')]) {
+    try { rmSync(f, { recursive: true, force: true }); } catch { /* in use by another copy: the next start tries again */ }
+  }
 }
