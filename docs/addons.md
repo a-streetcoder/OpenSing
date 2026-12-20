@@ -630,7 +630,7 @@ opensing.on("move_answered", lambda answer: ...)    # {"qid", "to" or "with", "a
 Two ways, and the add-on chooses which:
 
 - **Straight away** (`ask=False`, the usual): the song moves at once. On that song in admin the host sees which
-  add-on moved it ("Moved by banana-votes"), and the add-on's row in the Add-ons tab says what it moved last. The host can move it back,
+  add-on moved it ("Moved by Banana votes"), and the add-on's row in the Add-ons tab says what it moved last. The host can move it back,
   or switch the add-on off as any other.
 - **Ask the host first** (`ask=True`): nothing changes yet. Admin shows the move with the requests waiting, which
   add-on asks, which song and from where to where (both songs for a swap), with Accept and Turn down; the host's

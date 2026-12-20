@@ -1109,7 +1109,7 @@ function pendingRow(q) {
 
 // A move an add-on asks for (opensing.move_queue with ask): nothing changes unless the host accepts it.
 function proposalRow(p) {
-  const what = `${p.addon} asks to ${p.swap ? 'swap' : 'move'} ${p.words}`;
+  const what = `${state.machine?.addons?.[p.addon]?.title ?? p.addon} asks to ${p.swap ? 'swap' : 'move'} ${p.words}`;
   const yes = button('Accept', () => send({ type: 'answerMove', pid: p.pid, yes: true }), `Accept: ${what}`);
   yes.className = 'primary';
   return line({
@@ -2173,7 +2173,9 @@ function show() {
   for (const id of Object.keys(UNITS)) if (performance.now() - (moved[id] ?? -1e4) > 1000) $(id).value = set[id];
   showMix();
   for (const b of $('requests').children) b.setAttribute('aria-pressed', b.dataset.mode === set.requests);
-  $('requestsText').textContent = REQUESTS[set.requests][1];
+  // Add-ons with a request gate (opensing.request_gate) may send a guest's song to the host even when requests are open.
+  const gates = set.requests === 'open' ? (state.machine?.gates ?? []).map((id) => state.machine.addons?.[id]?.title ?? id) : [];
+  $('requestsText').textContent = REQUESTS[set.requests][1] + (gates.length ? ` ${gates.join(', ')} may send some to you first.` : '');
   showMaker();
   showSettings();
 

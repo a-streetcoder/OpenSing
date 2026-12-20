@@ -1115,7 +1115,7 @@ try {
   assert.match((await moved.json()).line, new RegExp(`^Moved .+ \\(Mo\\) from place ${prior.indexOf(mo2) + 1} to 1$`), 'a line for its log');
   await until(() => inLine()[0] === mo2, 'moved to the top');
   assert.deepEqual(inLine(), [mo2, ...prior.filter((x) => x !== mo2)]);
-  assert.equal(admin.state.queue[0].moved, 'Moved by quiz', 'the host sees which add-on moved it');
+  assert.equal(admin.state.queue[0].moved, 'Moved by Quiz', 'the host sees which add-on moved it');
   assert.match(admin.state.cardWords.quiz, /^Moved .+ \(Mo\) from place \d+ to 1$/, 'and on its row in the Add-ons tab');
   assert.ok(!('moved' in dan.state.queue[0]), 'guests don’t');
   assert.ok(newer.log.slice(mark).some((m) => m.name === 'queue_changed') && !newer.log.slice(mark).some((m) => m.name === 'move_answered'), 'add-ons hear the queue, and nothing is answered');
@@ -1145,7 +1145,7 @@ try {
   assert.deepEqual([answers()[1].addon, answers()[1].data], ['quiz', { qid: ned1, to: 0, accepted: true, why: 'accepted' }]);
   const after = newer.log.slice(mark);
   assert.ok(after.findIndex((m) => m.name === 'queue_changed') < after.findIndex((m) => m.name === 'move_answered'), 'after the queue it changed');
-  assert.equal(admin.state.queue[0].moved, 'Moved by quiz');
+  assert.equal(admin.state.queue[0].moved, 'Moved by Quiz');
   assert.match(admin.state.cardWords.quiz, /^Moved Two! \(Ned\) from place \d+ to 1$/, 'an accepted move is on its row too');
   assert.equal(admin.state.proposals.length, 0);
   // A swap, asked for and accepted: the two change places.

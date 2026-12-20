@@ -637,7 +637,7 @@ export class Party extends DurableObject {
         makers: Array.isArray(m.makers) ? m.makers.slice(0, 10).filter((x) => /^[a-z0-9][a-z0-9-]{0,39}$/.test(x?.id)).map((x) => ({ id: x.id, label: clean(x.label, 30) || x.id, ready: x.ready !== false, why: clean(x.why, 120) })) : [] };
       this.ctx.storage.kv.put('machine', this.machine);
       // Requests the last helper's gates were deciding won't be answered now: the host decides them.
-      for (const g of [...(this.s.gating ?? [])]) this.gated(g, 'host', `${g.gates.join(', ')} didn’t answer: the helper started again`);
+      for (const g of [...(this.s.gating ?? [])]) this.gated(g, 'host', `${this.titled(g.gates)} didn’t answer: the helper started again`);
       // A helper that starts in the middle of a song is told who is singing, so its add-ons know too.
       if (this.s.current && this.s.playing) this.send(ws, { type: 'event', name: 'song_started', data: this.entry(this.s.current) });
       if (this.s.current && this.clock?.take === this.s.take) this.clockTo(ws); // and where the TV is in it (tellClock)
@@ -938,6 +938,12 @@ export class Party extends DurableObject {
     return Math.max(0, Math.min(list.length - 1, now + to - (from ?? now)));
   }
 
+  // Add-ons by the titles the helper last gave them, for words the host or guests read: "Banana votes, quiz".
+  titled(ids) {
+    const { addons } = (this.machine ??= this.ctx.storage.kv.get('machine') ?? {});
+    return ids.map((id) => clean(addons?.[id]?.title, 40) || id).join(', ');
+  }
+
   // A move in words, with the places as the queue has them now (1 is next up): "Hello (Ann) from place 3 to 2".
   moveWords(p) {
     const list = ordered(this.s.queue), at = (id) => list.findIndex((q) => q.qid === id);
@@ -950,7 +956,7 @@ export class Party extends DurableObject {
   moveNow(p) {
     const { s } = this, { addon, qid, with: other } = p, line = `${other === undefined ? 'Moved' : 'Swapped'} ${this.moveWords(p)}`;
     s.queue = other === undefined ? move(s.queue, qid, this.aim(p)) : swap(s.queue, qid, other);
-    for (const q of s.queue) if (q.qid === qid || q.qid === other) { q.moved = `Moved by ${addon}`; this.settle(q.gid); }
+    for (const q of s.queue) if (q.qid === qid || q.qid === other) { q.moved = `Moved by ${this.titled([addon])}`; this.settle(q.gid); }
     s.shown ??= {};
     s.shown.card = { ...s.shown.card, [addon]: clean(line, 300) };
     this.commit();
@@ -1165,7 +1171,7 @@ export class Party extends DurableObject {
 
   // The break may have been skipped, stopped or started again since this alarm was set, and requests answered.
   alarm() {
-    for (const g of (this.s.gating ?? []).filter((x) => x.until <= Date.now())) this.gated(g, 'host', `${g.gates.join(', ')} didn’t answer in time`);
+    for (const g of (this.s.gating ?? []).filter((x) => x.until <= Date.now())) this.gated(g, 'host', `${this.titled(g.gates)} didn’t answer in time`);
     const until = this.s.rest?.until;
     if (until && Date.now() >= until) this.play({ qid: this.s.current.qid, on: true });
     this.wake();
@@ -1590,9 +1596,9 @@ export class Party extends DurableObject {
     if (m.type === 'gated') { // add-ons' request gates answered: an answer it doesn't know sends the request to the host
       const g = (this.s.gating ?? []).find((x) => x.qid === m.rid), reason = clean(m.reason, 200);
       if (!g) return; // too late: it went to the host already
-      if (Date.now() > g.until) return this.gated(g, 'host', `${g.gates.join(', ')} didn’t answer in time`); // and the alarm hasn't come yet
+      if (Date.now() > g.until) return this.gated(g, 'host', `${this.titled(g.gates)} didn’t answer in time`); // and the alarm hasn't come yet
       if (m.answer === 'no' && reason) return this.gated(g, 'no', reason);
-      return this.gated(g, m.answer === 'in' ? 'in' : 'host', m.answer === 'in' || m.answer === 'host' ? clean(m.note, 200) : `${g.gates.join(', ')} gave no answer OpenSing knows`);
+      return this.gated(g, m.answer === 'in' ? 'in' : 'host', m.answer === 'in' || m.answer === 'host' ? clean(m.note, 200) : `${this.titled(g.gates)} gave no answer OpenSing knows`);
     }
     if (m.type === 'guestDone') {
       const ws = [...this.byRole('guest'), ...this.byRole('admin')].find((w) => this.who(w).xid === m.rid);
@@ -1756,7 +1762,7 @@ export class Party extends DurableObject {
       if (helper) this.clockTo(helper);
     }
     // Requests its add-ons' gates were deciding won't be answered: the host decides them.
-    if (me?.role === 'helper') for (const g of [...(this.s.gating ?? [])]) this.gated(g, 'host', `${g.gates.join(', ')} didn’t answer: the helper went away`);
+    if (me?.role === 'helper') for (const g of [...(this.s.gating ?? [])]) this.gated(g, 'host', `${this.titled(g.gates)} didn’t answer: the helper went away`);
     this.broadcast();
   }
 
