@@ -105,6 +105,20 @@ async function isHost(env, key) {
   return crypto.subtle.timingSafeEqual(await hash(key), await hash(env.HOST_KEY));
 }
 
+// Keep each D1 read small while returning the whole list. The id breaks ties between recordings of the same song.
+async function readSongs(db, columns) {
+  const pageSize = 250, songs = [];
+  let last;
+  for (;;) {
+    const after = last ? 'WHERE (artist, title, id) > (?, ?, ?)' : '';
+    const query = db.prepare(`SELECT ${columns} FROM songs ${after} ORDER BY artist, title, id LIMIT ${pageSize}`);
+    const { results } = await (last ? query.bind(last.artist, last.title, last.id) : query).all();
+    songs.push(...results);
+    if (results.length < pageSize) return songs;
+    last = results.at(-1);
+  }
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -140,9 +154,7 @@ export default {
       // than the helper's now (helper/make.py MAKER). Songs made before that was written down count as old, unless
       // they wrote their models down, which only the newest of them did. Karaoke files and videos aren't made at all.
       const full = host && url.searchParams.get('full') === '1';
-      const { results } = await env.DB.prepare(
-        `SELECT id, title, artist, duration, lyrics${host ? ', made_at, stats' : ''} FROM songs ORDER BY artist, title LIMIT 2000`,
-      ).all();
+      const results = await readSongs(env.DB, `id, title, artist, duration, lyrics${host ? ', made_at, stats' : ''}`);
       if (!host) return Response.json(results);
       const now = await party.makerNow();
       return Response.json(results.map(({ made_at, stats: text, ...r }) => {
@@ -1082,10 +1094,14 @@ export class Party extends DurableObject {
     if (!p.named.length) return;
     let songs;
     try { // the same songs the pages load (/api/songs)
-      songs = (await this.env.DB.prepare('SELECT id, title, artist FROM songs ORDER BY artist, title LIMIT 2000').all()).results;
+      songs = await readSongs(this.env.DB, 'id, title, artist');
     } catch { return; } // the lists stay as they were
     const by = new Map(); // a song by its title, and by its title and artist
-    for (const s of songs) for (const k of [key(s.title), `${key(s.title)}|${key(s.artist)}`]) by.set(k, [...(by.get(k) ?? []), s.id]);
+    for (const s of songs) for (const k of [key(s.title), `${key(s.title)}|${key(s.artist)}`]) {
+      const ids = by.get(k);
+      if (ids) ids.push(s.id);
+      else by.set(k, [s.id]);
+    }
     p.lists = p.named.map((l) => ({ id: l.id, name: l.name,
       songs: [...new Set(l.songs.flatMap((x) => by.get(x.artist ? `${key(x.title)}|${key(x.artist)}` : key(x.title)) ?? []))].slice(0, MAX_LIST_SONGS) }));
     this.ctx.storage.kv.put('packs', p);

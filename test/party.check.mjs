@@ -1624,6 +1624,12 @@ try {
   if (process.platform === 'win32') execFileSync('taskkill', ['/PID', String(dev.pid), '/T', '/F'], { stdio: 'ignore' });
   else dev.kill();
   await oldStopped;
+  // Seed the saved catalogue before reopening it. Equal artist/title pairs must survive page boundaries.
+  execFileSync(process.execPath, [WRANGLER, 'd1', 'execute', 'opensing', '--local', '--persist-to', STATE,
+    '--command', `WITH RECURSIVE sequence(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM sequence WHERE n < 3251)
+      INSERT INTO songs (id, title, artist, duration, lyrics, stats)
+      SELECT printf('%011d', n), CASE WHEN n = 3251 THEN 'Tail recording' ELSE 'Repeated title' END,
+        'ZZZ test artist', 10, 'cdg', '{}' FROM sequence`], { env: { ...process.env, CI: '1' } });
   let newExited = false;
   dev = spawn(
     process.execPath,
@@ -1677,6 +1683,23 @@ try {
   admin2.send({ type: 'set', gap: 45 });
   await until(() => admin2.state.set.gap === 45, 'ordinary state message processed');
   assert.equal(admin2.state.playing, true, 'an ordinary state message does not pause a playing song');
+
+  const seedIds = Array.from({ length: 3251 }, (_, i) => String(i + 1).padStart(11, '0'));
+  for (const [headers, full] of [[auth, true], [{ 'X-Session-Code': admin2.state.session.code }, false]]) {
+    const response = await fetch(`${BASE}/api/songs?full=1`, { headers });
+    assert.equal(response.status, 200);
+    const seeded = (await response.json()).filter((song) => song.artist === 'ZZZ test artist');
+    assert.equal(seeded.length, seedIds.length, 'the complete saved catalogue is returned');
+    assert.deepEqual(seeded.map((song) => song.id), seedIds, 'equal titles keep their order without gaps or duplicates');
+    assert.ok(seeded.every((song) => ('stats' in song) === full && ('made_at' in song) === full),
+      'only the host receives preparation metadata');
+  }
+  h2.send({ type: 'packLists', lists: [
+    { pack: 'large', name: 'Large catalogue', songs: [{ title: 'Tail recording', artist: 'ZZZ test artist' }] },
+  ] });
+  await until(() => admin2.state.lists.some((list) => list.id === 'pack-large-0'), 'the large catalogue pack is shown');
+  assert.deepEqual(admin2.state.lists.find((list) => list.id === 'pack-large-0').songs, [seedIds.at(-1)],
+    'pack matching reaches songs beyond the old cutoff');
   h2.ws.close();
   admin2.ws.close();
 
