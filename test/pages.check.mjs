@@ -827,6 +827,16 @@ try {
   await phone.type('#q', 'zombie');
   await phone.until(`!document.getElementById('folder').hidden && document.querySelector('#files li button')?.textContent === 'Make it' && document.getElementById('files').textContent.includes('The Cranberries')`);
   await phone.shot('phone-music-folder');
+  // Nothing saved matches: the line names the extra search button only while it shows, else the music folder (#188).
+  const noMatch = async (on, line) => {
+    host2.send(JSON.stringify({ type: 'set', ...on }));
+    // Typing redraws the line, so it is typed again until the phone has heard the change.
+    await phone.until(`document.getElementById('q').dispatchEvent(new Event('input')) && document.getElementById('songs').textContent === ${JSON.stringify(line)}`);
+  };
+  await noMatch({}, 'No saved songs match. Search externally to make a new one.');
+  await noMatch({ banana: false }, 'No saved songs match. Try the host’s music folder below.');
+  await noMatch({ folder: '' }, 'No saved songs match.');
+  await noMatch({ banana: true, folder: 'C:/Music' }, 'No saved songs match. Search externally to make a new one.');
   await phone.js(`document.getElementById('q').value = 'ripe'; document.getElementById('q').dispatchEvent(new Event('input')); 1`);
   await phone.until(`document.getElementById('files').textContent.includes('0:20, from Banana crate')`);
   host2.send(JSON.stringify({ type: 'set', folder: '' }));

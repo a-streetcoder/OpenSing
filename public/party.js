@@ -116,7 +116,9 @@ export function versions(songs, text, items) {
 // The saved songs, filtered by the chosen list. If there's a search box, they're also filtered as you type.
 // The lists come with the party's updates, so call setLists with each one.
 // auth: the headers that let this page load the songs (the host key, or a guest's session code).
-export function songList({ input, chips, list, row, failed, auth }) {
+// next(text, first): what to try when no saved song matches (first: none saved yet), as ' A sentence.', or '' for
+// nothing more. Only name a button the page shows.
+export function songList({ input, chips, list, row, failed, auth, next = () => '' }) {
   const all = { songs: [], lists: [], chosen: '', show, load, setLists, choose };
   let sig = '';
   function choose(id) {
@@ -136,7 +138,7 @@ export function songList({ input, chips, list, row, failed, auth }) {
     }));
     const none = picked && !text ? (picked.songs.length ? 'None of this list’s songs are ready yet.'
       : picked.id.startsWith('pack-') ? 'None of this pack’s songs are here yet. They appear in it when they are added to your songs.' : 'This list is empty. Choose Lists on any song to add it.')
-      : all.songs.length ? 'No saved songs match. Search externally to make a new one.' : 'No saved songs yet. Search externally to make the first one.';
+      : `${all.songs.length ? 'No saved songs match.' : 'No saved songs yet.'}${next(text, !all.songs.length)}`;
     list.replaceChildren(...(hits.length ? hits.map(row) : [el('li', none, 'note')]));
   }
   // Only redraws when the lists have changed, because party updates arrive often.

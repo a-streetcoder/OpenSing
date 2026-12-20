@@ -378,6 +378,9 @@ const saved = songList({
   input: $('q'), chips: $('chips'), list: $('songs'), failed: (text) => say(text, true),
   auth: () => ({ 'X-Session-Code': store.get('code') || '' }),
   row: (s) => row(s, `${mins(s.duration)}${s.lyrics === 'none' ? ', no lyrics' : ''}`, 'Add', true),
+  // The same rules as type() uses to show the button and the music folder (#188).
+  next: (text, first) => text.length < 2 ? '' : state?.external ? ` Search externally to make ${first ? 'the first' : 'a new'} one.`
+    : state?.folder ? ' Try the host’s music folder below.' : '',
 });
 
 function endSearch() {
