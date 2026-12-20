@@ -571,6 +571,7 @@ try {
   await admin.until(`document.getElementById('phase').textContent === 'Playing'`, 20000);
   assert.equal(await admin.js(`document.getElementById('musicNow').hidden`), true);
   assert.equal(await admin.text('fxNow'), 'With Key +2');
+  assert.equal(await admin.js(`document.getElementById('fxNow').parentElement.id`), 'now', 'the effect sits with the song playing, not the next one (#187)');
   assert.ok(await admin.js(`performance.getEntriesByType('resource').some((e) => e.name.includes('/api/fx/') && e.name.includes('/hello/1~2e0~2e0/') && e.name.endsWith('/~2b2/backing.m4a'))`), 'the sound is the render’s');
 
   // Each duet singer has a volume. Compare the real volume with the line being sung.
