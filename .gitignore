@@ -7,6 +7,7 @@ helper/.tmp/
 helper/models/
 helper/work/
 helper/making.lock
+helper/old-packages-removed.txt
 
 installer/.cache/
 dist/
