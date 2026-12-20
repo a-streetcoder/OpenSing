@@ -192,8 +192,7 @@ About `find`:
   or `None`. It is asked when the host presses Make again on a song whose original isn't on this computer.
 - A song's `stats` may carry `"maker"`, the generation of song making that made it. Pass a song's `stats` on
   unchanged when you store and hand back a song, so every computer agrees on which songs were made the old way.
-  (`/api/songs` doesn't give `stats`, so a song `banana-crate`'s Put in crate stored has `{}`, and counts as made
-  the old way wherever it is fetched.)
+  (`/api/songs?full=1`, as the host, gives them, with its mode: `banana-crate`'s Put in crate stores them so.)
 - **A store that several computers share** has what it needs to keep them the same:
   `opensing.songs()` lists this computer's songs with `made_at` ("YYYY-MM-DD HH:MM:SS", UTC), `stats` and `old`
   (made with other models than this OpenSing uses now); `opensing.keep(id, again=True)` replaces a song here with

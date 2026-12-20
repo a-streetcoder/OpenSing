@@ -161,7 +161,7 @@ def setup(opensing):
         if not opensing.server:
             raise opensing.Problem("OpenSing isn't ready yet. Try again in a moment.")
         import requests
-        r = requests.get(f"{opensing.server}/api/songs", headers=opensing.auth, timeout=30)
+        r = requests.get(f"{opensing.server}/api/songs?full=1", headers=opensing.auth, timeout=30)  # full: with its stats, so its mode travels
         r.raise_for_status()
         about = next((s for s in r.json() if s.get("id") == song["id"]), None) if ID.fullmatch(str(song["id"])) else None
         if not about:
@@ -190,7 +190,7 @@ def setup(opensing):
             with open(os.path.join(part, "song.json"), "w", encoding="utf-8") as f:
                 json.dump({"format": 1, "title": about.get("title") or song["title"], "artist": about.get("artist") or "",
                            "duration": duration if isinstance(duration, (int, float)) and not isinstance(duration, bool) else 0,
-                           "lyrics": about.get("lyrics") if about.get("lyrics") in LYRICS else "none", "stats": {}, "files": files}, f, ensure_ascii=False)
+                           "lyrics": about.get("lyrics") if about.get("lyrics") in LYRICS else "none", "stats": good_stats(about.get("stats")), "files": files}, f, ensure_ascii=False)
             if not read_song(folder, os.path.basename(part), song["id"]):  # one a reader would leave out never replaces the copy there
                 raise opensing.Problem("That song's files are too big or not whole, so it can't go in the crate.")
             # Into place: the song there before moves aside, the new one in, and the old one goes. A reader never sees half.
@@ -207,7 +207,8 @@ def setup(opensing):
         finally:
             shutil.rmtree(part, ignore_errors=True)
         shutil.rmtree(old, ignore_errors=True)
-        kept["key"] = None  # read again at once: find, browse, and the card's count when it is next drawn
+        kept["key"] = None  # read again at once: find, browse, and the card's count
+        opensing.refresh()  # the card's status is only asked when OpenSing looks again: its count goes up now
         return "Put in the crate."
 
     def save(values):
@@ -217,7 +218,7 @@ def setup(opensing):
         if folder:
             clear(folder)
         opensing.settings.set("folder", folder)
-        return f"Saved. {status()['text']}"
+        return "Saved."  # the count is in the status line, which goes on changing: this answer stays on the card
 
     def status():
         n = len(songs())
