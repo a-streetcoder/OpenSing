@@ -454,6 +454,9 @@ class Helper:
         self.step = None
         self.unsent = None  # a result that finished while we were offline
         self.held = {}  # add-ons' words and switches that came while offline: the latest of each, sent on connect
+        self.answering = 0  # add-on runs whose answer isn't sent yet: an add-on's refresh waits for them (rerun)
+        self.rerun = False
+        self.refreshed = 0
         self.tasks = set()
         self.song = self.clock = self.guided = None  # the song the TV plays, its latest clock, and the qid the voice mix has
         self.tracked = None  # (qid, rate) of the tracks the voice mix has, for the party's sound
@@ -550,6 +553,27 @@ class Helper:
         self.held.pop(key, None)   # newer than anything held for the same place
         if not await self.send(msg):
             self.held[key] = msg
+
+    async def answer(self, coro):
+        """A request that runs add-on code, then answers on this connection. An opensing.refresh() it asks for waits
+        until the answer is sent, or the connection would close under it and the answer be lost (#205)."""
+        self.answering += 1
+        try:
+            await coro
+        finally:
+            self.answering -= 1
+            if not self.answering and self.rerun:
+                self.rerun = False
+                self.reconnect()
+
+    def reconnect(self):
+        """opensing.refresh(): say hello again, so every card's status and every maker's readiness is asked afresh.
+        On the loop. At most once every 3 s."""
+        if self.answering:
+            self.rerun = True
+        elif time.time() - self.refreshed > 3 and self.ws:
+            self.refreshed = time.time()
+            self.spawn(self.ws.close())
 
     def spawn(self, coro):
         task = asyncio.create_task(coro)
@@ -701,7 +725,6 @@ class Helper:
     async def run(self):
         loop = asyncio.get_running_loop()
         threading.Thread(target=self.watch, args=(loop,), daemon=True).start()
-        self.refreshed = 0
 
         def outbox(message):  # what add-ons send the party: labels, words to show, a way in
             if message.get("type") == "keep":  # opensing.keep(): a song to bring from a store, in its turn
@@ -710,10 +733,7 @@ class Helper:
                 return asyncio.run_coroutine_threadsafe(self.say(message), loop)
             if message.get("type") != "refresh":
                 return asyncio.run_coroutine_threadsafe(self.send(message), loop)
-            # opensing.refresh(): say hello again, so every card's status and every maker's readiness is asked afresh
-            if time.time() - self.refreshed > 3 and self.ws:
-                self.refreshed = time.time()
-                asyncio.run_coroutine_threadsafe(self.ws.close(), loop)
+            loop.call_soon_threadsafe(self.reconnect)
         addons.outbox = outbox
         self.keeps = asyncio.Queue()
         self.spawn(self.keeper())
@@ -748,9 +768,9 @@ class Helper:
                     async for raw in ws:
                         m = json.loads(raw)
                         if m["type"] == "search":
-                            self.spawn(self.search(m))
+                            self.spawn(self.answer(self.search(m)))
                         elif m["type"] == "files":
-                            self.spawn(self.files(m))
+                            self.spawn(self.answer(self.files(m)))
                         elif m["type"] == "event" and m.get("name") in ("singer_joined", "queue_changed", "party_started", "song_started", "song_ended", "break_started", "break_ended"):
                             # From the party, one after another, in the order they came: the newest queue is the one
                             # heard last, a new party can't overtake someone joining it, and a song can't start
@@ -779,9 +799,9 @@ class Helper:
                         elif m["type"] == "requested":  # a guest asked for a song: add-ons that listen are told
                             self.spawn(asyncio.to_thread(addons.requested, m.get("request") or {}))
                         elif m["type"] == "gate":  # a guest asked for a song: add-ons' party rules decide first
-                            self.spawn(self.gate(m))
+                            self.spawn(self.answer(self.gate(m)))
                         elif m["type"] == "guest":  # a guest pressed a button on an add-on's card
-                            self.spawn(self.guest(m))
+                            self.spawn(self.answer(self.guest(m)))
                         elif m["type"] == "job" and (not self.busy or self.unsent):
                             # A job that arrives while a result is being sent means the server has that result.
                             self.unsent, self.step, self.busy = None, None, m["id"]
@@ -886,6 +906,28 @@ def check():
         assert voice_clock({"at": 0, "fade": 0})["fade"] == 0.0 and voice_clock({"at": 0})["fade"] is None and voice_clock({"at": 0})["qid"] is None
         assert h.follow("party_started", None) == {"reset": True} and h.song is h.clock is h.guided is h.tracked is None
         assert h.follow("song_ended", None) == {"song": None}
+        # An add-on's refresh asked during its button's run waits for the run's answer to be sent, then closes once (#205).
+        loop, order, ran = asyncio.get_running_loop(), [], addons.guest_run
+
+        class Ws:
+            async def send(self, raw): order.append(json.loads(raw)["type"])
+            async def close(self): order.append("close")
+        h.ws = Ws()
+
+        def press(*a):  # what opensing.refresh() does from the run's thread (Helper.run's outbox)
+            loop.call_soon_threadsafe(h.reconnect)
+            time.sleep(0.05)
+            return True, "Put in the crate."
+        addons.guest_run = press
+        try:
+            await h.answer(h.guest({"rid": 1, "addon": "x", "action": "put"}))
+            await asyncio.sleep(0)
+        finally:
+            addons.guest_run = ran
+        assert order == ["guestDone", "close"], order
+        h.reconnect()
+        await asyncio.sleep(0)
+        assert order == ["guestDone", "close"], "at most once every 3 s, as before"
 
     try:
         asyncio.run(run())
