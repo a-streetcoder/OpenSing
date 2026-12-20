@@ -11,13 +11,14 @@ it stopped: a model that was half downloaded continues from there.
 import hashlib
 import importlib.util
 import json
+import os
 import re
 import subprocess
 import sys
 import time
 from pathlib import Path
 
-from make import HERE, KARAOKE, LIGHT, MLX, MODELS, MODES, UNMIXX, UNMIXX_FILES, VOCALS, VOICEPRINT, making
+from make import DATA, HERE, KARAOKE, LIGHT, MLX, MODELS, MODES, UNMIXX, UNMIXX_FILES, VOCALS, VOICEPRINT, making
 
 MIRROR = "https://github.com/nomadkaraoke/python-audio-separator/releases/download/model-configs/"
 UVR = "https://github.com/TRvlvr/model_repo/releases/download/all_public_uvr_models/"
@@ -341,6 +342,133 @@ def prune_torch(lib=None):
                 f.unlink()
             except OSError:
                 pass  # in use or read-only: next time
+
+
+# Packages installs before 0.2.7 got and 0.2.7 dropped (#175), about 140 MB: only these are ever removed (#194).
+DROPPED = ["scikit-learn", "narwhals", "threadpoolctl", "onnx-weekly", "ml-dtypes", "onnx2torch-py313", "torchvision",
+           "pillow", "Cython", "julius", "resampy", "samplerate", "diffq" if sys.platform == "darwin" else "diffq-fixed"]
+# Installed without their requirements (install_packages), so what they list keeps nothing, unless an add-on needs them
+NO_DEPS = ["audio-separator", "librosa", "mlx-audio-separator"]
+PRUNED = MODELS.parent / "old-packages-removed.txt"  # tried once, and never again: what stays only takes disk space
+
+
+def own_python():
+    """Whether this is the helper's own Python (runtime-paths.mjs): the data folder's once installed, else helper/.venv."""
+    want = Path(os.environ["OPENSING_DATA"]) / "python" if os.environ.get("OPENSING_DATA") else HERE / ".venv"
+    return sys.prefix != sys.base_prefix and Path(sys.prefix).resolve() == want.resolve()
+
+
+def addon_needs(data=DATA):
+    """What every add-on here asks pip for ("needs", app/addons.mjs), off ones too. Raises when the list of add-ons, or
+    the addon.json of one it names (installed or local), can't be read: then nothing is removed."""
+    state = data / "addons.json"
+    state = json.loads(state.read_text(encoding="utf-8")) if state.exists() else {}
+    root = data / "addons"
+    listed = [p for p in root.iterdir() if p.is_dir() and not p.name.startswith(".")] if root.exists() else []  # raises
+    folders = {root / n for n in state.get("installed", {})} | set(map(Path, state.get("local", [])))  # must be there
+    needs = []
+    for folder in folders | {p for p in listed if (p / "addon.json").exists()}:
+        about = json.loads((folder / "addon.json").read_text(encoding="utf-8"))
+        n = [] if about.get("pack") is True or about.get("needs") is None else about["needs"]  # a pack installs nothing
+        needs += n if isinstance(n, list) else [n]
+    if not all(isinstance(n, str) for n in needs):
+        raise ValueError("an add-on's needs aren't package names")
+    return needs
+
+
+def dropped(dists, needs):
+    """The packages of DROPPED installed (dists: [(name, [requirement], [file] or None)]) that nothing kept needs. Kept:
+    every other package, the add-ons' needs, and all they require in turn, with the extras asked for, and a package of
+    DROPPED that shares a file with a kept one (onnx-weekly installs onnx's own files), with what it requires too.
+    Raises on anything it can't read, or two copies of a package, so that nothing is removed then."""
+    from packaging.requirements import Requirement
+
+    def name(n):
+        if not isinstance(n, str) or not n.strip():
+            raise ValueError("a package without a name")
+        return re.sub(r"[-_.]+", "-", n).lower()
+    requires = {name(n): [Requirement(r) for r in rs] for n, rs, _ in dists}
+    if len(requires) != len(dists):
+        raise ValueError("a package is installed twice")
+    files = {name(n): fs for n, _, fs in dists}
+
+    def owned(n):
+        if files[n] is None:
+            raise ValueError(f"{n} doesn't list its files")
+        return {str(f).replace("\\", "/").lower() for f in files[n]}
+    listed = {name(n) for n in DROPPED + NO_DEPS}
+    todo = [(n, "") for n in requires if n not in listed]
+    for r in map(Requirement, needs):
+        if r.marker is None or r.marker.evaluate({"extra": ""}):
+            todo += [(name(r.name), e) for e in ("", *r.extras)]
+    done = set()
+    while True:  # until nothing more is kept
+        while todo:
+            n, extra = todo.pop()
+            if (n, extra) not in done:
+                done.add((n, extra))
+                for r in requires.get(n, []):
+                    if r.marker.evaluate({"extra": extra}) if r.marker else not extra:
+                        todo += [(name(r.name), e) for e in ("", *r.extras)]
+        kept = {n for n, _ in done}
+        gone = [name(n) for n in DROPPED if name(n) in requires and name(n) not in kept]
+        shared = set().union(*(owned(n) for n in requires if n not in gone))
+        todo = [(n, "") for n in gone if owned(n) & shared]  # kept for its files: what it requires is kept too
+        if not todo:
+            return [n for n in DROPPED if name(n) in gone]
+
+
+def prune_packages(dists=None, needs=None, lock=None, run=subprocess.run):
+    """Uninstalls dropped() once, at the first start after an update to 0.2.7 or later, from the helper's own Python
+    only, and never during a song. A new install has nothing from before, so it's only marked. Whatever happens, it
+    isn't tried again, and the app starts. dists, needs, lock and run: for the checks."""
+    try:
+        if PRUNED.exists() or (dists is None and not own_python()):
+            return
+    except OSError:
+        return
+    held = making(wait=False, lock=lock)
+    try:
+        held.__enter__()
+    except OSError:  # a song is being made, or the lock can't be taken: next start
+        return
+    try:
+        try:
+            PRUNED.parent.mkdir(parents=True, exist_ok=True)
+            mark = open(PRUNED, "x", encoding="utf-8")  # only one setup goes on, even two at once
+        except OSError:
+            return
+        try:
+            import importlib.metadata
+            import sysconfig
+            if dists is None:  # where pip looks, and only there
+                here = list(dict.fromkeys(sysconfig.get_paths()[k] for k in ("purelib", "platlib")))
+                dists = [(d.metadata["Name"], d.requires or [], d.files) for d in importlib.metadata.distributions(path=here)]
+            new = not any(isinstance(n, str) and re.sub(r"[-_.]+", "-", n).lower() == "audio-separator" for n, *_ in dists)
+            names, why = ([], "nothing, a new install") if new else (dropped(dists, addon_needs() if needs is None else needs), "")
+        except Exception as e:  # anything unclear: all kept
+            names, why = [], f"nothing, as it couldn't tell what still needs them: {e}"
+            say(stage="packages", text=f"Packages OpenSing no longer uses stay, as it couldn't tell what still needs them: {e}")
+        try:
+            with mark:
+                mark.write(f"Tried once to remove the packages OpenSing no longer uses: {', '.join(names) or why or 'none here'}\n")
+        except OSError:
+            return
+        if names:
+            say(stage="packages", text="Removing packages OpenSing no longer uses")
+            env = {k: v for k, v in os.environ.items() if not k.upper().startswith("PIP_")} | {"PIP_CONFIG_FILE": os.devnull}
+            try:  # -I and no pip settings: nothing from outside chooses another Python or adds packages to remove
+                p = run([sys.executable, "-I", "-m", "pip", "uninstall", "-y", "-q", "--disable-pip-version-check", *names],
+                        env=env, capture_output=True, text=True, timeout=60,
+                        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+                lines = ((p.stderr or "") + (p.stdout or "")).split()
+                problem = p.returncode and (" ".join(lines)[-300:] or f"pip stopped ({p.returncode})")
+            except Exception as e:
+                problem = str(e)
+            if problem:
+                say(stage="packages", text=f"Some packages OpenSing no longer uses stay: {problem}")
+    finally:
+        held.__exit__(None, None, None)
 
 
 def install_packages(mode=None):
@@ -707,6 +835,112 @@ def check():
             (lib / name).write_text("x")
         prune_torch(lib)
         assert sorted(f.name for f in lib.iterdir()) == ["c10.lib", "torch_cpu.dll", "torch_cpu.lib"]
+        # Packages 0.2.7 dropped (#194): once, only those on the list that nothing kept needs, never a crash.
+        global PRUNED
+
+        def dist(n, *requires, files=None):
+            return n, list(requires), files or [f"{n}/__init__.py", f"{n}.dist-info/RECORD"]
+        dists = [dist("audio-separator", "julius (>=0.2)", "resampy (>=0.4)", "onnx-weekly"), dist("librosa", "scikit-learn>=1"),
+                 dist("julius"), dist("resampy"), dist("scikit-learn", "narwhals>=1"), dist("narwhals"), dist("Pillow"),
+                 dist("torchvision", "pillow (>=5.3.0)"), dist("networkx", 'pillow>=10; extra == "doc"'), dist("numpy"),
+                 dist("some-addon-package", "Resampy>=0.4"), dist("samplerate"), dist("Cython"),
+                 dist("onnx-weekly", "ml_dtypes>=0.5", files=["onnx/__init__.py"]), dist("ml-dtypes"),
+                 dist("onnx2torch-py313", "torchvision>=0.9", "onnx-weekly")]
+        everything = ["scikit-learn", "narwhals", "onnx-weekly", "ml-dtypes", "onnx2torch-py313", "torchvision", "pillow", "Cython", "julius", "samplerate"]
+        assert dropped(dists, []) == everything, dropped(dists, [])
+        assert dropped(dists, ["onnx2torch-py313>=1"]) == ["scikit-learn", "narwhals", "Cython", "julius", "samplerate"], "an add-on's, and what it needs"
+        extra = dists + [dist("some-thing", 'Pillow; extra == "img"')]
+        assert "pillow" in dropped(extra, []) and dropped(extra, ["some-thing[img]"]) == [n for n in everything if n != "pillow"], "with the extra asked for"
+        assert dropped(dists + [dist("onnx", files=["onnx/__init__.py"])], []) == [n for n in everything if n not in ("onnx-weekly", "ml-dtypes")], "shares onnx's files, and keeps what it needs"
+        for bad in ([dist(None)], [dist("numpy", "samplerate(((")], [("numpy", [], None)], [dist("numpy", 'pillow; os_name ~= "nt"')], [dist("PILLOW")]):
+            try:
+                dropped(dists + bad, [])
+                raise AssertionError(f"removed with {bad}")
+            except AssertionError:
+                raise
+            except Exception:
+                pass
+        assert not {p.replace("_", "-") for p in PACKAGES} & {n.lower() for n in DROPPED}, "never missing, so never back"
+        import shutil
+        data = tmp / "addon-data"
+        for folder, about in (("addons/a", {"needs": ["x[y]==1"]}), ("addons/.b.new", {"needs": ["no"]}),
+                              ("addons/pack", {"pack": True, "needs": ["no"]}), ("addons/fake", {"pack": 1, "needs": ["w"]}),
+                              ("mine", {"needs": "z"})):
+            (data / folder).mkdir(parents=True)
+            (data / folder / "addon.json").write_text(json.dumps(about), encoding="utf-8")
+        (data / "addons/stray").mkdir()  # no addon.json, and not in the list: not an add-on
+        state = {"installed": {"a": {}, "pack": {}}, "off": ["a"], "local": [str(data / "mine")]}
+        (data / "addons.json").write_text(json.dumps(state), encoding="utf-8")
+        assert sorted(addon_needs(data)) == ["w", "x[y]==1", "z"], addon_needs(data)
+        for broken in ({"installed": {"gone": {}}}, {"local": [str(tmp / "unplugged")]}, {"local": [1]}, "{"):
+            (data / "addons.json").write_text(broken if isinstance(broken, str) else json.dumps(broken), encoding="utf-8")
+            try:
+                addon_needs(data)
+                raise AssertionError(f"read as needing nothing: {broken}")
+            except AssertionError:
+                raise
+            except Exception:
+                pass
+        (data / "addons.json").write_text(json.dumps(state), encoding="utf-8")
+        for broken in (lambda: (data / "addons/a/addon.json").write_text("{", encoding="utf-8"),
+                       lambda: [shutil.rmtree(data / "addons"), (data / "addons").write_text("")]):  # no listing
+            broken()
+            try:
+                addon_needs(data)
+                raise AssertionError("an unreadable add-on read as needing nothing")
+            except AssertionError:
+                raise
+            except Exception:
+                pass
+        calls, lock, kept = [], tmp / "making.lock", (PRUNED, dict(os.environ))
+
+        def pip(cmd, **how):
+            calls.append((cmd, how))
+            if len(calls) > 1:
+                raise OSError("pip is gone")
+            return subprocess.CompletedProcess(cmd, 1, "", "ERROR: in use\n")
+        try:
+            PRUNED = tmp / "old-packages-removed.txt"
+            prune_packages([dist("pip"), dist("scikit-learn")], [], lock, pip)
+            assert not calls and PRUNED.read_text(encoding="utf-8").startswith("Tried once"), "a new install: only marked"
+            PRUNED.unlink()
+            os.environ.update(PIP_PYTHON="other", pip_requirement="all.txt")
+            prune_packages(dists, [], lock, pip)  # says it failed, doesn't raise
+            (cmd, how), = calls
+            assert cmd[1:8] == ["-I", "-m", "pip", "uninstall", "-y", "-q", "--disable-pip-version-check"] and cmd[8:] == everything
+            assert [k for k in how["env"] if k.upper().startswith("PIP_")] == ["PIP_CONFIG_FILE"] and how["env"]["PIP_CONFIG_FILE"] == os.devnull
+            assert how["timeout"] == 60 and PRUNED.exists()
+            prune_packages(dists, [], lock, pip)
+            assert len(calls) == 1, "once: the second start runs no pip"
+            PRUNED.unlink()
+            with making(lock=lock):
+                prune_packages(dists, [], lock, pip)
+            assert len(calls) == 1 and not PRUNED.exists(), "not during a song"
+            prune_packages(dists + [dist(None)], [], lock, pip)
+            assert len(calls) == 1 and PRUNED.exists(), "unclear: nothing removed, and not tried again"
+            PRUNED.unlink()
+            real_making = making
+
+            def racing(**how):  # another setup marks it while this one waits for the lock
+                PRUNED.write_text("the other one", encoding="utf-8")
+                return real_making(**how)
+            try:
+                globals()["making"] = racing
+                prune_packages(dists, [], lock, pip)
+            finally:
+                globals()["making"] = real_making
+            assert len(calls) == 1 and PRUNED.read_text(encoding="utf-8") == "the other one", "only one goes on"
+            PRUNED.unlink()
+            PRUNED = tmp / "addon-data" / "addons" / "mark.txt"  # in a file: the mark can't be made
+            prune_packages(dists, [], lock, pip)
+            assert len(calls) == 1, "no mark, nothing removed"
+            PRUNED = tmp / "old-packages-removed.txt"
+            prune_packages(dists, [], lock, pip)  # pip itself fails: no crash
+            assert len(calls) == 2 and PRUNED.exists()
+        finally:
+            PRUNED = kept[0]
+            os.environ.clear()
+            os.environ.update(kept[1])
         global MLX, NO_MLX  # a failed MLX install is tried again a day later, and only on a Mac that can have it
         kept = MLX, NO_MLX
         try:
@@ -730,6 +964,7 @@ if __name__ == "__main__":
         check()
     elif "--status" in sys.argv:
         prune_torch()  # installs from before #134 lose the build-only files at the next start
+        prune_packages()  # and from before 0.2.7, the packages it dropped (#194)
         shrink()  # and from before #137 and #133, the models at half size
         for model in (VOCALS, KARAOKE):  # and from 0.2.6 on a Mac, MLX's copies of two models (#136)
             try:
@@ -759,6 +994,7 @@ if __name__ == "__main__":
                 say(stage="packages", text="Getting ready to install the packages")
                 install_packages(mode)
                 prune_torch()
+                prune_packages()
             get_models(mode)
             say(ready=True)
         except Exception as e:  # shown on the setup screen, with Try again
