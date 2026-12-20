@@ -432,7 +432,7 @@ function askAgain() {
 document.addEventListener('visibilitychange', askAgain);
 function fileRow(s) {
   const have = saved.songs.some((x) => x.id === s.id);
-  return row(s, have ? `${mins(s.duration)}, saved` : mins(s.duration), have ? 'Add' : 'Make it');
+  return row(s, `${mins(s.duration)}${s.store ? `, from ${s.store}` : ''}${have ? ', saved' : ''}`, have ? 'Add' : 'Make it');
 }
 $('q').addEventListener('input', type);
 

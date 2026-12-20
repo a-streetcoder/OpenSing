@@ -1580,7 +1580,7 @@ export class Party extends DurableObject {
       const ws = [...this.byRole('guest'), ...this.byRole('admin')].find((w) => this.who(w).fid === m.rid);
       if (!ws) return; // they have typed again since, or gone
       const items = Array.isArray(m.items) ? m.items.filter((i) => ID.test(i?.id)).slice(0, m.browse ? 50 : 20)
-        .map((i) => ({ id: i.id, title: clean(i.title, 150), artist: clean(i.artist, 100), duration: Number(i.duration) || 0, kind: i.kind === 'audio' ? undefined : clean(i.kind, 30) || undefined })) : null;
+        .map((i) => ({ id: i.id, title: clean(i.title, 150), artist: clean(i.artist, 100), duration: Number(i.duration) || 0, kind: i.kind === 'audio' ? undefined : clean(i.kind, 30) || undefined, store: clean(i.store, 60) || undefined })) : null;
       // How far the helper has got reading the music folder: while it says, the page asks again for what it shows.
       const reading = clean(m.reading, 120) || undefined;
       if (m.browse) return this.send(ws, { type: 'files', browse: clean(m.browse, 40), page: Number.isInteger(m.page) ? m.page : 0, items: items ?? [], more: m.more === true, error: clean(m.error, 200) || undefined, reading });
