@@ -464,14 +464,17 @@ def scan(folder):
 def reading(folder):
     """How far the listing of these folders has got, or "" when the list is whole: pages showing a part of it ask
     again while it isn't. Asked before the list is used, so a list that gets whole in between costs one more ask,
-    never a part shown as if whole. A listing that failed says nothing: it's tried again later, not every ask."""
+    never a part shown as if whole. A listing that failed says nothing: it's tried again later, not every ask.
+    A whole list older than FRESH seconds is listed again by the ask that follows (_ready), or is being listed: that
+    says so too, so a file added to the folder since is found by the ask after (#183)."""
     key, ix, failed = "\n".join(split_folders(folder)), _index, _scan["failed"]
     if not key or (failed and failed["folder"] == key):
         return ""
-    if _scan["folder"] == key and _scan["total"] and _scan["thread"] and _scan["thread"].is_alive():  # new files coming
+    listing = _scan["folder"] == key and _scan["thread"] and _scan["thread"].is_alive()
+    if listing and _scan["total"]:  # new files coming
         return f"Reading your music: {_scan['done']:,} of {_scan['total']:,} new files"
     if ix["folder"] == key and not ix["partial"]:
-        return ""
+        return "Checking your music folder for new songs" if listing or time.time() - ix["listed"] >= FRESH else ""
     return "Reading your music folder"  # not listed yet, listed after other folders, or what the cache had so far
 
 
@@ -689,6 +692,15 @@ def check_big(tmp):
         let_go.set()
         _scan["thread"].join()
         assert len(search(str(lots), "band")) == 8 and reading(str(lots)) == ""
+        # A file added since the list was made (#183): once the list is old, the ask says it's being checked, so the
+        # page asks again, and the ask after the listing that the search started finds the file.
+        (lots / "New - Fresh.mp3").write_bytes(b"x")
+        _index = {**_index, "listed": time.time() - FRESH}
+        assert reading(str(lots)) == "Checking your music folder for new songs"
+        assert search(str(lots), "fresh") == [], "a search never waits for a listing"
+        assert reading(str(lots)) == "Checking your music folder for new songs" or not _scan["thread"].is_alive()
+        _scan["thread"].join()
+        assert reading(str(lots)) == "" and [s["title"] for s in search(str(lots), "fresh")] == ["Fresh"]
         # Other folders chosen while one is listed: listed next, and the first one's list doesn't take their place.
         other = tmp / "other"
         other.mkdir()
