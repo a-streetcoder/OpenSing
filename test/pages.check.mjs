@@ -96,6 +96,7 @@ const SITE_SONGS = [
   { id: 'siteSong003', title: 'Sweet Caroline’s Lasagne', artist: 'Neil Dishwasher', duration: 203 },
   { id: 'siteSong004', title: 'Don’t Stop Me Now, I’m Microwaving', artist: 'The Queues', duration: 209 },
 ];
+const CRATED = { id: 'bBanana0001', title: 'Ripe', artist: 'Test Artist', duration: 20, store: 'Banana crate' }; // a search's song from an add-on's store
 const SITE_QR = 'https://www.youtube.com/watch?v=oHg5SJYRHA0';
 const SITE_LINES = ['I opened up the fridge at three a.m.', 'and all I found was a banana', 'so sing it louder, sing it with your friends', 'we’re never going home again'];
 const tab = (p, name) => p.click(`document.getElementById('tab-${name}')`);
@@ -134,7 +135,7 @@ try {
     const m = JSON.parse(e.data);
     // Its store, browsed: two pages, the second with a saved song.
     if (m.type === 'files' && m.browse) ws.send(JSON.stringify({ type: 'files', rid: m.rid, browse: m.browse, page: m.page, items: m.page ? [respect] : SITE_SONGS, more: !m.page }));
-    else if (m.type === 'files') ws.send(JSON.stringify({ type: 'files', rid: m.rid, q: m.q, items: m.q === 'zombie' ? [{ id: 'fAbCdEfGhIj', title: 'Zombie', artist: 'The Cranberries', duration: 306 }] : m.q === 'the' ? SITE_SONGS : [] }));
+    else if (m.type === 'files') ws.send(JSON.stringify({ type: 'files', rid: m.rid, q: m.q, items: m.q === 'zombie' ? [{ id: 'fAbCdEfGhIj', title: 'Zombie', artist: 'The Cranberries', duration: 306 }] : m.q === 'ripe' ? [CRATED] : m.q === 'the' ? SITE_SONGS : [] }));
     // Its request gate lets everything in, but sends a request with a note to the host.
     if (m.type === 'gate') ws.send(JSON.stringify({ type: 'gated', rid: m.rid, ...(m.request.notes['extras.note'] ? { answer: 'host', note: 'hello asked for your OK' } : { answer: 'in' }) }));
     if (m.type === 'job') ws.send(JSON.stringify({ type: 'progress', id: m.id, step: 'Removing the lead vocal' }));
@@ -218,6 +219,9 @@ try {
   await admin.type('#q', 'zombie');
   await admin.until(`document.querySelectorAll('#files li').length === 1 && document.querySelector('#files li').textContent.includes('The Cranberries')`);
   await admin.shot('admin-music-folder');
+  // A song from an add-on's store says which store it comes from (#192).
+  await admin.js(`document.getElementById('q').value = 'ripe'; document.getElementById('q').dispatchEvent(new Event('input')); 1`);
+  await admin.until(`document.querySelector('#files li')?.textContent.includes('0:20, from Banana crate')`);
   // The picture for the site's first card (site/img/folder.jpg): the same window with the secret locked, and made-up songs.
   host.send(JSON.stringify({ type: 'set', banana: false }));
   await admin.until(`document.getElementById('bananaState').hidden`);
@@ -823,6 +827,8 @@ try {
   await phone.type('#q', 'zombie');
   await phone.until(`!document.getElementById('folder').hidden && document.querySelector('#files li button')?.textContent === 'Make it' && document.getElementById('files').textContent.includes('The Cranberries')`);
   await phone.shot('phone-music-folder');
+  await phone.js(`document.getElementById('q').value = 'ripe'; document.getElementById('q').dispatchEvent(new Event('input')); 1`);
+  await phone.until(`document.getElementById('files').textContent.includes('0:20, from Banana crate')`);
   host2.send(JSON.stringify({ type: 'set', folder: '' }));
   host2.close();
   // With nothing typed, phones can look through the host's store a page at a time.

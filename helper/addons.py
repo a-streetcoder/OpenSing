@@ -1071,12 +1071,12 @@ def stores():
 
 
 def find(query):
-    """Songs from every add-on's store."""
+    """Songs from every add-on's store, each with "store": its add-on's title, so Add a song can say where it's from."""
     items = []
     for a in loaded.values():
         if a._store:
             try:
-                items += a._store["find"](query) or []
+                items += [{**x, "store": a.title} if isinstance(x, dict) else x for x in a._store["find"](query) or []]
             except Exception as e:
                 logging.warning("%s: its search failed: %s", a.title, e)
     return items
@@ -2551,7 +2551,7 @@ def check():
         assert loaded["nameless"].error == 'A "list" field needs a "name"' and report()["nameless"]["error"], "a list without a name: only its own card says so"
         assert loaded["broken"].error == "no" and "another version" in loaded["newer"].error and not loaded["hello"].error
         hello = loaded["hello"]
-        assert [s["title"] for s in find("say hello")] == ["Hello"] and find("zzz") == [] and sources() == []
+        assert [(s["title"], s["store"]) for s in find("say hello")] == [("Hello", "Hello")] and find("zzz") == [] and sources() == [], "a store's song says which store"
         assert fetch("AAAAAAAAAAA", tmp, print) is None, "a song no store has"
         (tmp / "song").mkdir()
         got = fetch("hello-addon", tmp / "song", lambda text: None)
@@ -2590,7 +2590,7 @@ def check():
             return {"items": crated[page * 55:page * 55 + 55], "more": page == 0}
         crate.store(lambda q: [], lambda s, f, p: None, browse=pages)
         assert browsable() == [{"id": "hello", "title": "Hello"}, {"id": "crate", "title": "Crate"}] and hello_parts()["browse"] == browsable()
-        assert browse("hello", 0) == ([find("hello")[0]], False, "") and browse("hello", 1) == ([], False, ""), "the example's one song"
+        assert browse("hello", 0) == ([{k: v for k, v in find("hello")[0].items() if k != "store"}], False, "") and browse("hello", 1) == ([], False, ""), "the example's one song"
         assert browse("crate", 0) == (crated[:50], True, "") and browse("crate", 1) == (crated[55:], False, "")
         assert browse("crate", 2) == ([crated[0]], False, ""), "a plain list is the last page, without its bad songs"
         assert browse("crate", 3) == ([], False, "The crate is locked") and browse("crate", 4) == ([], False, "Crate can't show its songs right now. Try again soon.")
