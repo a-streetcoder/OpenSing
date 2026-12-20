@@ -319,8 +319,13 @@ function enter() {
     // The songs load once the server has let this phone in (its first state), not on connecting: with a wrong code
     // the load would fail and its message would hide the reason.
     if (up) letIn = false; else endSearch();
+    if (up) helperGrace();
   });
 }
+// The helper needs a moment to come back after the server does, and it restarts by itself after an add-on change:
+// it is only called off 5 s after connecting or after it goes away (#182).
+let upAt = 0;
+const helperGrace = () => { upAt = Date.now(); setTimeout(() => letIn && show(), 5100); };
 
 /* ---- adding a song ---- */
 function ask(song) {
@@ -470,6 +475,7 @@ function receive(m) {
   if (m.type === 'state') {
     if (moreGels(m.gels)) colourBoxes();
     if (!letIn) { letIn = true; saved.load(); }
+    if (state.helper && m.helper === false) helperGrace();
     state = m;
     // A song asked for while offline goes now, unless the host started a new session meanwhile (even with the same
     // code): then it belongs to the last party, and the window closes without it.
@@ -562,7 +568,7 @@ function show() {
     ...queue.map((q) => entry(q, status(q))),
     ...pending.map((q) => entry(q, 'Waiting for the host to say yes')),
   ];
-  if (party && !state.helper) items.unshift(el('li', 'The host’s helper is off. Saved songs still work, and new ones will wait.', 'note'));
+  if (party && !state.helper && Date.now() - upAt >= 5000) items.unshift(el('li', 'The host’s helper is off. Saved songs still work, and new ones will wait.', 'note'));
   if (!queue.length && !pending.length) items.push(el('li', 'The queue is empty.', 'note'));
   $('queue').replaceChildren(...items);
 }

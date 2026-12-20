@@ -1853,7 +1853,7 @@ function showAddons() {
     $('addonToastYes').onclick = () => { $('addonToast').hidden = true; tab('addons'); };
     $('addonToast').hidden = false;
   }
-  const drawn = JSON.stringify([here, markets, live, secret, !!state.machine, state.look, state.cardWords]);
+  const drawn = JSON.stringify([here, markets, live, secret, !!state.machine, helperOff(), state.look, state.cardWords]);
   if (drawn === addonDrawn) return;
   addonDrawn = drawn;
   const open = new Set([...$('addonList').querySelectorAll('details.addon[open]')].map((d) => d.dataset.name));
@@ -1936,7 +1936,7 @@ function showAddons() {
       buttons[i].onclick = () => addonTask(a.name, [...form.querySelectorAll('input, select, button')], 'Working on it…', () => window.opensing.addons.run(a.name, x.name, values()), true)
         .then((ok) => { if (ok) forgetDrafts(a.name); });
     });
-    const says = a.off ? 'Switched off.' : !state.machine ? 'The helper is off, so this can’t be checked.' : !l ? 'It starts the next time the helper does.'
+    const says = a.off ? 'Switched off.' : !state.machine ? (helperOff() ? 'The helper is off, so this can’t be checked.' : 'The helper is starting…') : !l ? 'It starts the next time the helper does.'
       : l.error ? `It didn’t start: ${l.error}` : status.text ?? '';
     const update = markets.find((m) => m.source === a.source)?.addons.find((x) => x.name === a.name && x.version && x.version !== a.version);
     const on = part('input', { type: 'checkbox', className: 'switch', checked: !a.off });
@@ -2160,8 +2160,8 @@ function show() {
   $('castTv').textContent = state.casts ? 'Stop casting' : 'Cast to a TV';
   voiceAdvice();
   $('castState').hidden = !state.casts;
-  light('helperState', state.helper ? 'Helper on' : 'Helper off: saved songs still play, new ones wait');
-  $('helperState').classList.toggle('bad', !state.helper);
+  light('helperState', helperOff() ? 'Helper off: saved songs still play, new ones wait' : 'Helper on');
+  $('helperState').classList.toggle('bad', helperOff());
   showRestart();
   $('code').textContent = state.session.code;
   // The app asks before closing during a song.
@@ -2319,6 +2319,7 @@ function receive(m) {
   }
   if (m.type === 'state') {
     moreGels(m.gels); // colours add-ons brought, so every row can show them
+    if (state?.helper && m.helper === false) helperGrace();
     state = m;
     heard = performance.now();
     if (state.set.out === 'tv') sound.stop();
@@ -2827,15 +2828,20 @@ if (!remote) import('/extra.js').then((m) => m.default?.({ addTab })).catch(() =
 // Reconnecting: the app starts its server again by itself, but the host gets the button too). While the server is
 // away this page can't learn that the helper is off, so the time since the connection was lost decides, at every
 // redraw too. Not from each try to get it back, which come every second.
-let downTimer, lostAt = null;
+// The helper needs a moment to come back after the server does, and it restarts by itself after an add-on change, so
+// for 5 s after connecting or after it goes away it isn't called off: no button, no "Helper off" and no add-on row
+// saying so during a restart that works by itself (#182).
+let downTimer, lostAt = null, upAt = 0;
+const helperOff = () => state?.helper === false && Date.now() - upAt >= 5000;
+const helperGrace = () => { upAt = Date.now(); setTimeout(() => state && show(), 5100); };
 function showRestart() {
-  $('restartApp').hidden = !window.opensing || (state?.helper !== false && !(lostAt && Date.now() - lostAt >= 8000));
+  $('restartApp').hidden = !window.opensing || (!helperOff() && !(lostAt && Date.now() - lostAt >= 8000));
 }
 refused = unlock($('unlock'), key, () => {
   if (!remote) startPreview(); // the TV page, like the sound, only opens on this computer
   party = connect(() => ({ role: 'admin', key }), receive, (up) => {
     say(up ? '' : 'Reconnecting…', true);
-    if (up) { loadSongs(); loadAddons(); }
+    if (up) { loadSongs(); loadAddons(); helperGrace(); }
     else {
       endSearch();
       if (duetLinesSaving) {
