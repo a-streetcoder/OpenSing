@@ -46,6 +46,12 @@ Each of these is a complete add-on:
 | `addons/banana-mic` | A driver: a pretend microphone that sings a tune, to try the voice mix without a microphone |
 | `addons/banana-words` | A file type that needs making: music with a `.txt` of its words next to it |
 | `addons/banana-folders` | A card with a folder and a list: it counts the bananas in the folder and looks for your words |
+| `addons/banana-peel` | A button on each saved song: `song_button` and `update_song` |
+| `addons/banana-crate` | A store with `browse`, kept in [a song folder](#a-song-folder), and a button on saved songs that writes to it |
+| `addons/banana-lounge` | Music between songs: `break_started` and `break_music` |
+| `addons/banana-key` | An effect on one song in the queue: `song_effect` |
+| `addons/banana-bouncer` | A party rule for requests: `request_gate` |
+| `addons/banana-votes` | A vote button on waiting songs that moves the winner up: `queue_button`, `move_queue`, `move_answered` |
 
 Start with `hello`.
 
@@ -1092,7 +1098,8 @@ under the card which field and why, your action isn't run, and what they typed s
   it may take minutes (waiting for someone to sign in, say), and it shares nothing with the helper except
   `settings` and `secrets`. When it succeeds, the helper starts again and loads the add-on afresh, so `ready`
   happens again.
-- `opensing.refresh()` has `status()` asked again now, for when something changed by itself.
+- `opensing.refresh()` has `status()` asked again now, for when something changed by itself. Called from a button's
+  `run`, the button's answer is sent first.
 - `status()` runs when the helper connects to the party: as OpenSing starts and after an action that succeeded.
   Keep it quick. For something that changes by itself, `opensing.show("card", "...")` puts a line under it that
   you can change at any time.
@@ -1249,7 +1256,7 @@ Once `ready` has happened, `opensing.server` is the address of OpenSing's own se
 
 | Request | Answer |
 |---|---|
-| `GET {server}/api/songs` | Every song on this computer: a list of `{"id", "title", "artist", "duration", "lyrics"}`. |
+| `GET {server}/api/songs` | Every song on this computer (2,000 at most): a list of `{"id", "title", "artist", "duration", "lyrics"}`, with `opensing.auth` also `"mode"` (`"fast"`, `"ultra"`, `"standard"`, or `"old"`), and `"old": true` and `"duet": true` when so. |
 | `GET {server}/api/files/<id>/<name>` | One file of a song, by the names in the table above. Also `original`: the recording the song was made from, when it was kept. `404` if the song doesn't have that file, which is also how to find out which optional files it has. |
 
 ```python
