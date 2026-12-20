@@ -8,9 +8,10 @@
       "Big music folders: songs appear while the folder is still being read, search stays quick with tens of thousands of songs, and Browse shows the folders.",
       "Duets: each line can be given to a singer by hand, and guest verses are found more often.",
       "A song paused when OpenSing closed starts again where it was, paused.",
+      "If OpenSing's server stops mid-party, it restarts by itself, and a song requested meanwhile isn't lost.",
       "The Live tab shows one line per add-on, with a switch for each.",
       "Supplied lyrics with line times keep their timing, and the Sound tab warning clears by itself.",
-      "The add-on marketplace is sorted into Core, Examples and Other.",
+      "The Add-ons tab lists what is installed first, and the marketplace is sorted into Core, Examples and Other.",
       "Add-ons can now add a button to saved songs, play music between songs, check requests, move songs in the queue and bring their own song stores.",
       "Add-ons can also work on the separated tracks, add effects to one song or to what listeners hear, and do the separation themselves."
     ],
