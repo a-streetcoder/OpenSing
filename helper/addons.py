@@ -3746,7 +3746,8 @@ def check():
         (outside / "lead.m4a").write_text("not the crate's")
         (box / "iFileLink01" / "lead.m4a").unlink()
         filed = link(outside / "lead.m4a", box / "iFileLink01" / "lead.m4a")  # left out either way: a link, or no lead.m4a
-        assert try_out(crater, "save", json.dumps({"folder": str(box)}))[0][0] == "Saved. 59 songs in the crate."
+        assert try_out(crater, "save", json.dumps({"folder": str(box)}))[0][0] == "Saved."
+        assert report()["banana-crate"]["status"]["text"] == "59 songs in the crate.", "the count is in the status line, asked afresh"
         assert not (box / "cPart000001.part").exists() and not (box / "xOld0000001.old").exists() and (box / "yFresh00001.part").is_dir(), "a newer half may be a Put going on"
         assert not (box / "zStale00001.old").exists() and (box / "zStale00001" / "song.json").is_file(), "an old copy with no song: back in place"
         first, more, _ = browse("banana-crate", 0)
@@ -3798,8 +3799,9 @@ def check():
 
             def iter_content(self, size):
                 yield self.body
-        listing = json.dumps([{"id": "bBanana0001", "title": "Banana Split (ripe)", "artist": "Bob", "duration": 4, "lyrics": "check"}]).encode()
-        answer = lambda url, **k: Reply(listing if url.endswith("/api/songs") else served.get(url.rsplit("/", 1)[1]))
+        made = {"maker": 2, "mode": "standard", "models": ["m"]}  # how it was made, as the server keeps it
+        listing = json.dumps([{"id": "bBanana0001", "title": "Banana Split (ripe)", "artist": "Bob", "duration": 4, "lyrics": "check", "stats": made}]).encode()
+        answer = lambda url, **k: Reply(listing if url.endswith("/api/songs?full=1") else served.get(url.rsplit("/", 1)[1]))
         real, sys.modules["requests"] = sys.modules.get("requests"), types.SimpleNamespace(get=answer)
         crate_one = loaded["banana-crate"]
         crate_one.server, crate_one.auth = "http://s", {}
@@ -3810,11 +3812,14 @@ def check():
             p.endswith(".old") and os.path.isdir(p) and ages.append(time.time() - os.stat(p).st_mtime), shutil.rmtree(p, **k)))
         aged(box / "bBanana0001")
         try:
+            told, was, outbox = [], outbox, lambda m: told.append(m["type"])
             assert song_run("banana-crate", banana, None) == (True, "Put in the crate.")
+            outbox = was
+            assert told == ["refresh"], "the card's count is asked again after a put"
             assert len(ages) == 1 and ages[0] < 60, "moved aside just now, so no other computer's tidying puts it back"
             assert sorted(p.name for p in (box / "bBanana0001").iterdir()) == ["backing.m4a", "lead.m4a", "lyrics.json", "song.json"]
             assert json.loads((box / "bBanana0001" / "song.json").read_text(encoding="utf-8")) == {
-                "format": 1, "title": "Banana Split (ripe)", "artist": "Bob", "duration": 4, "lyrics": "check", "stats": {}, "files": list(whole)}
+                "format": 1, "title": "Banana Split (ripe)", "artist": "Bob", "duration": 4, "lyrics": "check", "stats": made, "files": list(whole)}, "its mode goes with it"
             assert not (box / "bBanana0001.part").exists() and not (box / "bBanana0001.old").exists() and find("ripe")[0]["kind"] == "audio"
             assert (box / "yFresh00001.part").is_dir(), "another Put, still going"
             served["lyrics.json"] = b" " * (2 * 1024 * 1024 + 1)  # a song a reader would leave out
