@@ -1419,14 +1419,14 @@ def gate_answer(request, party, seconds=GATE_SECONDS):
         got = said.get(name, TimeoutError)
         if isinstance(got, str) and got in ("in", "host"):
             host = host or got == "host"
-            why += [f"{name} asked for your OK"] if got == "host" else []
+            why += [f"{a.title} asked for your OK"] if got == "host" else []
             continue
         reason = " ".join(got[1].split())[:200] if isinstance(got, (tuple, list)) and len(got) == 2 and got[0] == "no" and isinstance(got[1], str) else ""
         if reason:
             no = no or reason
             continue
         host = True
-        why.append(f"{name} didn't answer in time" if got is TimeoutError else f"{name} failed" if isinstance(got, Exception) else f"{name} gave an answer OpenSing doesn't know")
+        why.append(f"{a.title} didn't answer in time" if got is TimeoutError else f"{a.title} failed" if isinstance(got, Exception) else f"{a.title} gave an answer OpenSing doesn't know")
         if isinstance(got, Exception):
             logging.warning("%s: its request gate failed: %s", a.title, got)
         if TRY:
@@ -3547,7 +3547,7 @@ def check():
         assert try_out(bouncer, "gate", ["title=Hello", "singer=Ann"])[0][0] == "Let in."
         assert try_out(bouncer, "gate", ["title=Hello", "singer=Ann", "queue=hello:Bob"])[0][0].startswith("Turned down. The guest sees: ")
         assert try_out(bouncer, "gate", ["title=Hello", "singer=Ann", "sung=Hello:Bob"])[0][0].startswith("Turned down. The guest sees: ")
-        assert try_out(bouncer, "gate", ["title=Hello", "singer=Ann", "queue=Other", "sung=Third:Bob"])[0][0] == "Sent to the host: banana-bouncer asked for your OK"
+        assert try_out(bouncer, "gate", ["title=Hello", "singer=Ann", "queue=Other", "sung=Third:Bob"])[0][0] == "Sent to the host: Banana bouncer asked for your OK"
         assert try_out(bouncer, "gate", ["title=Hello", "singer=Ann", "queue=Other,Fourth:Bob", "sung=Third:Bob"])[0][0] == "Let in."
         assert try_out(bouncer, "save", ["minutes=0"])[0][0] == "Saved. Only songs waiting are turned away."
         assert try_out(bouncer, "gate", ["title=Hello", "singer=Ann", "sung=Hello:Bob"])[0][0] == "Let in.", "0 minutes: a song sung may come back"
