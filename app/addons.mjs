@@ -140,7 +140,7 @@ export function addons({ data, root, ipcMain, mine, confirm, runPython, chooseFo
         return { source, name: m.name, addons: m.addons.map(({ name, title, description, version, category, pack }) => ({ name, title, description, version, category, pack })) };
       } catch (err) { return { source, name: source, error: err.message, addons: [] }; }
     }));
-    return { here, markets };
+    return { here, markets, ...(official && { official }) }; // official: so the tab can offer it back once removed
   }
 
   const done = (work) => async (e, ...args) => {
@@ -154,7 +154,8 @@ export function addons({ data, root, ipcMain, mine, confirm, runPython, chooseFo
     const s = read();
     if (s.sources.includes(source)) return;
     const m = await market(source, true);
-    if (!sure && !(await confirm(`Add the marketplace “${m.name}”?`, `Its add-ons will be offered in the Add-ons tab. ${WARNING}`, 'Add it', 'Cancel'))) return cancelled;
+    // OpenSing's own, added back: the warning about someone else's code would be wrong for it (as when installing).
+    if (!sure && source !== official && !(await confirm(`Add the marketplace “${m.name}”?`, `Its add-ons will be offered in the Add-ons tab. ${WARNING}`, 'Add it', 'Cancel'))) return cancelled;
     write({ ...read(), sources: [...s.sources, source] });
   }));
   ipcMain.handle('addons-market-remove', done((source) => { const s = read(); write({ ...s, sources: s.sources.filter((x) => x !== source) }); }));

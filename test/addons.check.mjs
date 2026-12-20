@@ -115,6 +115,21 @@ try {
     for (const name of ['fruit', 'constructor', 'flip']) await ask('addons-remove', name);
     for (const m of [A, B]) await ask('addons-market-remove', m);
     asked.length = 0;
+    // OpenSing's own marketplace (A stands in for it), removed: the list says which it is, so the tab can offer it
+    // back, and adding it back doesn't ask with the warning written for other people's (#196).
+    const mineHandlers = {}, mineData = mkdtempSync(path.join(os.tmpdir(), 'opensing-official-'));
+    try {
+      addons({ data: mineData, root, ipcMain: { handle: (name, fn) => { mineHandlers[name] = fn; } }, mine: (e) => e === 'app', runPython, note: () => {},
+        official: A, confirm: async (title) => { asked.push(title); return true; }, chooseFolder: async () => null });
+      const mineAsk = (name, ...args) => mineHandlers[name]('app', ...args);
+      await mineAsk('addons-market-remove', A);
+      assert.deepEqual([(await mineAsk('addons-list')).markets, (await mineAsk('addons-list')).official], [[], A], 'removed, and the list says which is OpenSing’s own');
+      assert.deepEqual(await mineAsk('addons-market-add', A), { ok: true });
+      assert.deepEqual([asked, (await mineAsk('addons-list')).markets.map((m) => m.source)], [[], [A]], 'added back without the warning');
+      assert.deepEqual(await mineAsk('addons-market-add', B), { ok: true });
+      assert.equal(asked.length, 1, 'someone else’s still asks');
+      asked.length = 0;
+    } finally { rmSync(mineData, { recursive: true, force: true }); }
   } finally { globalThis.fetch = realFetch; }
   // The "opensing" field: the same cases as the helper's (helper/addons.py --check).
   const versions = JSON.parse(readFileSync(path.join(root, 'test/opensing-versions.json'), 'utf8'));

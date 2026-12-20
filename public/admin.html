@@ -1939,7 +1939,7 @@ function showAddons() {
       : l.error ? `It didn’t start: ${l.error}` : status.text ?? '';
     const update = markets.find((m) => m.source === a.source)?.addons.find((x) => x.name === a.name && x.version && x.version !== a.version);
     const on = part('input', { type: 'checkbox', className: 'switch', checked: !a.off });
-    on.setAttribute('aria-label', `${a.title}: on`);
+    on.setAttribute('aria-label', a.title); // the checkbox itself says on or off (#208)
     on.onchange = () => addonTask(a.name, [on], on.checked ? 'Switching it on…' : 'Switching it off…', () => window.opensing.addons.turn(a.name, on.checked));
     const fresh = update && part('button', { type: 'button', textContent: `Update to ${update.version}` });
     if (fresh) fresh.onclick = () => addonTask(a.name, [fresh], 'Updating…', () => window.opensing.addons.install(a.source, a.name));
@@ -2005,6 +2005,13 @@ function showAddons() {
       ...(m.error ? [part('p', { className: 'note', textContent: m.error })] : []),
       ...sections,
       ...(!m.error && !offers.length ? [part('p', { className: 'note', textContent: m.addons.length ? 'Everything it offers is installed.' : 'This marketplace has no add-ons.' })] : [])));
+  }
+  // OpenSing's own marketplace, once removed: one press puts it back, without the warning for other people's (#196).
+  const official = addonList.official;
+  if (inApp && official && !markets.some((m) => m.source === official)) {
+    const back = part('button', { type: 'button', className: 'primary', textContent: 'Add it back' });
+    back.onclick = () => appTask('addonsNote', [back], 'Adding it back…', () => window.opensing.addons.addMarket(official)).finally(loadAddons);
+    groups.push(group('OpenSing’s own add-ons', 'marketplace', [back], part('p', { className: 'note', textContent: 'OpenSing’s own marketplace was removed. Add it back to see the add-ons OpenSing makes.' })));
   }
   $('addonList').replaceChildren(...groups);
 }
