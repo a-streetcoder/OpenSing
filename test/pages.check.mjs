@@ -1105,7 +1105,7 @@ try {
           markets: [{ source: 'someone/addons', name: 'Someone’s add-ons', addons: [{ name: 'hello', title: 'Hello', description: 'An example.', version: '1.1.0' },
             { name: 'other', title: 'Other', description: 'Another one.', version: '2.0.0', category: 'core' },
             { name: 'peel', title: 'Peel', description: 'An example banana.', version: '1.0.0', category: 'examples' },
-            { name: 'odd', title: 'Odd', description: 'A banana from nowhere.', version: '1.0.0', category: 'other' }] }] }) } };
+            { name: 'odd', title: 'Odd', description: 'A banana from nowhere.', version: '1.0.0', category: 'other' }] }], official: 'a-streetcoder/OpenSing' }) } };
   })()` });
   await inApp.cdp('Page.navigate', { url: `${BASE}/admin#key=${KEY}&join=127.0.0.1:8798` });
   // The page's own script has run (it writes the join address) and the party has said hello, so a click is heard.
@@ -1207,6 +1207,13 @@ try {
   await inApp.click(`[...document.querySelectorAll('#addonList summary')].find((s) => s.textContent.startsWith('Sleepy'))`);
   has(await words(`document.querySelector('#addonList details.addon[data-name=hello]')`), ['An example.', 'It adds: the effect Tremolo', 'Greeting', 'Save', 'On', 'Update to 1.1.0', 'Remove'], 'an open row: its settings and managing it');
   has(await words(`document.querySelector('#addonList details.addon[data-name=sleepy]')`), ['One that is switched off.', 'Forget it'], 'one that is off, from a folder');
+  // A switch's name is its add-on's, whatever its state: the checkbox says on or off (#208).
+  assert.deepEqual(await inApp.js(`['hello', 'sleepy'].map((n) => { const b = document.querySelector('#addonList details.addon[data-name=' + n + '] .manage input'); return [b.getAttribute('aria-label'), b.checked]; })`),
+    [['Hello', true], ['Sleepy', false]]);
+  // Without OpenSing's own marketplace, one press adds it back (#196).
+  has(await words(`document.querySelectorAll('#addonList .group')[2]`), ['OpenSing’s own add-ons', 'Add it back'], 'OpenSing’s own, removed');
+  await inApp.click(`[...document.querySelectorAll('#addonList button')].find((b) => b.textContent === 'Add it back')`);
+  await inApp.until(`window.opensing.calls.some((c) => c[0] === 'addMarket' && c[1] === 'a-streetcoder/OpenSing')`);
   await inApp.type('#addonList details.addon input[type=text]', 'Ciao');
   await inApp.click(`[...document.querySelectorAll('#addonList details.addon button')].find((b) => b.textContent === 'Save')`);
   await inApp.until(`document.getElementById('addonNote-hello').textContent === 'Saved.'`);
