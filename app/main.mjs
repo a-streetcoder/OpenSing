@@ -62,6 +62,9 @@ process.env.OPENSING_SESSION = randomUUID();
 
 // Sound here starts without waiting for a click.
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
+// Windows: a window covered by another while it goes from the splash to admin was never painted, and stayed blank
+// when uncovered until it was minimised and restored (#193). So Chromium doesn't stop painting covered windows.
+if (process.platform === 'win32') app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion');
 
 if (process.argv.includes('--make-shortcut') && process.platform === 'darwin') {
   // A Mac has no shortcuts: make a small OpenSing app on the desktop that starts this one, with Node and ffmpeg
