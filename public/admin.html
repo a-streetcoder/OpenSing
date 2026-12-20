@@ -1351,7 +1351,8 @@ const songRow = (s, more = true) => {
   if (more) li.classList.add('song');
   return li;
 };
-const saved = songList({ input: $('filter'), chips: $('chips'), list: $('songs'), failed: say, row: (s) => songRow(s), auth: () => ({ Authorization: `Bearer ${key}` }) });
+const saved = songList({ input: $('filter'), chips: $('chips'), list: $('songs'), failed: say, row: (s) => songRow(s), auth: () => ({ Authorization: `Bearer ${key}` }),
+  next: (text, first) => state?.external ? ` Search externally to make ${first ? 'the first' : 'a new'} one.` : '' }); // only while its button shows (#188)
 
 let duetLinesSongId = '', duetLinesEtag = '', duetLineInitial = [], duetLineWho = [], duetLinesReq = 0, duetLinesSaveSeq = 0, duetLinesSaving = false;
 async function openDuetLines(s) {
