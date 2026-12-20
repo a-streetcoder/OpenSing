@@ -323,9 +323,9 @@ function enter() {
   });
 }
 // The helper needs a moment to come back after the server does, and it restarts by itself after an add-on change:
-// it is only called off 5 s after connecting or after it goes away (#182).
+// it is only called off 20 s after connecting or after it goes away (#182).
 let upAt = 0;
-const helperGrace = () => { upAt = Date.now(); setTimeout(() => letIn && show(), 5100); };
+const helperGrace = () => { upAt = Date.now(); setTimeout(() => letIn && show(), 20100); };
 
 /* ---- adding a song ---- */
 function ask(song) {
@@ -568,7 +568,7 @@ function show() {
     ...queue.map((q) => entry(q, status(q))),
     ...pending.map((q) => entry(q, 'Waiting for the host to say yes')),
   ];
-  if (party && !state.helper && Date.now() - upAt >= 5000) items.unshift(el('li', 'The host’s helper is off. Saved songs still work, and new ones will wait.', 'note'));
+  if (party && !state.helper && Date.now() - upAt >= 20000) items.unshift(el('li', 'The host’s helper is off. Saved songs still work, and new ones will wait.', 'note'));
   if (!queue.length && !pending.length) items.push(el('li', 'The queue is empty.', 'note'));
   $('queue').replaceChildren(...items);
 }

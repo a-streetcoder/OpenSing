@@ -2829,11 +2829,11 @@ if (!remote) import('/extra.js').then((m) => m.default?.({ addTab })).catch(() =
 // away this page can't learn that the helper is off, so the time since the connection was lost decides, at every
 // redraw too. Not from each try to get it back, which come every second.
 // The helper needs a moment to come back after the server does, and it restarts by itself after an add-on change, so
-// for 5 s after connecting or after it goes away it isn't called off: no button, no "Helper off" and no add-on row
+// for 20 s (a restart takes about 13 s on a Mac) after connecting or after it goes away it isn't called off: no button, no "Helper off" and no add-on row
 // saying so during a restart that works by itself (#182).
 let downTimer, lostAt = null, upAt = 0;
-const helperOff = () => state?.helper === false && Date.now() - upAt >= 5000;
-const helperGrace = () => { upAt = Date.now(); setTimeout(() => state && show(), 5100); };
+const helperOff = () => state?.helper === false && Date.now() - upAt >= 20000;
+const helperGrace = () => { upAt = Date.now(); setTimeout(() => state && show(), 20100); };
 function showRestart() {
   $('restartApp').hidden = !window.opensing || (!helperOff() && !(lostAt && Date.now() - lostAt >= 8000));
 }
