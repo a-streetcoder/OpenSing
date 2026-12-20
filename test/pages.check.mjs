@@ -1092,10 +1092,13 @@ try {
       // Models: Standard's are here. A download says how far it is, then waits for the check's finishGet(true or false).
       models: { status: async () => window.modelsHere, onProgress: (f) => { window.modelsSay = f; },
         get: (mode) => new Promise((r) => { calls.push(['models', mode]); setTimeout(() => window.modelsSay({ mode, text: 'Downloading the lighter vocals model', done: 456e6, total: 913e6 }));
-          window.finishGet = (ok) => { if (ok) window.modelsHere = [...window.modelsHere, 'fast', 'ultra']; r(ok ? { ok: true } : { ok: false, error: 'Couldn’t download it.' }); }; }),
-        // After a switch (#133): only High quality's model is the old mode's alone. The first Free is refused, as while a song is made.
-        spare: async (old, now) => (old === 'standard' ? { bytes: 639333486, modes: ['standard'] } : { bytes: 913107844, modes: ['fast', 'ultra'] }),
-        free: async (old, now) => { calls.push(['free', old, now]); return calls.filter((c) => c[0] === 'free').length > 1 ? { ok: true, bytes: 639333486, modes: ['standard'] } : { ok: false, error: 'A song is being made. Try again when it’s done.' }; } },
+          window.finishGet = (ok) => { if (ok) window.modelsHere = [...window.modelsHere, ...(mode === 'standard' ? ['standard'] : ['fast', 'ultra'])]; r(ok ? { ok: true } : { ok: false, error: 'Couldn’t download it.' }); }; }),
+        // What a mode other than the chosen one frees (#133): High quality's model, or the one Standard and Fast share, while
+        // it's here. The first Free is refused, as while a song is made.
+        spare: async (old, now) => ((old === 'standard') === (now === 'standard') || !window.modelsHere.includes(old) ? { bytes: 0, modes: [] }
+          : old === 'standard' ? { bytes: 639333486, modes: ['standard'] } : { bytes: 913107844, modes: ['fast', 'ultra'] }),
+        free: async (old, now) => { calls.push(['free', old, now]); if (calls.filter((c) => c[0] === 'free').length < 2) return { ok: false, error: 'A song is being made. Try again when it’s done.' };
+          window.modelsHere = window.modelsHere.filter((m) => m !== old); return { ok: true, bytes: 639333486, modes: ['standard'] }; } },
       whatsNew: async () => ({ version: '0.3.1', notes: [{ version: '0.3.1', lines: ['One thing.'] }, { version: '0.3.0', lines: ['Two.', 'Three.'] }] }),
       addons: { run: did('run'), install: did('install'), remove: did('remove'), turn: did('turn'), folder: did('folder'), addMarket: did('addMarket'), removeMarket: did('removeMarket'),
         list: async () => ({
@@ -1157,6 +1160,12 @@ try {
   await inApp.click(`document.getElementById('freeOld')`);
   await inApp.until(`document.getElementById('modeText').textContent === 'A song is being made. Try again when it’s done.'`);
   assert.ok(!(await inApp.js(`document.getElementById('freeRow').hidden`)), 'refused: still asked');
+  // Another mode chosen: the offer is the other mode's, and the refusal goes (#184).
+  await inApp.click(`document.querySelector('#modes [data-mode=standard]')`);
+  await inApp.until(`document.getElementById('freeOld').textContent === 'Free 0.9 GB from Standard and Fast?'`);
+  assert.equal(await inApp.text('modeText'), '', 'the refusal was about the offer before');
+  await inApp.click(`document.querySelector('#modes [data-mode=fast]')`);
+  await inApp.until(`document.getElementById('freeOld').textContent === 'Free 0.6 GB from High quality?'`);
   await inApp.click(`document.getElementById('freeOld')`);
   await inApp.until(`document.getElementById('freeRow').hidden && document.getElementById('modeText').textContent.startsWith('Freed 0.6 GB.')`);
   assert.deepEqual(await inApp.js(`window.opensing.calls.filter((c) => c[0] === 'free').at(-1)`), ['free', 'standard', 'fast']);
@@ -1173,9 +1182,11 @@ try {
   await inApp.click(`[...document.querySelectorAll('#remakeMenu button')].find((b) => b.textContent === 'Fast')`);
   await inApp.until(`document.getElementById('status').textContent.includes('will be made again (Fast)')`);
   assert.ok(!(await inApp.js(`document.getElementById('remakeMenu').matches(':popover-open')`)), 'the menu closes');
-  // The notice's Switch to Standard: back on High quality first, then Standard (its model is here by now, so no download).
+  // The notice's Switch to Standard: back on High quality first (freed, so downloaded again), then Standard (here, no download).
   await inApp.click(`document.getElementById('gear')`);
   await inApp.click(`document.querySelector('#modes [data-mode=standard]')`);
+  await inApp.until(`!document.getElementById('modeGet').hidden`);
+  await inApp.js(`window.finishGet(true); 1`);
   await inApp.until(`document.querySelector('#modes [data-mode=standard]').getAttribute('aria-pressed') === 'true'`);
   await inApp.until(`!document.getElementById('freeRow').hidden`);
   assert.equal(await inApp.text('freeOld'), 'Free 0.9 GB from Standard and Fast?', 'one model for both');
@@ -1190,6 +1201,11 @@ try {
   await inApp.until(`document.getElementById('code').textContent && document.querySelector('#modes [data-mode=standard]')?.getAttribute('aria-pressed') === 'true'`);
   await sleep(1000);
   assert.ok(await inApp.js(`document.getElementById('fastToast').hidden`), 'not shown again');
+  // Settings shows what can be freed without a switch, here a model a song made again brought back (#184).
+  await inApp.js(`window.modelsHere.push('fast', 'ultra'); 1`);
+  await inApp.click(`document.getElementById('gear')`);
+  await inApp.until(`!document.getElementById('freeRow').hidden && document.getElementById('freeOld').textContent === 'Free 0.9 GB from Standard and Fast?'`);
+  await inApp.click(`document.getElementById('settingsDone')`);
   await inApp.click(`document.getElementById('tab-addons')`);
   await inApp.until(`document.querySelectorAll('#addonList details.addon').length === 3`);
   const words = (find) => inApp.js(`${find}.innerText`).then((t) => t.split(/\s+/).join(' '));
