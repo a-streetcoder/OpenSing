@@ -901,6 +901,7 @@ function settings(open) {
   document.querySelector('[role=tablist]').hidden = open;
   if (open) for (const t of TABS) $(`${t}Panel`).hidden = true;
   else tab(lastTab());
+  if (open) { spareFor = null; showModes(); } // what can be freed is asked again: a song made again may have brought a model back
 }
 $('tab-addons').addEventListener('click', () => loadAddons());
 $('gear').onclick = () => settings($('settingsPanel').hidden);
@@ -1218,12 +1219,21 @@ async function getMode(mode) {
   showModes();
   return !!r?.ok;
 }
-// After a switch (#133): asked once, on this page, whether to delete the models only the old mode uses, with their size.
-let spare = null, freeing = false; // { old, now, bytes, modes: the modes losing their model }; Free running
+// Settings offers to delete the models only a mode other than the chosen one uses, with their size (#133), whenever
+// they're on this computer (#184): asked again when the mode changes, Settings opens, or a Free is done.
+let spare = null, spareFor = null, freeing = false, freeSaid = null; // { old, now, bytes, modes: the modes losing their model }; the mode it was asked for; Free running; Free's last refusal
 const names = (modes) => modes.map((m) => MODES[m][0]).join(' and '); // Standard and Fast share theirs
-async function offerFree(old, now) {
-  const r = old && old !== now ? await window.opensing?.models?.spare?.(old, now) : null;
-  spare = r?.bytes > 0 && r.modes?.length ? { old, now, ...r } : null; // shown once the party has the new mode (showModes)
+async function offerFree(now) {
+  spareFor = now;
+  let found = null;
+  // ponytail: the first mode with something to free; another is offered once that's freed (two groups of modes today)
+  for (const old of Object.keys(MODES)) {
+    const r = old !== now ? await window.opensing.models.spare?.(old, now) : null;
+    if (r?.bytes > 0 && r.modes?.length) { found = { old, now, ...r }; break; }
+  }
+  if (spareFor !== now) return; // the mode changed meanwhile: its own ask answers
+  spare = found;
+  if (freeSaid && $('modeText').textContent === freeSaid) $('modeText').textContent = ''; // was about the offer before
   showModes();
 }
 $('freeOld').onclick = async () => {
@@ -1233,8 +1243,9 @@ $('freeOld').onclick = async () => {
   const r = await window.opensing.models.free(old, now);
   modesHere = (await window.opensing.models.status()) ?? modesHere;
   freeing = false;
-  if (r?.ok) spare = null;
-  $('modeText').textContent = r?.ok ? `Freed ${(r.bytes / 1e9).toFixed(1)} GB. Choosing ${names(modes)} again downloads its model.` : r?.error ?? 'The models couldn’t be removed.';
+  freeSaid = r?.ok ? null : r?.error ?? 'The models couldn’t be removed.';
+  $('modeText').textContent = freeSaid ?? `Freed ${(r.bytes / 1e9).toFixed(1)} GB. Choosing ${names(modes)} again downloads its model.`;
+  if (r?.ok) { spare = null; spareFor = null; } // asked again (showModes): another mode may have models to free
   showModes();
 };
 function showModes() {
@@ -1245,6 +1256,7 @@ function showModes() {
     b.querySelector('small').textContent = modesHere && !modesHere.includes(b.dataset.mode) ? `${what}. Downloads ${size} MB first` : what;
   }
   $('modeGet').hidden = !getting;
+  if (window.opensing?.models && state && state.set.mode !== spareFor && !freeing) offerFree(state.set.mode);
   $('freeRow').hidden = !(spare && state?.set.mode === spare.now); // gone once the mode changes again
   $('freeOld').disabled = freeing;
   if (spare) $('freeOld').textContent = `Free ${(spare.bytes / 1e9).toFixed(1)} GB from ${names(spare.modes)}?`;
@@ -1271,7 +1283,7 @@ $('fastYes').onclick = async () => {
   showAddons();
   if (!modesHere?.includes('fast')) say('Downloading the Standard model. Settings shows how far it’s got.', true);
   if (!(await getMode('fast'))) return say(`Songs are still made with High quality. ${$('modeText').textContent}`, true);
-  if (send({ type: 'set', mode: 'fast' })) { say('New songs are made with Standard now.'); offerFree('standard', 'fast'); }
+  if (send({ type: 'set', mode: 'fast' })) say('New songs are made with Standard now.');
 };
 // duet: Make as duet or single singer, which keep the way the song was made (mode: its own, or none for the default).
 async function remake(s, mode, duet) {
@@ -2393,7 +2405,7 @@ $('maker').append(...Object.entries(MAKERS).map(([where, text]) => {
   return b;
 }));
 $('modes').append(...Object.entries(MODES).map(([mode, [name]]) => {
-  const b = button('', async () => { const old = state?.set.mode; if (await getMode(mode) && send({ type: 'set', mode })) offerFree(old, mode); });
+  const b = button('', async () => { if (await getMode(mode)) send({ type: 'set', mode }); }); // what it can free: showModes
   b.dataset.mode = mode;
   b.append(el('b', mode === 'ultra' ? `${name} (beta)` : name), el('small'));
   return b;
