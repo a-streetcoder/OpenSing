@@ -1741,6 +1741,11 @@ export class Party extends DurableObject {
       if (job?.duet === true && savedStats.credited_duet && savedStats.duet !== true) {
         for (const w of this.byRole('admin')) this.send(w, { type: 'note', text: `${title}: couldn't tell the two singers apart, so it stays a single-singer song.` });
       }
+      // Made without words because none were found (stats.lines counts the words found but not placed). A Make again
+      // looks them up under the names saved, so the fix is the file's tags and adding it again.
+      if (job && m.lyrics === 'none' && !m.stats?.lines) {
+        for (const w of this.byRole('admin')) this.send(w, { type: 'note', text: `${title}: its words weren’t found, so it has no lyrics. Fix its artist or title in the file, then delete the song and add it again.` });
+      }
       delete this.s.jobs[m.id];
       this.s.wishes = this.s.wishes.filter((w) => w.song !== m.id);
       this.resume();
