@@ -95,6 +95,7 @@ loaded = {}
 loading = threading.RLock()  # held while the add-ons load, so an event sent then waits and reaches them all
 busy, held = 0, []  # how deep the loading thread is in load(), and the events add-ons sent from it meanwhile
 where = (None, None)  # opensing.server and opensing.auth, once ready(): each add-on loaded after has them at once
+SUPERVISED = False  # the helper sets this: each code add-on runs in a program of its own (supervisor.py, #164)
 outbox = None  # the helper sets this: a function that sends the party a message, for opensing.label
 between = None  # the id of the break between songs that is on, as the party last said (break_started, break_ended): for
                 # break_music, which names it so the party can tell music that comes after that break has ended
@@ -904,6 +905,11 @@ class Addon:
         return timed
 
 
+# What an add-on's own program may call on its opensing object (supervisor.py): Addon's public methods.
+__import__("supervisor").Problem = Problem
+__import__("supervisor").METHODS.update(n for n, v in vars(Addon).items() if not n.startswith("_") and callable(v) and n != "Problem")
+
+
 def folders():
     """Each add-on's folder: those installed, then those loaded from where they are being built. Not the ones off."""
     try:
@@ -937,7 +943,12 @@ def load_folder(folder, off=(), only=None):
             return pack(addon, about)
         if not (folder / "addon.py").is_file():
             raise Problem('It needs an addon.py, or "pack": true in addon.json')
-        spec = importlib.util.spec_from_file_location(f"opensing_addon_{name.replace('-', '_')}", folder / "addon.py")
+        module_name = f"opensing_addon_{name.replace('-', '_')}"
+        if SUPERVISED:  # in a program of its own (#164): its setup runs there, and registers here
+            import supervisor
+            supervisor.Program(addon, folder, module_name).start()
+            return addon
+        spec = importlib.util.spec_from_file_location(module_name, folder / "addon.py")
         module = importlib.util.module_from_spec(spec)
         sys.path.append(str(folder))  # so the add-on can keep code in files of its own next to addon.py
         sys.modules[spec.name] = module
@@ -945,16 +956,21 @@ def load_folder(folder, off=(), only=None):
         module.setup(addon)
     except Exception as e:
         addon.error = str(e)[:200] or type(e).__name__
-        addon._source = addon._store = addon._card = None
-        addon._handlers, addon._formats, addon._lyrics, addon._finish, addon._effects, addon._presets = {}, [], [], [], [], {}
-        addon._steps = {}
-        addon._makers, addon._cards, addon._looks, addon._guest, addon._request, addon._colours, addon._queue = [], [], [], None, [], [], None
-        addon._styles, addon._lists = [], []
-        addon._host_button, addon._host_card, addon._now, addon._song_button, addon._gate = None, None, None, None, None
-        addon._switch, addon._now_on, addon._song_effect = None, None, None
-        addon._drivers, addon._listeners, addon._outputs = [], [], []
+        forget(addon)
         logging.warning("The %s add-on didn't load: %s", name, e)
     return addon
+
+
+def forget(addon):
+    """Drops what an add-on registered: its setup failed, or its program stopped and is started again (#164)."""
+    addon._source = addon._store = addon._card = None
+    addon._handlers, addon._formats, addon._lyrics, addon._finish, addon._effects, addon._presets = {}, [], [], [], [], {}
+    addon._steps = {}
+    addon._makers, addon._cards, addon._looks, addon._guest, addon._request, addon._colours, addon._queue = [], [], [], None, [], [], None
+    addon._styles, addon._lists = [], []
+    addon._host_button, addon._host_card, addon._now, addon._song_button, addon._gate = None, None, None, None, None
+    addon._switch, addon._now_on, addon._song_effect = None, None, None
+    addon._drivers, addon._listeners, addon._outputs = [], [], []
 
 
 def needs_newer(about):
@@ -1054,6 +1070,8 @@ def reload():
     with loading_all():
         for a in loaded.values():
             a.closed = True
+            if getattr(a, "_program", None):  # its own program (#164) stops with it
+                a._program.stop()
         for name, module in list(sys.modules.items()):  # the add-ons' own code, so it is read again
             file = getattr(module, "__file__", None)
             if name.startswith("opensing_addon_") or (file and any(Path(file).parent == folder for folder in found)):
@@ -3905,6 +3923,9 @@ def check():
             (tmp / "addons" / "idle" / "addon.py").write_text("def setup(o):\n    o.effect('idle', 'Idle', lambda rate: lambda x, amount: x)\n")
             lines, ok = try_out(tmp / "addons" / "idle", "effect")
             assert not ok and "so it does nothing" in "\n".join(lines), lines
+        # Each code add-on in its own program (#164): its parts work as here; a crash or a hang restarts it, and a
+        # third switches it off; the broker keeps the host key.
+        __import__("supervisor").check(tmp)
     print("addons.py: ok")
 
 

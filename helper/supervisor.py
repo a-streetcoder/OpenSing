@@ -1,0 +1,624 @@
+"""Each code add-on in its own program (#164), with the add-on API unchanged.
+
+The helper keeps, for each add-on, the same Addon object as before (addons.py): its parts are registered on it and the
+helper calls them as always. What differs is who registers them: the add-on's addon.py runs in a program of its own
+(addon_host.py), and every opensing call it makes comes here and is made on that object; a function it hands over
+(a source's search, an event handler) is kept there and called across. So a crash, a hang or a stray import in an
+add-on can't take the helper down: its program is started again, or switched off with the reason on its card.
+
+The conversation is JSON lines on the program's stdin and stdout, either side asking the other; each question has an
+id and is answered on a thread, so a part that calls back (a progress line) works. Only plain data crosses: text,
+numbers, lists, dicts, paths, bytes, and functions or generators as handles. Nothing is unpickled.
+
+The host key stays here. An add-on's opensing.server and opensing.auth lead to a broker in the helper that answers the
+two requests add-ons may make (docs/addons.md, OpenSing on this computer) and nothing else.
+"""
+import base64
+import itertools
+import json
+import os
+import queue
+import sys
+import threading
+import time
+import types
+from pathlib import Path
+
+# Only what an add-on's program needs is imported here; the helper's side imports the rest where it uses it, so each
+# add-on's program stays small (#164: about 20 MB each).
+
+HERE = Path(__file__).resolve().parent
+SETUP_SECONDS = 60  # an add-on's setup that takes longer is stopped, with that on its card
+PING_EVERY, PING_WAIT = 5, 15  # a program that doesn't answer for PING_WAIT seconds is stopped and started again
+RESTARTS, WINDOW = 3, 600  # this many stops within WINDOW seconds switch the add-on off until OpenSing starts again
+
+
+def warn(*args):
+    import logging
+    logging.warning(*args)
+
+
+class Problem(Exception):
+    """opensing.Problem in an add-on's program: a text to show as it is. The helper sets this to addons.Problem."""
+
+
+class Gone(Exception):
+    """The other program stopped, or the function asked for isn't there any more."""
+
+
+class Failed(Exception):
+    """What a call raised on the other side, with its kind's name (Problem keeps being a Problem)."""
+
+    def __init__(self, kind, text):
+        super().__init__(text)
+        self.kind = kind
+
+
+class Link:
+    """One end of the conversation. serve(do, data) answers the other side's questions."""
+
+    def __init__(self, reader, writer, serve, name=""):
+        self.reader, self.writer, self.serve, self.name = reader, writer, serve, name
+        self.ids = itertools.count(1)
+        self.waiting = {}  # question id -> [threading.Event, answer]
+        self.mine = {}  # handle -> a function or generator of this side's, handed to the other
+        self.handle_of = {}  # id(function) -> its handle, so one function handed over twice is one handle
+        self.write_lock = threading.Lock()
+        self.inbox = None  # a queue while the asking thread answers questions itself (setup: see Program.start)
+        self.closed = False
+        threading.Thread(target=self._read, daemon=True, name=f"addon-{name}-read").start()
+
+    # What crosses: plain data, and handles for functions and generators.
+    def encode(self, value, scope=None):
+        if value is None or isinstance(value, (bool, int, float, str)):
+            return value
+        if isinstance(value, Path):
+            return {"$p": str(value)}
+        if isinstance(value, (bytes, bytearray)):
+            return {"$b": base64.b64encode(bytes(value)).decode()}
+        if isinstance(value, (list, set, frozenset)):
+            return [self.encode(v, scope) for v in value]
+        if isinstance(value, tuple):
+            return {"$t": [self.encode(v, scope) for v in value]}
+        if isinstance(value, dict):
+            if all(isinstance(k, str) and not k.startswith("$") for k in value):
+                return {k: self.encode(v, scope) for k, v in value.items()}
+            return {"$d": [[self.encode(k, scope), self.encode(v, scope)] for k, v in value.items()]}
+        if isinstance(value, types.GeneratorType):
+            return {"$g": self._keep(value, scope, reuse=False)}
+        if callable(value):
+            return {"$f": self._keep(value, scope), "s": signature_of(value)}
+        if hasattr(value, "tolist"):  # a numpy array or number
+            return self.encode(value.tolist(), scope)
+        raise TypeError(f"{type(value).__name__} can't be passed between OpenSing and an add-on")
+
+    def decode(self, value):
+        if isinstance(value, list):
+            return [self.decode(v) for v in value]
+        if not isinstance(value, dict):
+            return value
+        if "$f" in value and set(value) <= {"$f", "s"}:
+            return self._remote(value["$f"], value.get("s"))
+        if len(value) == 1:
+            (k, v), = value.items()
+            if k == "$p":
+                return Path(v)
+            if k == "$b":
+                return base64.b64decode(v)
+            if k == "$t":
+                return tuple(self.decode(x) for x in v)
+            if k == "$d":
+                return {self.decode(a): self.decode(b) for a, b in v}
+            if k == "$f":
+                return self._remote(v)
+            if k == "$g":
+                return self._remote_items(v)
+        return {k: self.decode(v) for k, v in value.items()}
+
+    def _keep(self, thing, scope, reuse=True):
+        if reuse and id(thing) in self.handle_of and self.mine.get(self.handle_of[id(thing)]) is thing:
+            return self.handle_of[id(thing)]
+        handle = f"h{next(self.ids)}"
+        self.mine[handle] = thing
+        if reuse:
+            self.handle_of[id(thing)] = handle
+        if scope is not None:
+            scope.append(handle)
+        return handle
+
+    def drop(self, handles):
+        for h in handles:
+            thing = self.mine.pop(h, None)
+            if thing is not None and self.handle_of.get(id(thing)) == h:
+                del self.handle_of[id(thing)]
+
+    def _remote(self, handle, sig=None):
+        def remote(*args, **kwargs):
+            return self.ask("invoke", {"h": handle, "args": args, "kw": kwargs})
+        remote.__name__ = remote.__qualname__ = f"addon_{self.name}_{handle}"
+        if sig is not None:  # the helper reads some parts' parameters (a card action that takes progress or not)
+            import inspect
+            remote.__signature__ = inspect.Signature([inspect.Parameter(n, k, **({"default": None} if d else {}))
+                                                      for n, k, d in sig])
+        return remote
+
+    def _remote_items(self, handle):
+        try:
+            while True:
+                got = self.ask("next", {"h": handle})
+                if isinstance(got, dict) and got.get("$stop"):
+                    return got.get("value")
+                yield got
+        finally:
+            if not self.closed:
+                try:
+                    self.ask("close", {"h": handle}, wait=False)
+                except Gone:
+                    pass
+
+    # Asking and answering.
+    def ask(self, do, data, wait=True, timeout=None, keep=False):
+        """keep: the functions in data stay callable after the answer (an add-on's registrations); else they are
+        let go then (a progress function handed to one call)."""
+        if self.closed:
+            raise Gone(f"The {self.name} add-on's program has stopped")
+        qid = next(self.ids)
+        scope = None if keep else []
+        message = {"id": qid, "do": do, "data": self.encode(data, scope)}
+        slot = [threading.Event(), None]
+        if wait:
+            self.waiting[qid] = slot
+        self._send(message)
+        if not wait:
+            return None
+        try:
+            began = time.monotonic()
+            while not slot[0].is_set():
+                if self.inbox is not None:  # this thread answers the other side's questions meanwhile (setup)
+                    try:
+                        self._answer(self.inbox.get(timeout=0.05))
+                    except queue.Empty:
+                        pass
+                else:
+                    slot[0].wait(0.5)
+                if self.closed and not slot[0].is_set():
+                    raise Gone(f"The {self.name} add-on's program has stopped")
+                if timeout and time.monotonic() - began > timeout:
+                    raise TimeoutError(do)
+        finally:
+            self.waiting.pop(qid, None)
+            self.drop(scope or ())
+        answer = slot[1]
+        if "err" in answer:
+            raise failure(answer["err"].get("kind", "Exception"), answer["err"].get("text", ""))
+        return self.decode(answer.get("ok"))
+
+    def _send(self, message):
+        line = (json.dumps(message, ensure_ascii=False, allow_nan=True) + "\n").encode("utf-8")
+        with self.write_lock:
+            try:
+                self.writer.write(line)
+                self.writer.flush()
+            except (OSError, ValueError) as e:
+                self.close()
+                raise Gone(f"The {self.name} add-on's program has stopped") from e
+
+    def _read(self):
+        try:
+            for line in self.reader:
+                try:
+                    message = json.loads(line)
+                except ValueError:
+                    continue
+                if "re" in message:
+                    slot = self.waiting.get(message["re"])
+                    if slot:
+                        slot[1] = message
+                        slot[0].set()
+                elif self.inbox is not None:
+                    self.inbox.put(message)
+                elif message.get("do") == "ping":
+                    self._reply(message["id"], "pong")
+                else:
+                    threading.Thread(target=self._answer, args=(message,), daemon=True).start()
+        except (OSError, ValueError):
+            pass
+        self.close()
+
+    def _answer(self, message):
+        qid, do = message.get("id"), message.get("do")
+        try:
+            data = self.decode(message.get("data"))
+            if do == "invoke":
+                thing = self.mine.get(data["h"])
+                if thing is None:
+                    raise Gone("That function isn't there any more")
+                out = thing(*data.get("args", ()), **data.get("kw", {}))
+                if hasattr(out, "__await__"):
+                    import asyncio
+                    out = asyncio.run(_awaited(out))
+            elif do == "next":
+                items = self.mine.get(data["h"])
+                if items is None:
+                    raise Gone("Those items aren't there any more")
+                try:
+                    out = next(items)
+                except StopIteration as stop:
+                    self.drop([data["h"]])
+                    out = {"$stop": True, "value": stop.value}
+            elif do == "close":
+                items = self.mine.get(data["h"])
+                self.drop([data["h"]])
+                if items is not None:
+                    items.close()
+                out = None
+            elif do == "ping":
+                out = "pong"
+            else:
+                out = self.serve(do, data)
+            self._reply(qid, out)
+        except Exception as e:
+            kind = getattr(e, "kind", None) or type(e).__name__
+            self._send({"re": qid, "err": {"kind": kind, "text": str(e)[:2000]}})
+
+    def _reply(self, qid, out):
+        try:
+            encoded = self.encode(out)
+        except TypeError as e:
+            self._send({"re": qid, "err": {"kind": "TypeError", "text": str(e)}})
+            return
+        self._send({"re": qid, "ok": encoded})
+
+    def close(self):
+        if self.closed:
+            return
+        self.closed = True
+        for slot in list(self.waiting.values()):
+            slot[0].set()
+            if slot[1] is None:
+                slot[1] = {"err": {"kind": "Gone", "text": f"The {self.name} add-on's program has stopped"}}
+
+
+def signature_of(function):
+    """[[name, kind, has a default]] for each parameter, or None when it can't be told."""
+    import inspect
+    try:
+        return [[p.name, int(p.kind), p.default is not p.empty] for p in inspect.signature(function).parameters.values()]
+    except (TypeError, ValueError):
+        return None
+
+
+_kinds = {}
+
+
+def failure(kind, text):
+    """What a call raised on the other side, as an exception of the same name: a Problem stays addons.Problem, so it
+    is shown as the add-on wrote it; another, say KeyError, is a Failed called KeyError, for the logs and the cards."""
+    if kind in ("Problem", "SongError"):  # addons.Problem is make.SongError
+        return Problem(text)
+    if kind == "Gone":
+        return Gone(text)
+    if kind not in _kinds:
+        _kinds[kind] = type(kind if kind.isidentifier() else "Failed", (Failed,), {})
+    return _kinds[kind](kind, text)
+
+
+async def _awaited(out):
+    return await out
+
+
+# The helper's side.
+class Program:
+    """The program one add-on runs in, and what it may ask of the helper."""
+
+    def __init__(self, addon, folder, module):
+        import addons
+        self.addons = addons
+        self.addon, self.folder, self.module = addon, Path(folder).resolve(), module  # its program runs elsewhere
+        self.stops = []  # when it stopped, for RESTARTS within WINDOW
+        self.stopping = False
+        self.proc = self.link = None
+        self.token = __import__("secrets").token_urlsafe(24)  # its key for the broker
+        self.started_ms = self.memory_mb = None
+        self.reason = None  # why it was stopped, when the watcher did it
+        addon._program = self
+
+    def start(self):
+        """Starts the program and runs the add-on's setup in it. Raises what setup raised, for its card."""
+        import subprocess
+        began = time.perf_counter()
+        env = {**os.environ, "PYTHONIOENCODING": "utf-8", "PYTHONUNBUFFERED": "1"}
+        env.pop("HOST_KEY", None)  # the host key isn't the add-on's to have (helper.py reads it from here too)
+        self.proc = subprocess.Popen([sys.executable, "-u", str(HERE / "addon_host.py")], cwd=str(HERE),
+                                     stdin=subprocess.PIPE, stdout=subprocess.PIPE, env=env,
+                                     creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        self.link = Link(self.proc.stdout, self.proc.stdin, self.serve, self.addon.name)
+        self.link.inbox = queue.Queue()  # setup's calls are answered on this thread, which holds the add-ons' lock
+        try:
+            said = self.link.ask("setup", {"folder": self.folder, "module": self.module, "attrs": self.attrs()},
+                                 timeout=SETUP_SECONDS)
+        except TimeoutError:
+            self.kill()
+            raise self.addons.Problem(f"Its setup took over {SETUP_SECONDS} s, so it was stopped")
+        except Gone:
+            self.kill()
+            raise RuntimeError("Its program stopped while it was being set up")
+        except Exception:  # what setup raised, for its card
+            self.kill()
+            raise
+        finally:
+            if self.link:
+                self.link.inbox = None
+        self.started_ms = round((time.perf_counter() - began) * 1000)
+        self.memory_mb = said.get("memory_mb") if isinstance(said, dict) else None
+        threading.Thread(target=self._watch, args=(self.proc, self.link), daemon=True, name=f"addon-{self.addon.name}-watch").start()
+        return self
+
+    def attrs(self):
+        a = self.addon
+        return {"name": a.name, "title": a.title, "version": a.version, "folder": a.folder, "built": a.built,
+                "audio_types": list(a.audio_types)}
+
+    def serve(self, do, data):
+        a = self.addon
+        if do == "attr":
+            name = data
+            if name in ("server", "auth"):
+                if a.server is None:
+                    return None
+                address = broker.address()
+                return address if name == "server" else {"Authorization": f"Bearer {self.token}"}
+            if name in ("error", "closed"):
+                return getattr(a, name)
+            raise AttributeError(name)
+        if do == "call":
+            path, args, kw = data["path"], data.get("args", ()), data.get("kw", {})
+            head, _, tail = path.partition(".")
+            if head.startswith("_") or (head not in METHODS and head not in ALLOWED):
+                raise AttributeError(f"opensing has no {head}")
+            target = getattr(a, head)
+            if tail:
+                if tail not in ALLOWED.get(head, ()):
+                    raise AttributeError(f"opensing.{head} has no {tail}")
+                target = getattr(target, tail)
+            return target(*args, **kw)
+        raise ValueError(f"Unknown request {do}")
+
+    def _watch(self, proc, link):
+        """Stops it when it stops answering; starts it again when it stops, or switches it off."""
+        def pings():
+            while proc.poll() is None and not link.closed:
+                time.sleep(PING_EVERY)
+                try:
+                    link.ask("ping", None, timeout=PING_WAIT)
+                except TimeoutError:
+                    warn("The %s add-on's program stopped answering, so it is stopped", self.addon.title)
+                    self.reason = "stopped answering"
+                    self.kill()
+                    return
+                except (Gone, Failed):
+                    return
+        self.reason = None
+        threading.Thread(target=pings, daemon=True, name=f"addon-{self.addon.name}-ping").start()
+        proc.wait()
+        link.close()
+        if self.stopping or self.addon.closed:
+            return
+        reason = self.reason or f"stopped (exit code {proc.returncode})"
+        now = time.monotonic()
+        self.stops = [t for t in self.stops if now - t < WINDOW] + [now]
+        self.addons.forget(self.addon)
+        if len(self.stops) >= RESTARTS:
+            self.addon.error = (f"Its program {reason} {RESTARTS} times in {WINDOW // 60} minutes, so it was switched off. "
+                                "It starts again when OpenSing does, or when its files change.")[:200]
+            warn("The %s add-on: %s", self.addon.title, self.addon.error)
+            return
+        warn("The %s add-on's program %s; starting it again", self.addon.title, reason)
+        time.sleep(min(5, len(self.stops)))
+        try:
+            with self.addons.loading:
+                self.addon.error = ""
+                self.start()
+            if self.addon.server is not None:  # it was told OpenSing is ready: the new program is told too
+                self.addons.tell(self.addon, "ready", ())
+        except Exception as e:
+            self.addons.forget(self.addon)
+            self.addon.error = str(e)[:200] or type(e).__name__
+            warn("The %s add-on didn't start again: %s", self.addon.title, e)
+
+    def kill(self):
+        if self.proc and self.proc.poll() is None:
+            self.proc.kill()
+
+    def stop(self):
+        """For a reload or a switch-off: no restart."""
+        self.stopping = True
+        broker.tokens.pop(self.token, None)
+        self.kill()
+
+
+# What an add-on's program may call on its opensing object: every public method of addons.Addon, and these of its
+# settings and secrets. Filled in by addons.py once Addon is defined.
+METHODS = set()
+ALLOWED = {"settings": ("get", "set", "all"), "secrets": ("get", "set", "delete")}
+
+
+class Broker:
+    """opensing.server for add-ons' programs: GET /api/songs and GET /api/files/<id>/<name>, with the helper's key,
+    for a program's own key. Anything else is refused."""
+
+    def __init__(self):
+        self.tokens = {}
+        self.server = None
+        self.lock = threading.Lock()
+
+    def address(self):
+        with self.lock:
+            if self.server is None:
+                import http.server
+                self.server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), broker_handler(http.server))
+                self.server.daemon_threads = True
+                threading.Thread(target=self.server.serve_forever, daemon=True, name="addon-broker").start()
+            return f"http://127.0.0.1:{self.server.server_address[1]}"
+
+
+broker = Broker()
+
+
+def broker_handler(http_server):
+    """The broker's request handler (http.server is imported only in the helper)."""
+    class BrokerHandler(http_server.BaseHTTPRequestHandler):
+        def log_message(self, *args):
+            pass
+
+        def _refuse(self, code, text):
+            body = json.dumps({"error": text}).encode()
+            self.send_response(code)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def do_GET(self):
+            import addons
+            import requests
+            token = self.headers.get("Authorization", "").removeprefix("Bearer ")
+            if not token or not any(p.token == token for p in programs()):
+                return self._refuse(401, "Not an add-on's key")
+            path = self.path.split("?", 1)[0]
+            parts = path.strip("/").split("/")
+            if not (path == "/api/songs" or (len(parts) == 4 and parts[:2] == ["api", "files"] and ".." not in parts)):
+                return self._refuse(403, "Add-ons can read the songs and their files, nothing else")
+            server, auth = addons.where
+            if server is None:
+                return self._refuse(503, "OpenSing isn't ready yet")
+            try:
+                with requests.get(server.rstrip("/") + self.path, headers=auth, stream=True, timeout=120) as r:
+                    self.send_response(r.status_code)
+                    for k in ("Content-Type", "Content-Length", "ETag", "Last-Modified"):
+                        if k in r.headers:
+                            self.send_header(k, r.headers[k])
+                    self.end_headers()
+                    for chunk in r.iter_content(1 << 16):
+                        self.wfile.write(chunk)
+            except requests.RequestException as e:
+                self._refuse(502, f"OpenSing didn't answer: {type(e).__name__}")
+            except OSError:
+                pass  # the add-on stopped reading
+
+    return BrokerHandler
+
+def programs():
+    import addons
+    return [p for a in list(addons.loaded.values()) if (p := getattr(a, "_program", None)) and not p.stopping]
+
+
+def check(tmp):
+    """For addons.py --check: an add-on in its own program works as it would in the helper; one that crashes or stops
+    answering is started again, and after RESTARTS stops it is switched off with the reason on its card; the broker
+    answers only an add-on's own key, and only the two reads."""
+    global PING_EVERY, PING_WAIT
+    import addons
+    import http.server
+    import requests
+    folder = Path(tmp) / "supervised" / "sup"
+    folder.mkdir(parents=True)
+    (folder / "addon.json").write_text('{"name": "sup", "api": 1}')
+    (folder / "addon.py").write_text(
+        "import ctypes, os, sys\n"
+        "print('a print goes to the log, not into the conversation')\n"
+        "def setup(o):\n"
+        "    def say(values, progress):\n"
+        "        progress('half', 50)\n"
+        "        if values.get('how') == 'refuse':\n"
+        "            raise o.Problem('Not today')\n"
+        "        if values.get('how') == 'crash':\n"
+        "            os._exit(3)\n"
+        "        if values.get('how') == 'hang':  # holds the lock every Python thread needs: its program stops answering\n"
+        "            (ctypes.PyDLL('kernel32').Sleep(60000) if sys.platform == 'win32' else ctypes.PyDLL(None).sleep(60))\n"
+        "        o.settings.set('said', values['how'])\n"
+        "        return f\"{values['how']} {o.settings.get('said')} {o.helper.name} {o.server is None}\"\n"
+        "    o.card('Says', actions=[{'name': 'say', 'label': 'Say', 'run': say}])\n"
+        "    o.on('singer_joined', lambda s: o.settings.set('joined', s['singer']))\n"
+        "    def items():\n"
+        "        yield {'title': 'One'}\n"
+        "        yield {'title': 'Two'}\n"
+        "    o.source(lambda q: list(items()), lambda song, folder, progress: None)\n")
+    was = addons.SUPERVISED, PING_EVERY, PING_WAIT, addons.where
+    addons.SUPERVISED, PING_EVERY, PING_WAIT = True, 0.2, 2
+    said = []
+    try:
+        with addons.loading_all():
+            a = addons.load_folder(folder)
+        assert not a.error and a._program.started_ms and a._card, a.error
+        assert addons.run_action(a, "say", {"how": "hi"}, lambda *x: said.append(x)) == "hi hi helper True"
+        assert said == [("half", 50)] and a.settings.get("said") == "hi", "a progress line and a setting, both ways"
+        try:
+            addons.run_action(a, "say", {"how": "refuse"})
+            raise AssertionError("a Problem crosses as a Problem")
+        except addons.Problem as e:
+            assert str(e) == "Not today"
+        addons.tell(a, "singer_joined", ({"singer": "Ann"},))
+        assert a.settings.get("joined") == "Ann", "an event reaches the add-on, which calls back meanwhile"
+        assert [s["title"] for s in a._source["search"]("x")] == ["One", "Two"]
+
+        def again(old, what):
+            began = time.monotonic()
+            while time.monotonic() - began < 20 and (a._program.proc is old or not a._card):
+                time.sleep(0.1)
+            assert a._program.proc is not old and a._card and not a.error, f"started again after {what}: {a.error}"
+        for what in ("crash", "hang"):  # each stops it; it is started again, with its parts, and works
+            old = a._program.proc
+            try:
+                addons.run_action(a, "say", {"how": what})
+                raise AssertionError(f"a {what} is an error for the caller")
+            except Gone:
+                pass
+            again(old, what)
+            assert addons.run_action(a, "say", {"how": "back"}) == "back back helper True"
+        try:  # the third stop within WINDOW switches it off, with the reason on its card
+            addons.run_action(a, "say", {"how": "crash"})
+        except Gone:
+            pass
+        began = time.monotonic()
+        while time.monotonic() - began < 10 and not a.error:
+            time.sleep(0.1)
+        assert "switched off" in a.error and not a._card, a.error
+
+        # The broker: only an add-on's key, only the two reads, with the helper's key in its place.
+        heard = []
+
+        class Party(http.server.BaseHTTPRequestHandler):
+            def log_message(self, *args):
+                pass
+
+            def do_GET(self):
+                heard.append((self.path, self.headers.get("Authorization")))
+                self.send_response(200)
+                self.send_header("Content-Length", "2")
+                self.end_headers()
+                self.wfile.write(b"[]")
+        party = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Party)
+        threading.Thread(target=party.serve_forever, daemon=True).start()
+        addons.where = (f"http://127.0.0.1:{party.server_address[1]}", {"Authorization": "Bearer host-key"})
+        addons.loaded.pop("sup")
+        with addons.loading_all():
+            b = addons.load_folder(folder)  # a fresh one, as at the next start
+        mine = {"Authorization": f"Bearer {b._program.token}"}
+        at = broker.address()
+        assert requests.get(f"{at}/api/songs", timeout=5).status_code == 401
+        assert requests.get(f"{at}/api/songs", headers={"Authorization": "Bearer host-key"}, timeout=5).status_code == 401
+        assert requests.get(f"{at}/api/queue", headers=mine, timeout=5).status_code == 403
+        assert requests.get(f"{at}/api/files/../x/y", headers=mine, timeout=5).status_code in (403, 404)
+        assert requests.get(f"{at}/api/songs", headers=mine, timeout=5).json() == []
+        assert requests.get(f"{at}/api/files/AAAAAAAAAAA/lead.wav", headers=mine, timeout=5).ok
+        assert heard == [("/api/songs", "Bearer host-key"), ("/api/files/AAAAAAAAAAA/lead.wav", "Bearer host-key")], heard
+        b._program.stop()
+        assert requests.get(f"{at}/api/songs", headers=mine, timeout=5).status_code == 401, "a stopped add-on's key is no key"
+        party.shutdown()
+    finally:
+        addons.SUPERVISED, PING_EVERY, PING_WAIT, addons.where = was
+        for x in list(addons.loaded.values()):
+            if getattr(x, "_program", None):
+                x._program.stop()
+        addons.loaded.clear()
