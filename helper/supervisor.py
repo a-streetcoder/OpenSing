@@ -31,6 +31,12 @@ HERE = Path(__file__).resolve().parent
 SETUP_SECONDS = 60  # an add-on's setup that takes longer is stopped, with that on its card
 PING_EVERY, PING_WAIT = 5, 15  # a program that doesn't answer for PING_WAIT seconds is stopped and started again
 RESTARTS, WINDOW = 3, 600  # this many stops within WINDOW seconds switch the add-on off until OpenSing starts again
+# A call into an add-on that gives no sign of life (a progress line, an opensing call) for this many seconds is stuck:
+# its program is stopped and started again. By what the function was handed to; None: no limit (making a song can
+# be silent for long). A stuck call isn't caught by PING_WAIT, as its program still answers.
+QUIET = {"maker": None, "step": None, "source": 600, "store": 600, "finish": 600, "card": 600, "host_card": 600,
+         "format": 120, "lyrics": 120}
+QUIET_DEFAULT = 60  # events, buttons, gates, labels: quick by nature
 
 
 def warn(*args):
@@ -66,6 +72,10 @@ class Link:
         self.write_lock = threading.Lock()
         self.inbox = None  # a queue while the asking thread answers questions itself (setup: see Program.start)
         self.closed = False
+        self.local = threading.local()  # on a thread answering a question: its id (serving), and for what (method)
+        self.heard = {}  # question id -> when the other side last did something while answering it
+        self.limits = False  # the helper's side: calls into the add-on get QUIET limits
+        self.stuck = None  # the helper's side: called with the reason when a call is stuck
         threading.Thread(target=self._read, daemon=True, name=f"addon-{name}-read").start()
 
     # What crosses: plain data, and handles for functions and generators.
@@ -112,7 +122,7 @@ class Link:
             if k == "$f":
                 return self._remote(v)
             if k == "$g":
-                return self._remote_items(v)
+                return self._remote_items(v, self._limit())
         return {k: self.decode(v) for k, v in value.items()}
 
     def _keep(self, thing, scope, reuse=True):
@@ -132,9 +142,16 @@ class Link:
             if thing is not None and self.handle_of.get(id(thing)) == h:
                 del self.handle_of[id(thing)]
 
+    def _limit(self):
+        """The quiet limit for a function handed over now: by the opensing method it was handed to."""
+        method = getattr(self.local, "method", None)
+        return (method, QUIET.get(method, QUIET_DEFAULT)) if self.limits else (method, None)
+
     def _remote(self, handle, sig=None):
+        limit = self._limit()
+
         def remote(*args, **kwargs):
-            return self.ask("invoke", {"h": handle, "args": args, "kw": kwargs})
+            return self.ask("invoke", {"h": handle, "args": args, "kw": kwargs}, quiet=limit)
         remote.__name__ = remote.__qualname__ = f"addon_{self.name}_{handle}"
         if sig is not None:  # the helper reads some parts' parameters (a card action that takes progress or not)
             import inspect
@@ -142,10 +159,10 @@ class Link:
                                                       for n, k, d in sig])
         return remote
 
-    def _remote_items(self, handle):
+    def _remote_items(self, handle, limit=(None, None)):
         try:
             while True:
-                got = self.ask("next", {"h": handle})
+                got = self.ask("next", {"h": handle}, quiet=limit)
                 if isinstance(got, dict) and got.get("$stop"):
                     return got.get("value")
                 yield got
@@ -157,14 +174,17 @@ class Link:
                     pass
 
     # Asking and answering.
-    def ask(self, do, data, wait=True, timeout=None, keep=False):
+    def ask(self, do, data, wait=True, timeout=None, keep=False, quiet=(None, None)):
         """keep: the functions in data stay callable after the answer (an add-on's registrations); else they are
-        let go then (a progress function handed to one call)."""
+        let go then (a progress function handed to one call). quiet: (what it was handed to, seconds) for a call
+        that is stuck once the other side does nothing for it for that long."""
         if self.closed:
             raise Gone(f"The {self.name} add-on's program has stopped")
         qid = next(self.ids)
         scope = None if keep else []
         message = {"id": qid, "do": do, "data": self.encode(data, scope)}
+        if getattr(self.local, "serving", None) is not None:  # asked while answering: a sign of life for that
+            message["in"] = self.local.serving
         slot = [threading.Event(), None]
         if wait:
             self.waiting[qid] = slot
@@ -185,8 +205,14 @@ class Link:
                     raise Gone(f"The {self.name} add-on's program has stopped")
                 if timeout and time.monotonic() - began > timeout:
                     raise TimeoutError(do)
+                if quiet[1] and time.monotonic() - self.heard.get(qid, began) > quiet[1]:
+                    why = f"its {quiet[0] or 'part'} gave no sign of life for {quiet[1]} s"
+                    if self.stuck:
+                        self.stuck(why)
+                    raise Gone(f"The {self.name} add-on: {why}, so its program was started again")
         finally:
             self.waiting.pop(qid, None)
+            self.heard.pop(qid, None)
             self.drop(scope or ())
         answer = slot[1]
         if "err" in answer:
@@ -210,6 +236,8 @@ class Link:
                     message = json.loads(line)
                 except ValueError:
                     continue
+                if "in" in message:
+                    self.heard[message["in"]] = time.monotonic()
                 if "re" in message:
                     slot = self.waiting.get(message["re"])
                     if slot:
@@ -227,8 +255,11 @@ class Link:
 
     def _answer(self, message):
         qid, do = message.get("id"), message.get("do")
+        self.local.serving = qid
+        raw = message.get("data")
+        self.local.method = raw.get("path", "").partition(".")[0] if do == "call" and isinstance(raw, dict) else None
         try:
-            data = self.decode(message.get("data"))
+            data = self.decode(raw)
             if do == "invoke":
                 thing = self.mine.get(data["h"])
                 if thing is None:
@@ -328,11 +359,21 @@ class Program:
         import subprocess
         began = time.perf_counter()
         env = {**os.environ, "PYTHONIOENCODING": "utf-8", "PYTHONUNBUFFERED": "1"}
+        # One thread for numpy's maths: it reserves memory for each thread when imported (500 MB here, 17 MB with
+        # one), and add-ons do no heavy maths in the helper (live effects run in the voice mix).
+        env.update(OPENBLAS_NUM_THREADS="1", OMP_NUM_THREADS="1", MKL_NUM_THREADS="1", VECLIB_MAXIMUM_THREADS="1")
         env.pop("HOST_KEY", None)  # the host key isn't the add-on's to have (helper.py reads it from here too)
-        self.proc = subprocess.Popen([sys.executable, "-u", str(HERE / "addon_host.py")], cwd=str(HERE),
+        python = sys.executable
+        if sys.platform == "win32" and getattr(sys, "_base_executable", python) != python:
+            # A venv's python.exe on Windows is a launcher that starts the real one: a second process for each
+            # add-on. The real one, told the venv's, runs as the venv itself, as the launcher has it do.
+            python, env["__PYVENV_LAUNCHER__"] = sys._base_executable, python
+        self.proc = subprocess.Popen([python, "-u", str(HERE / "addon_host.py")], cwd=str(HERE),
                                      stdin=subprocess.PIPE, stdout=subprocess.PIPE, env=env,
                                      creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         self.link = Link(self.proc.stdout, self.proc.stdin, self.serve, self.addon.name)
+        self.link.limits = True
+        self.link.stuck = self._stuck
         self.link.inbox = queue.Queue()  # setup's calls are answered on this thread, which holds the add-ons' lock
         try:
             said = self.link.ask("setup", {"folder": self.folder, "module": self.module, "attrs": self.attrs()},
@@ -357,7 +398,8 @@ class Program:
     def attrs(self):
         a = self.addon
         return {"name": a.name, "title": a.title, "version": a.version, "folder": a.folder, "built": a.built,
-                "audio_types": list(a.audio_types)}
+                "audio_types": list(a.audio_types), "settings_file": a.settings.file, "secrets_service": a.secrets.service,
+                "methods": sorted(METHODS)}
 
     def serve(self, do, data):
         a = self.addon
@@ -393,7 +435,7 @@ class Program:
                     link.ask("ping", None, timeout=PING_WAIT)
                 except TimeoutError:
                     warn("The %s add-on's program stopped answering, so it is stopped", self.addon.title)
-                    self.reason = "stopped answering"
+                    self.reason = "its program stopped answering"
                     self.kill()
                     return
                 except (Gone, Failed):
@@ -404,16 +446,16 @@ class Program:
         link.close()
         if self.stopping or self.addon.closed:
             return
-        reason = self.reason or f"stopped (exit code {proc.returncode})"
+        reason = self.reason or f"its program stopped (exit code {proc.returncode})"
         now = time.monotonic()
         self.stops = [t for t in self.stops if now - t < WINDOW] + [now]
         self.addons.forget(self.addon)
         if len(self.stops) >= RESTARTS:
-            self.addon.error = (f"Its program {reason} {RESTARTS} times in {WINDOW // 60} minutes, so it was switched off. "
+            self.addon.error = (f"Switched off: it stopped {RESTARTS} times in {WINDOW // 60} minutes (last: {reason}). "
                                 "It starts again when OpenSing does, or when its files change.")[:200]
             warn("The %s add-on: %s", self.addon.title, self.addon.error)
             return
-        warn("The %s add-on's program %s; starting it again", self.addon.title, reason)
+        warn("The %s add-on: %s; starting it again", self.addon.title, reason)
         time.sleep(min(5, len(self.stops)))
         try:
             with self.addons.loading:
@@ -425,6 +467,11 @@ class Program:
             self.addons.forget(self.addon)
             self.addon.error = str(e)[:200] or type(e).__name__
             warn("The %s add-on didn't start again: %s", self.addon.title, e)
+
+    def _stuck(self, why):
+        warn("The %s add-on: %s; its program is started again", self.addon.title, why)
+        self.reason = why
+        self.kill()
 
     def kill(self):
         if self.proc and self.proc.poll() is None:
@@ -525,7 +572,7 @@ def check(tmp):
     folder.mkdir(parents=True)
     (folder / "addon.json").write_text('{"name": "sup", "api": 1}')
     (folder / "addon.py").write_text(
-        "import ctypes, os, sys\n"
+        "import ctypes, os, sys, time\n"
         "print('a print goes to the log, not into the conversation')\n"
         "def setup(o):\n"
         "    def say(values, progress):\n"
@@ -534,9 +581,17 @@ def check(tmp):
         "            raise o.Problem('Not today')\n"
         "        if values.get('how') == 'crash':\n"
         "            os._exit(3)\n"
+        "        if values.get('how') == 'slow':  # long, but giving signs of life: not stuck\n"
+        "            for i in range(6):\n"
+        "                time.sleep(0.5)\n"
+        "                progress(f'step {i}', i)\n"
+        "        if values.get('how') == 'stuck':  # its program still answers, but this call does nothing\n"
+        "            time.sleep(60)\n"
         "        if values.get('how') == 'hang':  # holds the lock every Python thread needs: its program stops answering\n"
         "            (ctypes.PyDLL('kernel32').Sleep(60000) if sys.platform == 'win32' else ctypes.PyDLL(None).sleep(60))\n"
         "        o.settings.set('said', values['how'])\n"
+        "        assert o.settings.file.name == 'sup.json' and 'sup' in o.secrets.service, 'settings.file, secrets.service'\n"
+        "        assert hasattr(o, 'card') and not hasattr(o, 'a_part_from_the_future')\n"
         "        return f\"{values['how']} {o.settings.get('said')} {o.helper.name} {o.server is None}\"\n"
         "    o.card('Says', actions=[{'name': 'say', 'label': 'Say', 'run': say}])\n"
         "    o.on('singer_joined', lambda s: o.settings.set('joined', s['singer']))\n"
@@ -544,8 +599,8 @@ def check(tmp):
         "        yield {'title': 'One'}\n"
         "        yield {'title': 'Two'}\n"
         "    o.source(lambda q: list(items()), lambda song, folder, progress: None)\n")
-    was = addons.SUPERVISED, PING_EVERY, PING_WAIT, addons.where
-    addons.SUPERVISED, PING_EVERY, PING_WAIT = True, 0.2, 2
+    was = addons.SUPERVISED, PING_EVERY, PING_WAIT, addons.where, dict(QUIET)
+    addons.SUPERVISED, PING_EVERY, PING_WAIT, QUIET["card"] = True, 0.2, 2, 2
     said = []
     try:
         with addons.loading_all():
@@ -567,6 +622,8 @@ def check(tmp):
             while time.monotonic() - began < 20 and (a._program.proc is old or not a._card):
                 time.sleep(0.1)
             assert a._program.proc is not old and a._card and not a.error, f"started again after {what}: {a.error}"
+        said.clear()
+        assert addons.run_action(a, "say", {"how": "slow"}, lambda *x: said.append(x)) == "slow slow helper True" and len(said) == 7
         for what in ("crash", "hang"):  # each stops it; it is started again, with its parts, and works
             old = a._program.proc
             try:
@@ -576,14 +633,15 @@ def check(tmp):
                 pass
             again(old, what)
             assert addons.run_action(a, "say", {"how": "back"}) == "back back helper True"
-        try:  # the third stop within WINDOW switches it off, with the reason on its card
-            addons.run_action(a, "say", {"how": "crash"})
-        except Gone:
-            pass
+        try:  # a stuck call, the third stop within WINDOW, switches it off, with the reason on its card
+            addons.run_action(a, "say", {"how": "stuck"})
+            raise AssertionError("a stuck call is an error for the caller")
+        except Gone as e:
+            assert "gave no sign of life for 2 s" in str(e), e
         began = time.monotonic()
         while time.monotonic() - began < 10 and not a.error:
             time.sleep(0.1)
-        assert "switched off" in a.error and not a._card, a.error
+        assert a.error.startswith("Switched off") and "card gave no sign of life" in a.error and not a._card, a.error
 
         # The broker: only an add-on's key, only the two reads, with the helper's key in its place.
         heard = []
@@ -617,7 +675,8 @@ def check(tmp):
         assert requests.get(f"{at}/api/songs", headers=mine, timeout=5).status_code == 401, "a stopped add-on's key is no key"
         party.shutdown()
     finally:
-        addons.SUPERVISED, PING_EVERY, PING_WAIT, addons.where = was
+        addons.SUPERVISED, PING_EVERY, PING_WAIT, addons.where, quiet = was
+        QUIET.clear(), QUIET.update(quiet)
         for x in list(addons.loaded.values()):
             if getattr(x, "_program", None):
                 x._program.stop()
