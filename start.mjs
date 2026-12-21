@@ -5,6 +5,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { randomBytes } from 'node:crypto';
 import { networkInterfaces } from 'node:os';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { relay, watch } from './relay.mjs';
 import { data, installed, python, tidy } from './runtime-paths.mjs';
 
@@ -23,6 +24,7 @@ const DOOR = PORT + 10001;
 // Electron app, with no script name before the arguments, unless process.defaultApp says otherwise. Wrangler starts
 // itself again with these Node options, so its second process gets it too.
 const wrangler = [...(process.versions.electron ? ['--import', 'data:text/javascript,process.defaultApp=true'] : []),
+  '--import', pathToFileURL(path.join(root, 'wrangler-tmp.mjs')).href,
   path.join(root, 'node_modules/wrangler/bin/wrangler.js')];
 const tmp = path.join(data, 'helper/.tmp');
 // Wrangler keeps its scratch files (.wrangler/tmp) beside its configuration. Installed, it gets a copy of the
@@ -67,8 +69,9 @@ tidy();
 // windowsHide: the app runs this on OpenSing.exe, which has no console, so a console program it starts (Python,
 // taskkill) would open a window of its own.
 const base = { cwd: root, windowsHide: true, env: { ...process.env, TMP: tmp, TEMP: tmp, PYTHONUTF8: '1', OPENSING_URL: local, OPENSING_DOOR: `http://127.0.0.1:${DOOR}` } };
+const wranglerEnv = { ...base.env, OPENSING_WRANGLER_TMP: tmp };
 execFileSync(process.execPath, [...wrangler, 'd1', 'migrations', 'apply', 'opensing', '--local', ...state], {
-  ...base, stdio: ['ignore', 'ignore', 'inherit'], env: { ...base.env, CI: '1' },
+  ...base, stdio: ['ignore', 'ignore', 'inherit'], env: { ...wranglerEnv, CI: '1' },
 });
 
 const running = [];
@@ -90,7 +93,7 @@ for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => stop())
 const worker = spawn(process.execPath,
   [...wrangler, 'dev', '--ip', '127.0.0.1', '--port', String(INNER), '--show-interactive-dev-session=false', '--log-level', 'warn', ...state,
     ...(vars === path.join(root, '.dev.vars') ? [] : ['--env-file', vars])],
-  { ...base, stdio: ['ignore', 'inherit', 'inherit'] });
+  { ...base, env: wranglerEnv, stdio: ['ignore', 'inherit', 'inherit'] });
 running.push(worker);
 worker.on('exit', (code) => { if (!stopping) { console.error('The Worker stopped.'); stop(code || 1); } });
 for (const t0 = Date.now(); ;) {
