@@ -13,7 +13,6 @@ const at = (f) => path.join(dir, f);
 const put = (f) => { mkdirSync(path.dirname(at(f)), { recursive: true }); writeFileSync(at(f), 'x'); };
 const kept = ['helper/.tmp/app.log', 'helper/.tmp/miniflare-notes/a', 'helper/.tmp/yt-dlp/a',
   `helper/.tmp/opensing-wrangler-${process.pid}-Abc123/miniflare/cache.sqlite`,
-  'helper/.tmp/miniflare-0003dafb1ece62a3216fc2a1dfe4297a/cache.sqlite',
   '.wrangler/state/v3/d1/a.sqlite', '.wrangler/state/v3/do/a.sqlite', '.wrangler/state/v3/r2/a', '.wrangler/tmp/a'];
 try {
   mkdirSync(at('helper/.tmp'), { recursive: true });
@@ -25,7 +24,8 @@ try {
   const scratch = finished.stdout.trim();
   assert.equal(path.dirname(scratch), at('helper/.tmp'), 'Wrangler scratch stays inside the app data');
   assert.ok(path.basename(scratch).startsWith(`opensing-wrangler-${finished.pid}-`), 'scratch is marked with the owning PID');
-  const gone = [path.relative(dir, scratch), '.wrangler/state/v3/observability'];
+  // A finished copy's folder, a folder from before 0.2.8 (no owner in its name), and the old request log.
+  const gone = [path.relative(dir, scratch), 'helper/.tmp/miniflare-0003dafb1ece62a3216fc2a1dfe4297a', '.wrangler/state/v3/observability'];
   for (const f of [...gone.map((g) => `${g}/inner/a.sqlite`), ...kept]) put(f);
   tidy(dir);
   for (const f of gone) assert.ok(!existsSync(at(f)), `deleted: ${f}`);

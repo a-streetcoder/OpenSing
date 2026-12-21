@@ -36,13 +36,14 @@ function stopped(pid) {
 }
 
 // Clean up scratch directories owned by finished Wrangler processes and the old request log on startup.
-// Leave legacy miniflare-* directories alone: their random names carry no process ownership.
+// Folders named miniflare-<32 hex> are from versions before 0.2.8, which had no owner in the name. start.mjs runs
+// this after its port check, so no other copy is using this data folder, and they all go.
 export function tidy(dir = data) {
   const tmp = path.join(dir, 'helper/.tmp');
   const old = [];
   if (existsSync(tmp)) for (const entry of readdirSync(tmp, { withFileTypes: true })) {
     const owner = /^opensing-wrangler-([1-9][0-9]*)-[A-Za-z0-9]{6}$/.exec(entry.name);
-    if (entry.isDirectory() && owner && stopped(Number(owner[1]))) old.push(path.join(tmp, entry.name));
+    if (entry.isDirectory() && (owner ? stopped(Number(owner[1])) : /^miniflare-[0-9a-f]{32}$/.test(entry.name))) old.push(path.join(tmp, entry.name));
   }
   for (const f of [...old, path.join(dir, '.wrangler/state/v3/observability')]) {
     try { rmSync(f, { recursive: true, force: true }); } catch { /* in use by another copy: the next start tries again */ }
