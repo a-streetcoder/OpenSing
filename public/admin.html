@@ -304,6 +304,10 @@
   #addonToast h2, #fastToast h2 { font-size: 1.1rem; }
   /* After updating to 0.2.7: Fast is the new default (#95). In OpenSing's own words, and in the add-on box's place. */
   #fastToast { position: fixed; z-index: 6; left: 20px; bottom: 20px; width: min(420px, calc(100vw - 32px)); display: grid; gap: 10px; padding: 14px 16px; background: var(--ground); border: 3px solid #000; box-shadow: 5px 5px 0 var(--pale); }
+  /* After Update now (#211): how far the update has got, above the other boxes; the party carries on meanwhile. */
+  #updateToast { position: fixed; z-index: 7; left: 20px; bottom: 20px; width: min(420px, calc(100vw - 32px)); display: grid; gap: 10px; padding: 14px 16px; background: var(--ground); border: 3px solid #000; box-shadow: 5px 5px 0 var(--pale); }
+  #updateToast h2 { font-size: 1.1rem; }
+  #updateToast .bar i { transform: none; width: 0; transition: width .3s; background-image: repeating-linear-gradient(-45deg, transparent 0 7px, rgb(0 0 0 / .2) 7px 14px); background-size: 19.8px 19.8px; animation: crawl 1s linear infinite; }
   /* ---- What's new, at the top after an update ---- */
   #whatsNew { margin: 22px 24px 0; }
   #whatsNew ul { list-style: disc; padding-left: 1.2em; }
@@ -729,6 +733,12 @@
   <h2 id="fastToastTitle">Standard is the new default</h2>
   <p class="note">New songs are made in about half the time, with a new model (913 MB, downloaded first). The way songs are made now is called High quality. You can change this any time in Settings.</p>
   <div class="row"><button type="button" class="primary" id="fastYes">Switch to Standard</button><button type="button" id="fastNo">Not now</button></div>
+</aside>
+<aside id="updateToast" hidden aria-labelledby="updateToastTitle">
+  <h2 id="updateToastTitle"></h2>
+  <p id="updateToastText" class="note" role="status"></p>
+  <div class="bar" id="updateBar" aria-hidden="true"><i></i></div>
+  <div class="row" id="updateToastRow" hidden><button type="button" class="primary" id="updateToastOk">OK</button></div>
 </aside>
 <aside id="making" hidden aria-labelledby="makingTitle">
   <div class="head"><h2 id="makingTitle">Making songs</h2><button type="button" id="makingMore" aria-expanded="false" aria-controls="makingAll"></button></div>
@@ -2427,6 +2437,19 @@ window.opensing?.models?.onProgress(({ text, done, total }) => {
   $('modeAmount').textContent = total > 0 ? `${mb(done)} of ${mb(total)}` : '';
 });
 window.opensing?.models?.status().then((here) => { modesHere = here; showModes(); });
+// The app's update (#211), from the press of Update now until OpenSing closes to install it.
+window.opensing?.onUpdate?.(({ step, done, total, text }) => {
+  const failed = step === 'failed';
+  $('updateToastTitle').textContent = failed ? 'The update didn’t work' : step === 'check' ? 'Installing the update' : 'Downloading the update';
+  $('updateToastText').textContent = failed ? text
+    : step === 'check' ? 'Checking it comes from OpenSing. Then OpenSing closes for a few minutes and opens again by itself.'
+    : `${Math.round(done / 1e6)} MB of ${Math.round(total / 1e6)} MB. The party carries on meanwhile.`;
+  $('updateBar').hidden = failed;
+  $('updateBar').firstChild.style.width = step === 'check' ? '100%' : total > 0 ? `${Math.min(100, (100 * done) / total)}%` : '0';
+  $('updateToastRow').hidden = !failed;
+  $('updateToast').hidden = false;
+});
+$('updateToastOk').onclick = () => { $('updateToast').hidden = true; };
 $('requests').append(...Object.entries(REQUESTS).map(([mode, [text]]) => {
   const b = button(text, () => send({ type: 'set', requests: mode }));
   b.dataset.mode = mode;

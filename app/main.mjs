@@ -347,21 +347,30 @@ function run() {
         const yes = await confirm(`OpenSing ${release.tag_name.replace(/^v/, '')} is out`,
           'It downloads now and OpenSing starts again by itself. Your songs and settings stay.', 'Update now', 'Later', 'yes');
         if (!yes) return;
+        // Admin's update box (#211) says how far it has got from the press until the app closes, and why it stopped.
         const r = await install(release).catch((err) => ({ ok: false, text: err.message }));
-        if (!r.ok) confirm('The update didn’t work', r.text, 'OK');
+        if (!r.ok) updating({ step: 'failed', text: r.text });
       } catch (err) { note(`\nUpdate check: ${err.message}\n`); }
     }
 
-    // Downloads one of a release's files to the temp folder, with the progress on the taskbar or Dock.
+    const updating = (said) => { if (!win.isDestroyed()) win.webContents.send('update-progress', said); };
+    // Downloads one of a release's files to the temp folder, with the progress in admin and on the taskbar or Dock.
     async function download(asset) {
       const file = path.join(app.getPath('temp'), asset.name);
+      updating({ step: 'download', done: 0, total: asset.size });
       new Notification({ title: 'Downloading the update', body: 'The party carries on meanwhile.' }).show();
       const r = await fetch(asset.browser_download_url);
       if (!r.ok) throw new Error('The download didn’t work. Check the internet connection and try again.');
-      let got = 0;
-      const progress = new Transform({ transform(chunk, _, next) { got += chunk.length; win.isDestroyed() || win.setProgressBar(got / asset.size); next(null, chunk); } });
+      let got = 0, told = 0;
+      const progress = new Transform({ transform(chunk, _, next) {
+        got += chunk.length;
+        if (!win.isDestroyed()) win.setProgressBar(got / asset.size);
+        if (got - told >= asset.size / 100) { told = got; updating({ step: 'download', done: got, total: asset.size }); } // each 1%
+        next(null, chunk);
+      } });
       await pipeline(Readable.fromWeb(r.body), progress, createWriteStream(file));
       if (!win.isDestroyed()) win.setProgressBar(-1);
+      updating({ step: 'check' });
       return file;
     }
 
