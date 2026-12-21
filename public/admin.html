@@ -335,6 +335,7 @@
   dialog::backdrop { background: rgb(0 0 0 / .72); }
   dialog form { display: grid; gap: 14px; }
   dialog .row { justify-content: end; }
+  dialog #edge .row { justify-content: normal; } /* the notices keep their own look in an open window (#224) */
   #askTitle, #pickTitle, #quitTitle, #sessionTitle { color: var(--pale); font-size: 1.6rem; }
   #pickLists li { padding: 6px 0; }
   .newList { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
