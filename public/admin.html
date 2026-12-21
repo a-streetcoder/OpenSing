@@ -1917,7 +1917,7 @@ function showAddons() {
         return field;
       }
       if (f.kind === 'choice') {
-        box = part('select', {}, ...(f.options ?? []).map((o) => new Option(o.label ?? o.value ?? o, o.value ?? o)));
+        box = part('select', { className: 'dropdown' }, ...(f.options ?? []).map((o) => new Option(o.label ?? o.value ?? o, o.value ?? o)));
         if (was !== undefined && was !== '') box.value = was;
       } else if (f.kind === 'switch') box = part('input', { type: 'checkbox', className: 'switch', checked: was === true || was === 'true' });
       else if (f.kind === 'slider') box = part('input', { type: 'range', min: f.min ?? 0, max: f.max ?? 100, step: f.step ?? 1, value: was ?? f.min ?? 0 });
