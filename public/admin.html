@@ -401,8 +401,6 @@
   .hostCard form { flex: 0 1 auto; flex-wrap: wrap; gap: 8px; align-items: center; }
   .hostCard form button { min-height: 34px; padding: 4px 10px; }
   .hostCard form input, .hostCard form select { width: 12em; min-width: 0; }
-  .hostCard .side { font: 750 .9rem/1.1 var(--display); color: var(--muted); }
-  .hostCard .side.on { color: var(--pale); }
   .hostCard .more { flex: 0 0 100%; display: none; color: var(--muted); }
   .hostCard.open .more { display: block; }
   .hostCard.open .said { display: none; }
@@ -952,10 +950,8 @@ const hostOpen = new Set(); // the cards whose (i) the host opened
 function setSwitch(c, flip = document.querySelector(`[data-switch="${c.id}"]`)) {
   if (!flip) return;
   const on = (c.on || (c.actions.find((a) => a.switch === 'off')?.active ? 'off' : 'on')) === 'on';
-  flip.textContent = on ? 'ON' : 'OFF';
-  flip.setAttribute('aria-pressed', String(on));
-  flip.previousElementSibling.classList.toggle('on', !on);
-  flip.nextElementSibling.classList.toggle('on', on);
+  if (flip.type === 'checkbox') flip.checked = on;
+  else for (const b of flip.children) b.setAttribute('aria-pressed', String((b.dataset.side === 'on') === on));
 }
 function showHostCards() {
   const cards = state.hostCards ?? [];
@@ -973,7 +969,7 @@ function showHostCards() {
     const paired = off && on ? [off, on] : [];
     const values = () => Object.fromEntries([...form.elements].filter((x) => x.name).map((x) => [x.name, x.value]));
     form.append(...c.fields.map((f) => {
-      const box = f.kind === 'choice' ? document.createElement('select') : Object.assign(document.createElement('input'), { maxLength: 300, placeholder: f.placeholder || f.label, autocomplete: 'off' });
+      const box = f.kind === 'choice' ? part('select', { className: 'dropdown' }) : Object.assign(document.createElement('input'), { maxLength: 300, placeholder: f.placeholder || f.label, autocomplete: 'off' });
       if (f.kind === 'choice') box.append(...f.options.map((o) => new Option(o)));
       box.name = f.name;
       box.setAttribute('aria-label', f.label);
@@ -983,11 +979,23 @@ function showHostCards() {
       if (a.primary) b.className = 'primary';
       return b;
     }));
-    // Two actions marked switch "off" and "on" are one switch between their two labels, on the side its add-on said.
+    // Two actions marked switch "off" and "on", in the app's own controls (#213): labelled just Off and On, the switch;
+    // with words of their own (Wi-Fi only, Open to anywhere), a choice of the two. Either shows the side its add-on said.
     if (paired.length) {
-      const flip = button('', () => send({ type: 'hostPress', addon: c.id, action: flip.getAttribute('aria-pressed') === 'true' ? off.name : on.name, values: values() }), `${c.title}: ${on.label}`);
+      const press = (a) => send({ type: 'hostPress', addon: c.id, action: a.name, values: values() });
+      let flip;
+      if (/^off$/i.test(off.label.trim()) && /^on$/i.test(on.label.trim())) {
+        flip = part('input', { type: 'checkbox', className: 'switch', onchange: () => press(flip.checked ? on : off) });
+        flip.setAttribute('aria-label', c.title);
+      } else {
+        flip = part('div', { className: 'chiprow' }, ...[off, on].map((a) => button(a.label, () => press(a))));
+        flip.children[0].dataset.side = 'off';
+        flip.children[1].dataset.side = 'on';
+        flip.setAttribute('role', 'group');
+        flip.setAttribute('aria-label', c.title);
+      }
       flip.dataset.switch = c.id;
-      form.append(el('span', off.label, 'side'), flip, el('span', on.label, 'side'));
+      form.append(flip);
       setSwitch(c, flip);
     }
     form.onsubmit = (e) => { e.preventDefault(); form.querySelector('.primary')?.click(); };

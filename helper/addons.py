@@ -497,7 +497,8 @@ class Addon:
         (The add-on's card in the Add-ons tab is for setting it up, on the computer.) fields: "text" or "choice".
         actions: [{"name", "label", "run", "primary"}]; run(values) is called in the helper and returns a line to
         show the host, or raises opensing.Problem. opensing.show("host", text) puts words on the card.
-        Two actions with "switch": "off" and "switch": "on" are shown as one switch. After a press of either that
+        Two actions with "switch": "off" and "switch": "on" are one control: labelled just "Off" and "On", the app's
+        switch; with words of their own, a choice of the two. After a press of either that
         works, its side shows as on; the add-on can also say so itself, with opensing.show("switch", "on" or "off"),
         for example at "ready". Until something says, the side marked "active": True (else "on") shows."""
         self._host_card = {"title": str(title)[:40], "note": str(note)[:300], "fields": list(fields)[:6], "actions": list(actions)[:4]}

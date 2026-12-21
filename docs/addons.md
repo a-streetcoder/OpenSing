@@ -705,7 +705,9 @@ opensing.host_card("Party link", note="Guests from outside your Wi-Fi come in th
                             {"name": "open", "label": "Open to anywhere", "run": open_up, "switch": "on"}])
 ```
 
-Two actions marked `"switch": "off"` and `"switch": "on"` are shown as one switch between their two labels. When a
+Two actions marked `"switch": "off"` and `"switch": "on"` are one control, drawn by OpenSing like its own: labelled
+just `Off` and `On`, the app's on/off switch; with words of their own (as above), a choice of the two, the side that
+is on lit. When a
 press of either works (its `run` doesn't raise `opensing.Problem`), that side shows as on. The add-on can also say
 which side is on itself, at `"ready"` or whenever it changes by other means:
 
