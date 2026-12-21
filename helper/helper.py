@@ -1058,6 +1058,7 @@ if __name__ == "__main__":
                              env={**os.environ, "OPENSING_VOICE_TOKEN": VOICE_TOKEN})
     print(f"Graphics card: {GPU}.", flush=True)
     logging.basicConfig(level=logging.WARNING)
+    addons.SUPERVISED = True  # each code add-on in a program of its own (supervisor.py); the voice mix keeps its own
     addons.load()  # optional extras (addons.py); OpenSing ships none
     make.OWN_LYRICS, library.FORMATS = addons.lyrics, addons.formats()
     addons.ready(SERVER, AUTH)

@@ -10,8 +10,8 @@ Building one with an AI assistant? Give it [this page](addons-for-assistants.md)
 
 ## Before you start: what an add-on is allowed to do
 
-Everything, unless it is [a pack](#a-pack-an-add-on-with-no-code), which is data and runs nothing. An add-on is Python code that runs inside OpenSing's helper, on the host's computer, with the same access
-as OpenSing itself: files, the internet, the keychain. There is no sandbox. That is why OpenSing installs none by itself, asks before installing one, and checks every downloaded file against a fingerprint. Tell your users what
+Everything, unless it is [a pack](#a-pack-an-add-on-with-no-code), which is data and runs nothing. An add-on is Python code that runs on the host's computer, in a program of its own that OpenSing's helper starts (since 0.2.8; its voice effects, listeners and outputs run in the voice mix). It has the same access
+as OpenSing itself: files, the internet, the keychain. Its own program keeps a crash or a hang from stopping the party, but it is not a sandbox. That is why OpenSing installs none by itself, asks before installing one, and checks every downloaded file against a fingerprint. Tell your users what
 yours does, and keep it readable.
 
 ## Who is in charge: the host
@@ -1267,8 +1267,9 @@ songs = requests.get(f"{opensing.server}/api/songs", headers=opensing.auth, time
 audio = requests.get(f"{opensing.server}/api/files/{songs[0]['id']}/backing.m4a", headers=opensing.auth, timeout=120).content
 ```
 
-These only answer on the host's own computer. Don't write to them: to add a song, be a source or a store, and let
-OpenSing put the files in place.
+These only answer on the host's own computer, and only these two: since 0.2.8 `opensing.server` leads to a door in the
+helper that answers them for your add-on's own key, and refuses anything else. To add a song, be a source or a store,
+and let OpenSing put the files in place.
 
 ## When something goes wrong
 
@@ -1276,6 +1277,12 @@ OpenSing put the files in place.
 - When an add-on is loaded again (its files changed), `setup` runs afresh and what the old one registered is dropped.
   A thread the old one started carries on: have it check `opensing.closed`, which becomes `True`, and stop.
 - A source, store or event handler that fails is logged, and the party carries on without its answer.
+- Your add-on runs in a program of its own. If that program stops (a crash) or stops answering for 15 seconds (a
+  hang), it is started again and `setup` runs afresh. After 3 stops in 10 minutes it is switched off, with the
+  reason on its card, until OpenSing starts again or its files change.
+- What crosses between your add-on and OpenSing is plain data: text, numbers, lists, dicts, paths, bytes, and
+  functions. Hand over a numpy array and it arrives as a list; an object of your own class can't cross.
+- `print` goes to the helper's log.
 - The helper's log (in the OpenSing window's error screen, or the terminal in a development copy) has the details.
 
 Try your add-on from its folder as you build it, with the `try` commands under [Try the example](#try-the-example):
