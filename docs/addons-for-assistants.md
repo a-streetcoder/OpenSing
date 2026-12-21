@@ -502,8 +502,9 @@ opensing.now_buttons(["1", "2", "3", "4", "5"], run, title="Rate")   # choices o
   refuse a self-vote if you want to (`guest["id"] == entry["singer_id"]`). `run` is only called while
   that song is the one being sung. A song skipped before it started gets `song_ended` without a `song_started`.
 - A guest card or host card may have no fields and no actions: then it is only its title, note and `show` words.
-- **A switch on a host card** (since 0.2.7; older OpenSing shows two buttons): two actions with `"switch": "off"` and `"switch": "on"` are drawn as one switch
-  between their two labels. When a press of either works (its `run` doesn't raise), that side shows as on.
+- **A switch on a host card** (since 0.2.7; older OpenSing shows two buttons): two actions with `"switch": "off"` and `"switch": "on"` are one control in
+  the app's own look (since 0.2.8): labelled just `Off` and `On`, the app's on/off switch; with words of their own, a
+  choice of the two, the side that is on lit. When a press of either works (its `run` doesn't raise), that side shows as on.
   `opensing.show("switch", "on")` or `"off"` says which side is on yourself (at `ready`, or when it changes by other
   means); until something says, the side marked `"active": True` shows, else `"on"`. `addons/party-link` has one, like this:
   `actions=[{"name": "close", "label": "Wi-Fi only", "run": close, "switch": "off"}, {"name": "open", "label": "Open to anywhere", "run": open_up, "switch": "on"}]`.
