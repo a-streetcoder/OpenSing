@@ -270,7 +270,9 @@ function run() {
         await new Promise((done) => spawn(basePython, ['-m', 'venv', path.dirname(path.dirname(python))], { windowsHide: true })
           .on('exit', done).on('error', done));
       }
-      const status = await runPython([firstrun, '--status']);
+      // Its own path: begin() first runs before the handlers below set theirs.
+      const setup = path.join(root, 'helper/firstrun.py');
+      const status = await runPython([setup, '--status']);
       let said = {};
       try { said = JSON.parse(status.text); } catch { /* not ours: the setup below says what's wrong */ }
       if (status.ok && said.ready) return start();
@@ -278,7 +280,7 @@ function run() {
       // What the party needs is all that's waited for (#168). PyTorch and the models come after it opens.
       if (status.ok && said.base) return start().then(gettingReady);
       call('setup');
-      const p = spawn(python, [firstrun, '--base'], { cwd: root, windowsHide: true, env: { ...process.env, PYTHONIOENCODING: 'utf-8' } });
+      const p = spawn(python, [setup, '--base'], { cwd: root, windowsHide: true, env: { ...process.env, PYTHONIOENCODING: 'utf-8' } });
       server = p; // so closing the app stops it too
       let last = {}, output = '';
       p.stderr.on('data', (d) => { output += d; });
