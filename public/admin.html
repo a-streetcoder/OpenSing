@@ -286,8 +286,31 @@
   #listInfo { margin-left: auto; }
   #songs { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 460px), 1fr)); column-gap: 40px; }
 
+  /* ---- The bottom edge (#224): notices stacked at the left, Making at the right, one above the other when the
+     window is too narrow for both. In an open window (Add a song, say) it moves into it, so it stays on top. ---- */
+  #edge { position: fixed; z-index: 6; left: 20px; right: 20px; bottom: 20px; display: flex; flex-wrap: wrap-reverse; align-items: flex-end; gap: 12px; pointer-events: none; }
+  #edge > *, #toasts > * { pointer-events: auto; }
+  /* The notices are one deck of cards: the newest on top (--i 0), the others peeking out behind it; pointing at the
+     deck or moving into it with the keyboard spreads it out, newest at the bottom. */
+  #toasts { display: grid; width: min(420px, 100%); padding-top: calc(var(--behind, 0) * 10px); }
+  #toasts > :not([hidden]) { grid-area: 1 / 1; align-self: end; z-index: calc(10 - var(--i, 0)); display: grid; gap: 10px; padding: 14px 16px; background: var(--ground); border: 3px solid #000; box-shadow: 5px 5px 0 var(--pale);
+    translate: 0 calc(var(--i, 0) * -10px); scale: calc(1 - var(--i, 0) * .05); transition: translate .2s, scale .2s; }
+  #toasts > :not([hidden]):not([data-top]) { height: var(--front); overflow: hidden; } /* behind: the front one's size, */
+  #toasts > :not([hidden]):not([data-top]) > * { visibility: hidden; } /* with only its edge showing */
+  #toasts:hover > *, #toasts:focus-within > * { height: auto !important; }
+  #toasts:hover, #toasts:focus-within { display: flex; flex-direction: column-reverse; gap: 12px; padding-top: 0; }
+  #toasts:hover > *, #toasts:focus-within > * { translate: none; scale: none; }
+  #toasts:hover > * > *, #toasts:focus-within > * > * { visibility: visible !important; }
+  #toasts:hover > :not([hidden]), #toasts:focus-within > :not([hidden]) { order: var(--i, 0); }
+  #toasts:not(:has(> :not([hidden]))) { display: none; }
+  /* The page keeps room below its end for what's at the edge, so nothing stays hidden under it. */
+  [role=tabpanel], #settingsPanel { padding-bottom: calc(40px + var(--edge, 0px)); }
+  /* Add a song beside Making when the window is wide enough, so the songs being made stay readable. */
+  @media (min-width: 1180px) { body:has(#making:not([hidden])) #find[open] { margin-right: 460px; } }
+  /* Or beside the notices, when Making isn't showing (both don't fit beside it). */
+  @media (min-width: 1180px) { body:has(#toasts > :not([hidden])):not(:has(#making:not([hidden]))) #find[open] { margin-left: 460px; } }
   /* ---- Making: a box at the bottom right, only while songs are being made ---- */
-  #making { position: fixed; z-index: 5; right: 20px; bottom: 20px; width: min(420px, calc(100vw - 32px)); max-height: calc(100vh - 40px); display: grid; grid-template-rows: auto auto minmax(0, 1fr); gap: 12px; padding: 14px 16px; background: var(--ground); border: 3px solid #000; box-shadow: 5px 5px 0 var(--pale); }
+  #making { margin-left: auto; width: min(420px, 100%); max-height: calc(100vh - 40px); display: grid; grid-template-rows: auto auto minmax(0, 1fr); gap: 12px; padding: 14px 16px; background: var(--ground); border: 3px solid #000; box-shadow: 5px 5px 0 var(--pale); }
   #making .head { flex-wrap: nowrap; }
   #making h2 { font-size: 1.1rem; }
   #making .head button { min-height: 34px; padding: 4px 10px; font-size: .85rem; }
@@ -299,14 +322,8 @@
   #makingAll { display: grid; gap: 6px; align-content: start; overflow: auto; padding-top: 10px; border-top: 2px solid var(--line); }
   #makingAll li { padding: 8px 0; }
   /* ---- A box at the bottom of the page that asks about an add-on ---- */
-  #addonToast { left: auto; right: 20px; }
-  #addonToast { position: fixed; z-index: 5; left: 20px; bottom: 20px; width: min(420px, calc(100vw - 32px)); display: grid; gap: 10px; padding: 14px 16px; background: var(--ground); border: 3px solid #000; box-shadow: 5px 5px 0 var(--pale); }
-  #addonToast h2, #fastToast h2 { font-size: 1.1rem; }
-  /* After updating to 0.2.7: Fast is the new default (#95). In OpenSing's own words, and in the add-on box's place. */
-  #fastToast { position: fixed; z-index: 6; left: 20px; bottom: 20px; width: min(420px, calc(100vw - 32px)); display: grid; gap: 10px; padding: 14px 16px; background: var(--ground); border: 3px solid #000; box-shadow: 5px 5px 0 var(--pale); }
-  /* After Update now (#211): how far the update has got, above the other boxes; the party carries on meanwhile. */
-  #updateToast { position: fixed; z-index: 7; left: 20px; bottom: 20px; width: min(420px, calc(100vw - 32px)); display: grid; gap: 10px; padding: 14px 16px; background: var(--ground); border: 3px solid #000; box-shadow: 5px 5px 0 var(--pale); }
-  #updateToast h2 { font-size: 1.1rem; }
+  /* After updating to 0.2.7, #fastToast: Fast is the new default (#95). After Update now, #updateToast (#211). */
+  #toasts h2 { font-size: 1.1rem; }
   #updateToast .bar i { transform: none; width: 0; transition: width .3s; background-image: repeating-linear-gradient(-45deg, transparent 0 7px, rgb(0 0 0 / .2) 7px 14px); background-size: 19.8px 19.8px; animation: crawl 1s linear infinite; }
   /* ---- What's new, at the top after an update ---- */
   #whatsNew { margin: 22px 24px 0; }
@@ -724,6 +741,7 @@
 
 </section>
 
+<div id="edge"><div id="toasts">
 <aside id="addonToast" hidden aria-labelledby="addonToastTitle" aria-live="polite">
   <h2 id="addonToastTitle"></h2>
   <p id="addonToastText" class="note"></p>
@@ -740,6 +758,7 @@
   <div class="bar" id="updateBar" aria-hidden="true"><i></i></div>
   <div class="row" id="updateToastRow" hidden><button type="button" class="primary" id="updateToastOk">OK</button></div>
 </aside>
+</div>
 <aside id="making" hidden aria-labelledby="makingTitle">
   <div class="head"><h2 id="makingTitle">Making songs</h2><button type="button" id="makingMore" aria-expanded="false" aria-controls="makingAll"></button></div>
   <ul id="makingNow"></ul>
@@ -748,6 +767,7 @@
     <ul id="wishes"></ul>
   </div>
 </aside>
+</div>
 
 <dialog id="find" aria-labelledby="findTitle" closedby="any">
   <form id="search">
@@ -851,6 +871,22 @@ let party, refused, state, heard = 0, searching, sayTimer;
 let ending = null; // the take being faded out, and whether that's taking too long
 
 // An open window covers the page, so messages go in the top one.
+// The bottom edge (#224): the page keeps room for it, and it goes into an open window so that stays readable on top.
+new ResizeObserver(([e]) => document.body.style.setProperty('--edge', `${Math.ceil(e.borderBoxSize[0].blockSize)}px`)).observe($('edge'));
+const edge = () => { const to = document.querySelector('dialog:modal') ?? document.body; if ($('edge').parentNode !== to) to.append($('edge')); };
+new MutationObserver(edge).observe(document.body, { subtree: true, attributeFilter: ['open'] });
+// The deck's order: a card shown again goes on top.
+let shownAt = 0;
+const front = new ResizeObserver(([e]) => $('toasts').style.setProperty('--front', `${Math.ceil(e.borderBoxSize[0].blockSize)}px`));
+new MutationObserver(() => {
+  const cards = [...$('toasts').children];
+  for (const c of cards) if (c.hidden) delete c.dataset.at; else c.dataset.at ||= ++shownAt;
+  const up = cards.filter((c) => !c.hidden).sort((a, b) => b.dataset.at - a.dataset.at);
+  up.forEach((c, i) => { c.style.setProperty('--i', Math.min(i, 2)); c.toggleAttribute('data-top', !i); });
+  $('toasts').style.setProperty('--behind', Math.min(up.length - 1, 2));
+  front.disconnect();
+  if (up[0]) front.observe(up[0]);
+}).observe($('toasts'), { subtree: true, attributeFilter: ['hidden'] });
 const place = () => ($('ask').open ? $('ask') : $('pick').open ? $('pick') : $('find').open ? $('find') : document.body).append($('status'));
 for (const id of ['ask', 'find', 'pick']) $(id).onclose = place;
 
