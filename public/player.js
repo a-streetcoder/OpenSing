@@ -11,6 +11,7 @@ export function soundPlayer(key, changed) {
   let myTake = null; // the take this page has loaded
   let ended = false; // this take has finished, but the server may not know yet
   let fading = false; // true while ending early with a fade-out
+  let songLines = [], songOf = ''; // the song being played's lines, for a change of who sings them (#216)
   let problem = '', reported = false, parts = [], duet = false, bvox = false, splitDuet = false, gap = null, posTimer = null, pendingOffset = null;
   let tune = null; // an add-on's music between songs: { stamp, audio, gain, url }
   let finished = null; // the stamp of the last one this page played to its end, until the server has heard
@@ -134,6 +135,8 @@ export function soundPlayer(key, changed) {
       if (mine !== loading) return; // another song was started while this one loaded
       duet = words.lines.some((l) => l.who !== undefined);
       parts = duet ? voices(words.lines) : [];
+      songLines = words.lines;
+      songOf = cur.song;
       splitDuet = duet && !!(lead1 && lead2);
       length = backing.duration;
       bvox = !!backingVocals;
@@ -233,6 +236,14 @@ export function soundPlayer(key, changed) {
 
   function receive(m) {
     if (m.type === 'fade' && m.take === myTake) return fadeOut();
+    // The host changed who sings each line of a duet (#216): the voices' mix follows at once.
+    if (m.type === 'lineVoices' && m.id === songOf && loadedBuffers && m.who?.length === songLines.length) {
+      songLines.forEach((l, i) => { if (m.who[i] === null) delete l.who; else l.who = m.who[i]; });
+      duet = songLines.some((l) => l.who !== undefined);
+      parts = duet ? voices(songLines) : [];
+      splitDuet = duet && !!(loadedBuffers.lead1 && loadedBuffers.lead2);
+      return mix();
+    }
     if (m.type === 'seek' && m.take === myTake && !fading && Number.isFinite(m.pos)) {
       if (loadedBuffers && on()) {
         if (phase === 'paused') pendingOffset = Math.min(Math.max(0, m.pos), Math.max(0, length - 0.15));

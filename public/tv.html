@@ -239,6 +239,7 @@ function follow() {
     getFile(cur.song, 'lyrics.json').then((r) => r.json()).then((words) => {
       if (mine !== loading) return;
       lines = words.lines;
+      linesOf = cur.song;
       duet = lines.some((l) => l.who !== undefined);
       shown = -2;
       if (words.graphics) {
@@ -267,6 +268,7 @@ let active = []; // the words being sung, with the two layers that fill them
 let frame = 0;
 let refreshAt = Infinity; // when a line that overlaps the next one finishes
 let duet = false;
+let linesOf = ''; // the song whose lines these are
 const PART = ['var(--gel)', 'var(--gel2)', 'var(--both)']; // singer 1, singer 2, together
 
 // Adds the fill layers. Only the line being sung has them.
@@ -464,6 +466,14 @@ function receive(m) {
   if (m.type === 'look') return wear(m);
   if (m.type === 'burst') return burst(m);
   if (m.type === 'scene') return scene(m);
+  // The host changed who sings each line of a duet (#216): the colours change at once, for the song being sung.
+  if (m.type === 'lineVoices') {
+    if (m.id !== linesOf || m.who?.length !== lines.length) return;
+    lines.forEach((l, i) => { if (m.who[i] === null) delete l.who; else l.who = m.who[i]; });
+    duet = lines.some((l) => l.who !== undefined);
+    shown = -2; // drawn again
+    return;
+  }
   if (m.type !== 'state') return;
   moreGels(m.gels);
   state = m;
