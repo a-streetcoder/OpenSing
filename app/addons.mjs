@@ -154,6 +154,7 @@ export function addons({ data, root, ipcMain, mine, confirm, runPython, chooseFo
     const s = read();
     if (s.sources.includes(source)) return;
     const m = await market(source, true);
+    if (!m.addons.length) throw new Error('That list has no add-on this version of OpenSing can use, so it wasn’t added.');
     // OpenSing's own, added back: the warning about someone else's code would be wrong for it (as when installing).
     if (!sure && source !== official && !(await confirm(`Add the marketplace “${m.name}”?`, `Its add-ons will be offered in the Add-ons tab. ${WARNING}`, 'Add it', 'Cancel'))) return cancelled;
     write({ ...read(), sources: [...s.sources, source] });

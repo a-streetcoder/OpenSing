@@ -81,6 +81,12 @@
   #remakeMenu:popover-open { display: grid; gap: 8px; }
   #remakeMenu button { min-height: 38px; text-align: left; }
   #remakeMenu :is([aria-checked="true"], .old)::before { content: "✓ "; }
+  /* The Add-ons tab (#212): its text, and Add new at the top right, which opens From folder and From repo. */
+  .addonsHead { display: flex; flex-wrap: wrap; gap: 12px 20px; align-items: start; }
+  .addonsHead .note { flex: 1 1 320px; margin: 0; }
+  #addonNewMenu { position: fixed; inset: auto; margin: 0; width: 200px; padding: 10px; background: var(--deep); color: var(--pale); border: 3px solid #000; box-shadow: 6px 6px 0 var(--pale); }
+  #addonNewMenu:popover-open { display: grid; gap: 8px; }
+  #addonNewMenu button { min-height: 38px; text-align: left; }
   #remakeMenu .old { margin: 0; padding: 4px 12px; color: var(--muted); font-weight: 700; }
   h1 { display: flex; align-items: center; gap: 12px; font: 750 1.05rem/1 var(--display); color: var(--muted); }
   #party { font-weight: 600; }
@@ -365,6 +371,7 @@
   details.addon > summary { display: flex; gap: 10px; align-items: baseline; cursor: pointer; font-weight: 750; }
   details.addon > summary > :not(.says) { flex: none; }
   details.addon > summary small { font-weight: 600; color: var(--muted); }
+  details.addon > summary > button { align-self: center; min-height: 34px; padding: 4px 10px; } /* Update to, in the Updates group (#212) */
   details.addon > summary .says { margin-left: auto; font-weight: 500; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
   details.addon[open] > summary { margin-bottom: 12px; }
   details.addon > :not(summary) { margin-top: 12px; }
@@ -596,18 +603,20 @@
      drawn from what the add-on says about itself. -->
 <section role="tabpanel" id="addonsPanel" aria-labelledby="tab-addons" hidden>
   <div class="card">
-    <p class="note">Add-ons are extras that other people make: more places to find songs, somewhere to keep them, effects for the microphones, kinds of file. They come from marketplaces, which are lists that people publish, or one at a time from a folder. OpenSing’s own are listed here; add other marketplaces only if you trust who makes them.</p>
-    <div class="row"><button type="button" id="addonFolder" class="app-only" data-tip="A single add-on, loaded from where it is: for one you were given, or one you are building">Add one from a folder</button></div>
+    <div class="addonsHead">
+      <p class="note">Add-ons are extras that other people make: more places to find songs, somewhere to keep them, effects for the microphones, kinds of file. They come from marketplaces, which are lists that people publish, or one at a time from a folder. OpenSing’s own are listed here; add other marketplaces only if you trust who makes them.</p>
+      <button type="button" id="addonNew" class="primary app-only" aria-haspopup="menu" aria-controls="addonNewMenu">Add new</button>
+    </div>
     <p id="addonsNote" class="note" aria-live="polite"></p>
+  </div>
+  <div id="addonNewMenu" popover role="menu" aria-label="Add new">
+    <button type="button" role="menuitem" id="addonFolder" data-tip="A single add-on, loaded from where it is: for one you were given, or one you are building">From folder</button>
+    <button type="button" role="menuitem" id="addonRepo" data-tip="A marketplace: a list of add-ons someone publishes on GitHub">From repo</button>
   </div>
   <div id="addonList"></div>
   <div class="card">
     <h2>Marketplaces</h2>
-    <p class="note">A marketplace is a list of add-ons that someone publishes. Add one by its address, and what it offers appears above.</p>
-    <form id="marketForm" class="newList app-only">
-      <input id="marketAt" spellcheck="false" autocomplete="off" placeholder="owner/repo on GitHub" aria-label="A marketplace’s address" required>
-      <button id="marketAdd">Add a marketplace</button>
-    </form>
+    <p class="note">A marketplace is a list of add-ons that someone publishes. Add one with Add new, From repo, and what it offers appears above.</p>
     <div class="row"><button type="button" id="secretHide" hidden>Hide the secret again</button></div>
   </div>
 </section>
@@ -778,6 +787,15 @@
     <h2 id="noticeTitle"></h2>
     <p id="noticeText" class="note"></p>
     <div class="row"><button type="button" id="noticeYes"></button><button class="primary" id="noticeNo" autofocus></button></div>
+  </form>
+</dialog>
+<dialog id="repoDlg" aria-labelledby="repoTitle" closedby="any">
+  <form id="repoForm">
+    <h2 id="repoTitle">Add a marketplace</h2>
+    <p class="note">Its address on GitHub, as owner/repo. OpenSing reads its list of add-ons first, and adds it only if it can use them.</p>
+    <input id="marketAt" spellcheck="false" autocomplete="off" placeholder="owner/repo on GitHub" aria-label="The marketplace’s address" required>
+    <p id="repoNote" class="note" aria-live="polite"></p>
+    <div class="row"><button type="button" class="cancel" id="repoCancel">Cancel</button><button class="primary" id="marketAdd">Add it</button></div>
   </form>
 </dialog>
 <dialog id="pick" aria-labelledby="pickTitle" closedby="any">
@@ -1310,7 +1328,7 @@ function remakeMenu(s, from) {
   menu.querySelector('button').focus();
 }
 $('remakeMenu').onkeydown = (e) => { // up and down move between the ways
-  const items = [...$('remakeMenu').querySelectorAll('button')], at = items.indexOf(document.activeElement);
+  const items = [...e.currentTarget.querySelectorAll('button')], at = items.indexOf(document.activeElement);
   if (!['ArrowDown', 'ArrowUp'].includes(e.key) || at < 0) return;
   e.preventDefault();
   items[(at + (e.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length].focus();
@@ -1872,7 +1890,7 @@ function showAddons() {
   const open = new Set([...$('addonList').querySelectorAll('details.addon[open]')].map((d) => d.dataset.name));
   const openMore = new Set([...$('addonList').querySelectorAll('details.more[open]')].map((d) => d.dataset.more));
   const openCat = new Map([...$('addonList').querySelectorAll('details.cat')].map((d) => [d.dataset.cat, d.open]));
-  const rows = {};
+  const rows = {}, updating = [];
   for (const a of here) {
     const l = a.off ? null : live[a.name], status = l?.status ?? {}, hide = status.hide ?? [];
     // A field is a text box, a password, a choice, a switch, a slider, a folder or a list. What the host changed and
@@ -1955,8 +1973,10 @@ function showAddons() {
     const on = part('input', { type: 'checkbox', className: 'switch', checked: !a.off });
     on.setAttribute('aria-label', a.title); // the checkbox itself says on or off (#208)
     on.onchange = () => addonTask(a.name, [on], on.checked ? 'Switching it on…' : 'Switching it off…', () => window.opensing.addons.turn(a.name, on.checked));
-    const fresh = update && part('button', { type: 'button', textContent: `Update to ${update.version}` });
-    if (fresh) fresh.onclick = () => addonTask(a.name, [fresh], 'Updating…', () => window.opensing.addons.install(a.source, a.name));
+    // One with an update is in the Updates group only (#212), its Update to on its closed row, where it's seen at once.
+    const fresh = update && inApp && part('button', { type: 'button', className: 'primary', textContent: `Update to ${update.version}` });
+    if (fresh) fresh.onclick = (e) => { e.preventDefault(); addonTask(a.name, [fresh], 'Updating…', () => window.opensing.addons.install(a.source, a.name)); }; // not opening the row
+    if (fresh) updating.push(a);
     const gone = part('button', { type: 'button', textContent: a.folder ? 'Forget it' : 'Remove' });
     gone.onclick = () => addonTask(a.name, [gone], 'Removing…', () => window.opensing.addons.remove(a.name)).then((ok) => { if (ok) forgetDrafts(a.name); });
     // What the add-on marked advanced (the manual way, the rarely needed) waits under a heading of its own, closed
@@ -1980,22 +2000,25 @@ function showAddons() {
     form.onsubmit = (e) => { e.preventDefault(); buttons.find((b) => b.className === 'primary')?.click(); };
     // One row, closed until it's clicked: its name and how it is. Open, its own settings and the ways to manage it.
     const row = rows[a.name] = part('details', { className: 'addon', open: open.has(a.name) },
-      part('summary', {}, a.title, part('small', { textContent: [a.version, markets.find((m) => m.source === a.source)?.name].filter(Boolean).join(', from ') }), part('span', { className: 'says', textContent: says })),
+      part('summary', {}, a.title, part('small', { textContent: [a.version, markets.find((m) => m.source === a.source)?.name].filter(Boolean).join(', from ') }), part('span', { className: 'says', textContent: says }), ...(fresh ? [fresh] : [])),
       part('p', { className: 'note', textContent: l?.note || a.description }), ...(steps ? [steps] : []),
       ...(l?.adds?.length ? [part('p', { className: 'note', textContent: `It adds: ${l.adds.join(', ')}.` })] : []), part('p', { textContent: says }),
       ...(state.cardWords?.[a.name] && !a.off ? [part('p', { textContent: state.cardWords[a.name] })] : []), // what it is doing now, in its own words
       // Its look for the TV: on, taken off by the TV (and why), or waiting behind another add-on's.
       ...(l?.look && state.look ? [part('p', { textContent: state.look.id !== a.name ? `The TV is wearing the look of ${state.look.from}. Switch that add-on off to wear this one.` : state.look.problem || 'The TV is wearing its look.' })] : []), form,
       part('p', { className: 'note', id: `addonNote-${a.name}`, textContent: addonNotes[a.name] ?? '' }),
-      part('div', { className: 'row manage', hidden: !inApp }, part('label', { className: 'check' }, on, ' On'), ...(fresh ? [fresh] : []), gone));
+      part('div', { className: 'row manage', hidden: !inApp }, part('label', { className: 'check' }, on, ' On'), gone));
     row.dataset.name = a.name;
   }
   const group = (title, detail, extra, ...kids) => part('div', { className: 'card group' },
     part('div', { className: 'row' }, part('h2', {}, title, part('span', { textContent: detail })), ...extra), ...kids);
-  // Everything installed first, wherever it came from (#190). In a browser only the helper's word is known, so with
-  // the helper not there yet nothing is said.
-  const groups = inApp || state.machine ? [group(`Installed (${here.length})`, '', [],
-    ...(here.length ? here.map((a) => rows[a.name]) : [part('p', { className: 'note', textContent: 'No add-ons are installed yet.' })]))] : [];
+  // Those with an update first, on their own and only there (#212); none, no group. Then everything else installed,
+  // wherever it came from (#190). In a browser only the helper's word is known, so with the helper not there yet
+  // nothing is said.
+  const rest = here.filter((a) => !updating.includes(a));
+  const groups = [...(updating.length ? [group(`Updates (${updating.length})`, '', [], ...updating.map((a) => rows[a.name]))] : []),
+    ...(inApp || state.machine ? [group(`Installed (${rest.length})`, '', [], ...(rest.length ? rest.map((a) => rows[a.name])
+      : [part('p', { className: 'note', textContent: here.length ? 'Everything installed has an update, above.' : 'No add-ons are installed yet.' })]))] : [])];
   // Then each marketplace: what it still offers.
   for (const m of markets) {
     const drop = part('button', { type: 'button', textContent: 'Remove', title: 'Forget this marketplace. What is installed from it stays.' });
@@ -2034,12 +2057,33 @@ window.opensing?.addons?.onProgress?.(({ name, text, done, total }) => {
   const said = $(`addonNote-${name}`);
   if (said) said.textContent = total > 0 ? `${text} (${Math.round((100 * done) / total)}%)` : text;
 });
-$('marketForm').onsubmit = (e) => {
-  e.preventDefault();
-  appTask('addonsNote', [$('marketAdd')], 'Looking at that marketplace…', () => window.opensing.addons.addMarket($('marketAt').value))
-    .then((ok) => { if (ok) $('marketAt').value = ''; }).finally(loadAddons);
+// Add new (#212): a menu of From folder and From repo, under the button. In a browser there is no Add new (app-only).
+$('addonNew').onclick = () => {
+  const menu = $('addonNewMenu'), r = $('addonNew').getBoundingClientRect();
+  menu.style.top = `${Math.min(r.bottom + 6, innerHeight - 140)}px`;
+  menu.style.left = `${Math.max(8, Math.min(r.right, innerWidth - 8) - 200)}px`;
+  menu.showPopover();
+  menu.querySelector('button').focus();
 };
-$('addonFolder').onclick = () => appTask('addonsNote', [$('addonFolder')], 'Choose the add-on’s folder…', () => window.opensing.addons.folder()).finally(loadAddons);
+$('addonNewMenu').onkeydown = $('remakeMenu').onkeydown; // up and down move between them
+$('addonFolder').onclick = () => {
+  $('addonNewMenu').hidePopover();
+  appTask('addonsNote', [$('addonNew')], 'Choose the add-on’s folder…', () => window.opensing.addons.folder()).finally(loadAddons);
+};
+// From repo: the address in a window. The app reads the marketplace's list before adding it; what's wrong stays here.
+$('addonRepo').onclick = () => {
+  $('addonNewMenu').hidePopover();
+  $('repoNote').textContent = '';
+  $('repoDlg').showModal();
+  $('marketAt').focus();
+};
+$('repoCancel').onclick = () => $('repoDlg').close();
+$('repoForm').onsubmit = (e) => {
+  e.preventDefault();
+  appTask('repoNote', [$('marketAdd'), $('marketAt')], 'Reading its list of add-ons…', () => window.opensing.addons.addMarket($('marketAt').value))
+    .then((ok) => { if (ok) { $('marketAt').value = ''; $('repoDlg').close(); $('addonsNote').textContent = 'Marketplace added. What it offers is below.'; } })
+    .finally(loadAddons);
+};
 $('addonToastNo').onclick = () => { $('addonToast').hidden = true; };
 $('secretHide').onclick = () => send({ type: 'set', banana: false });
 // Tickling the version: it tries very hard to keep its secret, then gives in on the 16th click.
