@@ -84,7 +84,9 @@
   /* The Add-ons tab (#212): its text, and Add new at the top right, which opens From folder and From repo. */
   .addonsHead { display: flex; flex-wrap: wrap; gap: 12px 20px; align-items: start; }
   .addonsHead .note { flex: 1 1 320px; margin: 0; }
-  #addonNewMenu { position: fixed; inset: auto; margin: 0; width: 200px; padding: 10px; background: var(--deep); color: var(--pale); border: 3px solid #000; box-shadow: 6px 6px 0 var(--pale); }
+  #addonNewMenu small { display: block; margin-top: 3px; font: 500 .8rem/1.25 "Instrument Sans", "Segoe UI", sans-serif; color: var(--muted); }
+  #addonNewMenu button:is(:hover, :focus-visible) small { color: inherit; }
+  #addonNewMenu { position: fixed; inset: auto; margin: 0; width: 240px; overflow: visible; padding: 10px; background: var(--deep); color: var(--pale); border: 3px solid #000; box-shadow: 6px 6px 0 var(--pale); }
   #addonNewMenu:popover-open { display: grid; gap: 8px; }
   #addonNewMenu button { min-height: 38px; text-align: left; }
   #remakeMenu .old { margin: 0; padding: 4px 12px; color: var(--muted); font-weight: 700; }
@@ -610,8 +612,8 @@
     <p id="addonsNote" class="note" aria-live="polite"></p>
   </div>
   <div id="addonNewMenu" popover role="menu" aria-label="Add new">
-    <button type="button" role="menuitem" id="addonFolder" data-tip="A single add-on, loaded from where it is: for one you were given, or one you are building">From folder</button>
-    <button type="button" role="menuitem" id="addonRepo" data-tip="A marketplace: a list of add-ons someone publishes on GitHub">From repo</button>
+    <button type="button" role="menuitem" id="addonFolder">From folder<small>One add-on you were given, or are building</small></button>
+    <button type="button" role="menuitem" id="addonRepo">From repo<small>A marketplace on GitHub: a list of add-ons</small></button>
   </div>
   <div id="addonList"></div>
   <div class="card">
@@ -2060,8 +2062,8 @@ window.opensing?.addons?.onProgress?.(({ name, text, done, total }) => {
 // Add new (#212): a menu of From folder and From repo, under the button. In a browser there is no Add new (app-only).
 $('addonNew').onclick = () => {
   const menu = $('addonNewMenu'), r = $('addonNew').getBoundingClientRect();
-  menu.style.top = `${Math.min(r.bottom + 6, innerHeight - 140)}px`;
-  menu.style.left = `${Math.max(8, Math.min(r.right, innerWidth - 8) - 200)}px`;
+  menu.style.top = `${Math.min(r.bottom + 6, innerHeight - 170)}px`;
+  menu.style.left = `${Math.max(8, Math.min(r.right, innerWidth - 8) - 240)}px`;
   menu.showPopover();
   menu.querySelector('button').focus();
 };

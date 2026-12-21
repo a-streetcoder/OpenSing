@@ -1262,7 +1262,7 @@ try {
   assert.deepEqual(await inApp.js(`window.opensing.calls.find((c) => c[0] === 'install')`), ['install', 'someone/addons', 'other']);
   // Add new (#212): a menu of From folder and From repo; From repo asks for the address in a window.
   await inApp.click(`document.getElementById('addonNew')`);
-  assert.deepEqual(await inApp.js(`[document.getElementById('addonNewMenu').matches(':popover-open'), [...document.querySelectorAll('#addonNewMenu button')].map((b) => b.textContent)]`),
+  assert.deepEqual(await inApp.js(`[document.getElementById('addonNewMenu').matches(':popover-open'), [...document.querySelectorAll('#addonNewMenu button')].map((b) => b.firstChild.textContent)]`),
     [true, ['From folder', 'From repo']], 'Add new opens its menu');
   await inApp.click(`document.getElementById('addonRepo')`);
   assert.ok(await inApp.js(`document.getElementById('repoDlg').open && !document.getElementById('addonNewMenu').matches(':popover-open')`), 'From repo opens the window');
