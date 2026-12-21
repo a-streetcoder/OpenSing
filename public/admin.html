@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" class="controls">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -7,60 +7,21 @@
 <title>OpenSing admin</title>
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anybody:wdth,wght@75..125,400..900&family=Instrument+Sans:wght@400..700&display=swap">
+<!-- The buttons, switches, sliders and the rest (controls.html shows them all). -->
+<link rel="stylesheet" href="controls.css">
 <style>
-  /* The TV's look: deep green, gels, black borders and pale block shadows. Dark, because the host sits in a dim room. */
-  :root { --deep:#142520; --ground:#0d1714; --pale:#eef5f2; --gel:#f5b82e; --ink:#101b17; --muted:#b4c6bf; --warn:#ffb199; --ok:#7bcb5b; --red:#ff5a4a;
-    --line: color-mix(in srgb, var(--pale) 22%, transparent); --display: "Anybody", "Arial Narrow", sans-serif; color-scheme: dark;
+  /* The TV's look: deep green, gels, black borders and pale block shadows. Dark, because the host sits in a dim room.
+     The other colours (--gel, --ground, --muted, --line...) are in controls.css. */
+  :root { --deep:#142520; --pale:#eef5f2; --ok:#7bcb5b; color-scheme: dark;
     /* The expanded preview: as big as fits, leaving room for its button underneath. */
     --zw: min(92vw, calc((100vh - 130px) * 16 / 9)); --zh: calc(var(--zw) * 9 / 16); }
-  * { box-sizing: border-box; }
-  [hidden] { display: none !important; }
   ::selection { background: var(--gel); color: #000; }
   html { scrollbar-color: var(--line) transparent; }
   body { margin: 0; min-height: 100vh; background: var(--deep); color: var(--pale); font: 16px/1.45 "Instrument Sans", "Segoe UI", sans-serif; }
   h1, h2, p, ul, figure { margin: 0; }
   h2 { color: var(--gel); font: 800 1.35rem/1.15 var(--display); font-stretch: 92%; }
   ul { list-style: none; padding: 0; }
-  button, input { font: inherit; color: inherit; }
-  :focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
-
-  /* Buttons: outlined by default. The main action in each part of the page is a gel block with a shadow. */
-  button { min-height: 40px; padding: 6px 12px; background: transparent; color: var(--pale); border: 2px solid var(--pale); border-radius: 0; font: 750 .95rem/1.15 var(--display); cursor: pointer; transition: background-color .12s, color .12s, translate .1s, box-shadow .1s; }
-  @media (hover: hover) { button:hover:not(:disabled) { background: var(--pale); color: var(--ink); } }
-  /* Cancel is red wherever it is, so backing out always looks the same. */
-  button.cancel { color: var(--red); border-color: var(--red); }
-  @media (hover: hover) { button.cancel:hover:not(:disabled) { background: var(--red); color: #000; } }
-  button:disabled { opacity: .4; cursor: default; }
-  button.primary, button[aria-pressed="true"] { background: var(--gel); color: #000; border: 3px solid #000; }
-  button.primary { box-shadow: 4px 4px 0 var(--pale); }
-  button.primary:active:not(:disabled) { translate: 4px 4px; box-shadow: 0 0 0 var(--pale); }
-  @media (hover: hover) { button.primary:hover:not(:disabled), button[aria-pressed="true"]:hover:not(:disabled) { background: var(--pale); color: #000; } }
-  button.primary:disabled { opacity: .55; }
-  :is(button.primary, button[aria-pressed="true"]):focus-visible { outline-color: #000; outline-offset: -7px; }
   kbd { margin-left: 8px; font: 600 .8rem/1 "Instrument Sans", "Segoe UI", sans-serif; opacity: .75; }
-
-  input:not([type=range], [type=checkbox]) { width: 100%; min-height: 46px; padding: 8px 12px; background: var(--pale); color: var(--ink); border: 3px solid #000; border-radius: 0; font: 600 1rem/1.2 "Instrument Sans", "Segoe UI", sans-serif; caret-color: #000; }
-  input::placeholder { color: #45504c; opacity: 1; }
-  /* Sliders: a bordered track that fills with gel up to the value (or from the middle, for timing), and a square handle. */
-  input[type=range] { --fill: var(--gel); width: 100%; height: 30px; margin: 0; background: transparent; appearance: none; cursor: pointer; }
-  input[type=range]::-webkit-slider-runnable-track { height: 14px; border: 2px solid #000; background: linear-gradient(90deg, var(--line) var(--a, 0%), var(--fill) var(--a, 0%) var(--b, 0%), var(--line) var(--b, 0%)); }
-  input[type=range]::-moz-range-track { height: 10px; border: 2px solid #000; background: linear-gradient(90deg, var(--line) var(--a, 0%), var(--fill) var(--a, 0%) var(--b, 0%), var(--line) var(--b, 0%)); }
-  input[type=range]::-webkit-slider-thumb { appearance: none; width: 18px; height: 28px; margin-top: -9px; background: var(--pale); border: 3px solid #000; box-shadow: 3px 3px 0 #000; }
-  input[type=range]::-moz-range-thumb { width: 12px; height: 22px; border-radius: 0; background: var(--pale); border: 3px solid #000; box-shadow: 3px 3px 0 #000; }
-  input[type=range]:active::-webkit-slider-thumb { background: var(--gel); }
-  input[type=range]:active::-moz-range-thumb { background: var(--gel); }
-  /* On and off switches, made to look physical: a sunken track printed ON and OFF, and a raised handle with grip lines that slides across. */
-  input[type=checkbox].switch { appearance: none; position: relative; width: 68px; height: 36px; margin: 0; flex: none; background: #0a120f; border: 3px solid #000; box-shadow: inset 0 3px 0 rgb(0 0 0 / .55), 3px 3px 0 var(--pale); cursor: pointer; transition: background-color .18s; }
-  input.switch::after { content: "OFF"; position: absolute; top: 50%; right: 6px; translate: 0 -50%; font: 800 .62rem/1 var(--display); letter-spacing: .04em; color: var(--muted); }
-  input.switch:checked::after { content: "ON"; right: auto; left: 8px; color: #000; }
-  input.switch::before { content: ""; position: absolute; z-index: 1; top: 2px; left: 2px; width: 28px; height: 26px; background: var(--pale) linear-gradient(90deg, #000 0 2px, transparent 2px 5px, #000 5px 7px, transparent 7px 10px, #000 10px 12px) center / 12px 10px no-repeat; border: 2px solid #000; box-shadow: 2px 2px 0 #000; transition: translate .22s cubic-bezier(.3, 1.5, .5, 1), width .1s; }
-  input.switch:checked { background: var(--gel); box-shadow: inset 0 3px 0 rgb(0 0 0 / .25), 3px 3px 0 var(--pale); }
-  input.switch:checked::before { translate: 30px 0; }
-  /* Pressing squashes the handle a little, like a real switch. */
-  input.switch:active::before { width: 32px; }
-  input.switch:checked:active::before { translate: 26px 0; }
-  input[type=checkbox] { width: 22px; height: 22px; margin: 0; accent-color: var(--gel); flex: none; }
-  .check { display: flex; align-items: center; gap: 10px; min-height: 36px; font-weight: 600; cursor: pointer; white-space: nowrap; }
   .note { color: var(--muted); }
   .bad { color: var(--warn); }
   .box { display: inline-block; padding: .08em .4em; background: var(--gel); color: #000; border: 3px solid #000; box-shadow: 4px 4px 0 var(--pale); font: 850 1.2rem/1.2 var(--display); }
@@ -97,7 +58,7 @@
   #micsMix .mix { align-content: start; }
   #micsMix .mini { justify-self: start; }
   #micsMix details { display: grid; gap: 8px; }
-  #micsMix select { display: block; width: 100%; min-height: 36px; margin-top: 10px; padding: 4px 8px; background: var(--pale); color: #000; border: 3px solid #000; font: inherit; font-weight: 700; }
+  #micsMix select { display: block; width: 100%; min-height: 36px; margin-top: 10px; padding: 4px 8px; }
   #micsMix summary { cursor: pointer; font-weight: 600; font-size: .88rem; line-height: 1.2; color: var(--muted); }
   #micsMix summary span { color: var(--pale); }
   #micsMix details label { margin-top: 10px; }
@@ -105,7 +66,7 @@
   .muted :is(input, select, .meter, label) { opacity: .4; }
   .meter { height: 14px; background: var(--deep); border: 3px solid #000; }
   .meter i { display: block; height: 100%; width: 0; background: var(--gel); transition: width .15s linear; }
-  #micsDevice { max-width: 420px; min-height: 40px; padding: 6px 8px; background: var(--pale); color: #000; border: 3px solid #000; font: inherit; font-weight: 600; }
+  #micsDevice { max-width: 420px; min-height: 40px; padding: 6px 8px; font-weight: 600; }
   #controlsMenu button { min-height: 40px; }
   /* How songs are made (#94): each way with what it costs, and its download in the first run's look. */
   #modes { display: grid; gap: 8px; }
@@ -215,17 +176,8 @@
   .mix .step output { flex: 1; min-width: 4.6em; padding: 7px 8px; background: var(--pale); color: #000; border: 3px solid #000; font: 800 1rem/1.1 var(--display); text-align: center; }
   .mix label i, .dot { display: inline-block; width: 12px; height: 12px; margin-right: 8px; background: var(--c); border: 2px solid #000; vertical-align: -1px; }
 
-  /* ---- list rows: text on the left, buttons on the right, or underneath when there isn't room ---- */
-  li { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; padding: 12px 0; border-top: 2px solid var(--line); }
-  li > div:first-child { flex: 1 1 200px; min-width: 0; }
-  li.note { display: block; border: 0; }
-  li b, li span, li small { display: block; overflow-wrap: anywhere; }
-  li b { font: 750 1.1rem/1.2 var(--display); }
-  li small { color: var(--muted); font-size: .9rem; }
-  li small.bad { color: var(--warn); }
-  li .acts { display: flex; flex-wrap: wrap; justify-content: end; gap: 6px; }
-  li .acts button { min-height: 36px; padding: 4px 10px; font-size: .88rem; }
-  li .acts select { min-height: 36px; padding: 4px 6px; background: var(--pale); color: #000; border: 3px solid #000; font: inherit; font-size: .88rem; font-weight: 700; }
+  /* ---- list rows (controls.css): text on the left, buttons on the right, or underneath when there isn't room ---- */
+  li .acts select { min-height: 36px; padding: 4px 6px; font-size: .88rem; }
   /* A saved song's card: the lesser things to do with it are small icons in its top right corner, like the lights in the
      top bar, each with its name as a tooltip; deleting is the red one. Add sits under them, at the bottom right. */
   li.song { align-items: stretch; flex-wrap: nowrap; }
@@ -251,7 +203,6 @@
   #askSingers[hidden] { display: none; }
   #askSingers li { display: block; min-height: 40px; padding: 9px 14px; border: 0; font-weight: 650; cursor: pointer; }
   #askSingers li:is([aria-selected="true"], :hover) { background: var(--gel); color: #000; }
-  li .acts button.primary { box-shadow: 3px 3px 0 var(--pale); }
   #queue { counter-reset: turn; }
   #queue li { cursor: grab; user-select: none; }
   #queue li:focus-visible { outline: 3px solid var(--gel); outline-offset: 2px; }
@@ -274,9 +225,7 @@
 
   /* ---- Songs: one catalogue. A list is a way of looking at it, chosen with the buttons above it. ---- */
   .tools { display: grid; grid-template-columns: minmax(0, 460px) auto; gap: 12px; align-items: center; justify-content: start; }
-  .chiprow { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
   #chips { display: contents; }
-  .chiprow button { min-height: 38px; }
   #newListOpen { border-style: dashed; }
   #newListForm { display: flex; gap: 8px; }
   #newListForm input { width: 220px; min-height: 38px; padding: 4px 10px; }
@@ -293,7 +242,8 @@
   /* The notices are one deck of cards: the newest on top (--i 0), the others peeking out behind it; pointing at the
      deck or moving into it with the keyboard spreads it out, newest at the bottom. */
   #toasts { display: grid; width: min(420px, 100%); padding-top: calc(var(--behind, 0) * 10px); }
-  #toasts > :not([hidden]) { grid-area: 1 / 1; align-self: end; z-index: calc(10 - var(--i, 0)); display: grid; gap: 10px; padding: 14px 16px; background: var(--ground); border: 3px solid #000; box-shadow: 5px 5px 0 var(--pale);
+  /* Each is a .toast (controls.css). */
+  #toasts > :not([hidden]) { grid-area: 1 / 1; align-self: end; z-index: calc(10 - var(--i, 0));
     translate: 0 calc(var(--i, 0) * -10px); scale: calc(1 - var(--i, 0) * .05); transition: translate .2s, scale .2s; }
   #toasts > :not([hidden]):not([data-top]) { height: var(--front); overflow: hidden; } /* behind: the front one's size, */
   #toasts > :not([hidden]):not([data-top]) > * { visibility: hidden; } /* with only its edge showing */
@@ -323,7 +273,6 @@
   #makingAll li { padding: 8px 0; }
   /* ---- A box at the bottom of the page that asks about an add-on ---- */
   /* After updating to 0.2.7, #fastToast: Fast is the new default (#95). After Update now, #updateToast (#211). */
-  #toasts h2 { font-size: 1.1rem; }
   #updateToast .bar i { transform: none; width: 0; transition: width .3s; background-image: repeating-linear-gradient(-45deg, transparent 0 7px, rgb(0 0 0 / .2) 7px 14px); background-size: 19.8px 19.8px; animation: crawl 1s linear infinite; }
   /* ---- What's new, at the top after an update ---- */
   #whatsNew { margin: 22px 24px 0; }
@@ -331,10 +280,7 @@
   #whatsNew li { display: list-item; padding: 2px 0; border: 0; }
   @media (max-width: 599px) { #whatsNew { margin-inline: 14px; } }
 
-  dialog { width: min(460px, calc(100vw - 32px)); max-height: calc(100vh - 32px); padding: 22px; background: var(--deep); color: var(--pale); border: 3px solid #000; box-shadow: 6px 6px 0 var(--pale); overflow: auto; overflow-wrap: anywhere; }
-  dialog::backdrop { background: rgb(0 0 0 / .72); }
-  dialog form { display: grid; gap: 14px; }
-  dialog .row { justify-content: end; }
+  /* Windows: the modal in controls.css. */
   dialog #edge .row { justify-content: normal; } /* the notices keep their own look in an open window (#224) */
   #askTitle, #pickTitle, #quitTitle, #sessionTitle { color: var(--pale); font-size: 1.6rem; }
   #pickLists li { padding: 6px 0; }
@@ -457,7 +403,6 @@
   .hostCard form input, .hostCard form select { width: 12em; min-width: 0; }
   .hostCard .side { font: 750 .9rem/1.1 var(--display); color: var(--muted); }
   .hostCard .side.on { color: var(--pale); }
-  .hostCard .info { flex: none; width: 28px; min-height: 28px; padding: 0; border-radius: 50%; border-color: var(--muted); color: var(--muted); font-size: .8rem; }
   .hostCard .more { flex: 0 0 100%; display: none; color: var(--muted); }
   .hostCard.open .more { display: block; }
   .hostCard.open .said { display: none; }
@@ -642,7 +587,7 @@
     <h2>Microphones</h2>
     <p class="note">Plug microphones into this computer and hear them with the song. It needs a quick sound card: an audio interface (on Windows, one with an ASIO driver). A laptop’s own microphone and Bluetooth are too slow.</p>
     <label class="check"><input type="checkbox" class="switch" id="micsOn"> Play the microphones through this computer</label>
-    <select id="micsDevice" aria-label="Microphone or sound card" hidden></select>
+    <select id="micsDevice" class="dropdown" aria-label="Microphone or sound card" hidden></select>
     <p class="note" id="micsNote" aria-live="polite"></p>
     <div id="micsMix" hidden></div>
   </div>
@@ -743,17 +688,17 @@
 </section>
 
 <div id="edge"><div id="toasts">
-<aside id="addonToast" hidden aria-labelledby="addonToastTitle" aria-live="polite">
+<aside id="addonToast" class="toast" hidden aria-labelledby="addonToastTitle" aria-live="polite">
   <h2 id="addonToastTitle"></h2>
   <p id="addonToastText" class="note"></p>
   <div class="row"><button type="button" class="primary" id="addonToastYes"></button><button type="button" id="addonToastNo">Later</button></div>
 </aside>
-<aside id="fastToast" hidden aria-labelledby="fastToastTitle" aria-live="polite">
+<aside id="fastToast" class="toast" hidden aria-labelledby="fastToastTitle" aria-live="polite">
   <h2 id="fastToastTitle">Standard is the new default</h2>
   <p class="note">New songs are made in about half the time, with a new model (913 MB, downloaded first). The way songs are made now is called High quality. You can change this any time in Settings.</p>
   <div class="row"><button type="button" class="primary" id="fastYes">Switch to Standard</button><button type="button" id="fastNo">Not now</button></div>
 </aside>
-<aside id="updateToast" hidden aria-labelledby="updateToastTitle">
+<aside id="updateToast" class="toast" hidden aria-labelledby="updateToastTitle">
   <h2 id="updateToastTitle"></h2>
   <p id="updateToastText" class="note" role="status"></p>
   <div class="bar" id="updateBar" aria-hidden="true"><i></i></div>
@@ -1073,7 +1018,7 @@ const fxLabel = (fx) => `${(state.effects ?? []).find((e) => e.id === fx.addon)?
 const fxText = (fx) => fx && `${fxLabel(fx)}: ${{ making: 'getting ready', ready: 'ready' }[fx.state] ?? `failed${fx.error ? ` (${fx.error})` : ''}`}`;
 // A list on each song waiting for each add-on's effect: Off, or one of its choices. One effect per song: a choice replaces any other.
 function fxPick(e, q, about) {
-  const pick = document.createElement('select');
+  const pick = Object.assign(document.createElement('select'), { className: 'dropdown' });
   pick.append(new Option(`${e.label}: Off`, ''), ...e.choices.map((c) => new Option(`${e.label} ${c}`, c)));
   pick.value = q.fx?.addon === e.id ? q.fx.choice : '';
   pick.setAttribute('aria-label', `${e.label}: ${about}`);
@@ -2646,10 +2591,10 @@ function showPreset(k) {
 const knob = (id, k, name, tip) => `<label for="${id}${k}" title="${tip}">${name} <output id="${id}${k}Out"></output></label><input id="${id}${k}" type="range" min="0" max="100" title="${tip}">`;
 $('micsMix').innerHTML = MICS.map((k) => `<div class="mixrow" id="micRow${k}">
   <div class="mix">${knob('mic', k, `Mic ${k}`, 'How loud this microphone is with the song.')}<button type="button" class="mini" id="mute${k}" title="Silence this microphone and keep its settings.">Mute</button></div>
-  <div class="mix"><details><summary title="Open to mix this microphone’s effects.">Effects <span id="fx${k}"></span></summary><select id="preset${k}" aria-label="Preset for microphone ${k}" title="A ready-made mix of the effects below. Move any slider to make your own."><option value="">My own mix</option>${Object.keys(PRESETS).map((name) => `<option>${name}</option>`).join('')}</select>${Object.entries(EFFECTS).map(([id, [name, tip]]) => knob(id, k, name, tip)).join('')}<span id="fxMore${k}" class="mix" style="display: contents"></span></details></div>
+  <div class="mix"><details><summary title="Open to mix this microphone’s effects.">Effects <span id="fx${k}"></span></summary><select id="preset${k}" class="dropdown" aria-label="Preset for microphone ${k}" title="A ready-made mix of the effects below. Move any slider to make your own."><option value="">My own mix</option>${Object.keys(PRESETS).map((name) => `<option>${name}</option>`).join('')}</select>${Object.entries(EFFECTS).map(([id, [name, tip]]) => knob(id, k, name, tip)).join('')}<span id="fxMore${k}" class="mix" style="display: contents"></span></details></div>
   <div class="mix"><span class="name" title="How loud this input is right now. Speak into a microphone to see which input it is on.">Input ${k} hears</span><div class="meter" role="img" aria-label="How loud input ${k} is"><i id="meter${k}"></i></div></div>
 </div>`).join('') + `<div class="mixrow" id="wholeRow" hidden>
-  <div class="mix"><label for="wholeFx">Whole mix <small id="wholeDoing" class="doing"></small></label><select id="wholeFx" title="An effect on all the voices together, after each microphone’s own effects."><option value="">Off</option></select></div>
+  <div class="mix"><label for="wholeFx">Whole mix <small id="wholeDoing" class="doing"></small></label><select id="wholeFx" class="dropdown" title="An effect on all the voices together, after each microphone’s own effects."><option value="">Off</option></select></div>
   <div class="mix">${knob('whole', '', 'Amount', 'How much of the whole-mix effect.')}</div>
 </div><div class="mixrow" id="earsRow" hidden>
   <div class="mix" id="earsName"><span class="name" title="Add-ons that listen to the microphones while a song plays, such as a score at the end. Three at most at once.">Listeners</span><span id="earsList" class="mix" style="display: contents"></span></div>

@@ -1,0 +1,202 @@
+<!doctype html>
+<html lang="en" class="controls">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>OpenSing controls</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anybody:wdth,wght@75..125,400..900&family=Instrument+Sans:wght@400..700&display=swap">
+<link rel="stylesheet" href="controls.css">
+<style>
+  /* Admin's colours and type, so each control looks as it does there. */
+  :root { --deep:#142520; --pale:#eef5f2; color-scheme: dark; }
+  body { margin: 0; background: var(--deep); color: var(--pale); font: 16px/1.45 "Instrument Sans", "Segoe UI", sans-serif; }
+  h1, h2, p, ul { margin: 0; }
+  h1 { color: var(--gel); font: 850 2rem/1.1 var(--display); }
+  h2 { color: var(--gel); font: 800 1.35rem/1.15 var(--display); font-stretch: 92%; }
+  ul { list-style: none; padding: 0; }
+  code { font-size: .92em; }
+  .note { color: var(--muted); }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  main { max-width: 860px; margin-inline: auto; display: grid; gap: 34px; padding: 28px 24px 60px; }
+  /* Each control: its name, what it is for, the control itself, then the markup to copy. */
+  section { display: grid; gap: 12px; padding-top: 22px; border-top: 2px solid var(--line); }
+  .live { display: grid; gap: 12px; justify-items: start; padding: 18px; background: var(--ground); border: 3px solid #000; }
+  .live.row { display: flex; }
+  .live > ul, .live > input { justify-self: stretch; }
+  pre { margin: 0; padding: 12px 14px; overflow-x: auto; background: rgb(0 0 0 / .3); border: 2px solid var(--line); font-size: .85rem; line-height: 1.4; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .live .toast { width: min(420px, 100%); }
+  .live .toast p { margin: 0; }
+</style>
+</head>
+<body>
+<main>
+  <header class="row">
+    <div>
+      <h1>Controls</h1>
+      <p class="note">The controls OpenSing's pages are made of, each with its name and the markup to copy. They all come from
+        <code>controls.css</code>: link it before the page's own styles and put <code>class="controls"</code> on the
+        <code>&lt;html&gt;</code>. Admin uses them, add-ons get them, and new pages should use them rather than make their own.
+        The colours are variables (<code>--deep</code>, <code>--pale</code>, <code>--gel</code>, ...) that a page can set for itself.</p>
+    </div>
+  </header>
+
+  <section>
+    <h2>Button</h2>
+    <p class="note">Outlined. The main action in each part of the page is primary, a gel block with a shadow. Cancel is red wherever it is.</p>
+    <div class="live row">
+      <button type="button">Start again</button>
+      <button type="button" class="primary">Play</button>
+      <button type="button" class="cancel">Cancel</button>
+      <button type="button" disabled>Not now</button>
+      <button type="button" class="primary" disabled>Saving</button>
+    </div>
+<pre>&lt;button type="button"&gt;Start again&lt;/button&gt;
+&lt;button type="button" class="primary"&gt;Play&lt;/button&gt;
+&lt;button type="button" class="cancel"&gt;Cancel&lt;/button&gt;
+&lt;button type="button" disabled&gt;Not now&lt;/button&gt;</pre>
+  </section>
+
+  <section>
+    <h2>Chips</h2>
+    <p class="note">The choice of a few: a row of buttons, the chosen one pressed (gel). The page's script sets <code>aria-pressed</code>.</p>
+    <div class="live">
+      <div class="chiprow" role="group" aria-label="Song lists" id="chipsDemo">
+        <button type="button" aria-pressed="true">All songs</button>
+        <button type="button" aria-pressed="false">Duets</button>
+        <button type="button" aria-pressed="false">Warm up</button>
+      </div>
+    </div>
+<pre>&lt;div class="chiprow" role="group" aria-label="Song lists"&gt;
+  &lt;button type="button" aria-pressed="true"&gt;All songs&lt;/button&gt;
+  &lt;button type="button" aria-pressed="false"&gt;Duets&lt;/button&gt;
+&lt;/div&gt;</pre>
+  </section>
+
+  <section>
+    <h2>Switch</h2>
+    <p class="note">On and off, with its words in a <code>check</code> label.</p>
+    <div class="live">
+      <label class="check"><input type="checkbox" class="switch" checked> Start songs automatically</label>
+      <label class="check"><input type="checkbox" class="switch"> Play the microphones through this computer</label>
+    </div>
+<pre>&lt;label class="check"&gt;&lt;input type="checkbox" class="switch"&gt; Start songs automatically&lt;/label&gt;</pre>
+  </section>
+
+  <section>
+    <h2>Tick box</h2>
+    <p class="note">For a yes or no that isn't on and off, also in a <code>check</code> label.</p>
+    <div class="live">
+      <label class="check"><input type="checkbox"> Hide from guests</label>
+    </div>
+<pre>&lt;label class="check"&gt;&lt;input type="checkbox"&gt; Hide from guests&lt;/label&gt;</pre>
+  </section>
+
+  <section>
+    <h2>Slider</h2>
+    <p class="note">Fills with gel up to the value. The page sets <code>--b</code> (and <code>--a</code>, to fill from the middle) as it moves; <code>--fill</code> changes the colour.</p>
+    <div class="live">
+      <input type="range" min="0" max="100" value="60" aria-label="Volume" style="--b: 60%">
+      <input type="range" min="-500" max="500" value="150" aria-label="Timing" data-middle style="--a: 50%; --b: 65%">
+    </div>
+<pre>&lt;input type="range" min="0" max="100" value="60" style="--b: 60%"&gt;
+&lt;!-- from the middle: --a and --b on each side of 50% --&gt;
+&lt;input type="range" min="-500" max="500" value="150" style="--a: 50%; --b: 65%"&gt;</pre>
+  </section>
+
+  <section>
+    <h2>Text field</h2>
+    <p class="note">Any <code>&lt;input&gt;</code> that isn't a slider or a tick box: text, password, search.</p>
+    <div class="live">
+      <input placeholder="Filter saved songs" aria-label="Filter saved songs">
+    </div>
+<pre>&lt;input placeholder="Filter saved songs" aria-label="Filter saved songs"&gt;</pre>
+  </section>
+
+  <section>
+    <h2>Select</h2>
+    <p class="note">A list to pick one from.</p>
+    <div class="live">
+      <select class="dropdown" aria-label="Preset"><option>My own mix</option><option>Hall</option><option>Radio</option></select>
+    </div>
+<pre>&lt;select class="dropdown" aria-label="Preset"&gt;&lt;option&gt;My own mix&lt;/option&gt;&lt;option&gt;Hall&lt;/option&gt;&lt;/select&gt;</pre>
+  </section>
+
+  <section>
+    <h2>List row</h2>
+    <p class="note">A row in a list: its text on the left, its buttons on the right, or underneath when there isn't room.</p>
+    <div class="live">
+      <ul>
+        <li><div><b>Dancing Queen</b><small>ABBA</small></div><div class="acts"><button type="button">Remove</button><button type="button" class="primary">Sing next</button></div></li>
+        <li><div><b>Bohemian Rhapsody</b><small>Queen</small></div><div class="acts"><button type="button">Remove</button></div></li>
+      </ul>
+    </div>
+<pre>&lt;ul&gt;
+  &lt;li&gt;
+    &lt;div&gt;&lt;b&gt;Dancing Queen&lt;/b&gt;&lt;small&gt;ABBA&lt;/small&gt;&lt;/div&gt;
+    &lt;div class="acts"&gt;&lt;button type="button"&gt;Remove&lt;/button&gt;&lt;button type="button" class="primary"&gt;Sing next&lt;/button&gt;&lt;/div&gt;
+  &lt;/li&gt;
+&lt;/ul&gt;</pre>
+  </section>
+
+  <section>
+    <h2>Modal</h2>
+    <p class="note">A window over the page, which dims behind it. Opened with <code>showModal()</code>; Escape or a button in its form closes it.</p>
+    <div class="live">
+      <button type="button" onclick="document.getElementById('demoDialog').showModal()">Open the modal</button>
+    </div>
+    <dialog id="demoDialog" aria-labelledby="demoDialogTitle">
+      <form method="dialog">
+        <h2 id="demoDialogTitle">Start a new session?</h2>
+        <p>The queue is emptied. Saved songs stay.</p>
+        <div class="row"><button class="cancel" value="no">Cancel</button><button class="primary" value="yes">Start</button></div>
+      </form>
+    </dialog>
+<pre>&lt;dialog id="sure" aria-labelledby="sureTitle"&gt;
+  &lt;form method="dialog"&gt;
+    &lt;h2 id="sureTitle"&gt;Start a new session?&lt;/h2&gt;
+    &lt;p&gt;The queue is emptied. Saved songs stay.&lt;/p&gt;
+    &lt;div class="row"&gt;&lt;button class="cancel" value="no"&gt;Cancel&lt;/button&gt;&lt;button class="primary" value="yes"&gt;Start&lt;/button&gt;&lt;/div&gt;
+  &lt;/form&gt;
+&lt;/dialog&gt;</pre>
+  </section>
+
+  <section>
+    <h2>Notice</h2>
+    <p class="note">A card at the edge of the page that tells the host something, or asks. In admin they stack in <code>#toasts</code>.</p>
+    <div class="live">
+      <aside class="toast" aria-labelledby="demoToastTitle">
+        <h2 id="demoToastTitle">A new add-on</h2>
+        <p class="note">It adds effects for the microphones. Turn it on?</p>
+        <div class="row"><button type="button" class="primary">Turn on</button><button type="button">Later</button></div>
+      </aside>
+    </div>
+<pre>&lt;aside class="toast" aria-labelledby="newTitle" aria-live="polite"&gt;
+  &lt;h2 id="newTitle"&gt;A new add-on&lt;/h2&gt;
+  &lt;p class="note"&gt;It adds effects for the microphones. Turn it on?&lt;/p&gt;
+  &lt;div class="row"&gt;&lt;button type="button" class="primary"&gt;Turn on&lt;/button&gt;&lt;button type="button"&gt;Later&lt;/button&gt;&lt;/div&gt;
+&lt;/aside&gt;</pre>
+  </section>
+
+  <section>
+    <h2>Info</h2>
+    <p class="note">A small round (i) beside something, that opens more about it. The page's script shows the more and sets <code>aria-expanded</code>.</p>
+    <div class="live row">
+      <span>Score</span>
+      <button type="button" class="info" aria-expanded="false" aria-label="About Score" aria-controls="demoMore" onclick="const open = this.getAttribute('aria-expanded') !== 'true'; this.setAttribute('aria-expanded', open); document.getElementById('demoMore').hidden = !open">i</button>
+      <span id="demoMore" class="note" hidden>Points for each singer, from how close they sing to the lead vocal.</span>
+    </div>
+<pre>&lt;button type="button" class="info" aria-expanded="false" aria-label="About Score"&gt;i&lt;/button&gt;</pre>
+  </section>
+</main>
+<script>
+  // Just for the demo: the sliders fill as they move, and the chips choose one.
+  for (const r of document.querySelectorAll('input[type=range]')) r.oninput = () => {
+    const at = (r.value - r.min) / (r.max - r.min) * 100;
+    if (r.dataset.middle !== undefined) { r.style.setProperty('--a', `${Math.min(50, at)}%`); r.style.setProperty('--b', `${Math.max(50, at)}%`); } else r.style.setProperty('--b', `${at}%`);
+  };
+  for (const b of document.querySelectorAll('#chipsDemo button')) b.onclick = () => { for (const o of document.querySelectorAll('#chipsDemo button')) o.setAttribute('aria-pressed', o === b); };
+</script>
+</body>
+</html>
