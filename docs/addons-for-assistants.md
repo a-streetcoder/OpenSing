@@ -916,8 +916,8 @@ Under `try`, the add-on's settings are real and stay between runs: they are in `
 the repo copy (delete it to start clean). Secrets go to this computer's keychain if this Python has `keyring`;
 otherwise `try` keeps them in a plain temporary file and says so. `try` writes nothing into the add-on's folder.
 `try` does not start OpenSing: `"ready"` never happens, `opensing.server` is `None`, and `song_made` is never sent.
-So code that needs the server can only be tried in the app: tell the person to open the Add-ons tab and choose **Add one
-from a folder**. After that, saving a file reloads the add-on in the running app within a second or two; no restart.
+So code that needs the server can only be tried in the app: tell the person to open the Add-ons tab and choose **Add new**,
+then **From folder** (before 0.2.8: **Add one from a folder**). After that, saving a file reloads the add-on in the running app within a second or two; no restart.
 Its card then shows under Advanced how long each part last took (search, get, details, find, fetch, original, read,
 lyrics, last step, make, each event; a generator until it is done or closed) and its last 20 log lines (a line each, as many of
 the newest as fit in its share of about 12,000 characters, split among the add-ons being built), failures included by the part and the error's name only, as of the last time admin was told (a reload or

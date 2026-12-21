@@ -1229,14 +1229,17 @@ try {
   await inApp.until(`document.querySelectorAll('#addonList details.addon').length === 3`);
   const words = (find) => inApp.js(`${find}.innerText`).then((t) => t.split(/\s+/).join(' '));
   const has = (text, parts, what) => { for (const part of parts) assert.ok(text.includes(part), `${what}: “${part}” in “${text}”`); };
-  // Everything installed first, wherever it came from, then each marketplace with what it still offers (#190). A row
-  // is closed until it's clicked: its name and how it is.
-  has(await words(`document.querySelectorAll('#addonList .group')[0]`), ['Installed (3)', 'Sleepy', '0.1.0', 'Switched off.', 'Hello', '1.0.0, from Someone’s add-ons', 'It says: <b>Hello</b>'], 'everything installed, closed');
-  has(await words(`document.querySelectorAll('#addonList .group')[1]`), ['Someone’s add-ons', 'someone/addons', 'Remove', 'Other', '2.0.0', 'Another one.', 'Add'], 'a marketplace: what it offers');
-  assert.ok(!(await inApp.js(`!!document.querySelectorAll('#addonList .group')[1].querySelector('details.addon')`)) && !(await words(`document.querySelectorAll('#addonList .group')[1]`)).includes('Hello'), 'a marketplace no longer lists what is installed from it');
+  // One with an update first, on its own and only there, its Update to on its closed row (#212); then everything else
+  // installed, wherever it came from, then each marketplace with what it still offers (#190). A row is closed until
+  // it's clicked: its name and how it is.
+  has(await words(`document.querySelectorAll('#addonList .group')[0]`), ['Updates (1)', 'Hello', '1.0.0, from Someone’s add-ons', 'It says: <b>Hello</b>', 'Update to 1.1.0'], 'an update, at the top');
+  has(await words(`document.querySelectorAll('#addonList .group')[1]`), ['Installed (2)', 'Sleepy', '0.1.0', 'Switched off.'], 'everything else installed, closed');
+  assert.ok(!(await inApp.js(`!!document.querySelectorAll('#addonList .group')[1].querySelector('details.addon[data-name=hello]')`)), 'one with an update isn’t under Installed too');
+  has(await words(`document.querySelectorAll('#addonList .group')[2]`), ['Someone’s add-ons', 'someone/addons', 'Remove', 'Other', '2.0.0', 'Another one.', 'Add'], 'a marketplace: what it offers');
+  assert.ok(!(await inApp.js(`!!document.querySelectorAll('#addonList .group')[2].querySelector('details.addon')`)) && !(await words(`document.querySelectorAll('#addonList .group')[2]`)).includes('Hello'), 'a marketplace no longer lists what is installed from it');
   assert.ok(!(await words(`document.getElementById('addonList')`)).includes('Greeting'), 'a closed row keeps its settings to itself');
   // What it offers, in sections that open and close: Core and Other open, Examples closed.
-  assert.deepEqual(await inApp.js(`[...document.querySelectorAll('#addonList .group')[1].querySelectorAll('details.cat')].map((d) => [d.querySelector('summary').textContent, d.open])`),
+  assert.deepEqual(await inApp.js(`[...document.querySelectorAll('#addonList .group')[2].querySelectorAll('details.cat')].map((d) => [d.querySelector('summary').textContent, d.open])`),
     [['Core (1)', true], ['Examples (1)', false], ['Other (1)', true]]);
   await inApp.click(`[...document.querySelectorAll('#addonList summary')].find((s) => s.textContent.startsWith('Hello'))`);
   await inApp.click(`[...document.querySelectorAll('#addonList summary')].find((s) => s.textContent.startsWith('Sleepy'))`);
@@ -1246,7 +1249,7 @@ try {
   assert.deepEqual(await inApp.js(`['hello', 'sleepy'].map((n) => { const b = document.querySelector('#addonList details.addon[data-name=' + n + '] .manage input'); return [b.getAttribute('aria-label'), b.checked]; })`),
     [['Hello', true], ['Sleepy', false]]);
   // Without OpenSing's own marketplace, one press adds it back (#196).
-  has(await words(`document.querySelectorAll('#addonList .group')[2]`), ['OpenSing’s own add-ons', 'Add it back'], 'OpenSing’s own, removed');
+  has(await words(`document.querySelectorAll('#addonList .group')[3]`), ['OpenSing’s own add-ons', 'Add it back'], 'OpenSing’s own, removed');
   await inApp.click(`[...document.querySelectorAll('#addonList button')].find((b) => b.textContent === 'Add it back')`);
   await inApp.until(`window.opensing.calls.some((c) => c[0] === 'addMarket' && c[1] === 'a-streetcoder/OpenSing')`);
   await inApp.type('#addonList details.addon input[type=text]', 'Ciao');
@@ -1257,6 +1260,16 @@ try {
   await inApp.click(`document.querySelector('#addonList .offer button')`);
   await inApp.until(`window.opensing.calls.some((c) => c[0] === 'install')`);
   assert.deepEqual(await inApp.js(`window.opensing.calls.find((c) => c[0] === 'install')`), ['install', 'someone/addons', 'other']);
+  // Add new (#212): a menu of From folder and From repo; From repo asks for the address in a window.
+  await inApp.click(`document.getElementById('addonNew')`);
+  assert.deepEqual(await inApp.js(`[document.getElementById('addonNewMenu').matches(':popover-open'), [...document.querySelectorAll('#addonNewMenu button')].map((b) => b.firstChild.textContent)]`),
+    [true, ['From folder', 'From repo']], 'Add new opens its menu');
+  await inApp.click(`document.getElementById('addonRepo')`);
+  assert.ok(await inApp.js(`document.getElementById('repoDlg').open && !document.getElementById('addonNewMenu').matches(':popover-open')`), 'From repo opens the window');
+  await inApp.type('#marketAt', 'someone/more');
+  await inApp.click(`document.getElementById('marketAdd')`);
+  await inApp.until(`window.opensing.calls.some((c) => c[0] === 'addMarket' && c[1] === 'someone/more')`);
+  await inApp.js(`document.getElementById('repoDlg').close(); 1`);
   await inApp.js(`scrollTo(0, 0); 1`);
   await sleep(300);
   await inApp.shot('admin-addons-app');

@@ -58,7 +58,7 @@ Start with `hello`.
 In OpenSing:
 
 1. Open the **Add-ons** tab.
-2. Choose **Add one from a folder** and pick `examples/addons/hello`.
+2. Choose **Add new** at the top right, then **From folder**, and pick `examples/addons/hello`.
 3. Hello appears under "On their own". Click it to open it, type a greeting and choose Save.
 4. Open Add a song, search for "hello", and add the result. It plays, with its words.
 
