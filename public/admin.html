@@ -307,6 +307,8 @@
   [role=tabpanel], #settingsPanel { padding-bottom: calc(40px + var(--edge, 0px)); }
   /* Add a song beside Making when the window is wide enough, so the songs being made stay readable. */
   @media (min-width: 1180px) { body:has(#making:not([hidden])) #find[open] { margin-right: 460px; } }
+  /* Or beside the notices, when Making isn't showing (both don't fit beside it). */
+  @media (min-width: 1180px) { body:has(#toasts > :not([hidden])):not(:has(#making:not([hidden]))) #find[open] { margin-left: 460px; } }
   /* ---- Making: a box at the bottom right, only while songs are being made ---- */
   #making { margin-left: auto; width: min(420px, 100%); max-height: calc(100vh - 40px); display: grid; grid-template-rows: auto auto minmax(0, 1fr); gap: 12px; padding: 14px 16px; background: var(--ground); border: 3px solid #000; box-shadow: 5px 5px 0 var(--pale); }
   #making .head { flex-wrap: nowrap; }
