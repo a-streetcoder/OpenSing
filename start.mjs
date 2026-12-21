@@ -141,9 +141,11 @@ const helperStops = [];
 function startHelper() {
   const helper = spawn(python, ['-u', path.join(root, 'helper/helper.py')], { ...base, stdio: ['ignore', 'inherit', 'inherit'] });
   running.push(helper);
-  helper.on('exit', () => {
+  helper.on('exit', (code) => {
     if (stopping) return;
-    helperStops.push(Date.now());
+    // Code 0 is the helper starting afresh on purpose (an add-on was added, changed or switched): not a stop, so
+    // adding several add-ons in a row doesn't look like a helper that keeps failing.
+    if (code !== 0) helperStops.push(Date.now());
     if (helperStops.filter((t) => Date.now() - t < 60_000).length >= 3) {
       console.error('The helper keeps stopping. Saved songs still play. Restart OpenSing to make new ones.');
     } else {

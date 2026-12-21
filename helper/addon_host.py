@@ -30,8 +30,9 @@ import supervisor  # noqa: E402  (not addons: it loads numpy and more, which an 
 class Settings:
     """opensing.settings or opensing.secrets: each call made in the helper."""
 
-    def __init__(self, link, which):
+    def __init__(self, link, which, **values):
         self._link, self._which = link, which
+        self.__dict__.update(values)  # what isn't a call: settings.file, secrets.service
 
     def __getattr__(self, name):
         if name.startswith("_"):
@@ -44,10 +45,12 @@ class Opensing:
     Problem = supervisor.Problem
 
     def __init__(self, link, attrs):
-        self.__dict__.update(attrs)
+        self.__dict__.update({k: v for k, v in attrs.items() if k not in ("settings_file", "secrets_service", "methods")})
+        self._methods = set(attrs["methods"])  # so hasattr(opensing, "newer_part") is False, as in the helper
         self.folder = Path(attrs["folder"])
         self._link = link
-        self.settings, self.secrets = Settings(link, "settings"), Settings(link, "secrets")
+        self.settings = Settings(link, "settings", file=attrs["settings_file"])
+        self.secrets = Settings(link, "secrets", service=attrs["secrets_service"])
 
     helper = property(lambda self: HERE)  # as Addon.helper and Addon.door, which need nothing from the helper
     door = property(lambda self: os.environ.get("OPENSING_DOOR") or None)
@@ -72,7 +75,7 @@ class Opensing:
             return True
 
     def __getattr__(self, name):
-        if name.startswith("_"):
+        if name.startswith("_") or name not in self._methods:
             raise AttributeError(name)
         return lambda *args, **kw: call(self._link, name, args, kw)
 

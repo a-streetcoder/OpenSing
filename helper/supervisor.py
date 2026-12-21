@@ -393,7 +393,8 @@ class Program:
     def attrs(self):
         a = self.addon
         return {"name": a.name, "title": a.title, "version": a.version, "folder": a.folder, "built": a.built,
-                "audio_types": list(a.audio_types)}
+                "audio_types": list(a.audio_types), "settings_file": a.settings.file, "secrets_service": a.secrets.service,
+                "methods": sorted(METHODS)}
 
     def serve(self, do, data):
         a = self.addon
@@ -584,6 +585,8 @@ def check(tmp):
         "        if values.get('how') == 'hang':  # holds the lock every Python thread needs: its program stops answering\n"
         "            (ctypes.PyDLL('kernel32').Sleep(60000) if sys.platform == 'win32' else ctypes.PyDLL(None).sleep(60))\n"
         "        o.settings.set('said', values['how'])\n"
+        "        assert o.settings.file.name == 'sup.json' and 'sup' in o.secrets.service, 'settings.file, secrets.service'\n"
+        "        assert hasattr(o, 'card') and not hasattr(o, 'a_part_from_the_future')\n"
         "        return f\"{values['how']} {o.settings.get('said')} {o.helper.name} {o.server is None}\"\n"
         "    o.card('Says', actions=[{'name': 'say', 'label': 'Say', 'run': say}])\n"
         "    o.on('singer_joined', lambda s: o.settings.set('joined', s['singer']))\n"
