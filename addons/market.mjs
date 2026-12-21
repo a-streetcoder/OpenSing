@@ -2,6 +2,7 @@
 // what the app reads (docs/addons.md, Publishing). Run after changing an add-on:  node addons/market.mjs
 // With --check it only says whether the list is up to date (npm run check does that).
 // Fingerprints are of the files with Unix line endings, which is how git keeps them.
+import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
@@ -26,6 +27,17 @@ const list = readdirSync(here).filter((name) => statSync(path.join(here, name)).
   // A pack says so in the list: an app older than packs skips it, as it has no addon.py.
   return { name: about.name, title: about.title, description: about.description, version: about.version, category: about.category, ...(about.pack === true && { pack: true }), path: `addons/${name}`, files };
 });
+// Libraries ("libraries", #165): each needs a ready-made build on Windows and the Mac, or it isn't listed. uv answers
+// that for both platforms from this computer (helper/libraries.py check). Not with --check, which runs offline.
+if (!process.argv.includes('--check')) {
+  const python = path.join(here, '../helper/.venv', process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python');
+  for (const name of readdirSync(here).filter((n) => existsSync(path.join(here, n, 'addon.json')))) {
+    if (!JSON.parse(readFileSync(path.join(here, name, 'addon.json'), 'utf8')).libraries) continue;
+    const r = spawnSync(python, [path.join(here, '../helper/libraries.py'), 'check', path.join(here, name)], { encoding: 'utf8' });
+    if (r.status !== 0) throw new Error(`${name}: its libraries can't be installed on both platforms: ${(r.stderr || r.stdout || r.error?.message || '').trim()}`);
+    console.log(`${name} libraries: ${r.stdout.trim().replaceAll('\n', '; ')}`);
+  }
+}
 const text = `${JSON.stringify({ name: 'OpenSing', addons: list }, null, 2)}\n`;
 if (process.argv.includes('--check')) {
   if (readFileSync(out, 'utf8').replaceAll('\r\n', '\n') !== text) throw new Error('addons.json is out of date: run node addons/market.mjs');

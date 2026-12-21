@@ -376,7 +376,9 @@ class Program:
         self.link.stuck = self._stuck
         self.link.inbox = queue.Queue()  # setup's calls are answered on this thread, which holds the add-ons' lock
         try:
-            said = self.link.ask("setup", {"folder": self.folder, "module": self.module, "attrs": self.attrs()},
+            libs = self.addons.make.DATA / "addon-libs" / self.addon.name  # its own libraries (#165), found first there
+            said = self.link.ask("setup", {"folder": self.folder, "module": self.module, "attrs": self.attrs(),
+                                           "libraries": libs if libs.is_dir() else None},
                                  timeout=SETUP_SECONDS)
         except TimeoutError:
             self.kill()

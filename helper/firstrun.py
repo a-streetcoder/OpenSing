@@ -68,7 +68,7 @@ def mlx_wanted(mode=None, now=None):
     return MLX and waited(NO_MLX, now) and (mode == "standard" or (MODELS / VOCALS).is_file())
 
 
-PACKAGES = ["torch", "torchaudio", "audio_separator", "keyring", "sounddevice"]
+PACKAGES = ["torch", "torchaudio", "audio_separator", "keyring", "sounddevice", "uv"]  # uv: add-ons' libraries (libraries.py)
 # What the party itself needs (#168): the helper, add-ons' secrets and the voice mix. Installed first, in a minute or
 # so, then OpenSing opens and the rest (PyTorch, the models) comes in the background.
 BASE = ["websockets", "requests", "keyring", "sounddevice", "numpy", "scipy"]

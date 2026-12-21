@@ -207,6 +207,18 @@
       }
     },
     {
+      "name": "banana-twins",
+      "title": "Banana twins",
+      "description": "Needs OpenSing 0.2.8. Finds songs saved twice: two bananas from the same bunch. An example of an add-on with a library of its own (xxhash), installed for it.",
+      "version": "1.0.0",
+      "category": "examples",
+      "path": "addons/banana-twins",
+      "files": {
+        "addon.json": "654f235859cc36cb41dbf7811e88b10cdfac50f91e8a72d74ce0853ebd7efb04",
+        "addon.py": "33d379ef34280a88abd24be98e96b0d15bbfb3ae995b4cd55659d2440e418836"
+      }
+    },
+    {
       "name": "banana-votes",
       "title": "Banana votes",
       "description": "Needs OpenSing 0.2.7. A Ripe! button on each song waiting in the queue, on the guests' phones: one vote each, and a song with enough votes moves up one place, once you accept it or straight away, as you choose on its card.",

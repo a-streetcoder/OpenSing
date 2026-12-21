@@ -114,6 +114,8 @@ def serve(do, data):
         spec = importlib.util.spec_from_file_location(module_name, folder / "addon.py")
         module = importlib.util.module_from_spec(spec)
         sys.path.append(str(folder))  # so the add-on can keep code in files of its own next to addon.py
+        if data.get("libraries"):  # its own libraries (#165) first: a copy of its own, on a clash, is the one it gets
+            sys.path.insert(0, str(data["libraries"]))
         sys.modules[module_name] = module
         spec.loader.exec_module(module)
         global opensing

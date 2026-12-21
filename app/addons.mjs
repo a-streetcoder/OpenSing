@@ -45,7 +45,9 @@ export function needsNewer(about, version) {
 
 export function addons({ data, root, ipcMain, mine, confirm, runPython, chooseFolder, note, progress, official }) {
   const dir = path.join(data, 'helper/addons'), file = path.join(data, 'helper/addons.json');
-  const version = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8')).version;
+  let version = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8')).version;
+  // A development copy (a git checkout) is the next version, so an add-on made for it installs (the helper does the same).
+  if (existsSync(path.join(root, '.git'))) version = version.replace(/\d+$/, (n) => String(Number(n) + 1));
   const read = () => {
     let s = {};
     try { s = JSON.parse(readFileSync(file, 'utf8')); } catch { /* none yet */ }
@@ -55,7 +57,7 @@ export function addons({ data, root, ipcMain, mine, confirm, runPython, chooseFo
   const about = (folder) => {
     try {
       const a = JSON.parse(readFileSync(path.join(folder, 'addon.json'), 'utf8'));
-      return NAME.test(a.name) ? { name: a.name, title: text(a.title, 60) || a.name, description: text(a.description, 300), version: text(a.version, 20), needs: a.needs, pack: a.pack === true, ...(Object.hasOwn(a, 'opensing') && { opensing: a.opensing }) } : null;
+      return NAME.test(a.name) ? { name: a.name, title: text(a.title, 60) || a.name, description: text(a.description, 300), version: text(a.version, 20), needs: a.needs, libraries: a.libraries, pack: a.pack === true, ...(Object.hasOwn(a, 'opensing') && { opensing: a.opensing }) } : null;
     } catch { return null; }
   };
 
@@ -118,6 +120,7 @@ export function addons({ data, root, ipcMain, mine, confirm, runPython, chooseFo
         const r = await runPython(['-m', 'pip', 'install', '--upgrade', ...needs]);
         if (!r.ok) throw new Error('Couldn’t install what the add-on needs. Check the internet connection and try again.');
       }
+      await libraries(fresh, made);
       rmSync(path.join(dir, name), { recursive: true, force: true });
       renameSync(fresh, path.join(dir, name));
       const s = read();
@@ -126,6 +129,15 @@ export function addons({ data, root, ipcMain, mine, confirm, runPython, chooseFo
       write(s);
     } finally { rmSync(fresh, { recursive: true, force: true }); }
   }
+
+  // An add-on's own libraries (#165, helper/libraries.py): into helper/addon-libs/<name>, afresh, with uv. Offline from
+  // the wheels/ beside its addon.json when it has them.
+  async function libraries(folder, made) {
+    if (made.pack || !made.libraries) return;
+    const r = await runPython([path.join(root, 'helper/libraries.py'), 'install', folder]);
+    if (!r.ok) throw new Error(r.text || 'Couldn’t install its libraries. Check the internet connection and try again.');
+  }
+  const forgetLibraries = (name) => rmSync(path.join(data, 'helper/addon-libs', name), { recursive: true, force: true });
 
   // Everything the Add-ons tab shows: what's here, and what each marketplace offers.
   async function list() {
@@ -173,6 +185,7 @@ export function addons({ data, root, ipcMain, mine, confirm, runPython, chooseFo
     if (local) s.local = s.local.filter((folder) => folder !== local); // a folder being built is only forgotten, never deleted
     else if (NAME.test(name) && Object.hasOwn(s.installed, name)) { rmSync(path.join(dir, name), { recursive: true, force: true }); delete s.installed[name]; }
     s.off = s.off.filter((n) => n !== name);
+    if (NAME.test(name)) forgetLibraries(name);
     write(s);
   }));
   ipcMain.handle('addons-switch', done((name, on) => {
@@ -186,6 +199,7 @@ export function addons({ data, root, ipcMain, mine, confirm, runPython, chooseFo
     if (!folder) return cancelled;
     const a = about(folder);
     if (!a || !(a.pack || existsSync(path.join(folder, 'addon.py')))) throw new Error('That folder isn’t an add-on: it needs an addon.json with a name, and an addon.py (or "pack": true).');
+    await libraries(folder, a);
     const s = read();
     if (!s.local.includes(folder)) write({ ...s, local: [...s.local, folder] });
   }));
