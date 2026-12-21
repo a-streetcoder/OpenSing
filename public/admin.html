@@ -281,6 +281,7 @@
   #makingAll li { padding: 8px 0; }
   /* ---- A box at the bottom of the page that asks about an add-on ---- */
   /* After updating to 0.2.7, #fastToast: Fast is the new default (#95). After Update now, #updateToast (#211). */
+  #setupToastText { overflow-wrap: anywhere; } /* an error can carry a long file path */
   :is(#updateToast, #setupToast) .bar i { transform: none; width: 0; transition: width .3s; background-image: repeating-linear-gradient(-45deg, transparent 0 7px, rgb(0 0 0 / .2) 7px 14px); background-size: 19.8px 19.8px; animation: crawl 1s linear infinite; }
   /* ---- What's new, at the top after an update ---- */
   #whatsNew { margin: 22px 24px 0; }
@@ -1238,6 +1239,7 @@ async function getMode(mode) {
   getting = mode;
   $('modeText').textContent = '';
   showModes();
+  if (setupRunning) $('modeStep').textContent = 'Waits for OpenSing to finish getting ready'; // its own download (#168)
   const r = await window.opensing.models.get(mode);
   modesHere = (await window.opensing.models.status()) ?? modesHere;
   getting = null;
@@ -2493,10 +2495,11 @@ window.opensing?.onUpdate?.(({ step, done, total, text }) => {
 $('updateToastOk').onclick = () => { $('updateToast').hidden = true; };
 // The first run's rest (#168): OpenSing opened with what the party needs, and gets what makes songs meanwhile. Hide
 // keeps it hidden until it's done or stops.
-let setupHidden = false;
+let setupHidden = false, setupRunning = false;
 function showSetup(said) {
   if (!said) return;
   const { ready, error, stage, text, done, total, left } = said;
+  setupRunning = !ready && !error;
   if (ready || error) setupHidden = false;
   $('setupToastTitle').textContent = ready ? 'Ready to make songs' : error ? 'Getting ready stopped' : 'Getting ready to make songs';
   $('setupToastText').textContent = ready ? 'Songs asked for meanwhile are being made now.'

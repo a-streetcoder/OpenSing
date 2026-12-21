@@ -201,8 +201,11 @@ function run() {
       if (!atAdmin(e)) return null;
       try { return JSON.parse((await runPython([firstrun, '--status'])).text).modes; } catch { return null; }
     });
-    ipcMain.handle('models-get', (e, mode) => {
+    ipcMain.handle('models-get', async (e, mode) => {
       if (!atAdmin(e) || !/^[a-z]{1,20}$/.test(mode)) return { ok: false };
+      // While OpenSing gets ready (#168), a mode asked for (Make again) waits for that, then is got as usual. If that
+      // stopped, it is tried here as it would be anyway.
+      while (fetching && fetchingMode === null) await fetching;
       if (fetching && mode !== fetchingMode) return { ok: false, error: 'Another download is running. Try again when it’s done.' };
       if (freeing) return { ok: false, error: 'Models are being removed. Try again in a moment.' };
       fetchingMode = mode;

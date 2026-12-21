@@ -567,7 +567,13 @@ def download(urls, dest, size, sha256, report):
         if sha256_of(part) != sha256:
             part.unlink()
             raise RuntimeError(f"The download of {dest.name} was damaged. Try again")
-    part.replace(dest)
+    for wait in range(20):  # Windows' antivirus reads a big new file for a moment after it's written (#168)
+        try:
+            return part.replace(dest)
+        except PermissionError:
+            if wait == 19:
+                raise
+            time.sleep(1)
 
 
 def download_models(models=MODELS, mode=None):
