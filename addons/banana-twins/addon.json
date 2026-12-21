@@ -1,7 +1,7 @@
 {
   "name": "banana-twins",
   "title": "Banana twins",
-  "description": "Needs OpenSing 0.2.8. Finds songs saved twice: two bananas from the same bunch. An example of an add-on with a library of its own (xxhash), installed for it.",
+  "description": "Needs OpenSing 0.2.8. Finds songs saved twice, from the Live tab: two bananas from the same bunch. An example of an add-on with a library of its own (xxhash), installed for it.",
   "version": "1.0.0",
   "opensing": "0.2.8",
   "category": "examples",

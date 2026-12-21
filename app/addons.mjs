@@ -11,7 +11,7 @@
 // OpenSing's own (the addons folder of its repo) is there from the start and can be removed like any other; the
 // host adds the others they trust.
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { newer } from './changes.mjs';
 
@@ -137,7 +137,14 @@ export function addons({ data, root, ipcMain, mine, confirm, runPython, chooseFo
     const r = await runPython([path.join(root, 'helper/libraries.py'), 'install', folder]);
     if (!r.ok) throw new Error(r.text || 'Couldn’t install its libraries. Check the internet connection and try again.');
   }
-  const forgetLibraries = (name) => rmSync(path.join(data, 'helper/addon-libs', name), { recursive: true, force: true });
+  // Each install is a folder of its own (<name>@<when>). One its program still uses (Windows) is left for the helper
+  // to delete when it starts (libraries.py, tidy).
+  const forgetLibraries = (name) => {
+    const libs = path.join(data, 'helper/addon-libs');
+    for (const f of existsSync(libs) ? readdirSync(libs) : []) {
+      if (f.split('@')[0] === name) try { rmSync(path.join(libs, f), { recursive: true, force: true }); } catch { /* in use */ }
+    }
+  };
 
   // Everything the Add-ons tab shows: what's here, and what each marketplace offers.
   async function list() {

@@ -10,7 +10,8 @@ the version fits, and only what it lacks goes in the add-on's folder. When one c
 it runs in its own program (supervisor.py), which finds its folder first. Only ready-made builds (wheels), never
 anything compiled here. Offline, from wheels/ beside addon.json: what bundle put there, for each platform, with
 fingerprints (the bundle is made where the add-on is built, against OpenSing's own requirement files).
-The folder: <data>/helper/addon-libs/<name> (folder()), deleted when the add-on is removed.
+The folder: <data>/helper/addon-libs/<name>@<when> (folder()), each install a new one, as a running add-on's program
+keeps its files in use on Windows; the newest is used, and older ones go when nothing uses them (tidy()).
 """
 import json
 import os
@@ -19,6 +20,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -39,9 +41,25 @@ def data():
     return Path(os.environ["OPENSING_DATA"]) / "helper" if os.environ.get("OPENSING_DATA") else HERE
 
 
+def folders(name):
+    root = data() / "addon-libs"
+    return sorted(root.glob(f"{name}@*"), key=lambda p: p.name) if root.is_dir() else []
+
+
 def folder(name):
-    """Where an add-on's libraries are, whether or not it has any."""
-    return data() / "addon-libs" / name
+    """Where an add-on's libraries are: its newest install, or None."""
+    done = [p for p in folders(name) if p.is_dir() and not p.name.endswith(".new")]
+    return done[-1] if done else None
+
+
+def tidy(keep=None):
+    """Deletes what isn't used: an add-on's older installs, and, given the names of the add-ons there are (keep), the
+    libraries of any other. One in use (Windows) stays, for next time."""
+    root = data() / "addon-libs"
+    for p in root.iterdir() if root.is_dir() else []:
+        name = p.name.split("@")[0]
+        if p != folder(name) or (keep is not None and name not in keep):
+            shutil.rmtree(p, ignore_errors=True)
 
 
 def here():
@@ -110,11 +128,12 @@ def install(addon):
     """Installs an add-on's libraries for this computer into folder(name), afresh. Returns a line for its card."""
     addon = Path(addon)
     about = json.loads((addon / "addon.json").read_text(encoding="utf-8"))
-    libs, dest = wanted(about), folder(about["name"])
+    libs, name = wanted(about), about["name"]
+    dest = data() / "addon-libs" / f"{name}@{time.time_ns()}"
     fresh = dest.with_name(dest.name + ".new")
-    shutil.rmtree(fresh, ignore_errors=True)
     if not libs:
-        shutil.rmtree(dest, ignore_errors=True)
+        for p in folders(name):
+            shutil.rmtree(p, ignore_errors=True)
         return "It needs no libraries."
     bundle = addon / "wheels" / f"{here()}.txt"
     try:
@@ -135,12 +154,12 @@ def install(addon):
                 if code:
                     raise Refused(reason(err))
         fresh.mkdir(parents=True, exist_ok=True)
-        shutil.rmtree(dest, ignore_errors=True)
         fresh.replace(dest)
     finally:
         shutil.rmtree(fresh, ignore_errors=True)
+    tidy()
     size = sum(p.stat().st_size for p in dest.rglob("*") if p.is_file()) / 1e6
-    return f"Its libraries are installed ({size:.0f} MB)" + (", with its own copy of some of OpenSing's" if own else "") + "."
+    return f"Its libraries are installed ({f'{size:.0f} MB' if size >= 1 else 'under 1 MB'})" + (", with its own copy of some of OpenSing's" if own else "") + "."
 
 
 def plan(about, platform):
