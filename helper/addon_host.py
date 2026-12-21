@@ -66,7 +66,10 @@ class Opensing:
 
     @property
     def closed(self):
-        return self._link.closed or self._link.ask("attr", "closed")
+        try:  # a thread asking as its program is stopped is told True, so it stops quietly
+            return self._link.closed or self._link.ask("attr", "closed")
+        except supervisor.Gone:
+            return True
 
     def __getattr__(self, name):
         if name.startswith("_"):
