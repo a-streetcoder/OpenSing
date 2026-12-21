@@ -10,6 +10,8 @@ contextBridge.exposeInMainWorld('opensing', {
   playing: (on) => ipcRenderer.send('playing', !!on),
   close: () => ipcRenderer.send('close'),
   onClose: (ask) => ipcRenderer.on('ask-close', () => ask()),
+  // After Update now: { step: 'download', done, total } in bytes, then { step: 'check' }, or { step: 'failed', text }.
+  onUpdate: (show) => ipcRenderer.on('update-progress', (e, said) => show(said)),
   // A question from the app, shown in admin's style; ask answers true for yes.
   onConfirm: (ask) => ipcRenderer.on('confirm', async (e, q) => ipcRenderer.send('confirm-answer', q.id, !!(await ask(q)))),
   chooseFolder: (title) => ipcRenderer.invoke('choose-folder', title), // title: for an add-on's folder field
