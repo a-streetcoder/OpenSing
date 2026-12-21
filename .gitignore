@@ -8,6 +8,7 @@ helper/models/
 helper/work/
 helper/making.lock
 helper/old-packages-removed.txt
+helper/getting-ready.json
 
 installer/.cache/
 dist/

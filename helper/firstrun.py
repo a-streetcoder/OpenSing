@@ -4,6 +4,7 @@ The app runs this before anything else and shows its progress, so OpenSing isn't
 it stopped: a model that was half downloaded continues from there.
 
   python firstrun.py --status   says quickly whether anything is missing (one JSON line)
+  python firstrun.py --base     installs only what the party needs, so OpenSing can open while the rest comes (#168)
   python firstrun.py            installs and downloads what's missing, one JSON line per update
   python firstrun.py --mode fast   the same, and that mode's models if they aren't here (Settings, make.MODES)
   python firstrun.py --check
@@ -68,10 +69,36 @@ def mlx_wanted(mode=None, now=None):
 
 
 PACKAGES = ["torch", "torchaudio", "audio_separator", "keyring", "sounddevice"]
+# What the party itself needs (#168): the helper, add-ons' secrets and the voice mix. Installed first, in a minute or
+# so, then OpenSing opens and the rest (PyTorch, the models) comes in the background.
+BASE = ["websockets", "requests", "keyring", "sounddevice", "numpy", "scipy"]
+# The background run's latest line, for the helper: a song asked for meanwhile says how far it is (helper.wait_ready).
+STATE = MODELS.parent / "getting-ready.json"
 
 
 def say(**update):
     print(json.dumps(update), flush=True)
+    if "text" in update:
+        try:
+            STATE.parent.mkdir(parents=True, exist_ok=True)
+            STATE.write_text(json.dumps(update), encoding="utf-8")
+        except OSError:
+            pass  # only a nicer message
+
+
+def missing_base():
+    importlib.invalidate_caches()
+    return [p for p in BASE if importlib.util.find_spec(p) is None]
+
+
+def install_base():
+    """BASE, at the versions the full install uses (the platform's list as constraints), so it replaces none of them."""
+    say(stage="packages", text="Getting ready. This takes a minute or two")
+    reqs = HERE / ("requirements-mac.txt" if sys.platform == "darwin" else "requirements-win.txt")
+    p = subprocess.run([sys.executable, "-m", "pip", "install", "--disable-pip-version-check", "-c", str(reqs), *BASE],
+                       capture_output=True, text=True, encoding="utf-8")
+    if p.returncode:
+        raise RuntimeError("Installing the packages failed:\n" + "\n".join((p.stdout + p.stderr).splitlines()[-15:]))
 
 
 RECORD = "downloaded.json"  # in the models folder: each model OpenSing downloaded, with its checksum
@@ -562,10 +589,19 @@ def download_models(models=MODELS, mode=None):
     todo = sorted(missing_files(models, mode), key=lambda f: f[2] or 0)
     total = sum(f[2] or 0 for f in todo)
     before = 0
+    began, last = time.monotonic(), [0.0]
     for i, (name, urls, size, sha, what) in enumerate(todo, 1):
         def report(done, file_total, what=what, i=i):
+            now = time.monotonic()
+            if now - last[0] < 0.5 and done < file_total:
+                return  # twice a second is plenty, and STATE is written each time
+            last[0] = now
+            got = before + min(done, file_total) if total else done
+            # Seconds left at the speed so far, over every model in this run (#168). A download carried on from a cut
+            # makes it a little hopeful at first.
+            left = round((total - got) * (now - began) / got) if total and got and now - began > 5 else None
             say(stage="models", text=f"Downloading {what}" + (f" ({i} of {len(todo)})" if len(todo) > 1 else ""),
-                done=before + min(done, file_total) if total else done, total=total or file_total)
+                done=got, total=total or file_total, left=left)
         download(urls, models / name, size, sha, report)
         note(models, {name: sha})
         before += size or 0
@@ -973,7 +1009,15 @@ if __name__ == "__main__":
                 pass  # in use: next start
         packages = missing_packages()
         say(ready=not packages and not missing_files() and not old_files(), packages=packages,
-            files=[f[0] for f in missing_files()], modes=modes_here())
+            files=[f[0] for f in missing_files()], modes=modes_here(), base=not missing_base())
+    elif "--base" in sys.argv:  # what the party needs, before it opens (#168); the rest comes after, in the background
+        try:
+            if missing_base():
+                install_base()
+            say(ready=True)
+        except Exception as e:
+            say(error=str(e))
+            sys.exit(1)
     elif "--spare" in sys.argv[:-2] or "--free" in sys.argv[:-2]:  # OLD NEW: what switching from OLD to NEW leaves (#133)
         i = sys.argv.index("--spare" if "--spare" in sys.argv else "--free")
         old, new = sys.argv[i + 1:i + 3]
@@ -996,6 +1040,7 @@ if __name__ == "__main__":
                 prune_torch()
                 prune_packages()
             get_models(mode)
+            STATE.unlink(missing_ok=True)
             say(ready=True)
         except Exception as e:  # shown on the setup screen, with Try again
             say(error=str(e))

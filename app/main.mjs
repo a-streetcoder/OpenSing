@@ -39,9 +39,12 @@ const seenFile = path.join(data, 'helper/seen-version.txt');
 
 // Runs the helper's Python for Settings and answers with whether it worked and its last line. onLine gets each line
 // as it comes, for progress.
+const kids = new Set(); // runPython's programs, stopped when OpenSing quits: a download carries on at the next start
 function runPython(args, input, onLine) {
   return new Promise((done) => {
     const p = spawn(python, args, { cwd: root, windowsHide: true, env: { ...process.env, PYTHONIOENCODING: 'utf-8' } });
+    kids.add(p);
+    p.on('exit', () => kids.delete(p));
     let out = '', rest = '';
     for (const s of [p.stdout, p.stderr]) s.on('data', (d) => { out += d; });
     if (onLine) p.stdout.on('data', (d) => { const lines = (rest + d).split('\n'); rest = lines.pop(); lines.forEach(onLine); });
@@ -104,14 +107,14 @@ function run() {
   let server, win, playing = false, closing = false, opened = false, adminOrigin = ''; // where admin was loaded from
   app.on('second-instance', () => { if (win && !win.isDestroyed()) { if (win.isMinimized()) win.restore(); win.focus(); } });
   // start.mjs starts Wrangler and the helper, so stop the whole tree.
-  const stop = () => {
-    const p = server;
+  const kill = (p) => {
     if (!p || p.exitCode !== null) return;
     p.stopped = true;
     if (process.platform === 'win32') {
       try { execFileSync('taskkill', ['/PID', String(p.pid), '/T', '/F'], { stdio: 'ignore' }); } catch { /* gone */ }
     } else p.kill();
   };
+  const stop = () => { [...kids, server].forEach(kill); };
   app.on('before-quit', stop);
   app.on('window-all-closed', () => app.quit());
 
@@ -240,6 +243,26 @@ function run() {
 
     // First run: install what makes songs here and download the models (helper/firstrun.py), with progress, before
     // anything starts. Later runs only ask whether anything is missing, which takes a moment.
+    // The rest of the first run, after the party opened (#168): PyTorch and the models, with progress in admin (a
+    // notice, and on a song asked for meanwhile: helper.wait_ready). It holds the one download (fetching), so Settings
+    // can't start another. Cut (OpenSing closed, no internet), it carries on from where it was at the next start.
+    let setupLast = null; // its latest line, for an admin that opens or reloads meanwhile
+    const setupTell = (said) => { setupLast = said; if (!win.isDestroyed()) win.webContents.send('setup-progress', said); };
+    function gettingReady() {
+      if (fetching) return;
+      fetchingMode = null;
+      fetching = runPython([firstrun], '', (line) => {
+        try { const said = JSON.parse(line); if (said.text) setupTell(said); } catch { /* other output */ }
+      }).then((r) => {
+        let error;
+        try { error = JSON.parse(r.text).error; } catch { /* the last line wasn't ours */ }
+        setupTell(r.ok ? { ready: true } : { error: `${error ?? 'It stopped.'} Check the internet connection, then Try again: it carries on from where it was.` });
+        return r.ok ? { ok: true } : { ok: false, error };
+      }).finally(() => { fetching = null; });
+    }
+    ipcMain.handle('setup-status', (e) => (atAdmin(e) ? setupLast : null));
+    ipcMain.on('setup-retry', (e) => { if (atAdmin(e) && setupLast?.error) gettingReady(); });
+
     async function begin() {
       // Installed, the packages go in a Python of their own in the data folder, made once from the bundled one.
       if (installed && !existsSync(python)) {
@@ -247,11 +270,15 @@ function run() {
         await new Promise((done) => spawn(basePython, ['-m', 'venv', path.dirname(path.dirname(python))], { windowsHide: true })
           .on('exit', done).on('error', done));
       }
-      const status = await runPython([path.join(root, 'helper/firstrun.py'), '--status']);
-      if (status.ok && JSON.parse(status.text).ready) return start();
+      const status = await runPython([firstrun, '--status']);
+      let said = {};
+      try { said = JSON.parse(status.text); } catch { /* not ours: the setup below says what's wrong */ }
+      if (status.ok && said.ready) return start();
       if (!status.ok && !existsSync(python)) return fail('The helper’s Python isn’t installed. Install OpenSing again.');
+      // What the party needs is all that's waited for (#168). PyTorch and the models come after it opens.
+      if (status.ok && said.base) return start().then(gettingReady);
       call('setup');
-      const p = spawn(python, [path.join(root, 'helper/firstrun.py')], { cwd: root, windowsHide: true, env: { ...process.env, PYTHONIOENCODING: 'utf-8' } });
+      const p = spawn(python, [firstrun, '--base'], { cwd: root, windowsHide: true, env: { ...process.env, PYTHONIOENCODING: 'utf-8' } });
       server = p; // so closing the app stops it too
       let last = {}, output = '';
       p.stderr.on('data', (d) => { output += d; });
@@ -269,7 +296,7 @@ function run() {
       p.on('exit', (code) => {
         if (p.stopped) return;
         note(output);
-        if (code === 0) return start();
+        if (code === 0) return start().then(gettingReady);
         fail(`${last.error ?? 'Setting up stopped.'} Check the internet connection, then choose Start again: it carries on from where it was.`,
           output.trim().split('\n').slice(-8).join('\n'), 'Setting up didn’t finish');
       });

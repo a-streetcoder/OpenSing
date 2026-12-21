@@ -59,7 +59,7 @@
   // First run: what's being installed or downloaded, and how far it's got.
   function setup() {
     step('Setting up OpenSing');
-    document.getElementById('note').textContent = 'This happens once. It downloads several GB for making songs on this computer, so it can take a while. If it stops, it carries on where it was.';
+    document.getElementById('note').textContent = 'This happens once and takes a minute or two. Then OpenSing opens, and gets what makes songs (several GB) while you look around.';
   }
   function progress({ text, done, total }) {
     step(text);
