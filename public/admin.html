@@ -1796,7 +1796,7 @@ async function appTask(note, buttons, waiting, run, say) {
   try {
     const r = await run();
     $(note).textContent = r?.ok ? (say && r.text) || 'Done.' : r?.text || 'That didn’t work. The app’s log has the details.';
-    if (r?.ok) send({ type: 'reloadHelper' });
+    if (r?.ok) { send({ type: 'reloadHelper' }); helperGrace(); } // the restart it asks for isn't "Helper off", however many in a row
     return r?.ok;
   } finally {
     $(note).className = 'note';
