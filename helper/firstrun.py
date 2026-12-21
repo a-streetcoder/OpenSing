@@ -292,8 +292,9 @@ def missing_packages(mode=None):
 
 
 def nvidia():
-    """True for an NVIDIA card the CUDA 12.6 build runs (6.1 to 9.0, as has_kernels in make.py), False when there's no
-    driver or no such card, None when the driver is there but doesn't answer."""
+    """True for an NVIDIA card the CUDA 12.6 build runs (6.1 to 9.0, as has_kernels in make.py), "cu128" for a Blackwell
+    card (RTX 50 series: 10.0 and up), which only the CUDA 12.8 build runs (#89), False when there's no driver or no
+    such card (a GTX 900 series card is made on the processor), None when the driver is there but doesn't answer."""
     import shutil
     exe = shutil.which("nvidia-smi")
     if not exe:
@@ -304,33 +305,43 @@ def nvidia():
         caps = [float(c) for c in out.split()]
     except (OSError, subprocess.SubprocessError, ValueError):
         return None
+    if caps and any(c >= 10 for c in caps):
+        return "cu128"
     return any(6.1 <= c <= 9.0 for c in caps) if caps else None
 
 
-# Windows' PyTorch. torch 2.8 for CUDA 12.6 still supports older cards such as the GTX 1060; the processor's build is
-# the same versions from PyPI. Installs from before #133 also have torchvision, which nothing OpenSing runs loads.
+# Windows' PyTorch. torch 2.8 for CUDA 12.6 still supports older cards such as the GTX 1060; Blackwell cards (RTX 50
+# series) need its CUDA 12.8 build, 0.5 GB bigger, so only they get it (#89); the processor's build is the same versions
+# from PyPI. Installs from before #133 also have torchvision, which nothing OpenSing runs loads.
 TORCH = ["torch==2.8.0", "torchaudio==2.8.0"]
-CUDA = ["--extra-index-url", "https://download.pytorch.org/whl/cu126"]
+BUILD = {True: "cu126", "cu128": "cu128"}  # what nvidia() says: the build for it
 
 
 def torch_args(card=..., have=None):
     """pip's arguments to give this Windows PC its PyTorch build, or None when it has it (#134): CUDA 12.6 for an NVIDIA
-    card it runs, else the processor's build, 6 GB smaller. A PC that can't tell keeps what it has, and a new one gets
-    CUDA, as before. pip replaces nothing until it has downloaded it all. card (... asks nvidia-smi) and have (the
-    installed version): for the checks."""
+    card it runs, CUDA 12.8 for a Blackwell card (#89), else the processor's build, 6 GB smaller. A PC that can't tell
+    keeps what it has, and a new one gets CUDA 12.6, as before. pip replaces nothing until it has downloaded it all.
+    card (... asks nvidia-smi) and have (the installed version): for the checks."""
     if sys.platform != "win32" and card is ...:
         return None
     have = torch_versions(have)
     card = nvidia() if card is ... else card
-    cuda = card is True if have["torch"] and not is_cuda(have["torch"]) else card is not False
-    if all(have.values()) and {is_cuda(v) for v in have.values()} == {cuda}:
+    if have["torch"] and not build(have["torch"]):  # the processor's: CUDA only for a card it's sure of
+        want = BUILD.get(card, "")
+    elif card is False:
+        want = ""
+    else:
+        want = BUILD.get(card) or build(have["torch"]) or "cu126"
+    if all(have.values()) and {build(v) for v in have.values()} == {want}:
         return None  # both, of the build it wants: a missing one or the other build's is installed again
-    pins = [p + "+cu126" for p in TORCH] if cuda else TORCH
-    return [*CUDA * cuda, *(["--force-reinstall", "--no-deps"] if any(have.values()) else []), *pins]
+    index = ["--extra-index-url", f"https://download.pytorch.org/whl/{want}"] if want else []
+    pins = [f"{p}+{want}" for p in TORCH] if want else TORCH
+    return [*index, *(["--force-reinstall", "--no-deps"] if any(have.values()) else []), *pins]
 
 
-def is_cuda(version):
-    return bool(re.search(r"\+cu\d", version))  # the processor's build can say +cpu
+def build(version):
+    """cu126, cu128, or "" for the processor's (which can say +cpu)."""
+    return m[1] if (m := re.search(r"\+(cu\d+)", version)) else ""
 
 
 def torch_versions(have=None):
@@ -352,7 +363,7 @@ def torch_mixed():
     """One of the two, or both builds at once, as a switch cut short by a full disk leaves them: repaired at the next
     start rather than a day later."""
     have = torch_versions()
-    return any(have.values()) and (not all(have.values()) or len({is_cuda(v) for v in have.values() if v}) > 1)
+    return any(have.values()) and (not all(have.values()) or len({build(v) for v in have.values() if v}) > 1)
 
 
 def prune_torch(lib=None):
@@ -745,6 +756,15 @@ def check():
         switch = torch_args(False, cu)
         assert switch[:2] == ["--force-reinstall", "--no-deps"] and switch[2:] == new, switch
         assert torch_args(True, cpu)[0] == "--extra-index-url" and "torch==2.8.0+cu126" in torch_args(True, cpu), "a card added"
+        # Blackwell (#89): CUDA 12.8, for a new PC, a switch from 12.6 or the processor's, and back for an older card.
+        b = "2.8.0+cu128"
+        assert torch_args("cu128", "") == ["--extra-index-url", "https://download.pytorch.org/whl/cu128", "torch==2.8.0+cu128",
+                                           "torchaudio==2.8.0+cu128"], torch_args("cu128", "")
+        assert torch_args("cu128", cu)[1:4] == ["https://download.pytorch.org/whl/cu128", "--force-reinstall", "--no-deps"]
+        assert "torch==2.8.0+cu128" in torch_args("cu128", cpu)
+        assert torch_args("cu128", b) is None and torch_args(None, b) is None, "unsure keeps 12.8"
+        assert "torch==2.8.0+cu126" in torch_args(True, b) and torch_args(False, b)[-2:] == TORCH
+        assert not torch_mixed() and build(b) == "cu128" and build("2.8.0+cpu") == build(cpu) == ""
         failed = tmp / "pytorch-not-switched.txt"
         assert waited(failed)
         failed.write_text("offline")

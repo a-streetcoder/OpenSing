@@ -34,6 +34,9 @@ def graphics_card():
     except ImportError:  # still on its way (#168): wait_ready asks again once it's here
         return GETTING_READY
     if torch.cuda.is_available():
+        if not torch.version.hip and not make.has_kernels(torch.cuda.get_device_capability(), torch.cuda.get_arch_list()):
+            # The card is there, but this PyTorch can't run it (a GTX 900 series card, #89): make.gpu uses the processor
+            return f"{torch.cuda.get_device_name(0)}, which OpenSing can't use: songs take hours"
         return torch.cuda.get_device_name(0)
     if torch.backends.mps.is_available():  # a Mac with Apple silicon: its chip's own GPU
         chip = subprocess.run(["sysctl", "-n", "machdep.cpu.brand_string"], capture_output=True, text=True).stdout.strip()
@@ -1030,6 +1033,15 @@ def check():
             assert len(missing) == 1 and len(said) == 1, "not asked again"
         finally:
             firstrun.missing_packages, firstrun.missing_files, time.sleep, firstrun.STATE = real_ready, real_files, real_sleep, real_state
+    # A card PyTorch can't run (#89) is named with what that means, not as if songs used it.
+    import importlib.util
+    if importlib.util.find_spec("torch") and __import__("torch").cuda.is_available():
+        real_kernels, make.has_kernels = make.has_kernels, lambda capability, archs: False
+        try:
+            assert graphics_card().endswith(", which OpenSing can't use: songs take hours"), graphics_card()
+        finally:
+            make.has_kernels = real_kernels
+        assert "can't use" not in graphics_card()
     print("helper: ok")
 
 

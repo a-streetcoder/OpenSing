@@ -21,7 +21,7 @@ Karaoke parties from your own music. OpenSing turns the songs in your music fold
 
 Get the newest version from [Releases](https://github.com/a-streetcoder/OpenSing/releases/latest).
 
-- **Windows 10 or 11** (64-bit). An NVIDIA graphics card makes songs much faster.
+- **Windows 10 or 11** (64-bit). An NVIDIA graphics card, GTX 10 series or newer (RTX 50 series included), makes songs much faster.
 - **Mac with Apple silicon.** Open the download and drag OpenSing to Applications.
 
 The first start downloads about 4 GB. OpenSing updates itself, on Windows and on a Mac.
