@@ -1544,8 +1544,9 @@ export class Party extends DurableObject {
       if (!saved) return refuse('Lyrics changed while saving. Reopen and try again.');
       this.send(ws, { type: 'lineVoicesSaved', id: m.id, ok: true, ...(Number.isInteger(m.seq) && { seq: m.seq }) });
       // The TV and the player take it at once if it's the song they have (#216): its colours and its voices' mix.
+      // Admin's TV preview is the TV page connected as admin, so admins are told too.
       const who = lines.map((l) => l.who ?? null);
-      for (const x of [...this.byRole('tv'), ...this.byRole('screen')]) this.send(x, { type: 'lineVoices', id: m.id, who });
+      for (const x of [...this.byRole('tv'), ...this.byRole('screen'), ...this.byRole('admin')]) this.send(x, { type: 'lineVoices', id: m.id, who });
     } else if (m.type === 'retry' && Object.hasOwn(s.jobs, m.id) && s.jobs[m.id].stage === 'failed') {
       // maker: Try again, somewhere an add-on makes songs. A Make again is tried again as one, from what was saved,
       // unless the host uploads its audio instead.

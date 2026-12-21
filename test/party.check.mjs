@@ -1509,6 +1509,7 @@ try {
   await until(() => tv.log.some((m) => m.type === 'lineVoices' && m.id === A), 'the TV told at once');
   assert.deepEqual(tv.log.findLast((m) => m.type === 'lineVoices').who, seededLyrics.lines.map((l, i) => (i === 0 ? 1 : l.who ?? null)));
   assert.ok(!duetGuest.log.some((m) => m.type === 'lineVoices'), 'guests aren’t told');
+  assert.ok(admin.log.some((m) => m.type === 'lineVoices' && m.id === A), 'admin’s TV preview, which connects as admin, is told too');
   const updatedLyrics = await (await fetch(`${BASE}/api/files/${A}/lyrics.json`, { headers: auth })).json();
   assert.equal(updatedLyrics.lines[0].who, 1, 'changed line updated');
   assert.equal('who' in updatedLyrics.lines[1], false, 'untouched line keeps no voice');
