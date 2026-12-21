@@ -1,0 +1,98 @@
+/* OpenSing's controls, in one place for admin, the TV, the phone and add-ons. public/controls.html shows each one with
+   the markup to copy. Linked before each page's own <style>, so a page can still change any of them for itself.
+   The base applies on every page. The controls themselves are admin's look and apply inside class="controls" (admin's
+   <html>), so the phone and the TV keep their own looks until they take them up. */
+
+/* The colours and type the controls use. Each page sets its own --deep and --pale, and can change any of these. */
+:root { --gel:#f5b82e; --ink:#101b17; --red:#ff5a4a; --ground:#0d1714; --muted:#b4c6bf; --warn:#ffb199;
+  --line: color-mix(in srgb, var(--pale) 22%, transparent); --display: "Anybody", "Arial Narrow", sans-serif; }
+
+/* Base, on every page. */
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+button, input { font: inherit; color: inherit; }
+:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+input::placeholder { color: #45504c; opacity: 1; }
+
+/* Modal, on every page: <dialog> opened with showModal(), the page dimmed behind it. Each page sets its size. */
+dialog { background: var(--deep); color: var(--pale); border: 3px solid #000; box-shadow: 6px 6px 0 var(--pale); overflow: auto; overflow-wrap: anywhere; }
+dialog::backdrop { background: rgb(0 0 0 / .72); }
+
+/* ---- From here on, inside class="controls" only. ---- */
+
+/* Button: <button>, outlined. The main action in each part of the page is a gel block with a shadow: <button class="primary">. */
+:where(.controls) button { min-height: 40px; padding: 6px 12px; background: transparent; color: var(--pale); border: 2px solid var(--pale); border-radius: 0; font: 750 .95rem/1.15 var(--display); cursor: pointer; transition: background-color .12s, color .12s, translate .1s, box-shadow .1s; }
+@media (hover: hover) { :where(.controls) button:hover:not(:disabled) { background: var(--pale); color: var(--ink); } }
+/* Cancel: <button class="cancel">, red wherever it is, so backing out always looks the same. */
+:where(.controls) button.cancel { color: var(--red); border-color: var(--red); }
+@media (hover: hover) { :where(.controls) button.cancel:hover:not(:disabled) { background: var(--red); color: #000; } }
+/* Disabled: <button disabled>, faded. */
+:where(.controls) button:disabled { opacity: .4; cursor: default; }
+/* Primary, and a button that is on: <button class="primary">, <button aria-pressed="true">. */
+:where(.controls) button.primary, :where(.controls) button[aria-pressed="true"] { background: var(--gel); color: #000; border: 3px solid #000; }
+:where(.controls) button.primary { box-shadow: 4px 4px 0 var(--pale); }
+:where(.controls) button.primary:active:not(:disabled) { translate: 4px 4px; box-shadow: 0 0 0 var(--pale); }
+@media (hover: hover) { :where(.controls) button.primary:hover:not(:disabled), :where(.controls) button[aria-pressed="true"]:hover:not(:disabled) { background: var(--pale); color: #000; } }
+:where(.controls) button.primary:disabled { opacity: .55; }
+:where(.controls) :is(button.primary, button[aria-pressed="true"]):focus-visible { outline-color: #000; outline-offset: -7px; }
+
+/* Text field: <input> (text, password, search, number...), a pale box with a black border. */
+:where(.controls) input:not([type=range], [type=checkbox]) { width: 100%; min-height: 46px; padding: 8px 12px; background: var(--pale); color: var(--ink); border: 3px solid #000; border-radius: 0; font: 600 1rem/1.2 "Instrument Sans", "Segoe UI", sans-serif; caret-color: #000; }
+
+/* Slider: <input type="range">, a bordered track that fills with --fill (gel) between --a and --b (from 0 to the value,
+   or from the middle, for timing), and a square handle. The page's script sets --a and --b as the value moves. */
+:where(.controls) input[type=range] { --fill: var(--gel); width: 100%; height: 30px; margin: 0; background: transparent; appearance: none; cursor: pointer; }
+:where(.controls) input[type=range]::-webkit-slider-runnable-track { height: 14px; border: 2px solid #000; background: linear-gradient(90deg, var(--line) var(--a, 0%), var(--fill) var(--a, 0%) var(--b, 0%), var(--line) var(--b, 0%)); }
+:where(.controls) input[type=range]::-moz-range-track { height: 10px; border: 2px solid #000; background: linear-gradient(90deg, var(--line) var(--a, 0%), var(--fill) var(--a, 0%) var(--b, 0%), var(--line) var(--b, 0%)); }
+:where(.controls) input[type=range]::-webkit-slider-thumb { appearance: none; width: 18px; height: 28px; margin-top: -9px; background: var(--pale); border: 3px solid #000; box-shadow: 3px 3px 0 #000; }
+:where(.controls) input[type=range]::-moz-range-thumb { width: 12px; height: 22px; border-radius: 0; background: var(--pale); border: 3px solid #000; box-shadow: 3px 3px 0 #000; }
+:where(.controls) input[type=range]:active::-webkit-slider-thumb { background: var(--gel); }
+:where(.controls) input[type=range]:active::-moz-range-thumb { background: var(--gel); }
+
+/* Switch: <input type="checkbox" class="switch">, on and off, made to look physical: a sunken track printed ON and OFF,
+   and a raised handle with grip lines that slides across. */
+:where(.controls) input[type=checkbox].switch { appearance: none; position: relative; width: 68px; height: 36px; margin: 0; flex: none; background: #0a120f; border: 3px solid #000; box-shadow: inset 0 3px 0 rgb(0 0 0 / .55), 3px 3px 0 var(--pale); cursor: pointer; transition: background-color .18s; }
+:where(.controls) input.switch::after { content: "OFF"; position: absolute; top: 50%; right: 6px; translate: 0 -50%; font: 800 .62rem/1 var(--display); letter-spacing: .04em; color: var(--muted); }
+:where(.controls) input.switch:checked::after { content: "ON"; right: auto; left: 8px; color: #000; }
+:where(.controls) input.switch::before { content: ""; position: absolute; z-index: 1; top: 2px; left: 2px; width: 28px; height: 26px; background: var(--pale) linear-gradient(90deg, #000 0 2px, transparent 2px 5px, #000 5px 7px, transparent 7px 10px, #000 10px 12px) center / 12px 10px no-repeat; border: 2px solid #000; box-shadow: 2px 2px 0 #000; transition: translate .22s cubic-bezier(.3, 1.5, .5, 1), width .1s; }
+:where(.controls) input.switch:checked { background: var(--gel); box-shadow: inset 0 3px 0 rgb(0 0 0 / .25), 3px 3px 0 var(--pale); }
+:where(.controls) input.switch:checked::before { translate: 30px 0; }
+/* Pressing squashes the handle a little, like a real switch. */
+:where(.controls) input.switch:active::before { width: 32px; }
+:where(.controls) input.switch:checked:active::before { translate: 26px 0; }
+/* Tick box: <input type="checkbox">, for a yes or no that isn't on and off. */
+:where(.controls) input[type=checkbox] { width: 22px; height: 22px; margin: 0; accent-color: var(--gel); flex: none; }
+/* A switch or tick box with its words: <label class="check"><input type="checkbox" class="switch"> Words</label>. */
+:where(.controls) .check { display: flex; align-items: center; gap: 10px; min-height: 36px; font-weight: 600; cursor: pointer; white-space: nowrap; }
+
+/* Chips, the choice of a few: <div class="chiprow"> with a <button aria-pressed="true|false"> each; the chosen one is gel. */
+:where(.controls) .chiprow { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+:where(.controls) .chiprow button { min-height: 38px; }
+
+/* Select: <select class="dropdown">, a pale box with a black border. */
+:where(.controls) select.dropdown { min-height: 40px; padding: 6px 8px; background: var(--pale); color: #000; border: 3px solid #000; font: inherit; font-weight: 700; }
+
+/* List row: <li> in a <ul>, text on the left (<div><b>Name</b><small>more</small></div>), its buttons on the right in
+   <div class="acts">, or underneath when there isn't room. */
+:where(.controls) li { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; padding: 12px 0; border-top: 2px solid var(--line); }
+:where(.controls) li > div:first-child { flex: 1 1 200px; min-width: 0; }
+:where(.controls) li.note { display: block; border: 0; }
+:where(.controls) li b, :where(.controls) li span, :where(.controls) li small { display: block; overflow-wrap: anywhere; }
+:where(.controls) li b { font: 750 1.1rem/1.2 var(--display); }
+:where(.controls) li small { color: var(--muted); font-size: .9rem; }
+:where(.controls) li small.bad { color: var(--warn); }
+:where(.controls) li .acts { display: flex; flex-wrap: wrap; justify-content: end; gap: 6px; }
+:where(.controls) li .acts button { min-height: 36px; padding: 4px 10px; font-size: .88rem; }
+:where(.controls) li .acts button.primary { box-shadow: 3px 3px 0 var(--pale); }
+
+/* Notice: <aside class="toast"> with an <h2>, a <p class="note"> and a <div class="row"> of buttons, a card at the edge of the page. */
+:where(.controls) .toast { display: grid; gap: 10px; padding: 14px 16px; background: var(--ground); border: 3px solid #000; box-shadow: 5px 5px 0 var(--pale); }
+:where(.controls) .toast h2 { font-size: 1.1rem; }
+
+/* Modal's size and its form: <dialog><form method="dialog">...<div class="row"> buttons </div></form></dialog>. */
+:where(.controls) dialog { width: min(460px, calc(100vw - 32px)); max-height: calc(100vh - 32px); padding: 22px; }
+:where(.controls) dialog form { display: grid; gap: 14px; }
+:where(.controls) dialog .row { justify-content: end; }
+
+/* Info: <button class="info" aria-expanded="false">i</button>, a small round (i) that opens more about the thing beside it. */
+:where(.controls) .info { flex: none; width: 28px; min-height: 28px; padding: 0; border-radius: 50%; border-color: var(--muted); color: var(--muted); font-size: .8rem; }

@@ -7,11 +7,11 @@
 <title>OpenSing</title>
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anybody:wdth,wght@75..125,400..900&family=Instrument+Sans:wght@400..700&display=swap">
+<!-- The shared base, the window's colours and the other variables (controls.html shows the controls). -->
+<link rel="stylesheet" href="controls.css">
 <style>
-  /* The same look as the TV. --gel, --deep and --pale come from the guest's colour. */
-  :root { --gel:#f5b82e; --deep:#4b3300; --pale:#fff0c9; --ink:#101b17; --nav: calc(64px + env(safe-area-inset-bottom)); --display: "Anybody", "Arial Narrow", sans-serif; color-scheme: dark; }
-  * { box-sizing: border-box; }
-  [hidden] { display: none !important; }
+  /* The same look as the TV. --gel, --deep and --pale come from the guest's colour; --gel, --ink and --display start as in controls.css. */
+  :root { --deep:#4b3300; --pale:#fff0c9; --nav: calc(64px + env(safe-area-inset-bottom)); color-scheme: dark; }
   ::selection { background: var(--gel); color: #000; }
   body { margin: 0; background: var(--deep); color: var(--pale); font: 16px/1.45 "Instrument Sans", "Segoe UI", sans-serif; transition: background-color .3s; }
   main { max-width: 560px; margin-inline: auto; display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) calc(var(--nav) + 88px) max(16px, env(safe-area-inset-left)); }
@@ -30,12 +30,11 @@
   button.cancel { color: #ff5a4a; border-color: #ff5a4a; }
   button.plain:active { translate: none; }
   .big { min-height: 56px; font-size: 1.2rem; }
-  :focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
+  :focus-visible { outline-offset: 3px; }
   @media (hover: hover) { button:hover:not(:disabled) { background: var(--pale); color: #000; } }
 
   label, legend { font: 800 1.3rem/1.2 var(--display); color: var(--gel); }
   input:not([type="radio"]) { width: 100%; min-height: 54px; padding: 8px 14px; background: var(--pale); color: var(--ink); border: 3px solid #000; border-radius: 0; font: 600 1.1rem/1.2 "Instrument Sans", "Segoe UI", sans-serif; caret-color: #000; }
-  input::placeholder { color: #45504c; opacity: 1; }
   fieldset { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; margin: 0; padding: 0; border: 0; min-width: 0; }
   legend { padding: 0; margin-bottom: 12px; }
   @media (max-width: 359px) { fieldset { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
@@ -117,9 +116,8 @@
   nav :focus-visible { outline-offset: -6px; }
   nav button[aria-pressed="true"]:focus-visible { outline-color: #000; }
 
-  /* Near the top, so the phone's keyboard doesn't cover it. */
-  dialog { width: min(528px, calc(100vw - 32px)); --top: max(16px, 7dvh); max-height: calc(100dvh - var(--top) - 16px); margin: var(--top) auto auto; padding: 20px 16px; background: var(--deep); color: var(--pale); border: 3px solid #000; box-shadow: 6px 6px 0 var(--pale); overflow: auto; overflow-wrap: anywhere; }
-  dialog::backdrop { background: rgb(0 0 0 / .72); }
+  /* The modal (controls.css), near the top, so the phone's keyboard doesn't cover it. */
+  dialog { width: min(528px, calc(100vw - 32px)); --top: max(16px, 7dvh); max-height: calc(100dvh - var(--top) - 16px); margin: var(--top) auto auto; padding: 20px 16px; }
   #askForm { gap: 20px; }
   #askForm > div { display: grid; gap: 10px; }
   #askTitle { color: inherit; font-size: 1.6rem; }

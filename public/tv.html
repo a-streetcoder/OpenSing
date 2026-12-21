@@ -7,19 +7,17 @@
 <title>OpenSing TV</title>
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anybody:wdth,wght@75..125,400..900&family=Instrument+Sans:wght@400..700&display=swap">
+<!-- The shared base and the variables (--gel starts there). -->
+<link rel="stylesheet" href="controls.css">
 <style>
-  :root { --both:#99ffeb; --gel:#f5b82e; --deep:#142520; --pale:#eef5f2; color-scheme: dark; }
-  * { box-sizing: border-box; }
-  [hidden] { display: none !important; }
+  :root { --both:#99ffeb; --deep:#142520; --pale:#eef5f2; color-scheme: dark; }
   html, body { height: 100%; margin: 0; }
   body { background: var(--deep); color: var(--pale); font: 18px/1.4 "Instrument Sans", "Segoe UI", sans-serif; display: grid; grid-template-rows: auto minmax(0, 1fr) auto auto auto auto; grid-template-columns: minmax(0, 1fr); overflow: hidden; transition: background-color .5s; }
   body.idle { cursor: none; }
   h1, h2, p, ul { margin: 0; }
-  button, input { font: inherit; color: inherit; }
   button { min-height: 44px; border: 1px solid currentColor; background: transparent; border-radius: 4px; padding: 8px 14px; font-weight: 600; cursor: pointer; display: inline-block; }
   button:hover { background: var(--pale); color: #101b17; }
   button.primary { background: var(--gel); border-color: var(--gel); color: #101b17; }
-  :focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
   /* The height is fixed, so the lyrics don't move when the countdown appears. */
   header { height: max(52px, 5.2vw); }
   /* Between songs, the QR code is big and nearer the middle. During one, it's small and in the corner, and only the
