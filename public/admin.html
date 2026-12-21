@@ -281,7 +281,8 @@
   #makingAll li { padding: 8px 0; }
   /* ---- A box at the bottom of the page that asks about an add-on ---- */
   /* After updating to 0.2.7, #fastToast: Fast is the new default (#95). After Update now, #updateToast (#211). */
-  #updateToast .bar i { transform: none; width: 0; transition: width .3s; background-image: repeating-linear-gradient(-45deg, transparent 0 7px, rgb(0 0 0 / .2) 7px 14px); background-size: 19.8px 19.8px; animation: crawl 1s linear infinite; }
+  #setupToastText { overflow-wrap: anywhere; } /* an error can carry a long file path */
+  :is(#updateToast, #setupToast) .bar i { transform: none; width: 0; transition: width .3s; background-image: repeating-linear-gradient(-45deg, transparent 0 7px, rgb(0 0 0 / .2) 7px 14px); background-size: 19.8px 19.8px; animation: crawl 1s linear infinite; }
   /* ---- What's new, at the top after an update ---- */
   #whatsNew { margin: 22px 24px 0; }
   #whatsNew ul { list-style: disc; padding-left: 1.2em; }
@@ -705,6 +706,12 @@
   <h2 id="fastToastTitle">Standard is the new default</h2>
   <p class="note">New songs are made in about half the time, with a new model (913 MB, downloaded first). The way songs are made now is called High quality. You can change this any time in Settings.</p>
   <div class="row"><button type="button" class="primary" id="fastYes">Switch to Standard</button><button type="button" id="fastNo">Not now</button></div>
+</aside>
+<aside id="setupToast" class="toast" hidden aria-labelledby="setupToastTitle">
+  <h2 id="setupToastTitle"></h2>
+  <p id="setupToastText" class="note" role="status"></p>
+  <div class="bar" id="setupBar" aria-hidden="true"><i></i></div>
+  <div class="row"><button type="button" class="primary" id="setupRetry" hidden>Try again</button><button type="button" id="setupHide">Hide</button></div>
 </aside>
 <aside id="updateToast" class="toast" hidden aria-labelledby="updateToastTitle">
   <h2 id="updateToastTitle"></h2>
@@ -1232,6 +1239,7 @@ async function getMode(mode) {
   getting = mode;
   $('modeText').textContent = '';
   showModes();
+  if (setupRunning) $('modeStep').textContent = 'Waits for OpenSing to finish getting ready'; // its own download (#168)
   const r = await window.opensing.models.get(mode);
   modesHere = (await window.opensing.models.status()) ?? modesHere;
   getting = null;
@@ -2485,6 +2493,29 @@ window.opensing?.onUpdate?.(({ step, done, total, text }) => {
   $('updateToast').hidden = false;
 });
 $('updateToastOk').onclick = () => { $('updateToast').hidden = true; };
+// The first run's rest (#168): OpenSing opened with what the party needs, and gets what makes songs meanwhile. Hide
+// keeps it hidden until it's done or stops.
+let setupHidden = false, setupRunning = false;
+function showSetup(said) {
+  if (!said) return;
+  const { ready, error, stage, text, done, total, left } = said;
+  setupRunning = !ready && !error;
+  if (ready || error) setupHidden = false;
+  $('setupToastTitle').textContent = ready ? 'Ready to make songs' : error ? 'Getting ready stopped' : 'Getting ready to make songs';
+  $('setupToastText').textContent = ready ? 'Songs asked for meanwhile are being made now.'
+    : error ?? [text, total > 0 && `${Math.round((100 * done) / total)}%`, left > 0 && `about ${Math.max(1, Math.round(left / 60))} min left`].filter(Boolean).join(' · ')
+      + (stage === 'models' || stage === 'packages' ? '. The party can start now: a song that has to be made waits for this, then is made.' : '');
+  $('setupBar').hidden = !!(ready || error);
+  $('setupBar').firstChild.style.width = total > 0 ? `${Math.min(100, (100 * done) / total)}%` : '0';
+  $('setupRetry').hidden = !error;
+  $('setupHide').textContent = ready || error ? 'OK' : 'Hide';
+  $('setupToast').hidden = setupHidden;
+  if (ready) window.opensing.models.status().then((here) => { modesHere = here ?? modesHere; showModes(); });
+}
+window.opensing?.setup?.onProgress(showSetup);
+window.opensing?.setup?.status().then(showSetup);
+$('setupHide').onclick = () => { setupHidden = true; $('setupToast').hidden = true; };
+$('setupRetry').onclick = () => { $('setupRetry').hidden = true; window.opensing.setup.retry(); };
 $('requests').append(...Object.entries(REQUESTS).map(([mode, [text]]) => {
   const b = button(text, () => send({ type: 'set', requests: mode }));
   b.dataset.mode = mode;

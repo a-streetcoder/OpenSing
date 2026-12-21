@@ -42,4 +42,11 @@ contextBridge.exposeInMainWorld('opensing', {
     spare: (old, now) => ipcRenderer.invoke('models-spare', String(old), String(now)),
     free: (old, now) => ipcRenderer.invoke('models-free', String(old), String(now)),
   },
+  // The first run's rest, after OpenSing opened (#168): { stage, text, done, total, left } on the way, then { ready: true }
+  // or { error }. status is the latest of these (null when none is running); retry starts it again after an error.
+  setup: {
+    status: () => ipcRenderer.invoke('setup-status'),
+    retry: () => ipcRenderer.send('setup-retry'),
+    onProgress: (show) => ipcRenderer.on('setup-progress', (e, said) => show(said)),
+  },
 });

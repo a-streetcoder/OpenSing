@@ -25,8 +25,14 @@ import make
 # Songs come from the host's own files. An add-on (addons.py) may bring another place to search.
 NO_SEARCH = "There's nowhere else to search. Add songs from audio files instead"
 
+GETTING_READY = "Not known yet: OpenSing is getting ready"
+
+
 def graphics_card():
-    import torch
+    try:
+        import torch
+    except ImportError:  # still on its way (#168): wait_ready asks again once it's here
+        return GETTING_READY
     if torch.cuda.is_available():
         return torch.cuda.get_device_name(0)
     if torch.backends.mps.is_available():  # a Mac with Apple silicon: its chip's own GPU
@@ -107,6 +113,36 @@ def folder_page(folder, page):
             longer = "title" if len(x["title"]) >= len(x["artist"]) else "artist"
             x[longer] = x[longer][:-1]
     return items, more, ""
+
+
+_ready = False
+
+
+def wait_ready(progress):
+    """A song asked for while OpenSing is still getting what makes songs (#168) waits here, saying how far that is,
+    and is made as soon as it's all here."""
+    global _ready, GPU
+    if _ready:
+        return
+    import firstrun
+    shown = None
+    # ponytail: it waits holding the card, so a song from a store or a disc asked for after it waits too; let those
+    # go first if hosts meet it.
+    while firstrun.missing_packages() or firstrun.missing_files():
+        try:
+            said = json.loads(firstrun.STATE.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            said = {}
+        text = "Waits for OpenSing to finish getting ready"
+        if said.get("left"):
+            text += f", about {max(1, round(said['left'] / 60))} min"
+        if text != shown:
+            progress(text)
+            shown = text
+        time.sleep(10)
+    _ready = True
+    if globals().get("GPU") == GETTING_READY:
+        GPU = graphics_card()
 
 
 def run_job(job, progress):
@@ -212,6 +248,7 @@ def run_job(job, progress):
         else:
             if words and job.get("where") in addons.makers():
                 progress("Making it on this computer, as it came with its words")
+            wait_ready(progress)
             done = make.make(folder, progress, original, info, **names, duet=job.get("duet"), words=words, steps=addons.making_steps(),
                              mode=job.get("mode", "standard"), exact=bool(job.get("remake") and job.get("mode")))  # how it's separated; chosen in Settings (#94), or for a Make again
             done["stats"] = {**(done.get("stats") or {}), "maker": make.MAKER}  # which generation of making made it
@@ -973,6 +1010,26 @@ def check():
         assert items[0]["title"].startswith("歌") and items[0]["artist"].startswith("名")
     finally:
         library.browse = pages
+    # A song asked for while OpenSing is still getting ready (#168) waits, says how long, and goes on once it's ready;
+    # after that no song waits or asks again.
+    global _ready
+    import firstrun
+    real_ready, real_files, real_sleep, real_state = firstrun.missing_packages, firstrun.missing_files, time.sleep, firstrun.STATE
+    missing, said = [["torch"], [], []], []
+    with tempfile.TemporaryDirectory() as tmp:
+        firstrun.STATE = Path(tmp) / "state.json"
+        firstrun.STATE.write_text(json.dumps({"text": "Downloading", "left": 400}), encoding="utf-8")
+        firstrun.missing_packages, firstrun.missing_files = lambda: missing.pop(0), lambda: []
+        time.sleep = lambda s: None
+        try:
+            _ready = False
+            wait_ready(said.append)
+            assert said == ["Waits for OpenSing to finish getting ready, about 7 min"], said
+            assert _ready and len(missing) == 1
+            wait_ready(said.append)
+            assert len(missing) == 1 and len(said) == 1, "not asked again"
+        finally:
+            firstrun.missing_packages, firstrun.missing_files, time.sleep, firstrun.STATE = real_ready, real_files, real_sleep, real_state
     print("helper: ok")
 
 
