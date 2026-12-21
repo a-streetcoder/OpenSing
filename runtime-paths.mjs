@@ -29,12 +29,22 @@ if (installed) {
 // here reads it, so it is off.
 process.env.X_LOCAL_OBSERVABILITY = 'false';
 
-// Leftovers of earlier runs, deleted when OpenSing starts (start.mjs), before its server is: the temporary folder
-// each server makes (miniflare-<32 hex>), which a hard stop leaves behind, and the request log of versions that kept
-// one. Nothing else in .wrangler: the songs and the party are there.
+// A PID that still exists (including a reused PID) or cannot be checked is not safe to clean up.
+function stopped(pid) {
+  try { process.kill(pid, 0); } catch (e) { return e.code === 'ESRCH'; }
+  return false;
+}
+
+// Clean up scratch directories owned by finished Wrangler processes and the old request log on startup.
+// Folders named miniflare-<32 hex> are from versions before 0.2.8, which had no owner in the name. start.mjs runs
+// this after its port check, so no other copy is using this data folder, and they all go.
 export function tidy(dir = data) {
   const tmp = path.join(dir, 'helper/.tmp');
-  const old = existsSync(tmp) ? readdirSync(tmp).filter((f) => /^miniflare-[0-9a-f]{32}$/.test(f)).map((f) => path.join(tmp, f)) : [];
+  const old = [];
+  if (existsSync(tmp)) for (const entry of readdirSync(tmp, { withFileTypes: true })) {
+    const owner = /^opensing-wrangler-([1-9][0-9]*)-[A-Za-z0-9]{6}$/.exec(entry.name);
+    if (entry.isDirectory() && (owner ? stopped(Number(owner[1])) : /^miniflare-[0-9a-f]{32}$/.test(entry.name))) old.push(path.join(tmp, entry.name));
+  }
   for (const f of [...old, path.join(dir, '.wrangler/state/v3/observability')]) {
     try { rmSync(f, { recursive: true, force: true }); } catch { /* in use by another copy: the next start tries again */ }
   }
