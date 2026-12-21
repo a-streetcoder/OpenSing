@@ -363,7 +363,12 @@ class Program:
         # one), and add-ons do no heavy maths in the helper (live effects run in the voice mix).
         env.update(OPENBLAS_NUM_THREADS="1", OMP_NUM_THREADS="1", MKL_NUM_THREADS="1", VECLIB_MAXIMUM_THREADS="1")
         env.pop("HOST_KEY", None)  # the host key isn't the add-on's to have (helper.py reads it from here too)
-        self.proc = subprocess.Popen([sys.executable, "-u", str(HERE / "addon_host.py")], cwd=str(HERE),
+        python = sys.executable
+        if sys.platform == "win32" and getattr(sys, "_base_executable", python) != python:
+            # A venv's python.exe on Windows is a launcher that starts the real one: a second process for each
+            # add-on. The real one, told the venv's, runs as the venv itself, as the launcher has it do.
+            python, env["__PYVENV_LAUNCHER__"] = sys._base_executable, python
+        self.proc = subprocess.Popen([python, "-u", str(HERE / "addon_host.py")], cwd=str(HERE),
                                      stdin=subprocess.PIPE, stdout=subprocess.PIPE, env=env,
                                      creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         self.link = Link(self.proc.stdout, self.proc.stdin, self.serve, self.addon.name)
