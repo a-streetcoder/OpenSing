@@ -290,7 +290,10 @@ class Link:
             self._reply(qid, out)
         except Exception as e:
             kind = getattr(e, "kind", None) or type(e).__name__
-            self._send({"re": qid, "err": {"kind": kind, "text": str(e)[:2000]}})
+            try:
+                self._send({"re": qid, "err": {"kind": kind, "text": str(e)[:2000]}})
+            except Gone:
+                pass  # the other side stopped while this was answered (a reload): no one is left to tell
 
     def _reply(self, qid, out):
         try:
@@ -376,7 +379,9 @@ class Program:
         self.link.stuck = self._stuck
         self.link.inbox = queue.Queue()  # setup's calls are answered on this thread, which holds the add-ons' lock
         try:
-            said = self.link.ask("setup", {"folder": self.folder, "module": self.module, "attrs": self.attrs()},
+            libs = self.addons.libraries.folder(self.addon.name)  # its own libraries (#165), found first there
+            said = self.link.ask("setup", {"folder": self.folder, "module": self.module, "attrs": self.attrs(),
+                                           "libraries": libs},
                                  timeout=SETUP_SECONDS)
         except TimeoutError:
             self.kill()

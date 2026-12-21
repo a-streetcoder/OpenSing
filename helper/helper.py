@@ -1058,6 +1058,11 @@ if __name__ == "__main__":
                              env={**os.environ, "OPENSING_VOICE_TOKEN": VOICE_TOKEN})
     print(f"Graphics card: {GPU}.", flush=True)
     logging.basicConfig(level=logging.WARNING)
+    try:  # the libraries of add-ons removed or updated while their program had them in use (Windows)
+        __import__("libraries").tidy({json.loads((p / "addon.json").read_text(encoding="utf-8")).get("name")
+                                      for p in addons.folders()[0]})  # every add-on, switched off ones too
+    except (OSError, ValueError):
+        pass
     addons.SUPERVISED = True  # each code add-on in a program of its own (supervisor.py); the voice mix keeps its own
     addons.load()  # optional extras (addons.py); OpenSing ships none
     make.OWN_LYRICS, library.FORMATS = addons.lyrics, addons.formats()

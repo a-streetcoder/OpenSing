@@ -52,6 +52,7 @@ Each of these is a complete add-on:
 | `addons/banana-key` | An effect on one song in the queue: `song_effect` |
 | `addons/banana-bouncer` | A party rule for requests: `request_gate` |
 | `addons/banana-votes` | A vote button on waiting songs that moves the winner up: `queue_button`, `move_queue`, `move_answered` |
+| `addons/banana-twins` | [Libraries of its own](#libraries-of-its-own): finds songs saved twice with `xxhash`, which OpenSing doesn't have |
 
 Start with `hello`.
 
@@ -139,7 +140,7 @@ my-addon/
   "description": "One line that says what it does.",
   "version": "1.0.0",
   "api": 1,
-  "needs": ["some-package==1.2.3"]
+  "libraries": ["some-package==1.2.3"]
 }
 ```
 
@@ -149,9 +150,30 @@ my-addon/
 | `title`, `description` | What the host sees. |
 | `version` | Any text. A marketplace offers an update when its version differs from the installed one. |
 | `api` | `1`. OpenSing refuses an add-on written for another number, and says so on its card. |
-| `needs` | Optional. Python packages to install with pip: a name, with extras and a version if you want. |
+| `libraries` | Optional, from 0.2.8. Python libraries of its own, as exact versions (`"xxhash==3.6.0"`). See [Libraries of its own](#libraries-of-its-own). Put `"opensing": "0.2.8"` with it, so an older OpenSing doesn't install it without them. |
+| `needs` | Optional, the older way. Python packages installed with pip into OpenSing's own Python, where they can change what OpenSing itself uses. Use `libraries` instead. |
 | `opensing` | Optional. The oldest OpenSing it works with, as three numbers such as `"0.2.6"`, for an add-on that uses parts added then. From 0.2.6 on, an older OpenSing won't install or load it, and says it needs a newer OpenSing, instead of failing on what it lacks; 0.2.5 and earlier don't read this field. |
 | `category` | Optional. The section of the marketplace card it is offered in: `"core"` (Core) or `"examples"` (Examples). Anything else, or none, is Other. A marketplace's `addons.json` carries it (see [Publishing](#publishing-a-marketplace)). |
+
+### Libraries of its own
+
+An add-on can use a Python library OpenSing doesn't have. List it in `libraries`, with its exact version. OpenSing
+installs it when the add-on is installed (never during a party), for this add-on alone, into its own folder, and
+deletes it when the add-on is removed.
+
+- **Only ready-made builds.** A library needs a build for Windows and for Macs with Apple silicon (a wheel on PyPI).
+  Nothing is compiled on the host's computer: an add-on whose library has no build there isn't installed, and its
+  card says why.
+- **OpenSing's own copies are used when they fit.** If your library needs numpy and OpenSing's numpy fits, nothing
+  more is installed. If it needs a version OpenSing doesn't have, your add-on gets its own copy, which only it sees.
+- **Your add-on finds its libraries first** in its own program. Your voice effects, listeners and outputs run in the
+  voice mix, where OpenSing's own libraries come first: keep those parts to what OpenSing has.
+- **Check it works everywhere** from your computer, for both platforms: `python helper/libraries.py check <folder>`.
+  OpenSing's own marketplace does the same each time it is built (`node addons/market.mjs`).
+- **Offline:** `python helper/libraries.py bundle <folder>` puts a `wheels` folder in yours, with the builds for
+  both platforms and their fingerprints. Copy the folder to the host's computer and add it with **Add new**, **From
+  folder**: it installs from there, with no internet.
+- **Trying it without the app:** `python helper/libraries.py install <folder>` first, then the `try` commands.
 
 `addon.py` (every add-on but a pack has one) has one function, which OpenSing calls once when the helper starts:
 
@@ -1336,4 +1358,5 @@ works too.
   fingerprints. Hosts are offered the update on the add-on's card; nothing updates by itself.
 
 When a host installs your add-on, OpenSing downloads each file, refuses any that doesn't match its fingerprint,
-installs what `needs` asks for, and puts the folder in its data folder. Removing the add-on deletes that folder.
+installs its `libraries` (and what `needs` asks for), and puts the folder in its data folder. Removing the add-on
+deletes that folder and its libraries.

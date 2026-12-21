@@ -83,10 +83,13 @@ from collections import deque
 from pathlib import Path
 
 import library
+import libraries
 import make
 
 API = 1  # goes up when an add-on written for this file would no longer work
 VERSION = json.loads((Path(__file__).resolve().parent.parent / "package.json").read_text(encoding="utf-8"))["version"]
+if (Path(__file__).resolve().parent.parent / ".git").exists():  # a development copy is the next version, so an add-on
+    VERSION = ".".join(VERSION.split(".")[:2] + [str(int(VERSION.split(".")[2]) + 1)])  # made for it loads (app too)
 ROOT = make.DATA / "addons"
 STATE = make.DATA / "addons.json"
 NAME = __import__("re").compile(r"[a-z0-9][a-z0-9-]{0,39}")
@@ -943,6 +946,8 @@ def load_folder(folder, off=(), only=None):
             return pack(addon, about)
         if not (folder / "addon.py").is_file():
             raise Problem('It needs an addon.py, or "pack": true in addon.json')
+        if about.get("libraries") and not libraries.folder(name):  # helper/libraries.py install
+            raise Problem("Its libraries aren't installed. Remove it and add it again, from the Add-ons tab.")
         module_name = f"opensing_addon_{name.replace('-', '_')}"
         if SUPERVISED:  # in a program of its own (#164): its setup runs there, and registers here
             import supervisor
@@ -951,6 +956,8 @@ def load_folder(folder, off=(), only=None):
         spec = importlib.util.spec_from_file_location(module_name, folder / "addon.py")
         module = importlib.util.module_from_spec(spec)
         sys.path.append(str(folder))  # so the add-on can keep code in files of its own next to addon.py
+        if libraries.folder(name):  # its own libraries (#165), after OpenSing's: here OpenSing's win
+            sys.path.append(str(libraries.folder(name)))
         sys.modules[spec.name] = module
         spec.loader.exec_module(module)
         module.setup(addon)
@@ -1826,7 +1833,8 @@ def run_action(addon, action, values, progress=None):
 
 
 def run(name, action, values):
-    """A card's button. Returns the line to show. What it says on the way is printed for the app, a line each."""
+    """A card's button. Returns the line to show. What it says on the way is printed for the app, a line each.
+    From the app, the add-on runs in its own program here too (supervisor.py), its own libraries first, as in the helper."""
     addon = load(only=name).get(name)
     if not addon or addon.error:
         raise Problem(addon.error if addon else "That add-on isn't installed or is switched off")
@@ -3948,6 +3956,7 @@ if __name__ == "__main__":
         print("\n".join(lines))
         raise SystemExit(0 if right else 1)
     try:
+        SUPERVISED = True
         print(run(sys.argv[2], sys.argv[3], json.loads(sys.stdin.readline() or "{}")) or "Done.")
     except Problem as e:
         raise SystemExit(f"{e}")
