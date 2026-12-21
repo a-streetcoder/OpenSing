@@ -1278,7 +1278,10 @@ and let OpenSing put the files in place.
   A thread the old one started carries on: have it check `opensing.closed`, which becomes `True`, and stop.
 - A source, store or event handler that fails is logged, and the party carries on without its answer.
 - Your add-on runs in a program of its own. If that program stops (a crash) or stops answering for 15 seconds (a
-  hang), it is started again and `setup` runs afresh. After 3 stops in 10 minutes it is switched off, with the
+  hang), it is started again and `setup` runs afresh. So is one whose part gives no sign of life for too long: 60
+  seconds for an event, a button or a rule, 2 minutes for a file type or lyrics, 10 minutes for a source, a store, a
+  last step or a card's action, and no limit for making a song or a step of it. Each progress line, and each
+  `opensing` call made while the part runs, is a sign of life. After 3 stops in 10 minutes it is switched off, with the
   reason on its card, until OpenSing starts again or its files change.
 - What crosses between your add-on and OpenSing is plain data: text, numbers, lists, dicts, paths, bytes, and
   functions. Hand over a numpy array and it arrives as a list; an object of your own class can't cross.
