@@ -136,7 +136,7 @@ try {
         : [{ name: 'on', label: 'Switch on', primary: true, ...(id === 'two' && { switch: 'on' }) }, { name: 'off', label: 'Switch off', ...(id === 'two' && { switch: 'off' }) }] }))], // two: a choice of the two
     guest: [{ id: 'vote', title: 'Cheer', note: 'Cheer for whoever is singing.', fields: [{ name: 'for', label: 'Who for', placeholder: 'A name' }], actions: [{ name: 'cheer', label: 'Cheer', primary: true }] },
       ...['two', 'three'].map((id) => ({ id, title: `More ${id}`, note: 'Another add-on’s card.', fields: [], actions: [{ name: 'go', label: 'Go', primary: true }] }))],
-    addons: { hello: { title: 'Hello', version: '1.0.0', error: '', look: true, note: 'An example.', adds: ['the effect Tremolo', 'XYZ files (.xyz)'],
+    addons: { hello: { title: 'Hello', version: '1.0.0', error: '', look: true, note: 'An example.', adds: ['the effect Tremolo', { code: 'adds.files', name: 'XYZ', types: '.xyz' }],
       fields: [{ name: 'greeting', label: 'Greeting' }, { name: 'mode', label: 'Mode', kind: 'choice', options: ['one', { value: 'two', label: 'Two' }] },
         { name: 'loud', label: 'Loud', kind: 'switch' }, { name: 'speed', label: 'Speed', kind: 'slider', min: 1, max: 12 }, { name: 'byhand', label: 'By hand', advanced: true },
         { name: 'music', label: 'Music', kind: 'folder' }, { name: 'words', label: 'Words', kind: 'list', placeholder: 'A word' },

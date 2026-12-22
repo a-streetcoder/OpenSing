@@ -703,7 +703,7 @@ export class Party extends DurableObject {
       // What the helper can make songs with: its graphics card. And what each of its
       // add-ons (helper/addons.py) says about itself and brings.
       if (Number.isInteger(m.maker) && m.maker !== this.s.maker) { this.s.maker = m.maker; this.ctx.storage.kv.put('state', this.s); } // kept, so it is known while the helper is off
-      this.machine = { gpu: clean(m.gpu, 80), language: isLanguage(m.language) ? m.language : '', search: clean(m.search, 40), stores: m.stores === true, addons: addons(m.addons),
+      this.machine = { gpu: said(m.gpu, 80), language: isLanguage(m.language) ? m.language : '', search: clean(m.search, 40), stores: m.stores === true, addons: addons(m.addons),
         // Stores that can be browsed a page at a time, in Add song with nothing typed.
         browse: (Array.isArray(m.browse) ? m.browse : []).slice(0, 10).filter((b) => /^[a-z0-9][a-z0-9-]{0,39}$/.test(b?.id)).map((b) => ({ id: b.id, title: clean(b.title, 60) || b.id })),
         guest: guestCards(m.guest),
@@ -725,7 +725,7 @@ export class Party extends DurableObject {
         // Effects on one song (opensing.song_effect), each a choice for the host on every song waiting: up to three add-ons'.
         effects: (Array.isArray(m.effects) ? m.effects : []).slice(0, 3).filter((e) => /^[a-z0-9][a-z0-9-]{0,39}$/.test(e?.id)).map((e) => ({ id: e.id, label: cleanPoints(e.label, 20) || e.id,
           version: cleanPoints(e.version, 20), choices: choices(e.choices, 6, 8, cleanPoints) })).filter((e) => e.choices.length),
-        makers: Array.isArray(m.makers) ? m.makers.slice(0, 10).filter((x) => /^[a-z0-9][a-z0-9-]{0,39}$/.test(x?.id)).map((x) => ({ id: x.id, label: clean(x.label, 30) || x.id, ready: x.ready !== false, why: clean(x.why, 120) })) : [] };
+        makers: Array.isArray(m.makers) ? m.makers.slice(0, 10).filter((x) => /^[a-z0-9][a-z0-9-]{0,39}$/.test(x?.id)).map((x) => ({ id: x.id, label: clean(x.label, 30) || x.id, ready: x.ready !== false, why: said(x.why, 120) })) : [] };
       this.ctx.storage.kv.put('machine', this.machine);
       // Requests the last helper's gates were deciding won't be answered now: the host decides them.
       for (const g of [...(this.s.gating ?? [])]) this.gated(g, 'host', { code: 'gate.restarted', names: this.titled(g.gates) });
