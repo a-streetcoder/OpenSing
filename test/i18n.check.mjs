@@ -5,11 +5,12 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
 import { parse as parseJs } from 'acorn';
-import { full, fullAncestor, simple } from 'acorn-walk';
+import { fullAncestor, simple } from 'acorn-walk';
 import { parse as parseHtml } from 'parse5';
 import { IntlMessageFormat } from '../public/intl-messageformat.js';
+import { PLACES, speak, suits, t } from '../public/i18n.js';
 
 const PUBLIC = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public');
 const PAGES = ['index.html', 'tv.html', 'cast.html', 'admin.html', 'party.js', 'player.js', 'frames.js'];
@@ -47,11 +48,14 @@ export function checkLanguage(code, words, english) {
     if (!english[key]) { say('not in en.json'); continue; }
     if (typeof w.text !== 'string' || !w.text) { say('no text'); continue; }
     if (!['ai', 'person'].includes(w.by)) say('"by" says who translated it: "ai" or "person"');
-    if (w.of !== fingerprint(english[key])) { stale.push(key); continue; } // the English changed: its values may have too
+    if (!/^[0-9a-f]{8}$/.test(w.of)) say('"of" is the fingerprint of its English');
     try {
       const mine = needs(w.text, code), theirs = needs(english[key].text, 'en');
       for (const x of mine.wrong) say(x);
-      for (const [v, kind] of theirs.values) if (!mine.values.has(v)) say(`{${v}} is missing`); else if (kind.startsWith('select') && mine.values.get(v) !== kind) say(`{${v}} has other choices than in English`);
+      if (w.of !== fingerprint(english[key])) { stale.push(key); continue; } // the English changed: its values may have too
+      for (const [v, kind] of theirs.values) if (!mine.values.has(v)) say(`{${v}} is missing`);
+        else if (kind === 'plural' && mine.values.get(v) !== kind && new Intl.PluralRules(code).resolvedOptions().pluralCategories.length > 1) say(`{${v}} is a plural in English`);
+        else if (kind.startsWith('select') && mine.values.get(v) !== kind) say(`{${v}} has other choices than in English`);
       for (const v of mine.values.keys()) if (!theirs.values.has(v)) say(`{${v}} isn't in the English`);
     } catch (e) { say(e.message); }
   }
@@ -60,7 +64,7 @@ export function checkLanguage(code, words, english) {
 
 // The text in a page that someone would read or hear, and the keys it uses.
 const readable = (s) => /\p{L}{2}/u.test(s) && !EXCEPT.has(s.trim());
-const ATTRS = ['placeholder', 'aria-label', 'data-tip', 'title', 'alt'];
+const ATTRS = Object.values(PLACES), KEY_FOR = Object.fromEntries(Object.entries(PLACES).map(([key, a]) => [a, key]));
 const PROPS = new Set(['textContent', 'innerText', 'innerHTML', 'placeholder', 'title', 'ariaLabel', 'alt', 'tip']);
 const CALLS = { el: [1], button: [0, 2], status: [0, 1], say: [0], notice: [0, 1], alert: [0], confirm: [0] }; // the arguments people see
 // Anywhere else in the code, a string that reads like a sentence or a label: "Up next", "Queue", "or add a song".
@@ -72,20 +76,21 @@ export function readPage(source, html) {
     const tree = parseJs(code, { ecmaVersion: 'latest', sourceType: 'module', locations: true, allowReturnOutsideFunction: true });
     const at = (n) => from + n.loc.start.line;
     // The strings a value can turn out to be, whichever way it goes. Not what is inside another call: t('key').
-    const found = (n, looks = readable) => {
+    const found = (n, looks = () => true) => {
       const words = n.type === 'TemplateLiteral' ? n.quasis.map((q) => q.value.cooked).join('…') : n.value;
       if (typeof words !== 'string' || !readable(words) || !looks(words) || seen.has(`${from} ${n.start}`)) return;
       seen.add(`${from} ${n.start}`);
       text.push({ line: at(n), text: words });
     };
-    const strings = (n) => {
+    const strings = (n, take = found) => {
       if (!n) return;
-      if (n.type === 'Literal') found(n);
-      else if (n.type === 'TemplateLiteral') { found(n); n.expressions.forEach(strings); }
-      else if (n.type === 'ConditionalExpression') { strings(n.consequent); strings(n.alternate); }
-      else if (n.type === 'LogicalExpression') { if (n.operator !== '&&') strings(n.left); strings(n.right); }
-      else if (n.type === 'BinaryExpression' && n.operator === '+') { strings(n.left); strings(n.right); }
-      else if (n.type === 'ArrayExpression') n.elements.forEach(strings);
+      const each = (x) => strings(x, take);
+      if (n.type === 'Literal') take(n);
+      else if (n.type === 'TemplateLiteral') { take(n); n.expressions.forEach(each); }
+      else if (n.type === 'ConditionalExpression') { each(n.consequent); each(n.alternate); }
+      else if (n.type === 'LogicalExpression') { if (n.operator !== '&&') each(n.left); each(n.right); }
+      else if (n.type === 'BinaryExpression' && n.operator === '+') { each(n.left); each(n.right); }
+      else if (n.type === 'ArrayExpression') n.elements.forEach(each);
     };
     const name = (n) => n.type === 'Identifier' ? n.name : n.type === 'MemberExpression' && !n.computed ? n.property.name : '';
     simple(tree, {
@@ -95,9 +100,9 @@ export function readPage(source, html) {
         const f = name(n.callee), a = n.arguments;
         if (f === 't' && a[0]) {
           const given = !a[1] ? [] : a[1].type === 'ObjectExpression' && a[1].properties.every((p) => p.type === 'Property' && !p.computed) ? a[1].properties.map((p) => p.key.name ?? p.key.value) : null;
-          full(a[0], (k) => { if (k.type === 'Literal' && typeof k.value === 'string') uses.push({ line: at(k), key: k.value, given }); });
+          strings(a[0], (k) => { if (typeof k.value === 'string') uses.push({ line: at(k), key: k.value, given }); });
         } else if (f === 'setAttribute' && ATTRS.includes(a[0]?.value)) strings(a[1]);
-        else if (f === 'append' || f === 'replaceChildren' || f === 'prepend') a.forEach(strings);
+        else if (f === 'append' || f === 'replaceChildren' || f === 'prepend') a.forEach((x) => strings(x));
         else if (Object.hasOwn(CALLS, f)) for (const i of CALLS[f]) strings(a[i]);
       },
     });
@@ -110,8 +115,8 @@ export function readPage(source, html) {
   else {
     const walk = (n) => {
       const attrs = Object.fromEntries((n.attrs ?? []).map((a) => [a.name, a.value])), line = n.sourceCodeLocation?.startLine;
-      for (const [a, key] of Object.entries(attrs)) if (/^data-i18n/.test(a)) uses.push({ line, key, given: [] });
-      for (const a of ATTRS) if (attrs[a] && readable(attrs[a]) && !attrs[{ 'aria-label': 'data-i18n-aria', 'data-tip': 'data-i18n-tip' }[a] ?? `data-i18n-${a}`]) text.push({ line, text: attrs[a] });
+      for (const [a, key] of Object.entries(attrs)) if (a === 'data-i18n' || PLACES[a]) uses.push({ line, key, given: [] });
+      for (const a of ATTRS) if (attrs[a] && readable(attrs[a]) && !attrs[KEY_FOR[a]]) text.push({ line, text: attrs[a] });
       if (n.nodeName === 'style') return;
       for (const c of n.childNodes ?? []) {
         if (c.nodeName !== '#text') walk(c);
@@ -147,7 +152,7 @@ if (process.argv[2]) {
   const { text, uses } = readPage(`<p data-i18n="a.b">Old</p><p>Hello</p><input placeholder="Search" data-i18n-placeholder="a.c"><button aria-label="Close" data-tip="Go">×</button><style>p { color: red }</style>
 <script>
 const n = el('p', busy ? 'Working' : \`\${n} songs\`, 'note'); n.className = 'plain'; n.textContent = t('a.b', { n: 1 });
-b.setAttribute('aria-label', 'Next' + x); b.setAttribute('role', 'button'); row.append('or', el('b', t(up ? 'a.d' : 'a.e')));
+b.setAttribute('aria-label', 'Next' + x); b.setAttribute('role', 'button'); row.append('or', el('b', t(way === 'up' ? 'a.d' : 'a.e')));
 console.warn('not for people'); Object.assign(b, { title: name || 'No name' }); location.hash = 'tab';
 const why = up ? 'Up next' : 'plain-id'; const STEPS = { a: 'Getting the audio' }; document.querySelector('#Big kbd one'); n.className = 'note wide'; b.type = 'ArrowDown';
 </script>`, true);
@@ -161,6 +166,10 @@ const why = up ? 'Up next' : 'plain-id'; const STEPS = { a: 'Getting the audio' 
   assert.deepEqual(say('it', '{n, plural, one {# canzone} many {# di canzoni} other {# canzoni}} di {who}'), { wrong: [], stale: ['a.c'] });
   assert.deepEqual(say('ja', '{who}の{n, plural, other {#曲}}').wrong, [], 'Japanese has one form');
   assert.match(say('it', '{n, plural, other {# canzoni}} di {who}').wrong.join(), /no form "one"/);
+  assert.deepEqual(say('it', '{n} canzoni di {who}').wrong, ['it a.b: {n} is a plural in English']);
+  assert.deepEqual(say('ja', '{who}の{n}曲').wrong, []);
+  assert.equal(say('it', '{n', { of: '00000000' }).wrong.length, 1, 'broken, and out of date');
+  assert.match(say('it', 'x', { of: '' }).wrong.join(), /fingerprint/);
   assert.match(say('ja', '{n, plural, one {#} other {#}}').wrong.join(), /form "one" that ja doesn't use.*\{who\} is missing/);
   assert.equal(say('it', '{n, plural, one {# di {who}').wrong.length, 1, 'broken');
   assert.deepEqual(say('it', 'vecchia', { of: '00000000', by: 'person' }), { wrong: [], stale: ['a.c', 'a.b'] }, 'a person’s translation is kept, and marked');
@@ -176,7 +185,6 @@ const why = up ? 'Up next' : 'plain-id'; const STEPS = { a: 'Getting the audio' 
   globalThis.document = { documentElement: {}, querySelectorAll: () => [] };
   const said = [], warn = console.warn;
   console.warn = (m, ...more) => said.push([m, ...more].join(' '));
-  const { speak, suits, t } = await import(pathToFileURL(path.join(PUBLIC, 'i18n.js')));
   const have = Object.keys(files.languages);
   for (const [wanted, code] of Object.entries({ 'it-CH': 'it', 'pt-PT': 'pt-BR', 'zh-TW': 'zh-Hant', 'zh-HK': 'zh-Hant', 'zh-CN': 'zh-Hans', zh: 'zh-Hans', tl: 'fil', 'xx-!': 'en', 'de-DE': 'en' })) assert.equal(suits([wanted], have), code, wanted);
   assert.equal(suits(['de', 'it'], have), 'it', 'the next one they know');
@@ -190,10 +198,21 @@ const why = up ? 'Up next' : 'plain-id'; const STEPS = { a: 'Getting the audio' 
   assert.equal(t('off', { x: 1 }), 'Fine 1', 'a broken translation is shown in English');
   assert.equal(t('nothing'), 'nothing');
   assert.equal(await speak(['en-XA']), 'en-XA');
-  assert.match(t('n', { n: 5 }), /^\[5 šöñgš ~+\]$/);
+  assert.match(t('n', { n: 5 }), /^\[5 šöñgš ~{3}\]$/);
   assert.match(t('hi', { name: 'Al' }), /^\[Ît'š Al ~+\]$/, 'names stay as they are');
   assert.equal(await speak(['th']), 'en', 'a language whose file can’t be had');
   assert.equal(said.length, 2, said.join('\n'));
+  // A slow language chosen before a quick one doesn't come out on top.
+  const quick = fetch;
+  globalThis.fetch = async (url) => { if (/it\.json/.test(url.pathname)) await new Promise((r) => { setTimeout(r, 50); }); return quick(url); };
+  const slow = speak(['it']);
+  await speak(['pt-BR']).catch(() => {});
+  await speak(['en']);
+  await slow;
+  assert.equal(document.documentElement.lang, 'en');
+  files.languages = undefined;
+  assert.equal(await speak(['it']), 'en', 'without the list of languages, English');
+  assert.equal(t('hi', { name: 'Al' }), "It's Al");
   console.warn = warn;
 }
 

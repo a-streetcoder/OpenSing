@@ -10,7 +10,7 @@ const file = async (name) => {
   return r.json();
 };
 
-let english = {}, words = {}, code = 'en';
+let english = null, words = {}, code = 'en', asked = 0;
 const made = new Map(); // the messages used so far, ready to fill in
 
 // Which of the languages there are suits someone who wants these, best first. The writing matters more than the
@@ -30,20 +30,18 @@ const longer = (parts) => parts.map((p) => {
   if (p.options) return { ...p, options: Object.fromEntries(Object.entries(p.options).map(([k, o]) => [k, { ...o, value: longer(o.value) }])) };
   return p;
 });
-function pretend(text) {
-  const parts = longer(new IntlMessageFormat(text, 'en', undefined, { ignoreTag: true }).getAst());
-  return [{ type: 0, value: '[' }, ...parts, { type: 0, value: ` ${'~'.repeat(Math.ceil(text.length * 0.4))}]` }];
-}
 
 // Loads the language that suits these best (codes, best first) and puts it on the page. Returns its code. A language
-// that can't be loaded leaves the page in English.
+// that can't be loaded leaves the page in English. Asked again before it is done, only the last one counts.
 export async function speak(wanted) {
-  if (!Object.keys(english).length) english = await file('en');
-  const next = wanted[0] === PRETEND ? PRETEND : suits(wanted, Object.keys(await file('languages')));
-  let theirs = {};
-  if (next !== 'en' && next !== PRETEND) {
-    try { theirs = await file(next); } catch (e) { console.warn('No translation:', e.message); return speak(['en']); }
-  }
+  const turn = ++asked;
+  let next = PRETEND, theirs = {};
+  english ??= await file('en');
+  try {
+    if (wanted[0] !== PRETEND) next = suits(wanted, Object.keys(await file('languages')));
+    if (next !== 'en' && next !== PRETEND) theirs = await file(next);
+  } catch (e) { console.warn('No translation:', e.message); next = 'en'; }
+  if (turn !== asked) return code;
   [words, code] = [theirs, next];
   made.clear();
   document.documentElement.lang = code === PRETEND ? 'en' : code;
@@ -56,7 +54,7 @@ function message(key) {
   if (made.has(key)) return made.get(key);
   let m;
   try {
-    if (code === PRETEND) m = new IntlMessageFormat(pretend(english[key].text), 'en');
+    if (code === PRETEND) m = new IntlMessageFormat(longer(inEnglish(key).getAst()), 'en');
     else if (words[key]) m = new IntlMessageFormat(words[key].text, code, undefined, { ignoreTag: true });
   } catch (e) { console.warn(`${code} ${key}: ${e.message}`); }
   m ??= inEnglish(key);
@@ -66,13 +64,16 @@ function message(key) {
 
 // The text for a key, with its values filled in. In English if the language hasn't got it, or its message is broken.
 export function t(key, values) {
-  if (!Object.hasOwn(english, key)) { console.warn(`No text for ${key}`); return key; }
-  try { return String(message(key).format(values)); } catch { /* a translation asking for a value there isn't */ }
+  if (!english || !Object.hasOwn(english, key)) { console.warn(`No text for ${key}`); return key; }
+  try {
+    const said = String(message(key).format(values));
+    return code === PRETEND ? `[${said} ${'~'.repeat(Math.ceil(said.length * 0.4))}]` : said;
+  } catch { /* a translation asking for a value there isn't */ }
   try { return String(inEnglish(key).format(values)); } catch (e) { console.warn(`${key}: ${e.message}`); return key; }
 }
 
 // What is written in the page itself: <p data-i18n="key">, and the attributes a reader sees or hears.
-const PLACES = { 'data-i18n-placeholder': 'placeholder', 'data-i18n-aria': 'aria-label', 'data-i18n-tip': 'data-tip' };
+export const PLACES = { 'data-i18n-placeholder': 'placeholder', 'data-i18n-aria': 'aria-label', 'data-i18n-tip': 'data-tip', 'data-i18n-title': 'title', 'data-i18n-alt': 'alt' };
 export function translate(root) {
   for (const n of root.querySelectorAll('[data-i18n]')) n.textContent = t(n.dataset.i18n);
   for (const [from, to] of Object.entries(PLACES)) for (const n of root.querySelectorAll(`[${from}]`)) n.setAttribute(to, t(n.getAttribute(from)));

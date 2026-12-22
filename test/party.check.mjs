@@ -267,6 +267,10 @@ try {
   await until(() => admin.state.language === 'zh-Hant' && tv.state.language === 'zh-Hant', 'the host’s choice, on the TV too');
   assert.equal(bob.state.language, undefined);
   admin.send({ type: 'set', language: '<b>' });
+  admin.send({ type: 'set', language: ['it'] });
+  admin.send({ type: 'set', language: 'fil' });
+  await until(() => admin.state.language === 'fil', 'the next choice');
+  assert.deepEqual([...new Set(admin.log.filter((m) => m.type === 'state' && m.language).map((m) => m.language))].filter((l) => !['en', 'it-IT', 'zh-Hant', 'fil'].includes(l)), [], 'nothing that isn’t a language');
   admin.send({ type: 'set', language: '' });
   await until(() => admin.state.language === 'it-IT', 'back to the computer’s');
   admin.send({ type: 'set', folder: 'C:\\Music' });
