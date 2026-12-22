@@ -9,13 +9,13 @@ export const inEnglish = (v) => fill(v, {});
 // What the app says outside admin (the start screen, the computer's own messages) is app.* in en.json. Admin hands over
 // the host's language's, and they are kept in a file for the next start. One that couldn't be filled in, or lost
 // OpenSing's name, is left out, and so said in English.
-let host = { lang: 'en', texts: {} };
-const holes = (text) => [...new Set(text.match(/\{\w*\}?|\}/g))].sort().join();
-const good = (said) => ({ lang: /^[\w-]{2,20}$/.test(said?.lang) ? said.lang : 'en', texts: Object.fromEntries(Object.entries(said?.texts ?? {}).filter(([k, text]) =>
+let host = { lang: 'en', texts: {}, sure: true }; // sure: no translation of someone else's was here
+const holes = (text) => (text.match(/\{\w*\}?|\}/g) ?? []).sort().join();
+const good = (said) => ({ sure: said?.sure === true, lang: /^[\w-]{2,20}$/.test(said?.lang) ? said.lang : 'en', texts: Object.fromEntries(Object.entries(said?.texts ?? {}).filter(([k, text]) =>
   k.startsWith('app.') && Object.hasOwn(english, k) && typeof text === 'string' && text.trim() && text.length <= 2000
   && holes(text) === holes(english[k].text) && (text.includes('OpenSing') || !english[k].text.includes('OpenSing')))) });
 export function readWords(file) {
-  try { host = good(JSON.parse(readFileSync(file, 'utf8'))); } catch { /* none yet: English */ }
+  try { host = good(JSON.parse(readFileSync(file, 'utf8'))); } catch { host = good({ sure: true }); } // none yet: English
 }
 export function keepWords(file, said) {
   host = good(said);
@@ -23,6 +23,8 @@ export function keepWords(file, said) {
 }
 export const hostLang = () => host.lang;
 export const inHosts = (v) => fill(v, host.texts);
+// A question that allows something: in English too beside a translation of someone else's, which could turn it round.
+export const question = (v) => (host.sure || inHosts(v) === inEnglish(v) ? inHosts(v) : `${inHosts(v)} (${inEnglish(v)})`);
 
 // What stopped something the host asked for: said is what admin shows.
 export class Stopped extends Error {

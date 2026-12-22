@@ -14,7 +14,7 @@ import { pipeline } from 'node:stream/promises';
 import { basePython, data, installed, python } from '../runtime-paths.mjs';
 import { addons, isAdminFrame } from './addons.mjs';
 import { newer, readSeen, seenAtStart, unseen, writeSeen } from './changes.mjs';
-import { hostLang, inHosts, keepWords, readWords, Stopped } from './words.mjs';
+import { hostLang, inHosts, keepWords, question, readWords, Stopped } from './words.mjs';
 
 const root = path.join(import.meta.dirname, '..');
 // Chrome is optional: without it, pages open in the default browser and admin has no Cast to a TV.
@@ -195,9 +195,9 @@ function run() {
     const atAdmin = (e) => mine(e) && isAdminFrame(e.senderFrame?.url, adminOrigin);
     const caption = (t) => (typeof t === 'string' ? t.replace(/[\p{Cc}\p{Cf}]/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, 100) : '');
     ipcMain.handle('choose-folder', (e, title) => (atAdmin(e) ? chooseFolder(caption(title)) : null));
-    ipcMain.on('words', (e, said) => { if (atAdmin(e)) try { keepWords(wordsFile, said); } catch (err) { note(`\nThe start screen's words: ${err.message}\n`); } });
+    ipcMain.on('words', (e, said) => { if (atAdmin(e)) try { keepWords(wordsFile, { ...said, sure: !strangers() }); } catch (err) { note(`\nThe start screen's words: ${err.message}\n`); } });
     // Add-ons: Settings lists, installs and removes them (addons.mjs).
-    const migrateAddons = addons({ data, root, ipcMain, mine, confirm, runPython, chooseFolder, note, official: 'a-streetcoder/OpenSing',
+    const { migrate: migrateAddons, strangers } = addons({ data, root, ipcMain, mine, confirm, runPython, chooseFolder, note, official: 'a-streetcoder/OpenSing',
       progress: (name, said) => { if (!win.isDestroyed()) win.webContents.send('addon-progress', { name, text: said.progress, done: said.done, total: said.total }); } });
     // How songs are made (#93): the modes whose models are here, and downloading a mode's models with the first run's
     // progress lines. One download at a time: asking for the same mode again waits for it, another mode is turned down.
@@ -319,7 +319,7 @@ function run() {
     const ask = (title, text, yes, no) => new Promise((done) => {
       const answer = (e, choice) => { if (mine(e)) { ipcMain.off('answer', answer); done(choice); } };
       ipcMain.on('answer', answer);
-      call('ask', ...[title, text, yes, no].map(inHosts));
+      call('ask', ...[title, text, yes, no].map(question));
     });
     // Windows PowerShell cannot load PowerShell 7's modules; strip inherited PSModulePath so it uses its own.
     const powershell = (command) => new Promise((done) => {
@@ -383,7 +383,7 @@ function run() {
         const release = await latest(FEED);
         if (!newer(release.tag_name, app.getVersion())) return;
         const yes = await confirm({ code: 'update.out', version: release.tag_name.replace(/^v/, '') },
-          { code: 'update.out.what' }, { code: 'update.now' }, { code: 'update.later' }, 'yes');
+          { code: 'update.out.what' }, { code: 'update.now' }, { code: 'update.later' }, 'yes', strangers());
         if (!yes) return;
         // Admin's update box (#211) says how far it has got from the press until the app closes, and why it stopped.
         const r = await install(release).catch((err) => ({ ok: false, text: err.said ?? err.message }));

@@ -1414,9 +1414,9 @@ try {
   // What the app says of its update and of the first setup, as keys, one in another. And it is given its own words.
   await inApp.js(`window.updateSays({ step: 'failed', text: { code: 'update.unsigned' } }); window.setupSays({ stage: 'models', text: { code: 'setup.gettingOf', what: { code: 'setup.model.timing' }, i: 2, n: 3 }, done: 1, total: 4 }); 1`);
   has(await words(`document.getElementById('updateToast')`), ['The update didn’t work', 'The download isn’t signed by StreetCoding']);
-  has(await words(`document.getElementById('setupToast')`), ['Downloading the word timing model (2 of 3) · 25%']);
+  has(await inApp.js(`document.getElementById('setupToast').textContent`), ['Downloading the word timing model (2 of 3) · 25%']);
   await inApp.js(`window.setupSays({ error: { code: 'setup.error', why: { code: 'setup.notGot', name: 'a.ckpt' } } }); 1`);
-  has(await words(`document.getElementById('setupToast')`), ['Getting ready stopped', 'Couldn’t download a.ckpt. Check the internet connection, then Try again']);
+  has(await inApp.js(`document.getElementById('setupToast').textContent`), ['Getting ready stopped', 'Couldn’t download a.ckpt. Check the internet connection, then Try again']);
   await inApp.js(`window.updateSays({ step: 'failed', text: 'disk full' }); 1`);
   has(await words(`document.getElementById('updateToast')`), ['disk full']);
   await inApp.js(`document.getElementById('updateToastOk').click(); window.setupSays({ ready: true }); document.getElementById('setupHide').click(); 1`);

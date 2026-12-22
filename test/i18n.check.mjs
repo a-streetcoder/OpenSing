@@ -11,7 +11,7 @@ import { parse as parseJs } from 'acorn';
 import { fullAncestor, simple } from 'acorn-walk';
 import { parse as parseHtml, parseFragment } from 'parse5';
 import { IntlMessageFormat } from '../public/intl-messageformat.js';
-import { inEnglish, inHosts, keepWords, readWords } from '../app/words.mjs';
+import { inEnglish, inHosts, keepWords, question, readWords } from '../app/words.mjs';
 import { PLACES, languages, said, speak, suits, t } from '../public/i18n.js';
 
 const PUBLIC = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public');
@@ -238,7 +238,12 @@ box.innerHTML = \`<p data-i18n="a.g" data-n="\${k}"></p><b>\${x} apples</b>\`; c
   readWords(file);
   assert.equal(inHosts({ code: 'app.starting' }), 'Starting the party…', 'none yet');
   keepWords(file, { lang: 'it', texts: { 'app.starting': 'Si parte…', 'app.again': 'Di nuovo {x}', 'app.failed': 'BananaSing è giù', 'app.log': '{text} Vedi {where}.', 'app.stopped': 'Ferma', 'guest.cancel': 'No', 'app.nothing': 'x', 'app.ready': 7 } });
-  writeFileSync(file, readFileSync(file, 'utf8'));
+  assert.equal(question({ code: 'app.starting' }), 'Si parte… (Starting the party…)', 'someone else’s translation');
+  const kept = readFileSync(file, 'utf8');
+  keepWords(file, { sure: true, lang: 'it', texts: { 'app.starting': 'Via!', 'app.log': '{text} {text} {where}' } });
+  assert.equal(question({ code: 'app.starting' }), 'Via!');
+  assert.equal(inHosts({ code: 'app.log', text: 'a', where: 'b' }), 'a The full log is in b.', 'a value twice');
+  writeFileSync(file, kept);
   readWords(file);
   assert.equal(inHosts({ code: 'app.starting' }), 'Si parte…');
   assert.equal(inHosts({ code: 'app.log', text: { code: 'app.stopped', number: 3 }, where: 'C:/{a}' }), 'It stopped with code 3. Your songs and queue are safe. Vedi C:/{a}.', 'one in another');
@@ -247,6 +252,7 @@ box.innerHTML = \`<p data-i18n="a.g" data-n="\${k}"></p><b>\${x} apples</b>\`; c
   assert.equal(inHosts('disk full'), 'disk full');
   keepWords(file, { lang: 'en', texts: {} });
   assert.equal(inHosts({ code: 'app.starting' }), 'Starting the party…', 'the pack is gone');
+  keepWords(file, { lang: 'it', texts: { 'app.again': 'Di nuovo' } });
   writeFileSync(file, '{');
   readWords(file);
   assert.equal(inHosts({ code: 'app.again' }), 'Start again');

@@ -2499,6 +2499,7 @@ const inHostsWords = hostSpeaks(() => {
   $('songsTitle').textContent = t('admin.songs.count', { n: saved.songs.length });
   if ($('find').open) showHits();
   if ($('session').open) sayLast();
+  if (getting) showModel(modelSaid);
   showSetup(setupSaid);
   showUpdate(updateSaid);
   showNews(newsSaid);
@@ -2597,13 +2598,17 @@ $('modes').append(...Object.keys(MODES).map((mode) => {
   b.append(el('b'), el('small')); // its words: showModes, as the page has none yet
   return b;
 }));
-window.opensing?.models?.onProgress(({ text, done, total }) => {
-  if (!worded) return;
+let modelSaid;
+function showModel(now) {
+  modelSaid = now;
+  if (!now || !worded) return;
+  const { text, done, total } = now;
   const mb = (n) => (n >= 1e9 ? `${(n / 1e9).toFixed(1)} GB` : `${Math.round(n / 1e6)} MB`);
   $('modeStep').textContent = said(text);
   $('modeFill').style.width = total > 0 ? `${Math.min(100, (100 * done) / total)}%` : '0';
   $('modeAmount').textContent = total > 0 ? t('size.of', { done: mb(done), total: mb(total) }) : '';
-});
+}
+window.opensing?.models?.onProgress(showModel);
 window.opensing?.models?.status().then((here) => { modesHere = here; showModes(); });
 // The app's update (#211), from the press of Update now until OpenSing closes to install it.
 let updateSaid;
@@ -2747,7 +2752,7 @@ window.opensing?.onConfirm?.(({ title, text, yes, no, lead, original: also }) =>
     $('noticeYes').textContent = answer(yes);
     $('noticeNo').textContent = answer(no || yes);
   };
-  asking();
+  if (worded) asking(); // else once this page's words are here
   $('noticeYes').hidden = !no;
   $('noticeYes').className = no && lead === 'yes' ? 'primary' : '';
   $('noticeNo').className = lead === 'cancel' ? 'cancel' : no && lead === 'yes' ? '' : 'primary'; // the app's questions too
@@ -3109,6 +3114,7 @@ function showRestart() {
 // After everything above listens: the app may ask something as soon as the page is there.
 await speak([store.get('adminLanguage'), ...navigator.languages].filter(Boolean)); // until the party says the host's
 worded = true;
+asking();
 showModes();
 showSetup(setupSaid);
 showUpdate(updateSaid);
