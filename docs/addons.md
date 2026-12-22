@@ -53,6 +53,8 @@ Each of these is a complete add-on:
 | `addons/banana-bouncer` | A party rule for requests: `request_gate` |
 | `addons/banana-votes` | A vote button on waiting songs that moves the winner up: `queue_button`, `move_queue`, `move_answered` |
 | `addons/banana-twins` | [Libraries of its own](#libraries-of-its-own): finds songs saved twice with `xxhash`, which OpenSing doesn't have |
+| `addons/banana-trivia` | [Permissions](#permissions): something about the next song's artist on the TV, looked up on Wikipedia |
+| `addons/banana-catch` | [Pages of its own](#a-page-of-your-own): a game on the phones, its scores on the TV and for the host |
 
 Start with `hello`.
 
@@ -553,6 +555,7 @@ window, a Chromecast, and the preview in admin. If the add-on wants to offer a c
 does that with fields on its own card and builds its CSS from them. With several add-ons that bring a look, the
 first is worn, and the others' rows say so.
 
+A look brings its own pictures and fonts: since 0.2.8 the TV loads none from other addresses for it, but for Google's fonts, which it uses itself.
 The admin page and the guests' page can't be restyled: those keep OpenSing's own look. To use a picture from the add-on's folder, put `opensing.image("logo.png")` into the CSS:
 `f'#logo {{ background: url("{opensing.image("logo.png")}") }}'`.
 
@@ -580,6 +583,63 @@ The page's parts:
 
 `body:has(.singing)` is true while a song plays, when the join box moves to its corner; `.duet` is on during a duet.
 A look reloads on the TV as soon as its add-on's file is saved.
+
+### A page of your own
+
+Since 0.2.8. When the parts OpenSing draws aren't enough (a game, a chart, an animation that follows the party), an
+add-on can bring a page with its own code:
+
+```python
+def played(data, guest):                     # its page called opensing.send({"caught": 12})
+    return {"best": 12, "place": 1}          # what that call gets back; opensing.Problem("...") refuses it
+
+html = lambda name: (opensing.folder / name).read_text(encoding="utf-8")
+opensing.page("guests", html("phone.html"), title="Banana catch", run=played, height=440)   # on the phones, under More
+opensing.page("host", html("host.html"), title="Banana catch", run=new_round)               # for the host, on the Live tab
+opensing.page("tv", html("tv.html"))         # over the whole TV, under the words and the join code; it only listens
+opensing.page_send({"top": scores})          # to all of them, any time: any JSON, 4,000 characters at most
+opensing.page_send({"votes": votes}, "host")  # to the host's alone
+```
+
+In the page, `opensing` is there from the start:
+
+```html
+<p id="now"></p> <button id="go">Cheer</button>
+<script>
+opensing.on('party', (p) => { now.textContent = p.now ? `${p.now.singer} is singing` : 'A break'; });   // at once, and on every change
+opensing.on('data', (d) => { /* what page_send last sent, also to a page opened later */ });
+go.onclick = () => opensing.send({ cheer: true }).then((said) => { go.textContent = said; }, (e) => { go.textContent = e.message; });
+</script>
+```
+
+`p` is `{now, playing, next, waiting, me}`: the song being sung (`{title, artist, singer}`, or `null`), whether it
+has started, the next five, how many are waiting, and on a phone `me.name`.
+
+**It runs in a sealed frame.** A page can't read or change the page around it, OpenSing's keys, anything the browser
+keeps, or another add-on's page, and it can't open windows or go to another site. It is told what `opensing.on` says
+and nothing else. So:
+
+- Everything it uses is in the page: styles and scripts in the HTML, pictures and sounds as `data:` addresses
+  (`opensing.image("banana.png")` makes one). 300,000 characters at most.
+- With `internet` in the add-on's [permissions](#permissions) it can reach `https:` and `wss:` addresses for data,
+  pictures, sounds and fonts. Without it, nothing. A `<script src>` doesn't load either way: keep the code in the page,
+  where the host's copy is the one that was checked. Calls between browsers (WebRTC) aren't covered by the browser's
+  own rules, so OpenSing takes them out of the page, which is a weaker lock than the rest.
+- **Any guest can read what `page_send` sends to `"guests"`, or to all.** Send the host's things to `"host"`.
+- `alert`, `localStorage`, cookies and forms that go somewhere don't work in it. Keep things in the helper.
+- A page can send twice a second, 4,000 characters at a time (either way, nested 20 deep at most). **Anyone can send anything from a phone**, so check what
+  arrives in `run`: `addons/banana-catch` refuses a score higher than its game can give.
+- What the pages were last told is forgotten when a new party begins: clear your own scores on `party_started`.
+- Every add-on is loaded again when the host switches any of them on or off, so what `setup` keeps in a variable is
+  gone. Keep scores in [`opensing.party`](#saved-values-secrets-and-problems), as `addons/banana-catch` does.
+
+**OpenSing's look stays.** On the phones and in admin, OpenSing draws the title and the add-on's name above the frame,
+and `height` (120 to 600) is the room it gets. The page can look as it likes inside. On the TV it is see-through where
+it draws nothing, and stays under the words and the join code. While someone sings, the words are what people look at:
+keep a TV page still until `playing` is false.
+
+A page is loaded again only when it changes, so saving the add-on's other files doesn't end a guest's game.
+`try <folder> page guests '{"caught": 12}' as=Ann` sends something as its page would.
 
 ### More to fill in with a request
 
@@ -886,8 +946,8 @@ shown to that guest alone. Raise `opensing.Problem` to refuse.
 
 The guests' page and the admin page keep OpenSing's own look: an add-on describes what it wants there and OpenSing
 draws it. That is the hook for adding features to those two pages. On the guests' page it is this card; on the admin
-page it is [the add-on's own card](#a-card), with its fields, buttons and status. Neither page can be restyled, and no
-code of an add-on runs on them.
+page it is [the add-on's own card](#a-card), with its fields, buttons and status. Neither page can be restyled. An add-on's own
+code runs there only in [a page of its own](#a-page-of-your-own), sealed in a frame.
 
 Guests are whoever has the party's code: treat what they type as you would anything from a stranger, and keep `run`
 quick, because many can press at once.
@@ -1175,6 +1235,7 @@ to a short note and one main button: `addons/party-link` does.
 
 ```python
 opensing.settings.get("key", default)      opensing.settings.set("key", value)     # a JSON file of the add-on's own
+opensing.party.get("key", default)         opensing.party.set("key", value)        # the same, until a new party begins (0.2.8)
 opensing.secrets.get("key")                opensing.secrets.set("key", "value")    # the computer's keychain
 opensing.secrets.delete("key")
 raise opensing.Problem("Words for the host.")     # shown as it is; anything else is logged and shown as a failure
@@ -1205,6 +1266,7 @@ add-on uses whichever it needs. OpenSing draws what goes there, in its own look 
 | | Each song in the queue | [A label](#a-label-on-a-song-in-the-queue): "3 votes" | Built |
 | | The queue's order | [A song moved](#moving-songs-in-the-queue) by the add-on, or with the host's OK | Built |
 | | Each saved song | [A button](#a-button-on-each-saved-song), if the add-on lets guests have it | Built |
+| | A tab of its own, More | [A page of its own](#a-page-of-your-own), in a frame: a game | Built |
 | | A tab of its own, More | [A card](#something-more-for-guests-to-do): anything else to do, and [words it keeps there](#words-for-everybody) | Built |
 | | The top of the page | [A line for everybody](#words-for-everybody) | Built |
 | | The song lists | A list of songs | Later |
@@ -1220,12 +1282,13 @@ add-on uses whichever it needs. OpenSing draws what goes there, in its own look 
 | | Each song in the queue | [An effect on one song](#an-effect-on-one-song), picked from a list: its key | Built |
 | | The Live tab, and admin on a phone | [A card for the host](#a-card-for-the-host-on-the-live-tab) to use during the party | Built |
 | | Each saved song: Songs, and Played and removed | [A button](#a-button-on-each-saved-song) | Built |
+| | The Live tab, and admin on a phone | [A page of its own](#a-page-of-your-own), in a frame: a chart, scores | Built |
 | The TV | The whole page but the join code | [A look](#a-look-for-the-tv) | Built |
 | | The join address and its QR code | [Another way in](#another-way-in-for-guests), written as the add-on likes | Built |
 | | Colours of the singers | [More colours](#more-colours) | Built |
 | | On top of the page | [A box of words](#words-for-everybody): scores, a tally | Built |
 | | Its speakers, between songs | [Music between songs](#music-between-songs) | Built |
-| | On top of the page | Pictures, or anything that moves | Later |
+| | The whole screen, under the words and the join code | [A page of its own](#a-page-of-your-own): pictures, or anything that moves | Built |
 
 If the place you need isn't here, that is worth an issue: places are added as real add-ons need them.
 

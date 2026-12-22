@@ -603,17 +603,20 @@ class Helper:
         finally:
             self.answering -= 1
             if not self.answering and self.rerun:
-                self.rerun = False
-                self.reconnect()
+                sure, self.rerun = self.rerun == "sure", False
+                self.reconnect(sure)
 
-    def reconnect(self):
+    def reconnect(self, sure=False):
         """opensing.refresh(): say hello again, so every card's status and every maker's readiness is asked afresh.
-        On the loop. At most once every 3 s."""
+        On the loop. At most once every 3 s: one too soon is dropped, or with sure (an add-on was switched off by its
+        own crashes) done later."""
         if self.answering:
-            self.rerun = True
+            self.rerun = "sure" if sure or self.rerun == "sure" else True
         elif time.time() - self.refreshed > 3 and self.ws:
             self.refreshed = time.time()
             self.spawn(self.ws.close())
+        elif sure:
+            asyncio.get_running_loop().call_later(3.1, self.reconnect, True)
 
     def spawn(self, coro):
         task = asyncio.create_task(coro)
@@ -636,6 +639,9 @@ class Helper:
 
     async def guest(self, m):
         who = {"name": str(m.get("name") or ""), "id": str(m.get("id") or "")}
+        if m.get("page"):  # from an add-on's own page: its answer goes back to that page
+            ok, data = await asyncio.to_thread(addons.page_run, str(m.get("addon")), m["page"], m.get("data"), who if m["page"] == "guests" else None)
+            return await self.send({"type": "pageDone", "rid": m["rid"], "n": m.get("n"), "addon": m.get("addon"), "ok": ok, "data": data})
         if m.get("song"):  # a button on a saved song: the host's, or a guest's
             ok, text = await asyncio.to_thread(addons.song_run, str(m.get("addon")), m["song"], None if m.get("host") else who)
         elif m.get("now"):  # a choice on the song being sung
@@ -773,7 +779,7 @@ class Helper:
                 return asyncio.run_coroutine_threadsafe(self.say(message), loop)
             if message.get("type") != "refresh":
                 return asyncio.run_coroutine_threadsafe(self.send(message), loop)
-            loop.call_soon_threadsafe(self.reconnect)
+            loop.call_soon_threadsafe(self.reconnect, bool(message.get("sure")))
         addons.outbox = outbox
         self.keeps = asyncio.Queue()
         self.spawn(self.keeper())
@@ -793,6 +799,10 @@ class Helper:
                     self.ws = ws
                     wait = 1
                     await ws.send(json.dumps({"type": "looks", "looks": addons.worn()}))  # what the TV's looks are made of
+                    for page in addons.page_messages():  # and add-ons' own pages
+                        await ws.send(json.dumps(page, ensure_ascii=page["type"] != "page"))  # a page as it is: escaped, it could be too long
+                    for told in addons.page_news():
+                        await ws.send(json.dumps(told))
                     await ws.send(json.dumps(addons.pack_lists()))  # packs' song lists, apart: the hello has no room for them
                     print("Connected to the party", flush=True)
                     if not self.rechecking:
@@ -806,7 +816,11 @@ class Helper:
                     elif self.busy and self.step:
                         await self.send({"type": "progress", "id": self.busy, "step": self.step})
                     async for raw in ws:
-                        m = json.loads(raw)
+                        try:
+                            m = json.loads(raw)
+                        except (ValueError, RecursionError) as e:  # one message that can't be read isn't worth the connection
+                            logging.warning("A message from the party couldn't be read: %s", type(e).__name__)
+                            continue
                         if m["type"] == "search":
                             self.spawn(self.answer(self.search(m)))
                         elif m["type"] == "files":
@@ -968,6 +982,9 @@ def check():
         h.reconnect()
         await asyncio.sleep(0)
         assert order == ["guestDone", "close"], "at most once every 3 s, as before"
+        h.reconnect(True)  # an add-on switched off by its own crashes: too soon, so later, but not dropped
+        await asyncio.sleep(3.4)
+        assert order == ["guestDone", "close", "close"], order
 
     try:
         asyncio.run(run())

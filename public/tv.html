@@ -4,6 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
+<!-- A look from an add-on brings its pictures and fonts with it: only Google's fonts, which this page uses, load from
+     elsewhere. An add-on's frame
+     (frames.js) can't take itself to another site either. -->
+<meta http-equiv="Content-Security-Policy" content="img-src 'self' data: blob:; font-src 'self' data: https://fonts.gstatic.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; frame-src 'self'">
 <title>OpenSing TV</title>
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anybody:wdth,wght@75..125,400..900&family=Instrument+Sans:wght@400..700&display=swap">
@@ -124,6 +128,9 @@
   .scene b { position: absolute; inset: 40% 0 auto; text-align: center; font-size: 6vw; }
   .scene i { position: absolute; display: block; }
   #join { z-index: 7; }
+  /* Add-ons' own pages, over the whole screen but under the words and the join code. */
+  #pages { position: absolute; inset: 0; z-index: 5; pointer-events: none; }
+  #pages iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; color-scheme: dark; }
   @keyframes burst-rise { from { opacity: 0; transform: translateY(0) scale(.6); } 12% { opacity: 1; transform: translateY(-6vh) scale(1.1); } to { opacity: 0; transform: translateY(-52vh) scale(1); } }
   @keyframes burst-fade { from, 70% { opacity: 1; } to { opacity: 0; } }
   @media (prefers-reduced-motion: reduce) { .burst { animation-name: burst-fade; } }
@@ -156,6 +163,7 @@
 <div id="extra" hidden></div><!-- words from the host's add-ons: a score, a tally -->
 <div id="bar"></div>
 <div id="warm" hidden></div>
+<div id="pages" hidden></div><!-- the host's add-ons' own pages, each in a frame -->
 <button type="button" id="full">Full screen</button>
 <button type="button" id="soundOn" class="primary" hidden>Turn on the sound</button>
 <p id="status" role="status"></p>
@@ -169,6 +177,7 @@
 <script type="module">
 import { renderSVG } from '/uqr.js';
 import { $, el, connect, status, mins, hostLink, unlock, second, GELS, moreGels } from '/party.js';
+import { addonPages } from '/frames.js';
 import { cdg } from '/cdg.js';
 import { soundPlayer } from '/player.js';
 
@@ -454,6 +463,8 @@ function showClock() {
 }
 setInterval(showClock, 250);
 
+const pages = addonPages({ box: $('pages'), where: 'tv', send: (m) => party.send(m) });
+
 function receive(m) {
   if (m.type === 'denied') return refused();
   if (m.type === 'uncast') {
@@ -466,6 +477,7 @@ function receive(m) {
   if (m.type === 'look') return wear(m);
   if (m.type === 'burst') return burst(m);
   if (m.type === 'scene') return scene(m);
+  if (pages.heard(m)) return;
   // The host changed who sings each line of a duet (#216): the colours change at once, for the song being sung.
   if (m.type === 'lineVoices') {
     if (m.id !== linesOf || m.who?.length !== lines.length) return;
@@ -484,6 +496,7 @@ function receive(m) {
     look.stamp = m.lookStamp ?? 0;
     party.send({ type: 'look' });
   }
+  pages.show(m);
   showJoin(m.session, m.set.requests === 'closed');
   restEnd = m.rest?.left == null ? null : performance.now() + m.rest.left * 1000;
   // The host may choose to play the sound on the TV. Every TV page offers; the newest one plays it.
@@ -562,13 +575,13 @@ function joinShows() {
     const c = getComputedStyle(e);
     if (+c.opacity < 0.95 || c.filter !== 'none' || c.mixBlendMode !== 'normal' || c.clipPath !== 'none') clear = false;
   }
-  // A scene lets clicks through, which would hide it from this test, so it is made solid while the test runs.
-  const layer = document.querySelector('.scene');
-  layer?.style.setProperty('pointer-events', 'auto', 'important');
+  // A scene and add-ons' pages let clicks through, which would hide them from this test, so they are solid while it runs.
+  const layers = document.querySelectorAll('.scene, #pages, #pages iframe');
+  for (const l of layers) l.style.setProperty('pointer-events', 'auto', 'important');
   for (const [x, y] of [[0.5, 0.5], [0.2, 0.2], [0.8, 0.2], [0.2, 0.8], [0.8, 0.8]]) {
     if (document.elementFromPoint(r.left + r.width * x, r.top + r.height * y) !== box) clear = false; // something is on top of it
   }
-  layer?.style.removeProperty('pointer-events');
+  for (const l of layers) l.style.removeProperty('pointer-events');
   return { shows: clear, size: Math.min(r.width, r.height) };
 }
 // The words being sung must show too: the lyrics' words (or a karaoke disc's or video's picture) not hidden, faded,
@@ -587,15 +600,15 @@ function wordsShow() {
     const c = getComputedStyle(e);
     if (+c.opacity < 0.95 || c.filter !== 'none' || c.mixBlendMode !== 'normal' || c.clipPath !== 'none') clear = false;
   }
-  const layer = document.querySelector('.scene');
-  layer?.style.setProperty('pointer-events', 'auto', 'important');
+  const layers = document.querySelectorAll('.scene, #pages, #pages iframe');
+  for (const l of layers) l.style.setProperty('pointer-events', 'auto', 'important');
   for (const w of words) {
     const r = w.getBoundingClientRect();
     if (!r.width) continue;
     const hit = document.elementFromPoint((r.left + r.right) / 2, (r.top + r.bottom) / 2);
     if (!hit || !area.contains(hit)) clear = false; // off the screen, or something is on top of it
   }
-  layer?.style.removeProperty('pointer-events');
+  for (const l of layers) l.style.removeProperty('pointer-events');
   const r = (picture || words[0]).getBoundingClientRect(); // as drawn, so a transform that shrinks it counts
   return { shows: clear, size: Math.min(r.width, r.height) || r.height };
 }

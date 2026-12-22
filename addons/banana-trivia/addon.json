@@ -1,0 +1,10 @@
+{
+  "name": "banana-trivia",
+  "title": "Banana trivia",
+  "description": "Needs OpenSing 0.2.8. Between songs, the TV says something about the next song's artist, from Wikipedia. It sends Wikipedia the artist's name and nothing else. An example of an add-on that asks for a permission: the internet.",
+  "version": "1.0.0",
+  "opensing": "0.2.8",
+  "category": "examples",
+  "permissions": ["internet"],
+  "api": 1
+}

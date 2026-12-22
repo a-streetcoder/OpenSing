@@ -1705,7 +1705,41 @@ try {
   await until(() => admin2.state.lists.some((list) => list.id === 'pack-large-0'), 'the large catalogue pack is shown');
   assert.deepEqual(admin2.state.lists.find((list) => list.id === 'pack-large-0').songs, [seedIds.at(-1)],
     'pack matching reaches songs beyond the old cutoff');
+  // An add-on's page, and what it was last told. A party that begins while no helper is there: the next one is told,
+  // and what it sends again from the party before is not taken.
+  const comes = async (told) => {
+    const h = await client({ role: 'helper', key: KEY });
+    h.send({ type: 'page', id: 'p', where: 'host', v: 'a'.repeat(12), html: 'hi', internet: false });
+    h.send({ type: 'pages', pages: [{ id: 'p', where: 'host', v: 'a'.repeat(12), title: 'P', from: 'P' }] });
+    h.send({ type: 'pageData', addon: 'p', where: 'host', again: true, data: told });
+    await until(() => admin2.state.pages?.length === 1, 'the page is on');
+    await new Promise((r) => setTimeout(r, 200));
+    return h;
+  };
+  const toPages = () => admin2.log.filter((m) => m.type === 'pageData').map((m) => m.data);
   h2.ws.close();
+  await until(() => !admin2.state.helper, 'helper gone');
+  const h3 = await comes('first');
+  assert.deepEqual(toPages(), ['first'], 'what it was told before the helper came');
+  h3.ws.close();
+  await until(() => !admin2.state.helper, 'helper gone again');
+  assert.equal(admin2.state.pages, undefined, 'without a helper there is no word on pages');
+  admin2.send({ type: 'newSession', code: 'WHILEAWAY' });
+  await until(() => admin2.state.session.code === 'WHILEAWAY', 'a new party');
+  admin2.send({ type: 'add', id: B, title: 'Two', artist: 'X', name: 'Ann' });
+  await until(() => admin2.state.current || admin2.state.queue.length, 'a song in it');
+  if (!admin2.state.current) admin2.send({ type: 'next' });
+  await until(() => admin2.state.current, 'and up');
+  admin2.send({ type: 'play', qid: admin2.state.current.qid, on: true });
+  await until(() => admin2.state.playing, 'and playing');
+  const h4 = await comes('old scores');
+  assert.deepEqual(h4.log.filter((m) => m.type === 'event' && ['party_started', 'song_started'].includes(m.name)).map((m) => m.name), ['party_started', 'song_started'], 'a helper that missed it is told a new party began, before the song in it');
+  assert.deepEqual(toPages(), ['first'], 'and nothing of the last party comes back');
+  h4.ws.close();
+  const h5 = await comes('now');
+  assert.equal(h5.log.some((m) => m.type === 'event' && m.name === 'party_started'), false, 'told once');
+  assert.deepEqual(toPages(), ['first', 'now']);
+  h5.ws.close();
   admin2.ws.close();
 
   console.log('All party checks passed');

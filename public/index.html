@@ -5,6 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#4b3300">
 <title>OpenSing</title>
+<!-- An add-on's frame (frames.js) can't take itself to another site either. -->
+<meta http-equiv="Content-Security-Policy" content="frame-src 'self'">
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anybody:wdth,wght@75..125,400..900&family=Instrument+Sans:wght@400..700&display=swap">
 <!-- The shared base, the window's colours and the other variables (controls.html shows the controls). -->
@@ -108,6 +110,10 @@
   #viewMore { display: grid; gap: 32px; }
   #viewMore[hidden] { display: none; }
   #viewMore form { display: grid; gap: 12px; }
+  #viewPages { display: grid; gap: 32px; margin-top: 24px; }
+  #viewPages[hidden] { display: none; }
+  /* An add-on's own page: its frame, with OpenSing's title above it. */
+  .addonPage iframe { display: block; width: 100%; border: 1px solid #ffffff33; border-radius: 4px; background: #0d1714; color-scheme: dark; }
   #viewMore label { display: grid; gap: 6px; font-weight: 600; }
   #viewMore .said { min-height: 1.4em; font-weight: 600; }
   nav button { min-height: var(--nav); padding-bottom: calc(8px + env(safe-area-inset-bottom)); background: transparent; color: var(--pale); border: 0; box-shadow: none; font-size: 1.1rem; }
@@ -173,6 +179,7 @@
 
     <section id="viewQueue" hidden><ul id="queue"></ul></section>
     <section id="viewMore" hidden></section>
+    <section id="viewPages" hidden><div id="pages"></div></section><!-- the host's add-ons' own pages, each in a frame, under More too -->
 
     <nav aria-label="View">
       <button type="button" id="tabAdd" aria-pressed="true">Add a song</button>
@@ -201,6 +208,7 @@
 
 <script type="module">
 import { $, el, button, connect, status, store, mins, songList, versions, GELS, moreGels } from '/party.js';
+import { addonPages } from '/frames.js';
 
 // getRandomValues also works on a phone using plain http, where randomUUID doesn't.
 const gid = store.get('gid') || [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join('');
@@ -466,6 +474,7 @@ function showBrowse(m) {
 }
 
 function receive(m) {
+  if (pages.heard(m)) return;
   if (m.type === 'burst') {
     if (document.querySelectorAll('.burst').length >= 12) return;
     const b = el('div', m.text, 'burst');
@@ -576,11 +585,17 @@ function show() {
 
 // More: a card for each thing the host's add-ons give guests to do (state.extras). The page draws them from their
 // descriptions; pressing a button asks the party, and the add-on's answer comes back to this phone alone.
+const pages = addonPages({ box: $('pages'), where: 'guests', send: (m) => party.send(m), wrap: (page, frame) => {
+  const section = document.createElement('section');
+  section.className = 'addonPage';
+  section.append(el('h2', page.title), el('p', `From the ${page.from} add-on`), frame);
+  return section;
+} });
 let extrasDrawn = '';
 function showExtras() {
-  const extras = state.extras ?? [];
-  $('tabMore').hidden = !extras.length;
-  if (!extras.length && !$('viewMore').hidden) tab('add');
+  const extras = state.extras ?? [], more = extras.length + pages.show(state, { name });
+  $('tabMore').hidden = !more;
+  if (!more && $('tabMore').getAttribute('aria-pressed') === 'true') tab('add');
   const drawn = JSON.stringify(extras.map(({ shown, ...card }) => card));
   if (drawn === extrasDrawn) return;
   extrasDrawn = drawn;
@@ -618,7 +633,7 @@ function showExtras() {
 function tab(which) {
   $('viewAdd').hidden = which !== 'add';
   $('viewQueue').hidden = which !== 'queue';
-  $('viewMore').hidden = which !== 'more';
+  $('viewMore').hidden = $('viewPages').hidden = which !== 'more';
   $('tabAdd').setAttribute('aria-pressed', which === 'add');
   $('tabQueue').setAttribute('aria-pressed', which === 'queue');
   $('tabMore').setAttribute('aria-pressed', which === 'more');
