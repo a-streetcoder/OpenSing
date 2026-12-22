@@ -55,7 +55,7 @@ Each of these is a complete add-on:
 | `addons/banana-bouncer` | A party rule for requests: `request_gate` |
 | `addons/banana-votes` | A vote button on waiting songs that moves the winner up: `queue_button`, `move_queue`, `move_answered`. In English, Italian and Japanese: [your words in other languages](#your-words-in-other-languages) |
 | `addons/banana-twins` | [Libraries of its own](#libraries-of-its-own): finds songs saved twice with `xxhash`, which OpenSing doesn't have |
-| `addons/banana-trivia` | [Permissions](#permissions): something about the next song's artist on the TV, looked up on Wikipedia. Guests say if they knew: [choices](#choices-in-another-language) with a value and a label |
+| `addons/banana-trivia` | [Permissions](#permissions): something about the next song's artist on the TV, looked up on Wikipedia, and again when another song is up next (`break_changed`). Guests say if they knew: [choices](#choices-in-another-language) with a value and a label |
 | `addons/banana-catch` | [Pages of its own](#a-page-of-your-own): a game on the phones, its scores on the TV and for the host |
 
 Start with `hello`.
@@ -1216,6 +1216,7 @@ opensing.on("song_ended", lambda entry: ...)     # it is over; entry also has "h
 opensing.on("break_started", lambda b: ...)  # a break between songs: a song ended or was skipped (since 0.2.7)
 # b is {"id": this break's, "next": the song up next, as song_started's entry, or None; "seconds": left before it starts
 # by itself, or None when the host starts it}. Once per break: more time, or skipping the song up next, is the same break
+opensing.on("break_changed", lambda b: ...)  # another song is up next in it: the host skipped one. b as above (since 0.2.8)
 opensing.on("break_ended", lambda b: ...)    # it is over: {"next": the song starting, or None when a new party began}
 opensing.on("singer_joined", lambda singer: ...) # someone new: {"singer", "singer_id"}; not a phone coming back
 opensing.on("queue_changed", lambda queue: ...)  # added, removed, moved, or gone up to sing: the songs waiting, in order

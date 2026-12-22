@@ -65,8 +65,8 @@ const choices = (all, most, long, words = clean) => {
   }).filter((c) => c.value && !seen.has(c.value) && seen.add(c.value));
 };
 // What add-ons put on the guests' phones (helper/addons.py: opensing.guest_card): a title, a note, a few fields and
-// buttons each. Only text gets through, and little of it.
-const guestCards = (cards) => (Array.isArray(cards) ? cards : []).slice(0, 4).filter((c) => /^[a-z0-9][a-z0-9-]{0,39}$/.test(c?.id)).map((c) => ({
+// buttons each. Only text gets through, and little of it. most: a phone has room for four, the host's Live tab for more.
+const guestCards = (cards, most = 4) => (Array.isArray(cards) ? cards : []).slice(0, most).filter((c) => /^[a-z0-9][a-z0-9-]{0,39}$/.test(c?.id)).map((c) => ({
   id: c.id, title: theirs(c.title, 40) || c.id, note: theirs(c.note, 300), ...(['on', 'off'].includes(c.on) && { on: c.on }), // on: a host card's switch, as its add-on last said
   fields: (Array.isArray(c.fields) ? c.fields : []).slice(0, 6).filter((f) => /^[a-z0-9_-]{1,30}$/i.test(f?.name)).map((f) => ({
     name: f.name, label: theirs(f.label, 60) || f.name, placeholder: theirs(f.placeholder, 60), kind: f.kind === 'choice' ? 'choice' : 'text',
@@ -359,7 +359,7 @@ export class Party extends DurableObject {
     // pending: requests the host hasn't answered. wishes: songs to make and save without anyone singing them.
     // take goes up each time a song should start from the beginning, so the TV knows when to load it.
     // rest: the current song hasn't started yet. It starts at { until }, or when the host says if that's null.
-    // between: a break, from a song ending until the next one starts: { id, stopped (the host stopped music in it) }.
+    // between: a break, from a song ending until the next one starts: { id, stopped (the host stopped music in it), next (the qid add-ons were told is up next) }.
     // music: an add-on's, playing in it.
     // gating: guests' requests waiting for add-ons' request gates, each until a time; then they go to the host (alarm).
     // proposals: moves add-ons asked the host for (opensing.move_queue with ask): { pid, addon, qid, to } or { ..., with }.
@@ -562,6 +562,7 @@ export class Party extends DurableObject {
       if (this.s.between) this.endBreak(this.entry(this.s.current));
       this.tell('song_started', this.entry(this.s.current));
     }
+    this.nextChanged();
     // Every change to the queue comes through here (added, removed, moved, started), so add-ons hear of it from one
     // place: the songs waiting, in order, as the guests see them, without anyone's id. Labels and making progress are
     // left out, so an add-on that labels songs when the queue changes doesn't hear its own labels as a change.
@@ -715,7 +716,7 @@ export class Party extends DurableObject {
         now: (Array.isArray(m.now) ? m.now : []).slice(0, 100).filter((b) => /^[a-z0-9][a-z0-9-]{0,39}$/.test(b?.id)).map((b) => ({ id: b.id, title: theirs(b.title, 40),
           labels: choices(b.labels, 12, 12, cleanPoints) })),
         // For the host: a card from each add-on on the Live tab, and a button on each song in the queue.
-        host: guestCards(m.host),
+        host: guestCards(m.host, 100),
         hostButtons: (Array.isArray(m.hostButtons) ? m.hostButtons : []).slice(0, 3).filter((b) => /^[a-z0-9][a-z0-9-]{0,39}$/.test(b?.id)).map((b) => ({ id: b.id, label: theirs(b.label, 20) || b.id })),
         // A button on each song in the guests' queue, one for each add-on that wants one.
         queue: (Array.isArray(m.queue) ? m.queue : []).slice(0, 3).filter((b) => /^[a-z0-9][a-z0-9-]{0,39}$/.test(b?.id)).map((b) => ({ id: b.id, label: theirs(b.label, 20) || b.id })),
@@ -744,7 +745,10 @@ export class Party extends DurableObject {
       // Which break is on (null: none), so break_music works; and that it's a break, so an add-on can put music on:
       // not when some is on, or the host stopped it in this break.
       this.send(ws, { type: 'break', id: this.s.between?.id ?? null });
-      if (this.s.between && !this.s.music && !this.s.between.stopped) this.send(ws, { type: 'event', name: 'break_started', data: this.breakNow() });
+      if (this.s.between && !this.s.music && !this.s.between.stopped) {
+        this.s.between.next = this.upNext()?.qid ?? null;
+        this.send(ws, { type: 'event', name: 'break_started', data: this.breakNow() });
+      } else this.nextChanged(); // its music plays on, or was stopped: only told of another song up next
       this.toldQueue = null; // and what is in the queue, by commit() below
       this.send(ws, { type: 'event', name: 'lists_changed', data: { lists: this.ownLists(), hello: true } });
       // Words an add-on is showing stay only while that add-on is there.
@@ -1304,16 +1308,30 @@ export class Party extends DurableObject {
     // A song ended or was skipped: a break, until the next song starts (commit) or a new party. Skipping the song up
     // next, or the countdown changing, is the same break.
     if (ended && !this.s.between) {
-      this.s.between = { id: ++this.s.seq, stopped: false };
+      this.s.between = { id: ++this.s.seq, stopped: false, next: pick?.qid ?? null };
       this.tell('break_started', this.breakNow());
     }
     this.commit();
   }
 
+  // The song up next: the one waiting to start or, when the last one ready was skipped, the first ready since.
+  upNext() {
+    return this.s.current ?? nextReady(this.s.queue, this.s.jobs) ?? null;
+  }
+
+  // Another song is up next in the same break, as the host skipped the one add-ons were told of. While the helper is
+  // off they can't be told: at its hello, then.
+  nextChanged() {
+    const next = this.upNext()?.qid ?? null;
+    if (!this.s.between || this.s.between.next === next || !this.helper()) return;
+    this.s.between.next = next;
+    this.tell('break_changed', this.breakNow());
+  }
+
   // The break as add-ons are told of it: its id, the song up next, if one is, and the seconds left, if it starts by itself.
   breakNow() {
     const until = this.s.rest?.until;
-    return { id: this.s.between.id, next: this.s.current && this.entry(this.s.current), seconds: until ? Math.max(0, Math.round((until - Date.now()) / 1000)) : null };
+    return { id: this.s.between.id, next: this.upNext() && this.entry(this.upNext()), seconds: until ? Math.max(0, Math.round((until - Date.now()) / 1000)) : null };
   }
 
   // next: the song starting, or null for a new party. An add-on's music stops with the break.

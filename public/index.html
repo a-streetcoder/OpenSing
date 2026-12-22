@@ -138,7 +138,9 @@
 
   #status { position: fixed; z-index: 3; bottom: calc(var(--nav) + 16px); left: 50%; translate: -50% 0; width: max-content; max-width: min(528px, calc(100vw - 40px)); padding: 10px 14px; background: var(--pale); color: var(--ink); border: 3px solid #000; font-weight: 600; pointer-events: none; }
   #status:empty { border: 0; padding: 0; }
-  #join #status:not(:empty) { position: static; translate: none; width: auto; max-width: none; margin: -18px 0 0; }
+  :is(#join, #ask) #status:not(:empty) { position: static; translate: none; width: auto; max-width: none; margin: 0; }
+  #join #status:not(:empty) { margin-top: -18px; }
+  #ask #status:not(:empty) { flex: 1 0 100%; } /* above the window's buttons, never over them */
   @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 </style>
 </head>
@@ -256,7 +258,7 @@ let colour = /^[0-5]$/.test(store.get('colour')) ? Number(store.get('colour')) :
 
 // Messages go inside the window when it's open, because it covers the page.
 // The message: in the window that is open, under the code while joining (over the page it would cover Join), or over the page.
-const place = () => { if (!$('ask').open && !$('codeBox').hidden && !$('join').hidden) $('codeBox').after($('status')); else ($('ask').open ? $('ask') : document.body).append($('status')); };
+const place = () => { if (!$('ask').open && !$('codeBox').hidden && !$('join').hidden) $('codeBox').after($('status')); else if ($('ask').open) $('askCancel').before($('status')); else document.body.append($('status')); };
 const askLabel = () => { $('askGo').textContent = state.requests === 'ask' ? t('guest.ask.host') : t('guest.ask.add'); };
 // Closing the window drops a song still waiting to be resent. Cancel does it at once, as a state could arrive
 // before the close event and send it.
@@ -291,6 +293,7 @@ function say(text, keep, waiting = false) {
   place();
   saysWaiting = waiting;
   $('status').textContent = text;
+  if (waiting && $('ask').open) $('askGo').scrollIntoView({ block: 'nearest' }); // a short phone: just pressed, so it stays in view with the message
   clearTimeout(sayTimer);
   if (text && !keep) sayTimer = setTimeout(() => say(''), 5000);
 }

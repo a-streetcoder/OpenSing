@@ -193,7 +193,7 @@ try {
   // A newer helper takes over from the old one.
   const helperHello = { role: 'helper', key: KEY, busy: null, gpu: 'Test card', language: 'it-IT', maker: 2,
     addons: { hello: { title: 'Hello', status: { text: 'Hi' } }, quiz: { title: 'Quiz' } },
-    hostButtons: [{ id: 'quiz', label: 'Star' }], host: [{ id: 'quiz', title: 'Announce', note: 'Tell everyone.', fields: [{ name: 'say', label: 'What' }], actions: [{ name: 'go', label: 'Announce', primary: true }] }], makers: [{ id: 'far-away', label: 'Far away' }, { id: 'Bad Id', label: 'x' }, { id: 'asleep', label: 'Asleep', ready: false, why: 'Paste your key first' }],
+    hostButtons: [{ id: 'quiz', label: 'Star' }], host: [{ id: 'quiz', title: 'Announce', note: 'Tell everyone.', fields: [{ name: 'say', label: 'What' }], actions: [{ name: 'go', label: 'Announce', primary: true }] }, ...['h1', 'h2', 'h3', 'h4'].map((id) => ({ id, title: id }))], makers: [{ id: 'far-away', label: 'Far away' }, { id: 'Bad Id', label: 'x' }, { id: 'asleep', label: 'Asleep', ready: false, why: 'Paste your key first' }],
     now: [{ id: 'quiz', title: 'Rate', labels: ['1', { value: '2', label: 'Due' }, '3', { value: '3', label: 'again' }, { label: 'no value' }] }, ...['b2', 'b3', 'b4'].map((id) => ({ id, title: id, labels: ['ok', 'Sounds good now'] }))],
     request: [{ name: 'extras.note', label: 'A note for the host' }, { name: 'extras.mood', label: 'Mood', kind: 'choice', options: ['calm', { value: 'wild', label: 'Scatenato' }] }], colours: [{ name: 'Hot pink', c: '#ff4fa3', deep: '#3a0a22', pale: '#ffe6f2' }, { name: 'Bad', c: 'red' }],
     queue: [{ id: 'votes', label: 'Vote' }], browse: [{ id: 'quiz', title: 'Quiz' }, { id: 'Bad Id', title: 'x' }], songButtons: [{ id: 'quiz', label: 'Peel' }, { id: 'votes', label: 'Like', guests: true }, { id: 'Bad Id', label: 'x' }],
@@ -354,6 +354,7 @@ try {
   // For the host: an add-on's button on each song in the queue, its card on the Live tab, and words it shows to
   // everybody: a line for the guests, a box on the TV, words on its card.
   assert.deepEqual([admin.state.hostButtons, admin.state.hostCards[0].title, admin.state.hostCards[0].shown], [[{ id: 'quiz', label: 'Star' }], 'Announce', '']);
+  assert.equal(admin.state.hostCards.length, 5, 'more than four cards all show (#243)');
   assert.ok(!('hostCards' in ann.state) && !('hostButtons' in tv.state), 'only the host gets them');
   const row = admin.state.queue[0], hostBefore = newer.log.filter((m) => m.type === 'guest').length;
   admin.send({ type: 'hostPress', addon: 'quiz', qid: row.qid });
@@ -932,6 +933,27 @@ try {
   await sleep(2500);
   assert.equal(tv.state.playing, false, 'an old countdown doesn’t start the song');
   assert.equal(heard('break_started').length, breaks + 1, 'more time and a stopped countdown are the same break');
+  // Skipping the song up next is the same break too, but add-ons are told which song it is now (#249).
+  assert.equal(heard('break_changed').length, 0, 'the same song so far');
+  const skipped = tv.state.current.qid;
+  admin.send({ type: 'add', id: B, name: 'Bob' });
+  await until(() => tv.state.queue.some((q) => !q.job), 'another after it');
+  admin.send({ type: 'next', from: skipped });
+  await until(() => heard('break_changed').length === 1 && tv.state.current?.qid !== skipped, 'told of the new song');
+  assert.deepEqual([heard('break_changed')[0].id, heard('break_changed')[0].next.qid, heard('break_started').length], [brk, tv.state.current.qid, breaks + 1]);
+  // Skipped while the helper is off, in a break whose music was stopped: told when it is back, once.
+  const upSecond = tv.state.current.qid;
+  admin.send({ type: 'add', id: B, name: 'Ann' });
+  await until(() => tv.state.queue.some((q) => !q.job), 'one more after it');
+  admin.send({ type: 'stopMusic' });
+  await until(() => tv.state.music === null, 'stopped again');
+  newer.ws.close();
+  await until(() => !admin.state.helper, 'the helper is off');
+  admin.send({ type: 'next', from: upSecond });
+  await until(() => tv.state.current && tv.state.current.qid !== upSecond, 'skipped meanwhile');
+  await rehello();
+  await until(() => heard('break_changed').at(-1)?.next?.qid === tv.state.current.qid, 'told once it is back');
+  assert.equal(heard('break_started').length, breaks + 1, 'and the break isn’t started again');
   admin.send({ type: 'play', on: true, qid: tv.state.current.qid });
   await until(() => tv.state.playing && tv.state.rest === null, 'started by the host');
   await until(() => tv.state.music === null && heard('break_ended').at(-1)?.next?.qid === tv.state.current.qid, 'the break and its music end as the song starts');

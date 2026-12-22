@@ -255,15 +255,15 @@
       "name": "banana-trivia",
       "title": "Banana trivia",
       "description": "Needs OpenSing 0.2.8. Between songs, the TV says something about the next song's artist, from Wikipedia. It sends Wikipedia the artist's name and nothing else. An example of an add-on that asks for a permission: the internet.",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "category": "examples",
       "permissions": [
         "internet"
       ],
       "path": "addons/banana-trivia",
       "files": {
-        "addon.json": "d5f912eb3eac8ad3002893ccb21dc61d18a8163b710ad73debe5d682703db1cf",
-        "addon.py": "f28a3d0a9f4e4c2a4c7f38c8cb8714f2c744d02ab52719871257ca5671be40a3"
+        "addon.json": "ff047611bb99073ff992a1286a46f47028f59d5a9a6c5cec5190ce9e4188069c",
+        "addon.py": "093fd0f7fd4cb3dea9c97d9292ee73a60348dedc1dd467c114c72413c99b6141"
       }
     },
     {

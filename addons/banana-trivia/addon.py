@@ -32,12 +32,13 @@ def about(artist):
 
 
 def setup(opensing):
-    # The break on now, so a slow answer doesn't land on the song after it; and the request the trivia is about.
+    # The break on now, as last told, so a slow answer about a song skipped since doesn't show, and one doesn't land on the song after it; and the request the trivia is about.
     now = {"break": None, "about": None}
+    turn = threading.Lock()  # held to show a line, and to take one away: a late answer can't come in between
     knew = {}  # what each guest said about this one, by their id: one answer each
 
     def started(brk):
-        now["break"], now["about"] = brk["id"], None
+        now["break"], now["about"] = brk, None
         knew.clear()
         # On a thread of its own: the other add-ons hear of the break after this returns, and Wikipedia may be slow.
         threading.Thread(target=look_up, args=(brk,), daemon=True).start()
@@ -49,13 +50,15 @@ def setup(opensing):
             said = about(artist) if artist else ""
         except requests.RequestException as e:  # no internet, or not allowed it: a break without trivia
             return opensing.log(f"Wikipedia couldn't be asked: {e}")
-        if said and now["break"] == brk["id"]:
-            opensing.show("tv", "\n".join(textwrap.wrap("🍌 " + said, 40)[:4]))
-            now["about"] = brk["next"]["qid"]
+        with turn:
+            if said and now["break"] is brk:
+                opensing.show("tv", "\n".join(textwrap.wrap("🍌 " + said, 40)[:4]))
+                now["about"] = brk["next"]["qid"]
 
     def ended(_):
-        now["break"] = None
-        opensing.show("tv", "")
+        with turn:
+            now["break"] = None
+            opensing.show("tv", "")
 
     def singing(entry):  # the song may be another than the one it was about: the host skipped that one
         opensing.now_buttons_on(entry["qid"] == now["about"])
@@ -75,5 +78,11 @@ def setup(opensing):
     opensing.on("song_started", singing)
     opensing.on("song_ended", over)
     opensing.on("party_started", over)
+    def changed(brk):  # the host skipped the song up next: that line goes, and the new artist is looked up
+        ended(brk)
+        over()
+        started(brk)
+
     opensing.on("break_started", started)
+    opensing.on("break_changed", changed)
     opensing.on("break_ended", ended)
