@@ -2,7 +2,9 @@
 
     python helper/libraries.py install <add-on folder>   install them for this computer (the app runs this)
     python helper/libraries.py bundle <add-on folder>    put wheels/ in the folder, so it installs with no internet
-    python helper/libraries.py check <add-on folder>     whether they have ready-made builds on Windows and the Mac
+    python helper/libraries.py check <add-on folder>     whether they have ready-made builds on Windows and the Mac,
+                                                         and the bytes the bigger of the two downloads
+    python helper/libraries.py size <add-on folder>      the bytes installing them here downloads
     python helper/libraries.py --check                   test this file
 
 Online, they are resolved against the libraries this OpenSing has installed, so its numpy (and the rest) is used when
@@ -124,6 +126,30 @@ def resolve(libs, constraints, *where):
     return [x.strip() for x in out.splitlines() if x.strip() and not x.lstrip().startswith("#")], own
 
 
+def weigh(pins, *where):
+    """The bytes these pinned libraries are to download, from the sizes PyPI gives (uv's lock format has them)."""
+    if not pins:
+        return 0
+    code, out, err = uv("pip", "compile", "-", "--no-deps", "--only-binary", ":all:", "--no-header", "--quiet",
+                        "--format", "pylock.toml", *where, stdin="\n".join(pins) + "\n")
+    if code:
+        raise Refused(reason(err))
+    import tomllib
+    return sum(max((w.get("size", 0) for w in p.get("wheels", [])), default=0) for p in tomllib.loads(out).get("packages", []))
+
+
+def lacks(libs):
+    """What of the libraries (and theirs) this OpenSing doesn't have as it is, pinned, and whether some clash."""
+    have = installed()
+    pinned, own = resolve(libs, list(have.values()), "--python", sys.executable)
+    return [x for x in pinned if have.get(key(x)) != x.split(" ")[0]], own
+
+
+def size(addon):
+    libs = wanted(json.loads((Path(addon) / "addon.json").read_text(encoding="utf-8")))
+    return str(weigh(lacks(libs)[0], "--python", sys.executable) if libs else 0)
+
+
 def install(addon):
     """Installs an add-on's libraries for this computer into folder(name), afresh. Returns a line for its card."""
     addon = Path(addon)
@@ -145,9 +171,7 @@ def install(addon):
                 raise Refused(reason(err))
             own = None
         else:
-            have = installed()
-            pinned, own = resolve(libs, list(have.values()), "--python", sys.executable)
-            rest = [x for x in pinned if have.get(key(x)) != x.split(" ")[0]]  # what OpenSing doesn't have as it is
+            rest, own = lacks(libs)
             if rest:
                 code, _, err = uv("pip", "install", "--target", fresh, "--no-deps", "--only-binary", ":all:",
                                   "--python", sys.executable, *rest)
@@ -175,12 +199,13 @@ def plan(about, platform):
 
 def check(addon):
     about = json.loads((Path(addon) / "addon.json").read_text(encoding="utf-8"))
-    out = []
-    for platform in PLATFORMS:
+    out, most = [], 0
+    for platform, (target, _) in PLATFORMS.items():
         lines, mine = plan(about, platform)
         names = [x.split(" ")[0] for x in lines if "==" in x]
         out.append(f"{platform}: {', '.join(names) or 'nothing beyond OpenSing'}" + (" (its own copies: a clash)" if mine else ""))
-    return out
+        most = max(most, weigh(names, "--python-platform", target, "--python-version", PYTHON))
+    return [*out, f"download: {most} bytes"]
 
 
 def bundle(addon):
@@ -223,10 +248,10 @@ if __name__ == "__main__":
     sys.stdout.reconfigure(encoding="utf-8")
     if "--check" in sys.argv:
         raise SystemExit(self_check())
-    if len(sys.argv) != 3 or sys.argv[1] not in ("install", "bundle", "check"):
+    if len(sys.argv) != 3 or sys.argv[1] not in ("install", "bundle", "check", "size"):
         raise SystemExit(__doc__)
     try:
-        said = {"install": install, "bundle": bundle, "check": check}[sys.argv[1]](sys.argv[2])
+        said = {"install": install, "bundle": bundle, "check": check, "size": size}[sys.argv[1]](sys.argv[2])
         print("\n".join(said) if isinstance(said, list) else said)
     except Refused as e:
         raise SystemExit(str(e))

@@ -10,8 +10,8 @@ Building one with an AI assistant? Give it [this page](addons-for-assistants.md)
 
 ## Before you start: what an add-on is allowed to do
 
-Everything, unless it is [a pack](#a-pack-an-add-on-with-no-code), which is data and runs nothing. An add-on is Python code that runs on the host's computer, in a program of its own that OpenSing's helper starts (since 0.2.8; its voice effects, listeners and outputs run in the voice mix). It has the same access
-as OpenSing itself: files, the internet, the keychain. Its own program keeps a crash or a hang from stopping the party, but it is not a sandbox. That is why OpenSing installs none by itself, asks before installing one, and checks every downloaded file against a fingerprint. Tell your users what
+What it lists in [`permissions`](#permissions), as far as OpenSing can hold it to that. This isn't a sandbox: a pack runs nothing, but any other add-on is code, and can reach the host's files whatever it lists. An add-on is Python code that runs on the host's computer, in a program of its own that OpenSing's helper starts (since 0.2.8; its voice effects, listeners and outputs run in the voice mix). It has the same access
+to the computer as OpenSing itself. Its own program keeps a crash or a hang from stopping the party, but it is not a sandbox. That is why OpenSing installs none by itself, asks before installing one, and checks every downloaded file against a fingerprint. Tell your users what
 yours does, and keep it readable.
 
 ## Who is in charge: the host
@@ -140,6 +140,7 @@ my-addon/
   "description": "One line that says what it does.",
   "version": "1.0.0",
   "api": 1,
+  "permissions": ["internet"],
   "libraries": ["some-package==1.2.3"]
 }
 ```
@@ -150,10 +151,36 @@ my-addon/
 | `title`, `description` | What the host sees. |
 | `version` | Any text. A marketplace offers an update when its version differs from the installed one. |
 | `api` | `1`. OpenSing refuses an add-on written for another number, and says so on its card. |
+| `permissions` | What it uses, from 0.2.8: a list, `[]` for nothing. Without it, it can use everything, and the host is told so. See [Permissions](#permissions). |
 | `libraries` | Optional, from 0.2.8. Python libraries of its own, as exact versions (`"xxhash==3.6.0"`). See [Libraries of its own](#libraries-of-its-own). Put `"opensing": "0.2.8"` with it, so an older OpenSing doesn't install it without them. |
 | `needs` | Optional, the older way. Python packages installed with pip into OpenSing's own Python, where they can change what OpenSing itself uses. Use `libraries` instead. |
 | `opensing` | Optional. The oldest OpenSing it works with, as three numbers such as `"0.2.6"`, for an add-on that uses parts added then. From 0.2.6 on, an older OpenSing won't install or load it, and says it needs a newer OpenSing, instead of failing on what it lacks; 0.2.5 and earlier don't read this field. |
 | `category` | Optional. The section of the marketplace card it is offered in: `"core"` (Core) or `"examples"` (Examples). Anything else, or none, is Other. A marketplace's `addons.json` carries it (see [Publishing](#publishing-a-marketplace)). |
+
+### Permissions
+
+`permissions` says what your add-on uses. The host sees it, in words, before installing the add-on and on its card.
+OpenSing refuses an add-on what it didn't list.
+
+| Permission | What needs it |
+|---|---|
+| `internet` | Reaching any address but this computer, the home network included |
+| `songs` | `opensing.server`, `opensing.auth`, `songs`, `update_song`, `keep`, `remove`, `lists`, `set_lists` |
+| `party` | `move_queue`, `swap_queue`, `request_gate`, `join_address` |
+| `microphones` | `effect`, `mix_effect`, `listener`, `output`, `driver` |
+| `keychain` | `opensing.secrets` |
+
+- **Everything else needs none:** cards, settings, looks, events, sources, stores, file types, steps and buttons.
+- **What a refusal looks like:** `opensing.Problem`, saying which permission to add. In `setup` the add-on doesn't
+  start; later, only that call fails. Either way the add-on's card says so.
+- **An add-on without the field** (made before 0.2.8) keeps working and can use everything. The host reads "It
+  doesn't say what it uses, so it can use everything". List `[]` when you use nothing.
+- **An update that asks for more** than the installed version is asked about again.
+- **A permission this OpenSing doesn't know** stops the add-on from installing or loading.
+- **It isn't a lock.** The songs, party, microphones and keychain calls are OpenSing's own, and it refuses them itself.
+  The internet is watched from inside your add-on's program: it catches Python code, not another program you start or
+  compiled code that connects by itself. The part of an add-on that runs in the voice mix, and `try`, aren't watched
+  for the internet. Files can't be held back at all, so say in the description when your add-on reads or writes them.
 
 ### Libraries of its own
 
@@ -1334,6 +1361,7 @@ works too.
       "description": "One line that says what it does.",
       "version": "1.0.0",
       "category": "examples",
+      "permissions": ["internet"],
       "path": "my-addon",
       "files": {
         "addon.json": "<sha256 of the file>",
@@ -1351,6 +1379,9 @@ works too.
 - `category` is the section of the card the add-on is offered in, the same as in its `addon.json`: `core` or
   `examples`, shown as Core and Examples in that order. Anything else, no `category`, or a list from before categories
   puts it under Other, after them. Each section opens and closes; what a host has installed stays above them.
+- `permissions`, `libraries` and `needs` are the same as in its `addon.json`, so the tab can show them before the
+  add-on is added; `download` is the bytes its libraries are (`python helper/libraries.py check <folder>` says).
+  What the host is asked to agree to comes from `addon.json` itself.
 - The fingerprint is of the file exactly as it is downloaded. Git on Windows may change line endings, which changes
   the fingerprint: add a `.gitattributes` file with the line `* -text` to the repo, and compute fingerprints with
   `sha256sum` (or `Get-FileHash` in PowerShell) on the files you commit.

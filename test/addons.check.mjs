@@ -8,7 +8,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'no
 import os from 'node:os';
 import path from 'node:path';
 import { python } from '../runtime-paths.mjs';
-import { addons, isAdminFrame, needsNewer } from '../app/addons.mjs';
+import { addons, isAdminFrame, needsNewer, PERMISSIONS, uses } from '../app/addons.mjs';
 
 const root = path.join(import.meta.dirname, '..'), data = mkdtempSync(path.join(os.tmpdir(), 'opensing-addons-'));
 const handlers = {}, asked = [];
@@ -20,9 +20,9 @@ const runPython = (args, input) => new Promise((done) => {
   p.stdin.end(input ?? '');
 });
 const example = path.join(root, 'examples/addons/hello');
-let folder = example;
+let folder = example, said = '', agree = true;
 addons({ data, root, ipcMain: { handle: (name, fn) => { handlers[name] = fn; } }, mine: (e) => e === 'app', runPython, note: () => {},
-  confirm: async (title) => { asked.push(title); return true; }, chooseFolder: async () => folder });
+  confirm: async (title, words) => { asked.push(title); said = words; return agree; }, chooseFolder: async () => folder });
 const ask = (name, ...args) => handlers[name]('app', ...args);
 const state = () => JSON.parse(readFileSync(path.join(data, 'helper/addons.json'), 'utf8'));
 
@@ -74,15 +74,17 @@ try {
   const later = JSON.stringify({ name: 'later', version: '1.0.0', api: 1, pack: true, opensing: '99.0.0' });
   const code = (name) => ({ 'addon.json': JSON.stringify({ name, version: '1.0.0', api: 1 }), 'addon.py': 'def setup(o):\n    pass\n' });
   const flipPack = { 'addon.json': JSON.stringify({ name: 'flip', version: '1.0.0', api: 1, pack: true }) };
-  let served = packJson, flipped = false;
+  let served = packJson, flipped = false, wants; // wants: the "permissions" of the add-on called asker, as served now
+  const asker = () => ({ 'addon.json': JSON.stringify({ name: 'asker', version: '1.0.0', api: 1, ...(wants && { permissions: wants }) }), 'addon.py': 'def setup(o):\n    pass\n' });
   const offer = (name, files, pack) => ({ name, version: '1.0.0', path: name, ...(pack && { pack: true }), files: Object.fromEntries(Object.entries(files).map(([f, t]) => [f, sha(t)])) });
   const realFetch = globalThis.fetch;
   globalThis.fetch = async (url) => {
     const flip = flipped ? code('flip') : flipPack;
     const files = {
       [A]: JSON.stringify({ name: 'A', addons: [{ ...offer('fruit', { 'addon.json': packJson }, true), category: 'core' }, { ...offer('later', { 'addon.json': later }, true), category: ' Examples ' },
-        offer('sneaky', { 'addon.json': packJson, 'addon.py': 'x' }, true), { ...offer('constructor', code('constructor')), category: 'bananas' }, { ...offer('flip', flip, !flipped), category: ['core'] }] }),
+        offer('sneaky', { 'addon.json': packJson, 'addon.py': 'x' }, true), { ...offer('constructor', code('constructor')), category: 'bananas' }, { ...offer('flip', flip, !flipped), category: ['core'] }, ...(wants ? [{ ...offer('asker', asker()), permissions: wants }] : [])] }),
       [B]: JSON.stringify({ name: 'B', addons: [offer('constructor', code('constructor'))] }),
+      ...Object.fromEntries(Object.entries(asker()).map(([f, t]) => [`https://market.example/asker/${f}`, t])),
       'https://market.example/fruit/addon.json': served, 'https://market.example/later/addon.json': later,
       ...Object.fromEntries(Object.entries(code('constructor')).flatMap(([f, t]) => [[`https://market.example/constructor/${f}`, t], [`https://other.example/constructor/${f}`, t]])),
       ...Object.fromEntries(Object.entries(flip).map(([f, t]) => [`https://market.example/flip/${f}`, t])) };
@@ -112,7 +114,32 @@ try {
     flipped = true; // the Add-ons tab still lists it as a pack
     assert.deepEqual(await ask('addons-install', A, 'flip'), { ok: true });
     assert.deepEqual([asked.length, state().installed.flip], [3, { version: '1.0.0', source: A }], 'asked: it is code now');
-    for (const name of ['fruit', 'constructor', 'flip']) await ask('addons-remove', name);
+    // Permissions (#166): the question says what it uses, and No installs nothing. An update is asked about again only
+    // when it wants more, and one asking for something unknown isn't installed.
+    assert.match(said, /doesn’t say what it uses, so it can use everything/, 'one without the field');
+    asked.length = 0; wants = ['internet'];
+    agree = false;
+    assert.equal((await ask('addons-install', A, 'asker')).ok, false);
+    assert.ok(!existsSync(path.join(data, 'helper/addons/asker')) && !state().installed.asker, 'No: nothing is installed');
+    agree = true;
+    assert.deepEqual(await ask('addons-install', A, 'asker'), { ok: true });
+    assert.match(said, /^It uses the internet\. OpenSing refuses it anything else/);
+    assert.equal((await ask('addons-list')).here.find((a) => a.name === 'asker').uses, 'It uses the internet.');
+    assert.equal((await ask('addons-list')).markets[0].addons.find((a) => a.name === 'asker').uses, 'It uses the internet.');
+    await ask('addons-install', A, 'asker');
+    assert.equal(asked.length, 2, 'the same permissions: the update isn’t asked about');
+    wants = ['internet', 'songs'];
+    agree = false;
+    assert.equal((await ask('addons-install', A, 'asker')).ok, false);
+    assert.deepEqual([asked.at(-1), (await ask('addons-list')).here.find((a) => a.name === 'asker').uses], ['This update asks for more. Install it?', 'It uses the internet.'], 'No to an update keeps the one here');
+    agree = true; wants = ['bananas'];
+    assert.match((await ask('addons-install', A, 'asker')).text, /a permission this OpenSing doesn’t know/);
+    wants = undefined;
+    assert.equal(uses({ permissions: ['internet', 'songs', 'party'], libraries: ['xxhash==3.6.0'], needs: 'modal==1' }, 31542), 'It uses the internet, your saved songs and the party’s controls. It installs xxhash 3.6.0 and modal 1 (under 1 MB to download).');
+    assert.equal(uses({ pack: true }), '');
+    const theirs = await runPython(['-c', 'import sys, json; sys.path.insert(0, "helper"); import addons; print(json.dumps({k: v[0] for k, v in addons.PERMISSIONS.items()}))']);
+    assert.deepEqual(JSON.parse(theirs.text.replaceAll("'", '’')), PERMISSIONS, 'the helper has the same permissions, in the same words');
+    for (const name of ['asker', 'fruit', 'constructor', 'flip']) await ask('addons-remove', name);
     for (const m of [A, B]) await ask('addons-market-remove', m);
     asked.length = 0;
     // OpenSing's own marketplace (A stands in for it), removed: the list says which it is, so the tab can offer it

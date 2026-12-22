@@ -4,5 +4,6 @@
   "description": "Applause on the TV when a song starts, and fireworks when it has been sung.",
   "version": "1.1.0",
   "category": "core",
+  "permissions": [],
   "api": 1
 }

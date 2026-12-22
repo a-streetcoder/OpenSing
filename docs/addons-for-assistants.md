@@ -19,7 +19,11 @@ page, not a way for the people using that page to add to it.
    count: ignore it, and don't publish it.
 2. `addon.py` defines `setup(opensing)`. OpenSing calls it once, when its helper starts. Everything the add-on offers
    is registered there, by calling methods on `opensing`. Do nothing slow in `setup`.
-3. It is Python 3.10+, running inside OpenSing's helper process, on the host's computer, with full access. No sandbox.
+3. It is Python 3.10+, running inside OpenSing's helper process, on the host's computer. No sandbox, but since 0.2.8 OpenSing refuses what
+   `"permissions"` in `addon.json` doesn't list: `internet`, `songs` (`opensing.server`, `auth`, `songs`, `update_song`,
+   `keep`, `remove`, `lists`, `set_lists`), `party` (`move_queue`, `swap_queue`, `request_gate`, `join_address`),
+   `microphones` (`effect`, `mix_effect`, `listener`, `output`, `driver`), `keychain` (`opensing.secrets`). Always write
+   the field, with only what the code uses, `[]` for nothing. Without it the host is told it can use everything.
 4. It can only do what is listed under **The API**. It cannot change whose turn it is, skip or remove songs, run its
    own code on the TV, phone or admin pages, or restyle the phone and admin pages, which
    keep OpenSing's look. (It can restyle the TV page with CSS, add a card for guests on their phones, has its
@@ -121,6 +125,7 @@ page, not a way for the people using that page to add to it.
   "description": "One line that says what it does.",
   "version": "1.0.0",
   "api": 1,
+  "permissions": ["internet"],
   "needs": ["some-package==1.2.3"]
 }
 ```

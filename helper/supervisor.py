@@ -341,6 +341,51 @@ async def _awaited(out):
     return await out
 
 
+def no_internet(refuse):
+    """From here on, this program reaches only this computer: refuse(), which raises, is called before any other
+    address is looked up or connected to. For an add-on without the "internet" permission (#166). Python's own audit
+    events, which can't be taken off again. It stops an add-on that plays fair, not one that means harm: another
+    program it starts, or compiled code, isn't seen."""
+    import ipaddress
+
+    def here(host):
+        host = host.decode("ascii", "replace") if isinstance(host, (bytes, bytearray)) else host
+        if not host or host.lower() == "localhost":
+            return True
+        try:
+            at = ipaddress.ip_address(host.split("%")[0])
+        except ValueError:
+            return False
+        return at.is_loopback or at.is_unspecified
+
+    def windows_asyncio():
+        """asyncio on Windows connects without an audit event, so its two calls are held here. Seen when its loop
+        starts, which connects a pair of sockets, so an add-on that doesn't use asyncio doesn't load it."""
+        loop = sys.modules.get("asyncio.windows_events")
+        if not loop or hasattr(loop.IocpProactor, "held"):
+            return
+        loop.IocpProactor.held = True
+        for name, at in (("connect", 1), ("sendto", 3)):  # connect(conn, address), sendto(conn, buf, flags, addr)
+            def held(self, *args, real=getattr(loop.IocpProactor, name), at=at):
+                if len(args) > at and isinstance(args[at], tuple) and not here(args[at][0]):
+                    refuse()
+                return real(self, *args)
+            setattr(loop.IocpProactor, name, held)
+
+    def hook(event, args):
+        if event == "socket.connect":
+            windows_asyncio()
+        if event in ("socket.connect", "socket.sendto", "socket.sendmsg"):
+            host = args[1][0] if isinstance(args[1], tuple) else None  # a path is a socket of this computer's
+        elif event in ("socket.getaddrinfo", "socket.gethostbyname"):
+            host = args[0]
+        else:
+            return
+        if not here(host):
+            refuse()
+    sys.addaudithook(hook)
+
+
 # The helper's side.
 class Program:
     """The program one add-on runs in, and what it may ask of the helper."""
@@ -404,13 +449,14 @@ class Program:
         a = self.addon
         return {"name": a.name, "title": a.title, "version": a.version, "folder": a.folder, "built": a.built,
                 "audio_types": list(a.audio_types), "settings_file": a.settings.file, "secrets_service": a.secrets.service,
-                "methods": sorted(METHODS)}
+                "methods": sorted(METHODS), "internet": a.permissions is None or "internet" in a.permissions}
 
     def serve(self, do, data):
         a = self.addon
         if do == "attr":
             name = data
             if name in ("server", "auth"):
+                self.addons.allow(a, "songs")
                 if a.server is None:
                     return None
                 address = broker.address()
@@ -418,6 +464,8 @@ class Program:
             if name in ("error", "closed"):
                 return getattr(a, name)
             raise AttributeError(name)
+        if do == "internet":  # its program was about to reach it without the permission (no_internet)
+            return self.addons.allow(a, "internet")
         if do == "call":
             path, args, kw = data["path"], data.get("args", ()), data.get("kw", {})
             head, _, tail = path.partition(".")
@@ -648,6 +696,43 @@ def check(tmp):
             time.sleep(0.1)
         assert a.error.startswith("Switched off") and "card gave no sign of life" in a.error and not a._card, a.error
 
+        # Permissions (#166), in its own program: the internet and the songs, asked for or not. 192.0.2.1 leads nowhere.
+        (folder / "addon.py").write_text(
+            "import socket\n"
+            "def setup(o):\n"
+            "    def go(values):\n"
+            "        if values['how'] == 'songs':\n"
+            "            return str(o.server)\n"
+            "        if values['how'] == 'asyncio':\n"
+            "            import asyncio\n"
+            "            async def reach():\n"
+            "                await asyncio.wait_for(asyncio.open_connection('192.0.2.1', 9), 0.2)\n"
+            "            try:\n"
+            "                asyncio.run(reach())\n"
+            "            except OSError:\n"  # a TimeoutError is one
+            "                return 'tried'\n"
+            "        s = socket.socket()\n"
+            "        s.settimeout(0.2)\n"
+            "        try:\n"
+            "            s.connect(('127.0.0.1' if values['how'] == 'here' else '192.0.2.1', 9))\n"
+            "        except OSError:\n"
+            "            pass\n"
+            "        return 'tried'\n"
+            "    o.card('Goes', actions=[{'name': 'go', 'label': 'Go', 'run': go}])\n")
+        for asked, how, ok in ((None, "away", True), (["internet"], "away", True), ([], "away", False), ([], "here", True),
+                               ([], "asyncio", False), (["internet"], "asyncio", True),
+                               ([], "songs", False), (["songs"], "songs", True)):
+            (folder / "addon.json").write_text(json.dumps({"name": "sup", "api": 1, **({} if asked is None else {"permissions": asked})}))
+            addons.loaded.pop("sup")._program.stop()
+            with addons.loading_all():
+                a = addons.load_folder(folder)
+            assert not a.error, a.error
+            try:
+                addons.run_action(a, "go", {"how": how})
+                assert ok, (asked, how)
+            except addons.Problem as e:
+                assert not ok and "without saying" in str(e) and a.refused == str(e) == addons.report()["sup"]["refused"], (asked, how, e)
+
         # The broker: only an add-on's key, only the two reads, with the helper's key in its place.
         heard = []
 
@@ -664,7 +749,7 @@ def check(tmp):
         party = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Party)
         threading.Thread(target=party.serve_forever, daemon=True).start()
         addons.where = (f"http://127.0.0.1:{party.server_address[1]}", {"Authorization": "Bearer host-key"})
-        addons.loaded.pop("sup")
+        addons.loaded.pop("sup")._program.stop()
         with addons.loading_all():
             b = addons.load_folder(folder)  # a fresh one, as at the next start
         mine = {"Authorization": f"Bearer {b._program.token}"}

@@ -45,7 +45,7 @@ class Opensing:
     Problem = supervisor.Problem
 
     def __init__(self, link, attrs):
-        self.__dict__.update({k: v for k, v in attrs.items() if k not in ("settings_file", "secrets_service", "methods")})
+        self.__dict__.update({k: v for k, v in attrs.items() if k not in ("settings_file", "secrets_service", "methods", "internet")})
         self._methods = set(attrs["methods"])  # so hasattr(opensing, "newer_part") is False, as in the helper
         self.folder = Path(attrs["folder"])
         self._link = link
@@ -111,6 +111,8 @@ def memory_mb():
 def serve(do, data):
     if do == "setup":
         folder, module_name = Path(data["folder"]), data["module"]
+        if not data["attrs"]["internet"]:  # before any of its code runs
+            supervisor.no_internet(lambda: link.ask("internet", None))
         spec = importlib.util.spec_from_file_location(module_name, folder / "addon.py")
         module = importlib.util.module_from_spec(spec)
         sys.path.append(str(folder))  # so the add-on can keep code in files of its own next to addon.py
