@@ -775,8 +775,8 @@ added that [language pack](#a-language).
   `raise opensing.Problem(opensing.text("..."))`. Voice effects, listeners, outputs, colours, `burst` and `join_address`
   show the English, and a page of your own has its own words.
 - **Whole sentences.** In your code a text is its English, so one put together (`text("a") + "!"`) stays English. Put the
-  names and numbers in as values, five at most: text or numbers, with names of up to 20 characters that aren't `code`,
-  `en`, `most` or `lines`.
+  names and numbers in as values, five at most: text or numbers, with names of up to 20 letters (a to z), digits and
+  `_` that aren't `code`, `en`, `most` or `lines`.
 - **Choices:** give `{"value": "boo", "label": opensing.text("boo")}`, so what your function gets never changes.
 - **The format** is OpenSing's own ([Translating OpenSing](translating.md)): a text, or `{"text", "note"}`, with ICU's
   plurals. Keys are letters, digits, `_` and dots, up to 60. At most 200 texts of 500 characters.

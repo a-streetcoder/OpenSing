@@ -516,7 +516,7 @@ function showExtra(boxes = []) { // add-ons' words: three at most have room
 }
 const inHostsWords = hostSpeaks(() => {
   // What the party says of each song, in the new language. Not the whole state again: its times are old by now.
-  party.again((m) => { state.queue = m.queue; state.current = m.current; showExtra(m.tvBox); });
+  party.again((m) => { state.queue = m.queue; state.current = m.current; showExtra(m.tvBox); pages.show(m); });
   if (noLyrics) $('now').textContent = t('tv.noLyrics');
   shownCode = '';
   showJoin(state.session, state.set.requests === 'closed');

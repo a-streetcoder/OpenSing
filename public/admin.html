@@ -1024,6 +1024,7 @@ function showHostCards() {
   const drawn = JSON.stringify(cards.map(({ shown, on, ...card }) => card));
   if (drawn === hostDrawn) return;
   hostDrawn = drawn;
+  const typed = new Map([...$('hostCards').querySelectorAll('[data-field]')].map((x) => [x.dataset.field, x.value])); // kept when only its words changed
   $('hostCards').replaceChildren(...cards.map((c) => {
     const form = document.createElement('form');
     form.className = 'row';
@@ -1034,6 +1035,9 @@ function showHostCards() {
       const box = f.kind === 'choice' ? part('select', { className: 'dropdown' }) : Object.assign(document.createElement('input'), { maxLength: 300, placeholder: f.placeholder || f.label, autocomplete: 'off' });
       if (f.kind === 'choice') box.append(...f.options.map((o) => new Option(o.label, o.value)));
       box.name = f.name;
+      box.dataset.field = `${c.id}.${f.name}`;
+      const had = typed.get(box.dataset.field);
+      if (had && (f.kind !== 'choice' || f.options.some((o) => o.value === had))) box.value = had;
       box.setAttribute('aria-label', f.label);
       return box;
     }), ...c.actions.filter((a) => !paired.includes(a)).map((a) => {
@@ -2244,7 +2248,8 @@ function showMaker() {
   const more = m?.makers ?? [];
   for (const b of [...$('maker').children]) if (b.dataset.addon && !more.some((x) => x.id === b.dataset.where)) b.remove();
   for (const x of more) {
-    if ([...$('maker').children].some((b) => b.dataset.where === x.id)) continue;
+    const here = [...$('maker').children].find((b) => b.dataset.where === x.id);
+    if (here) { if (here.textContent !== x.label) here.textContent = x.label; continue; }
     const b = button(x.label, () => send({ type: 'set', maker: x.id }));
     Object.assign(b.dataset, { where: x.id, addon: '1' });
     $('maker').append(b);

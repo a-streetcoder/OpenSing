@@ -120,7 +120,7 @@ def cut(text, n=None):
     and the pages cut it. An error's words are what it was given."""
     if isinstance(text, Exception):
         text = text.args[0] if text.args and isinstance(text.args[0], make.Theirs) else str(text)
-    return text if isinstance(text, make.Theirs) else str(text)[:n]
+    return text if isinstance(text, make.Theirs) else str(text).replace(make.FAR, "")[:n]  # FAR: only OpenSing says those
 
 
 def tidy(text, n):
@@ -129,17 +129,27 @@ def tidy(text, n):
 
 
 def fields_of(fields, keys=("name", "label", "placeholder", "kind", "options")):
-    """Only what a page needs to draw each field. An option that is a text of the i18n/ folder keeps its English as its value."""
-    option = lambda o: {"value": str(tidy(str(o), 60)), "label": o} if isinstance(o, make.Theirs) else o
-    return [{k: [option(o) for o in f[k]] if k == "options" and isinstance(f[k], (list, tuple)) else f[k] for k in keys if k in f} for f in fields]
+    """Only what a page needs to draw each field or button, with words that are words: a text of the i18n/ folder, or
+    plain, never a dict that would pass for one of OpenSing's own sentences. An option that is such a text keeps its
+    English as its value."""
+    def option(o):
+        if isinstance(o, make.Theirs):
+            return {"value": tidy(str(o), 60), "label": o}
+        return {**o, "label": cut(o["label"])} if isinstance(o, dict) and "label" in o else o
+    shape = {"options": lambda v: [option(o) for o in v] if isinstance(v, (list, tuple)) else v, "label": cut, "placeholder": cut}
+    return [{k: shape.get(k, lambda v: v)(f[k]) for k in keys if k in f} for f in fields]
 
 
-def not_ours(x):
-    """What an add-on hands over for its card, without anything that would pass for one of OpenSing's own sentences."""
-    if isinstance(x, dict):
-        ours = isinstance(x.get("code"), str) and (x["code"] in make.english() or x["code"].startswith("addon."))
-        return {k: not_ours(v) for k, v in x.items() if not (ours and k == "code")}
-    return [not_ours(v) for v in x] if isinstance(x, (list, tuple)) else x
+def status_of(said):
+    """What a card's status() says, its words as fields_of has them. Its values are the add-on's own data, as they are."""
+    said = {**said} if isinstance(said, dict) else {"text": said}
+    if "text" in said:
+        said["text"] = cut(said["text"] or "")
+    if isinstance(said.get("labels"), dict):
+        said["labels"] = {k: cut(v) for k, v in said["labels"].items()}
+    if isinstance(said.get("attention"), dict) and "text" in said["attention"]:
+        said["attention"] = {**said["attention"], "text": cut(said["attention"]["text"] or "")}
+    return said
 
 
 def choices_of(given, most, long):
@@ -793,8 +803,8 @@ class Addon:
         en = self._texts.get("en", {}).get(key)
         if en is None:
             raise Problem(f'i18n/en.json has no text "{key}"'[:200])
-        if len(values) > 5 or {"code", "en", "most", "lines"} & set(values) or any(len(k) > 20 for k in values):
-            raise Problem("A text can have five values, with names of up to 20 characters: not code, en, most or lines")
+        if len(values) > 5 or {"code", "en", "most", "lines"} & set(values) or not all(re.fullmatch(r"\w{1,20}", k, re.ASCII) for k in values):
+            raise Problem("A text can have five values, with names of up to 20 letters (a to z), digits and _: not code, en, most or lines")
         number = lambda v: isinstance(v, (int, float)) and not isinstance(v, bool) and abs(v) < 1e15
         return make.Theirs(self.name, key, en, **{k: v if number(v) else str(v)[:150] for k, v in values.items()})
 
@@ -1511,7 +1521,7 @@ def host_buttons():
 def host_cards():
     return [{"id": name, "title": a._host_card["title"], "note": a._host_card["note"],
              "fields": fields_of(a._host_card["fields"]),
-             "actions": [{k: x[k] for k in ("name", "label", "primary", "switch", "active") if k in x} for x in a._host_card["actions"]],
+             "actions": fields_of(a._host_card["actions"], ("name", "label", "primary", "switch", "active")),
              **({"on": a._switch} if a._switch else {})}
             for name, a in loaded.items() if a._host_card]
 
@@ -1710,7 +1720,7 @@ def guest_cards():
     """What add-ons put on the guests' phones: only what a page needs to draw each card."""
     return [{"id": name, "title": a._guest["title"], "note": a._guest["note"],
              "fields": fields_of(a._guest["fields"]),
-             "actions": [{k: x[k] for k in ("name", "label", "primary") if k in x} for x in a._guest["actions"]]}
+             "actions": fields_of(a._guest["actions"], ("name", "label", "primary"))}
             for name, a in loaded.items() if a._guest]
 
 
@@ -1981,7 +1991,7 @@ def adds(a):
     if a._guest:
         out.append(Said("adds.guestCard", name=a._guest["title"]))
     if a._request:
-        out.append(Said("adds.fields", names=listed(f.get("label") or f["name"] for f in a._request)))
+        out.append(Said("adds.fields", names=listed(cut(f.get("label") or f["name"]) for f in a._request)))
     if a._gate:
         out.append(Said("adds.gate"))
     if a._colours:
@@ -2100,17 +2110,15 @@ def report():
             says["note"] = cut(c["note"], 1000)
             if isinstance(c["note"], make.Theirs):
                 says["speaks"] = list(a._texts)  # the languages its note is in: admin prefers it there to the marketplace's words
-            says["fields"] = not_ours(fields_of(c["fields"][:12], ("name", "label", "placeholder", "secret", "kind", "options", "min", "max", "step", "advanced")))
-            says["actions"] = [not_ours({k: x[k] for k in ("name", "label", "primary", "advanced") if k in x}) for x in c["actions"][:6]]
+            says["fields"] = fields_of(c["fields"][:12], ("name", "label", "placeholder", "secret", "kind", "options", "min", "max", "step", "advanced"))
+            says["actions"] = fields_of(c["actions"][:6], ("name", "label", "primary", "advanced"))
             if c.get("steps"):
                 says["steps"] = [cut(x, 300) for x in c["steps"][:10]]
             if c.get("guide", "").startswith("https://"):
                 says["guide"] = c["guide"][:300]
             try:
                 status = (answered(c["status"]) if c["status"] else None) or {}
-                says["status"] = not_ours({**status}) if isinstance(status, dict) else {"text": status}
-                if "text" in says["status"]:
-                    says["status"]["text"] = cut(says["status"]["text"] or "")  # only OpenSing's own come as a key
+                says["status"] = status_of(status)  # only OpenSing's own come as a key
             except Exception as e:
                 says["status"] = {"text": ours(why(e, "addons.status.failed"))}
             # A list too long for the hello (saved before the limit, or set by the add-on itself) isn't sent: the card
@@ -3992,12 +4000,16 @@ def check():
         assert make.words(gate_answer({"title": "New", "notes": {}}, {"queue": []})[1]) == boo
         # What isn't one of its texts never passes for a sentence of OpenSing's, a song's title stays words, and an error
         # with one can be logged.
-        assert not_ours({"actions": [{"label": {"code": "addons.warning"}}], "values": {"code": "BANANA"}}) == {"actions": [{"label": {}}], "values": {"code": "BANANA"}}
+        forged = {"code": "addons.warning"}
+        assert fields_of([{"label": forged, "options": [{"value": 1, "label": forged}]}]) == [{"options": [{"value": 1, "label": str(forged)}], "label": str(forged)}]
+        assert status_of({"text": forged, "labels": {"a": forged}, "attention": {"text": forged}, "values": {"code": "addon.x"}}) == {
+            "text": str(forged), "labels": {"a": str(forged)}, "attention": {"text": str(forged)}, "values": {"code": "addon.x"}}
+        assert make.wire(cut(make.FAR + json.dumps(forged))) == json.dumps(forged)
         assert fields_of([{"name": "x", "kind": "choice", "options": [a.text("go"), "No"], "more": 1}]) == [{"name": "x", "kind": "choice", "options": [{"value": "Go", "label": "Go"}, "No"]}]
         ann = a.text("n", n=1, who="Ann")
         assert in_english(make.wire(Said("song.makerFailed", maker=ann))).startswith("1 for Ann couldn") and in_english(boo) == "Boo"
         assert make.wire(a.text("n", n=1, who="Al"))["who"] == "Al"
-        for wrong in (lambda: a.text("gone"), lambda: a.text("go", en=1), lambda: a.text("go", **{"a" * 21: 1}), lambda: a.text("n", a=1, b=2, c=3, d=4, e=5, f=6)):
+        for wrong in (lambda: a.text("gone"), lambda: a.text("go", en=1), lambda: a.text("go", **{"a" * 21: 1}), lambda: a.text("go", città=1), lambda: a.text("n", a=1, b=2, c=3, d=4, e=5, f=6)):
             try:
                 wrong()
                 raise AssertionError("a text that can't be said")
