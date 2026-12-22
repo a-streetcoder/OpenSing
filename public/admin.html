@@ -614,20 +614,20 @@
 <section role="tabpanel" id="addonsPanel" aria-labelledby="tab-addons" hidden>
   <div class="card">
     <div class="addonsHead">
-      <p class="note">Add-ons are extras that other people make: more places to find songs, somewhere to keep them, effects for the microphones, kinds of file. They come from marketplaces, which are lists that people publish, or one at a time from a folder. OpenSing’s own are listed here; add other marketplaces only if you trust who makes them.</p>
-      <button type="button" id="addonNew" class="primary app-only" aria-haspopup="menu" aria-controls="addonNewMenu">Add new</button>
+      <p class="note" data-i18n="addons.what"></p>
+      <button type="button" id="addonNew" class="primary app-only" aria-haspopup="menu" aria-controls="addonNewMenu" data-i18n="addons.new"></button>
     </div>
     <p id="addonsNote" class="note" aria-live="polite"></p>
   </div>
-  <div id="addonNewMenu" popover role="menu" aria-label="Add new">
-    <button type="button" role="menuitem" id="addonFolder">From folder<small>One add-on you were given, or are building</small></button>
-    <button type="button" role="menuitem" id="addonRepo">From repo<small>A marketplace on GitHub: a list of add-ons</small></button>
+  <div id="addonNewMenu" popover role="menu" data-i18n-aria="addons.new">
+    <button type="button" role="menuitem" id="addonFolder"><span data-i18n="addons.folder"></span><small data-i18n="addons.folder.what"></small></button>
+    <button type="button" role="menuitem" id="addonRepo"><span data-i18n="addons.repo"></span><small data-i18n="addons.repo.what"></small></button>
   </div>
   <div id="addonList"></div>
   <div class="card">
-    <h2>Marketplaces</h2>
-    <p class="note">A marketplace is a list of add-ons that someone publishes. Add one with Add new, From repo, and what it offers appears above.</p>
-    <div class="row"><button type="button" id="secretHide" hidden>Hide the secret again</button></div>
+    <h2 data-i18n="addons.markets"></h2>
+    <p class="note" data-i18n="addons.markets.what"></p>
+    <div class="row"><button type="button" id="secretHide" hidden data-i18n="addons.secretHide"></button></div>
   </div>
 </section>
 
@@ -660,14 +660,14 @@
 </section>
 
 <section id="settingsPanel" hidden aria-labelledby="settingsTitle">
-  <div class="head"><h2 id="settingsTitle">Settings</h2><span class="version" id="version"></span><span id="tickle" aria-live="polite" hidden></span><button type="button" id="settingsDone" class="primary">Done</button></div>
+  <div class="head"><h2 id="settingsTitle" data-i18n="admin.settings"></h2><span class="version" id="version"></span><span id="tickle" aria-live="polite" hidden></span><button type="button" id="settingsDone" class="primary" data-i18n="set.done"></button></div>
   <div class="cards">
 
   <div class="card">
-    <h2>Making songs</h2>
-    <div class="row" id="makerRow" data-tip="Where new songs are separated and timed (this computer or an add-on)">
-      <span>Make new songs using</span>
-      <div class="row" id="maker" role="group" aria-label="Where new songs are made"></div>
+    <h2 data-i18n="set.making"></h2>
+    <div class="row" id="makerRow" data-i18n-tip="set.maker.tip">
+      <span data-i18n="set.maker"></span>
+      <div class="row" id="maker" role="group" data-i18n-aria="set.maker.read"></div>
     </div>
     <p id="makerText" class="note"></p>
     <div class="row" data-i18n-tip="mode.title.tip">
@@ -680,24 +680,24 @@
   </div>
 
   <div class="card">
-    <h2>Music folders</h2>
-    <p class="note">Where your songs come from. OpenSing makes songs from the audio, CD+G, and video files in these folders, on the helper’s computer.</p>
+    <h2 data-i18n="set.folders"></h2>
+    <p class="note" data-i18n="set.folders.what"></p>
     <p id="folderText"></p>
     <ul id="folderList"></ul>
-    <div class="row app-only"><button type="button" id="folderChoose" data-tip="Pick a folder of audio, CD+G, or video files on this computer">Add a folder</button><button type="button" id="folderClear" data-tip="Remove all music folders from the list">Clear all</button></div>
+    <div class="row app-only"><button type="button" id="folderChoose" data-i18n-tip="set.folders.add.tip" data-i18n="set.folders.add"></button><button type="button" id="folderClear" data-i18n-tip="set.folders.clear.tip" data-i18n="set.folders.clear"></button></div>
   </div>
 
   <!-- The host's phone: the live controls only, with a password the host chooses. Off until they turn it on. -->
   <div class="card" id="remoteCard">
-    <h2>Admin on another device</h2>
-    <p class="note">Run the party from your phone: the queue, the next song, the volume and requests. Settings and the sound stay on this computer. Anyone on your Wi-Fi with the password can do the same.</p>
-    <form id="remoteForm" class="newList" data-tip="Password required to open admin from a phone or tablet on your Wi-Fi">
-      <input id="remotePass" type="password" minlength="6" maxlength="100" required autocomplete="new-password" placeholder="New password" aria-label="Password for admin on another device">
-      <button id="remoteSave">Save</button>
+    <h2 data-i18n="set.remote"></h2>
+    <p class="note" data-i18n="set.remote.what"></p>
+    <form id="remoteForm" class="newList" data-i18n-tip="set.remote.pass.tip">
+      <input id="remotePass" type="password" minlength="6" maxlength="100" required autocomplete="new-password" data-i18n-placeholder="set.remote.pass" data-i18n-aria="set.remote.pass.read">
+      <button id="remoteSave" data-i18n="set.remote.save"></button>
     </form>
-    <label class="check" data-tip="Allow opening the live admin controls from another device on your Wi-Fi"><input type="checkbox" class="switch" id="remoteOn"> Open admin from your phone</label>
+    <label class="check" data-i18n-tip="set.remote.on.tip"><input type="checkbox" class="switch" id="remoteOn"> <span data-i18n="set.remote.on"></span></label>
     <p id="remoteText"></p>
-    <div id="remoteQr" role="img" aria-label="QR code for the admin address" hidden></div>
+    <div id="remoteQr" role="img" data-i18n-aria="set.remote.qr" hidden></div>
   </div>
 
   </div>
@@ -708,7 +708,7 @@
 <aside id="addonToast" class="toast" hidden aria-labelledby="addonToastTitle" aria-live="polite">
   <h2 id="addonToastTitle"></h2>
   <p id="addonToastText" class="note"></p>
-  <div class="row"><button type="button" class="primary" id="addonToastYes"></button><button type="button" id="addonToastNo">Later</button></div>
+  <div class="row"><button type="button" class="primary" id="addonToastYes"></button><button type="button" id="addonToastNo" data-i18n="addons.later"></button></div>
 </aside>
 <aside id="fastToast" class="toast" hidden aria-labelledby="fastToastTitle" aria-live="polite">
   <h2 id="fastToastTitle" data-i18n="mode.news"></h2>
@@ -719,13 +719,13 @@
   <h2 id="setupToastTitle"></h2>
   <p id="setupToastText" class="note" role="status"></p>
   <div class="bar" id="setupBar" aria-hidden="true"><i></i></div>
-  <div class="row"><button type="button" class="primary" id="setupRetry" hidden>Try again</button><button type="button" id="setupHide">Hide</button></div>
+  <div class="row"><button type="button" class="primary" id="setupRetry" hidden data-i18n="live.play.retry"></button><button type="button" id="setupHide"></button></div>
 </aside>
 <aside id="updateToast" class="toast" hidden aria-labelledby="updateToastTitle">
   <h2 id="updateToastTitle"></h2>
   <p id="updateToastText" class="note" role="status"></p>
   <div class="bar" id="updateBar" aria-hidden="true"><i></i></div>
-  <div class="row" id="updateToastRow" hidden><button type="button" class="primary" id="updateToastOk">OK</button></div>
+  <div class="row" id="updateToastRow" hidden><button type="button" class="primary" id="updateToastOk" data-i18n="update.ok"></button></div>
 </aside>
 </div>
 <aside id="making" hidden aria-labelledby="makingTitle">
@@ -807,11 +807,11 @@
 </dialog>
 <dialog id="repoDlg" aria-labelledby="repoTitle" closedby="any">
   <form id="repoForm">
-    <h2 id="repoTitle">Add a marketplace</h2>
-    <p class="note">Its address on GitHub, as owner/repo. OpenSing reads its list of add-ons first, and adds it only if it can use them.</p>
-    <input id="marketAt" spellcheck="false" autocomplete="off" placeholder="owner/repo on GitHub" aria-label="The marketplace’s address" required>
+    <h2 id="repoTitle" data-i18n="addons.market.add"></h2>
+    <p class="note" data-i18n="addons.market.add.what"></p>
+    <input id="marketAt" spellcheck="false" autocomplete="off" data-i18n-placeholder="addons.market.at" data-i18n-aria="addons.market.at.read" required>
     <p id="repoNote" class="note" aria-live="polite"></p>
-    <div class="row"><button type="button" class="cancel" id="repoCancel">Cancel</button><button class="primary" id="marketAdd">Add it</button></div>
+    <div class="row"><button type="button" class="cancel" id="repoCancel" data-i18n="guest.cancel"></button><button class="primary" id="marketAdd" data-i18n="addons.market.add.go"></button></div>
   </form>
 </dialog>
 <dialog id="pick" aria-labelledby="pickTitle" closedby="any">
@@ -1097,7 +1097,7 @@ function queueRow(q, n, list) {
     // (an effect no list offers now, its add-on gone or the helper off, can still be taken off)
     acts: [...fixes(q), ...(state.effects ?? []).map((e) => fxPick(e, q, about)),
       ...(q.fx && !(state.effects ?? []).some((e) => e.id === q.fx.addon && e.choices.some((c) => c.value === q.fx.choice)) ? [button(t('fx.off', { effect: fxLabel(q.fx) }), () => send({ type: 'fx', qid: q.qid, choice: null }), named(t('fx.off.what', { effect: fxLabel(q.fx) }), about))] : []), ...(state.hostButtons ?? []).map((b) => button(b.label, () => send({ type: 'hostPress', addon: b.id, qid: q.qid }), `${b.label}: ${about}`)),
-      top, button(t('guest.queue.remove'), () => send({ type: 'remove', qid: q.qid }), named(t('guest.queue.remove'), about))],
+      top, button(t('admin.remove'), () => send({ type: 'remove', qid: q.qid }), named(t('admin.remove'), about))],
   });
   li.dataset.qid = q.qid;
   li.tabIndex = 0;
@@ -1421,7 +1421,7 @@ const songRow = (s, more = true) => {
         : []),
       gone);
   }
-  if (l && !$('filter').value.trim()) acts.push(button(t('guest.queue.remove'), () => edit('remove', l.id, { song: s.id }), named(t('admin.lists.takeOut', { list: l.name }), full(s))));
+  if (l && !$('filter').value.trim()) acts.push(button(t('admin.remove'), () => edit('remove', l.id, { song: s.id }), named(t('admin.lists.takeOut', { list: l.name }), full(s))));
   const li = line({ title: s.title, detail: about(s), bad: s.lyrics === 'check' || s.lyrics === 'none', acts: more ? [icons, ...acts.reverse()] : acts, note: s.old ? t('admin.song.old') : '' });
   if (more) li.classList.add('song');
   return li;
@@ -1743,7 +1743,7 @@ function makingDetail(x) {
 }
 function makingRow(x) {
   const acts = fixes(x);
-  if (!x.qid && x.job.stage !== 'working') acts.push(button(t('guest.queue.remove'), () => send({ type: 'unmake', id: x.song }), t('build.not', { title: x.title })));
+  if (!x.qid && x.job.stage !== 'working') acts.push(button(t('admin.remove'), () => send({ type: 'unmake', id: x.song }), t('build.not', { title: x.title })));
   return line({ title: full(x), detail: makingDetail(x), bad: x.job.stage === 'failed', acts });
 }
 function showMaking() {
@@ -1823,7 +1823,6 @@ function showTime() {
 }
 
 // Where songs are made: this computer, or somewhere an add-on makes them.
-const MAKERS = { computer: 'This computer' };
 // Settings that change files or programs on this computer run in the app (preload.cjs), never through the server.
 // When one works, the helper looks again and tells admin what it has now.
 async function appTask(note, buttons, waiting, run, say) {
@@ -1832,7 +1831,7 @@ async function appTask(note, buttons, waiting, run, say) {
   $(note).className = 'note busy';
   try {
     const r = await run();
-    $(note).textContent = r?.ok ? (say && r.text) || 'Done.' : r?.text || 'That didn’t work. The app’s log has the details.';
+    $(note).textContent = r?.ok ? (say && r.text) || t('addons.done') : r?.text || t('addons.failed');
     if (r?.ok) { send({ type: 'reloadHelper' }); helperGrace(); } // the restart it asks for isn't "Helper off", however many in a row
     return r?.ok;
   } finally {
@@ -1842,10 +1841,10 @@ async function appTask(note, buttons, waiting, run, say) {
 }
 function showSettings() {
   const folderList = foldersOf(state.set.folder);
-  $('folderText').textContent = folderList.length ? '' : inApp ? 'No folder chosen yet. Add the folder with your music.' : 'No folder chosen yet. Choose it in the OpenSing app.';
-  fill('folderList', folderList, (f) => line({ title: f, acts: inApp ? [button('Remove', () => send({ type: 'set', folder: folderList.filter((x) => x !== f).join('\n') }), `Remove ${f}`)] : [] }), '');
+  $('folderText').textContent = folderList.length ? '' : t(inApp ? 'set.folders.none' : 'set.folders.noneHere');
+  fill('folderList', folderList, (f) => line({ title: f, acts: inApp ? [button(t('admin.remove'), () => send({ type: 'set', folder: folderList.filter((x) => x !== f).join('\n') }), t('addons.remove', { name: f }))] : [] }), '');
   $('folderClear').hidden = folderList.length < 2; // one folder has its own Remove
-  $('folderChoose').textContent = folderList.length ? 'Add another folder' : 'Add a folder';
+  $('folderChoose').textContent = t(folderList.length ? 'set.folders.more' : 'set.folders.add');
   for (const el of document.querySelectorAll('.app-only')) el.hidden = !inApp;
   showAddons();
   $('bananaState').hidden = !state.set.banana;
@@ -1859,8 +1858,8 @@ function showSettings() {
     $('remoteQr').innerHTML = renderSVG(adminAt, { border: 4 }); // scanners need the empty border
   }
   $('remoteOn').disabled = !state.remote.set;
-  $('remoteSave').textContent = state.remote.set ? 'Change the password' : 'Save the password';
-  $('remoteText').textContent = !state.remote.set ? 'Set a password first.' : state.remote.on ? `On: scan this with your phone, on the same Wi-Fi, or open http://${joinAt}/admin. Then type the password.` : 'Off: only this computer can open admin.';
+  $('remoteSave').textContent = t(state.remote.set ? 'set.remote.change' : 'set.remote.save');
+  $('remoteText').textContent = !state.remote.set ? t('set.remote.first') : state.remote.on ? t('set.remote.isOn', { address: adminAt }) : t('set.remote.isOff');
   $('searchMore').hidden = !state.external; // the secret, unlocked, with an add-on that searches
   // A folder chosen, or the helper back, while Add song is open: search the folder again.
   const reach = `${state.set.folder}|${state.helper}`;
@@ -1906,7 +1905,7 @@ function showAddons() {
     .filter((a) => secret || a.source !== SECRET_MARKET);
   const markets = addonList.markets.filter((m) => secret || m.source !== SECRET_MARKET);
   $('secretHide').hidden = !secret;
-  if (!inApp) $('addonsNote').textContent = 'Add and change add-ons in the OpenSing app.';
+  if (!inApp) $('addonsNote').textContent = t('addons.inApp');
   // Signed out, out of date: an add-on that needs the host says so once each time OpenSing opens, at the bottom right.
   const needy = inApp && !addonAsked && !fastFirst() && here.find((a) => !a.off && live[a.name]?.status?.attention?.text);
   if (needy) {
@@ -1916,7 +1915,7 @@ function showAddons() {
     $('addonToastText').textContent = l.status.attention.text;
     $('addonToastYes').hidden = !action;
     $('addonToastYes').textContent = action ? l.status.labels?.[action.name] ?? action.label : '';
-    $('addonToastYes').onclick = () => { $('addonToast').hidden = true; addonTask(needy.name, [], 'Working on it…', () => window.opensing.addons.run(needy.name, action.name, l.status.values ?? {}), true); };
+    $('addonToastYes').onclick = () => { $('addonToast').hidden = true; addonTask(needy.name, [], t('addons.working'), () => window.opensing.addons.run(needy.name, action.name, l.status.values ?? {}), true); };
     $('addonToast').hidden = false;
   }
   // A marketplace has a newer version of something installed: said once each time OpenSing opens. Nothing is
@@ -1924,10 +1923,10 @@ function showAddons() {
   const newer = here.filter((x) => x.source && markets.find((m) => m.source === x.source)?.addons.some((y) => y.name === x.name && y.version && y.version !== x.version));
   if (inApp && !updatesTold && newer.length && $('addonToast').hidden && !fastFirst()) {
     updatesTold = true;
-    $('addonToastTitle').textContent = newer.length === 1 ? 'An add-on has an update' : `${newer.length} add-ons have updates`;
-    $('addonToastText').textContent = `${newer.map((x) => x.title).join(', ')}. Nothing changes until you update ${newer.length === 1 ? 'it' : 'them'} in the Add-ons tab.`;
+    $('addonToastTitle').textContent = t('addons.newer', { n: newer.length });
+    $('addonToastText').textContent = t('addons.newer.what', { names: newer.map((x) => x.title).join(', '), n: newer.length });
     $('addonToastYes').hidden = false;
-    $('addonToastYes').textContent = 'Show me';
+    $('addonToastYes').textContent = t('addons.newer.show');
     $('addonToastYes').onclick = () => { $('addonToast').hidden = true; tab('addons'); };
     $('addonToast').hidden = false;
   }
@@ -1938,15 +1937,15 @@ function showAddons() {
   if (inApp && pack && !store.get(`languageOffered.${pack.language}`) && $('addonToast').hidden && !fastFirst()) {
     store.set(`languageOffered.${pack.language}`, 'yes');
     offered = pack.name;
-    $('addonToastTitle').textContent = `A language pack: ${pack.title}`;
-    $('addonToastText').textContent = 'It matches this computer’s language. Add it, and the TV and the phones of guests who use that language show it. This page stays in English for now. You can also add it later, in the Add-ons tab.';
+    $('addonToastTitle').textContent = t('addons.pack', { name: pack.title });
+    $('addonToastText').textContent = t('addons.pack.what');
     $('addonToastYes').hidden = false;
-    $('addonToastYes').textContent = 'Add it';
+    $('addonToastYes').textContent = t('addons.pack.add');
     $('addonToastYes').onclick = () => {
       offered = '';
       $('addonToast').hidden = true;
       tab('addons');
-      appTask('addonsNote', [], 'Adding it…', () => window.opensing.addons.install(addonList.official, pack.name)).finally(loadAddons);
+      appTask('addonsNote', [], t('addons.adding'), () => window.opensing.addons.install(addonList.official, pack.name)).finally(loadAddons);
     };
     $('addonToast').hidden = false;
   }
@@ -1965,7 +1964,7 @@ function showAddons() {
       const key = `${a.name}.${f.name}`, was = Object.hasOwn(cardDrafts, key) ? cardDrafts[key] : status.values?.[f.name];
       let box;
       if (f.kind === 'list' && l.tooLong?.includes(f.name)) { // too long to send here: shown as such, and not sent back
-        const field = part('div', { className: 'list' }, part('strong', { textContent: f.label ?? f.name }), part('p', { className: 'note', textContent: 'This list is too long to show here.' }));
+        const field = part('div', { className: 'list' }, part('strong', { textContent: f.label ?? f.name }), part('p', { className: 'note', textContent: t('addons.tooLong') }));
         field.dataset.advanced = f.advanced ? '1' : '';
         return field;
       }
@@ -1977,18 +1976,18 @@ function showAddons() {
         let items = listOf(was);
         const typing = `${key} typing`;
         const ul = part('ul'), add = part('input', { type: 'text', maxLength: 100, spellcheck: false, autocomplete: 'off', placeholder: f.placeholder ?? '', value: cardDrafts[typing] ?? '' });
-        const plus = part('button', { type: 'button', textContent: 'Add' });
+        const plus = part('button', { type: 'button', textContent: t('addons.item.add') });
         const show = () => {
           box.value = JSON.stringify(items);
-          ul.replaceChildren(...items.map((t, i) => line({ title: t, acts: [button('Remove', () => { items = items.filter((_, j) => j !== i); cardDrafts[key] = items; show(); }, `Remove ${t}`)] })));
+          ul.replaceChildren(...items.map((x, i) => line({ title: x, acts: [button(t('admin.remove'), () => { items = items.filter((_, j) => j !== i); cardDrafts[key] = items; show(); }, t('addons.remove', { name: x }))] })));
         };
         const say = (text) => { addonNotes[a.name] = text; const n = $(`addonNote-${a.name}`); if (n) n.textContent = text; };
         add.oninput = () => { cardDrafts[typing] = add.value; };
         plus.onclick = () => {
-          const t = add.value.trim();
-          if (!t) return add.focus();
-          if (items.length >= 100) { say(`${f.label ?? f.name} can have at most 100 items. Remove one first.`); return add.focus(); } // what was typed stays
-          items = [...items, t];
+          const typed = add.value.trim();
+          if (!typed) return add.focus();
+          if (items.length >= 100) { say(t('addons.item.full', { name: f.label ?? f.name })); return add.focus(); } // what was typed stays
+          items = [...items, typed];
           cardDrafts[key] = items;
           show();
           add.value = cardDrafts[typing] = '';
@@ -2012,7 +2011,7 @@ function showAddons() {
       const shown = f.kind === 'slider' ? part('output', { textContent: box.value }) : '';
       if (shown) box.oninput = () => { shown.textContent = box.value; };
       // A folder is its path: typed, or picked in the app the way the music folder is.
-      const pick = f.kind === 'folder' && window.opensing?.chooseFolder ? part('button', { type: 'button', textContent: 'Choose…' }) : null;
+      const pick = f.kind === 'folder' && window.opensing?.chooseFolder ? part('button', { type: 'button', textContent: t('addons.choose') }) : null;
       if (pick) pick.onclick = async () => {
         const got = await window.opensing.chooseFolder(`${a.title}: ${f.label ?? f.name}`);
         if (!got) return;
@@ -2030,50 +2029,51 @@ function showAddons() {
     const buttons = (l?.actions ?? []).filter((x) => !hide.includes(x.name)).map((x) => { const b = part('button', { type: 'button', className: x.primary ? 'primary' : '', textContent: status.labels?.[x.name] ?? x.label ?? x.name }); b.dataset.advanced = x.advanced ? '1' : ''; return b; });
     (l?.actions ?? []).filter((x) => !hide.includes(x.name)).forEach((x, i) => {
       // While it runs nothing on the card can change, as what was sent becomes the add-on's own values when it works.
-      buttons[i].onclick = () => addonTask(a.name, [...form.querySelectorAll('input, select, button')], 'Working on it…', () => window.opensing.addons.run(a.name, x.name, values()), true)
+      buttons[i].onclick = () => addonTask(a.name, [...form.querySelectorAll('input, select, button')], t('addons.working'), () => window.opensing.addons.run(a.name, x.name, values()), true)
         .then((ok) => { if (ok) forgetDrafts(a.name); });
     });
-    const says = a.off ? 'Switched off.' : !state.machine ? (helperOff() ? 'The helper is off, so this can’t be checked.' : 'The helper is starting…') : !l ? 'It starts the next time the helper does.'
-      : l.error ? `It didn’t start: ${l.error}` : l.refused || (status.text ?? '');
+    const says = a.off ? t('addons.off') : !state.machine ? t(helperOff() ? 'addons.helperOff' : 'addons.helperStarting') : !l ? t('addons.next')
+      : l.error ? t('addons.broken', { why: l.error }) : l.refused || (status.text ?? '');
     const update = markets.find((m) => m.source === a.source)?.addons.find((x) => x.name === a.name && x.version && x.version !== a.version);
     const on = part('input', { type: 'checkbox', className: 'switch', checked: !a.off });
     on.setAttribute('aria-label', a.title); // the checkbox itself says on or off (#208)
-    on.onchange = () => addonTask(a.name, [on], on.checked ? 'Switching it on…' : 'Switching it off…', () => window.opensing.addons.turn(a.name, on.checked));
+    on.onchange = () => addonTask(a.name, [on], t(on.checked ? 'addons.turningOn' : 'addons.turningOff'), () => window.opensing.addons.turn(a.name, on.checked));
     // One with an update is in the Updates group only (#212), its Update to on its closed row, where it's seen at once.
-    const fresh = update && inApp && part('button', { type: 'button', className: 'primary', textContent: `Update to ${update.version}` });
-    if (fresh) fresh.onclick = (e) => { e.preventDefault(); addonTask(a.name, [fresh], 'Updating…', () => window.opensing.addons.install(a.source, a.name)); }; // not opening the row
+    const fresh = update && inApp && part('button', { type: 'button', className: 'primary', textContent: t('addons.update', { version: update.version }) });
+    if (fresh) fresh.onclick = (e) => { e.preventDefault(); addonTask(a.name, [fresh], t('addons.updating'), () => window.opensing.addons.install(a.source, a.name)); }; // not opening the row
     if (fresh) updating.push(a);
-    const gone = part('button', { type: 'button', textContent: a.folder ? 'Forget it' : 'Remove' });
-    gone.onclick = () => addonTask(a.name, [gone], 'Removing…', () => window.opensing.addons.remove(a.name)).then((ok) => { if (ok) forgetDrafts(a.name); });
+    const gone = part('button', { type: 'button', textContent: a.folder ? t('addons.forget') : t('admin.remove') });
+    gone.onclick = () => addonTask(a.name, [gone], t('addons.removing'), () => window.opensing.addons.remove(a.name)).then((ok) => { if (ok) forgetDrafts(a.name); });
     // What the add-on marked advanced (the manual way, the rarely needed) waits under a heading of its own, closed
     // until the host opens it, with the add-on's instructions as a link. OpenSing draws it, as it does the rest.
     const plain = (x) => !x.dataset.advanced, deep = (x) => !!x.dataset.advanced;
-    const guide = /^https:\/\//.test(l?.guide ?? '') ? part('a', { href: l.guide, target: '_blank', rel: 'noreferrer', textContent: 'Instructions' }) : null;
+    const guide = /^https:\/\//.test(l?.guide ?? '') ? part('a', { href: l.guide, target: '_blank', rel: 'noreferrer', textContent: t('addons.guide') }) : null;
     // One being built (loaded from a folder): how long each of its parts last took, and its own recent log lines. As text.
     const took = Object.entries(l?.took ?? {}).map(([name, s]) => `${name} ${s} s`).join(', ');
-    const trace = Array.isArray(l?.log) ? [part('p', { className: 'note', textContent: took ? `Last took: ${took}.` : 'None of its parts has run yet.' }),
-      part('pre', { className: 'log', textContent: l.log.join('\n') ||'Nothing in its log yet.' })] : [];
-    const more = inputs.some(deep) || buttons.some(deep) || trace.length ? part('details', { className: 'more', open: openMore.has(a.name) }, part('summary', { textContent: 'Advanced' }),
+    const trace = Array.isArray(l?.log) ? [part('p', { className: 'note', textContent: took ? t('addons.took', { times: took }) : t('addons.took.none') }),
+      part('pre', { className: 'log', textContent: l.log.join('\n') || t('addons.log.none') })] : [];
+    const more = inputs.some(deep) || buttons.some(deep) || trace.length ? part('details', { className: 'more', open: openMore.has(a.name) }, part('summary', { textContent: t('addons.advanced') }),
       ...(guide ? [part('p', { className: 'note' }, guide)] : []), ...inputs.filter(deep), part('div', { className: 'row' }, ...buttons.filter(deep)), ...trace) : null;
     if (more) more.dataset.more = a.name;
     // How to set it up, in the add-on's own steps: a numbered list, closed until the host wants it.
-    const steps = l?.steps?.length ? part('details', { className: 'more', open: openMore.has(`${a.name} steps`) }, part('summary', { textContent: 'How to set it up' }),
+    const steps = l?.steps?.length ? part('details', { className: 'more', open: openMore.has(`${a.name} steps`) }, part('summary', { textContent: t('addons.steps') }),
       part('ol', {}, ...l.steps.map((text) => part('li', { textContent: text })))) : null;
     if (steps) steps.dataset.more = `${a.name} steps`;
     const form = part('form', { hidden: !inApp || (!inputs.length && !buttons.length && !trace.length) }, ...inputs.filter(plain), part('div', { className: 'row' }, ...buttons.filter(plain)),
       ...(more ? [more] : guide ? [part('p', { className: 'note' }, guide)] : []));
     form.oninput = (e) => { const b = e.target; if (b.dataset.key) cardDrafts[b.dataset.key] = b.type === 'checkbox' ? b.checked : b.value; };
     form.onsubmit = (e) => { e.preventDefault(); buttons.find((b) => b.className === 'primary')?.click(); };
+    const from = markets.find((m) => m.source === a.source)?.name;
     // One row, closed until it's clicked: its name and how it is. Open, its own settings and the ways to manage it.
     const row = rows[a.name] = part('details', { className: 'addon', open: open.has(a.name) },
-      part('summary', {}, a.title, part('small', { textContent: [a.version, markets.find((m) => m.source === a.source)?.name].filter(Boolean).join(', from ') }), part('span', { className: 'says', textContent: says }), ...(fresh ? [fresh] : [])),
+      part('summary', {}, a.title, part('small', { textContent: a.version && from ? t('addons.from', { version: a.version, name: from }) : a.version || from || '' }), part('span', { className: 'says', textContent: says }), ...(fresh ? [fresh] : [])),
       part('p', { className: 'note', textContent: l?.note || a.description }), ...(a.uses ? [part('p', { className: 'note', textContent: a.uses })] : []), ...(steps ? [steps] : []),
-      ...(l?.adds?.length ? [part('p', { className: 'note', textContent: `It adds: ${l.adds.join(', ')}.` })] : []), part('p', { textContent: says }),
+      ...(l?.adds?.length ? [part('p', { className: 'note', textContent: t('addons.adds', { what: l.adds.join(', ') }) })] : []), part('p', { textContent: says }),
       ...(state.cardWords?.[a.name] && !a.off ? [part('p', { textContent: state.cardWords[a.name] })] : []), // what it is doing now, in its own words
       // Its look for the TV: on, taken off by the TV (and why), or waiting behind another add-on's.
-      ...(l?.look && state.look ? [part('p', { textContent: state.look.id !== a.name ? `The TV is wearing the look of ${state.look.from}. Switch that add-on off to wear this one.` : state.look.problem || 'The TV is wearing its look.' })] : []), form,
+      ...(l?.look && state.look ? [part('p', { textContent: state.look.id !== a.name ? t('addons.look.other', { name: state.look.from }) : state.look.problem || t('addons.look.on') })] : []), form,
       part('p', { className: 'note', id: `addonNote-${a.name}`, textContent: addonNotes[a.name] ?? '' }),
-      part('div', { className: 'row manage', hidden: !inApp }, part('label', { className: 'check' }, on, ' On'), gone));
+      part('div', { className: 'row manage', hidden: !inApp }, part('label', { className: 'check' }, on, ` ${t('addons.on')}`), gone));
     row.dataset.name = a.name;
   }
   const group = (title, detail, extra, ...kids) => part('div', { className: 'card group' },
@@ -2082,40 +2082,40 @@ function showAddons() {
   // wherever it came from (#190). In a browser only the helper's word is known, so with the helper not there yet
   // nothing is said.
   const rest = here.filter((a) => !updating.includes(a));
-  const groups = [...(updating.length ? [group(`Updates (${updating.length})`, '', [], ...updating.map((a) => rows[a.name]))] : []),
-    ...(inApp || state.machine ? [group(`Installed (${rest.length})`, '', [], ...(rest.length ? rest.map((a) => rows[a.name])
-      : [part('p', { className: 'note', textContent: here.length ? 'Everything installed has an update, above.' : 'No add-ons are installed yet.' })]))] : [])];
+  const groups = [...(updating.length ? [group(t('addons.updates', { n: updating.length }), '', [], ...updating.map((a) => rows[a.name]))] : []),
+    ...(inApp || state.machine ? [group(t('addons.installed', { n: rest.length }), '', [], ...(rest.length ? rest.map((a) => rows[a.name])
+      : [part('p', { className: 'note', textContent: t(here.length ? 'addons.installed.above' : 'addons.installed.none') })]))] : [])];
   // Then each marketplace: what it still offers.
   for (const m of markets) {
-    const drop = part('button', { type: 'button', textContent: 'Remove', title: 'Forget this marketplace. What is installed from it stays.' });
-    drop.onclick = () => appTask('addonsNote', [drop], 'Removing…', () => window.opensing.addons.removeMarket(m.source)).finally(loadAddons);
+    const drop = part('button', { type: 'button', textContent: t('admin.remove'), title: t('addons.market.forget') });
+    drop.onclick = () => appTask('addonsNote', [drop], t('addons.removing'), () => window.opensing.addons.removeMarket(m.source)).finally(loadAddons);
     const offer = (x) => {
-      const get = part('button', { type: 'button', className: 'primary', textContent: 'Add' });
-      get.onclick = () => appTask('addonsNote', [get], 'Adding it. This can take a minute…', () => window.opensing.addons.install(m.source, x.name)).finally(loadAddons);
+      const get = part('button', { type: 'button', className: 'primary', textContent: t('addons.get') });
+      get.onclick = () => appTask('addonsNote', [get], t('addons.adding.long'), () => window.opensing.addons.install(m.source, x.name)).finally(loadAddons);
       return part('div', { className: 'offer' }, part('span', {}, part('strong', { textContent: x.title }), part('small', { textContent: ` ${x.version}` }), part('br'), part('span', { className: 'note', textContent: x.description }),
         ...(x.uses ? [part('br'), part('span', { className: 'note', textContent: x.uses })] : [])), get);
     };
     // What else it offers: a section for each category (the app makes an unknown one "other") that opens and closes,
     // Examples closed to start, and as the host left it when the list is drawn again.
     const offers = m.addons.filter((x) => !here.some((a) => a.name === x.name));
-    const sections = [['core', 'Core'], ['languages', 'Languages'], ['examples', 'Examples'], ['other', 'Other']].map(([cat, label]) => {
+    const sections = [['core', t('addons.cat.core')], ['languages', t('addons.cat.languages')], ['examples', t('addons.cat.examples')], ['other', t('addons.cat.other')]].map(([cat, label]) => {
       const these = offers.filter((x) => x.category === cat), key = `${m.source} ${cat}`;
       if (!these.length) return null;
-      const d = part('details', { className: 'cat', open: openCat.has(key) ? openCat.get(key) : cat !== 'examples' }, part('summary', { textContent: `${label} (${these.length})` }), ...these.map(offer));
+      const d = part('details', { className: 'cat', open: openCat.has(key) ? openCat.get(key) : cat !== 'examples' }, part('summary', { textContent: t('addons.cat', { name: label, n: these.length }) }), ...these.map(offer));
       d.dataset.cat = key;
       return d;
     }).filter(Boolean);
-    groups.push(group(m.name, m.name === m.source ? 'marketplace' : m.source, [drop],
+    groups.push(group(m.name, m.name === m.source ? t('addons.market') : m.source, [drop],
       ...(m.error ? [part('p', { className: 'note', textContent: m.error })] : []),
       ...sections,
-      ...(!m.error && !offers.length ? [part('p', { className: 'note', textContent: m.addons.length ? 'Everything it offers is installed.' : 'This marketplace has no add-ons.' })] : [])));
+      ...(!m.error && !offers.length ? [part('p', { className: 'note', textContent: t(m.addons.length ? 'addons.market.all' : 'addons.market.none') })] : [])));
   }
   // OpenSing's own marketplace, once removed: one press puts it back, without the warning for other people's (#196).
   const official = addonList.official;
   if (inApp && official && !markets.some((m) => m.source === official)) {
-    const back = part('button', { type: 'button', className: 'primary', textContent: 'Add it back' });
-    back.onclick = () => appTask('addonsNote', [back], 'Adding it back…', () => window.opensing.addons.addMarket(official)).finally(loadAddons);
-    groups.push(group('OpenSing’s own add-ons', 'marketplace', [back], part('p', { className: 'note', textContent: 'OpenSing’s own marketplace was removed. Add it back to see the add-ons OpenSing makes.' })));
+    const back = part('button', { type: 'button', className: 'primary', textContent: t('addons.market.back') });
+    back.onclick = () => appTask('addonsNote', [back], t('addons.market.backing'), () => window.opensing.addons.addMarket(official)).finally(loadAddons);
+    groups.push(group(t('addons.market.own'), t('addons.market'), [back], part('p', { className: 'note', textContent: t('addons.market.own.gone') })));
   }
   $('addonList').replaceChildren(...groups);
 }
@@ -2135,7 +2135,7 @@ $('addonNew').onclick = () => {
 $('addonNewMenu').onkeydown = $('remakeMenu').onkeydown; // up and down move between them
 $('addonFolder').onclick = () => {
   $('addonNewMenu').hidePopover();
-  appTask('addonsNote', [$('addonNew')], 'Choose the add-on’s folder…', () => window.opensing.addons.folder()).finally(loadAddons);
+  appTask('addonsNote', [$('addonNew')], t('addons.folder.choosing'), () => window.opensing.addons.folder()).finally(loadAddons);
 };
 // From repo: the address in a window. The app reads the marketplace's list before adding it; what's wrong stays here.
 $('addonRepo').onclick = () => {
@@ -2147,17 +2147,14 @@ $('addonRepo').onclick = () => {
 $('repoCancel').onclick = () => $('repoDlg').close();
 $('repoForm').onsubmit = (e) => {
   e.preventDefault();
-  appTask('repoNote', [$('marketAdd'), $('marketAt')], 'Reading its list of add-ons…', () => window.opensing.addons.addMarket($('marketAt').value))
-    .then((ok) => { if (ok) { $('marketAt').value = ''; $('repoDlg').close(); $('addonsNote').textContent = 'Marketplace added. What it offers is below.'; } })
+  appTask('repoNote', [$('marketAdd'), $('marketAt')], t('addons.market.reading'), () => window.opensing.addons.addMarket($('marketAt').value))
+    .then((ok) => { if (ok) { $('marketAt').value = ''; $('repoDlg').close(); $('addonsNote').textContent = t('addons.market.added'); } })
     .finally(loadAddons);
 };
 $('addonToastNo').onclick = () => { offered = ''; $('addonToast').hidden = true; };
 $('secretHide').onclick = () => send({ type: 'set', banana: false });
 // Tickling the version: it tries very hard to keep its secret, then gives in on the 16th click.
-const TICKLES = {
-  2: 'Hey! That tickles.', 4: 'Please stop tickling me.', 6: 'I don’t want to spill it…', 8: 'I’m not allowed, you know.',
-  10: 'When you tickle me I can’t hold myself!', 12: 'Stop it, I’m going to crack…', 14: 'Hahaha, no, no, NO!', 15: 'One more and I’ll tell you everything!',
-};
+const TICKLES = { 2: 'tickle.2', 4: 'tickle.4', 6: 'tickle.6', 8: 'tickle.8', 10: 'tickle.10', 12: 'tickle.12', 14: 'tickle.14', 15: 'tickle.15' };
 let versionClicks = 0, tickleTimer;
 function tickle(text) {
   $('tickle').textContent = text;
@@ -2184,12 +2181,12 @@ function bananaRain() {
   }
 }
 $('version').onclick = () => {
-  if (state.set.banana) return tickle('You already know my secret.');
+  if (state.set.banana) return tickle(t('tickle.known'));
   versionClicks++;
-  if (versionClicks < 16) return TICKLES[versionClicks] && tickle(TICKLES[versionClicks]);
+  if (versionClicks < 16) return TICKLES[versionClicks] && tickle(t(TICKLES[versionClicks]));
   versionClicks = 0;
   send({ type: 'set', banana: true });
-  tickle('Fine, fine! Look in Add-ons.');
+  tickle(t('tickle.told'));
   bananaRain();
   loadAddons();
 };
@@ -2209,10 +2206,10 @@ function showMaker() {
     b.setAttribute('aria-pressed', b.dataset.where === state.set.maker);
     const mine = more.find((x) => x.id === b.dataset.where);
     b.disabled = !!mine && !mine.ready;
-    if (mine) b.title = mine.ready ? '' : `${mine.why}. Until then, songs are made on this computer.`;
+    if (mine) b.title = mine.ready ? '' : t('set.maker.notReady', { why: mine.why });
   }
-  $('makerText').textContent = !m ? 'The helper is off.'
-    : `This computer: ${m.gpu || 'graphics card unknown'}. A change applies from the next song.`;
+  $('makerText').textContent = !m ? t('set.helperOff')
+    : m.gpu ? t('set.maker.gpu', { name: m.gpu }) : t('set.maker.noGpu');
 }
 
 // The lights in the top bar: the sentence is the icon's tooltip and what screen readers say.
@@ -2517,11 +2514,11 @@ $('next').onclick = () => {
   show();
 };
 for (const id of ['auto', 'hold']) $(id).onchange = () => send({ type: 'set', [id]: $(id).checked });
-$('maker').append(...Object.entries(MAKERS).map(([where, text]) => {
-  const b = button(text, () => send({ type: 'set', maker: where }));
-  b.dataset.where = where;
-  return b;
-}));
+{
+  const b = button('', () => send({ type: 'set', maker: 'computer' }));
+  Object.assign(b.dataset, { where: 'computer', i18n: 'set.maker.here' });
+  $('maker').append(b);
+}
 $('modes').append(...Object.keys(MODES).map((mode) => {
   const b = button('', async () => { if (await getMode(mode)) send({ type: 'set', mode }); }); // what it can free: showModes
   b.dataset.mode = mode;
@@ -2529,41 +2526,47 @@ $('modes').append(...Object.keys(MODES).map((mode) => {
   return b;
 }));
 window.opensing?.models?.onProgress(({ text, done, total }) => {
+  if (!worded) return;
   const mb = (n) => (n >= 1e9 ? `${(n / 1e9).toFixed(1)} GB` : `${Math.round(n / 1e6)} MB`);
   $('modeStep').textContent = text;
   $('modeFill').style.width = total > 0 ? `${Math.min(100, (100 * done) / total)}%` : '0';
-  $('modeAmount').textContent = total > 0 ? `${mb(done)} of ${mb(total)}` : '';
+  $('modeAmount').textContent = total > 0 ? t('size.of', { done: mb(done), total: mb(total) }) : '';
 });
 window.opensing?.models?.status().then((here) => { modesHere = here; showModes(); });
 // The app's update (#211), from the press of Update now until OpenSing closes to install it.
-window.opensing?.onUpdate?.(({ step, done, total, text }) => {
+let updateSaid;
+function showUpdate(said) {
+  updateSaid = said;
+  if (!said || !worded) return; // told again once this page's words are here
+  const { step, done, total, text } = said;
   const failed = step === 'failed';
-  $('updateToastTitle').textContent = failed ? 'The update didn’t work' : step === 'check' ? 'Installing the update' : 'Downloading the update';
+  $('updateToastTitle').textContent = t(failed ? 'update.failed' : step === 'check' ? 'update.installing' : 'update.getting');
   $('updateToastText').textContent = failed ? text
-    : step === 'check' ? 'Checking it comes from OpenSing. Then OpenSing closes for a few minutes and opens again by itself.'
-    : `${Math.round(done / 1e6)} MB of ${Math.round(total / 1e6)} MB. The party carries on meanwhile.`;
+    : step === 'check' ? t('update.checking')
+    : t('update.sofar', { done: Math.round(done / 1e6), total: Math.round(total / 1e6) });
   $('updateBar').hidden = failed;
   $('updateBar').firstChild.style.width = step === 'check' ? '100%' : total > 0 ? `${Math.min(100, (100 * done) / total)}%` : '0';
   $('updateToastRow').hidden = !failed;
   $('updateToast').hidden = false;
-});
+}
+window.opensing?.onUpdate?.(showUpdate);
 $('updateToastOk').onclick = () => { $('updateToast').hidden = true; };
 // The first run's rest (#168): OpenSing opened with what the party needs, and gets what makes songs meanwhile. Hide
 // keeps it hidden until it's done or stops.
-let setupHidden = false, setupRunning = false;
+let setupHidden = false, setupRunning = false, setupSaid;
 function showSetup(said) {
-  if (!said) return;
+  setupSaid = said ?? setupSaid;
+  if (!said || !worded) return;
   const { ready, error, stage, text, done, total, left } = said;
   setupRunning = !ready && !error;
   if (ready || error) setupHidden = false;
-  $('setupToastTitle').textContent = ready ? 'Ready to make songs' : error ? 'Getting ready stopped' : 'Getting ready to make songs';
-  $('setupToastText').textContent = ready ? 'Songs asked for meanwhile are being made now.'
-    : error ?? [text, total > 0 && `${Math.round((100 * done) / total)}%`, left > 0 && `about ${Math.max(1, Math.round(left / 60))} min left`].filter(Boolean).join(' · ')
-      + (stage === 'models' || stage === 'packages' ? '. The party can start now: a song that has to be made waits for this, then is made.' : '');
+  $('setupToastTitle').textContent = t(ready ? 'setup.ready' : error ? 'setup.stopped' : 'setup.running');
+  const sofar = [text, total > 0 && `${Math.round((100 * done) / total)}%`, left > 0 && t('setup.left', { n: Math.max(1, Math.round(left / 60)) })].filter(Boolean).join(' · ');
+  $('setupToastText').textContent = ready ? t('setup.ready.what') : error ?? (stage === 'models' || stage === 'packages' ? t('setup.party', { what: sofar }) : sofar);
   $('setupBar').hidden = !!(ready || error);
   $('setupBar').firstChild.style.width = total > 0 ? `${Math.min(100, (100 * done) / total)}%` : '0';
   $('setupRetry').hidden = !error;
-  $('setupHide').textContent = ready || error ? 'OK' : 'Hide';
+  $('setupHide').textContent = t(ready || error ? 'update.ok' : 'setup.hide');
   $('setupToast').hidden = setupHidden;
   if (ready) window.opensing.models.status().then((here) => { modesHere = here ?? modesHere; showModes(); });
 }
@@ -2598,7 +2601,7 @@ $('remoteForm').onsubmit = (e) => {
   e.preventDefault();
   if (!send({ type: 'remote', password: $('remotePass').value })) return;
   $('remotePass').value = '';
-  say('Password saved. Devices that used the old one need the new one.');
+  say(t('set.remote.saved'));
 };
 $('castTv').onclick = async () => {
   if (state.casts) return send({ type: 'uncast' });
@@ -3011,6 +3014,8 @@ function showRestart() {
 await speak(['en']); // the host's language with the page's own words (#154)
 worded = true;
 showModes();
+showSetup(setupSaid);
+showUpdate(updateSaid);
 if (!remote) voice({}); // only asks
 window.opensing?.whatsNew().then(showNews);
 refused = unlock($('unlock'), key, () => {

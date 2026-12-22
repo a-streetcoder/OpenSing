@@ -1,5 +1,5 @@
 // The words of the pages (public/i18n/*.json, docs/translating.md): each file is right, every key is there, and no
-// English is written straight into a page that has been moved over (MOVED). The others only get a count.
+// English is written straight into a page.
 // node test/i18n.check.mjs <page> lists what is left in one.
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
@@ -14,10 +14,8 @@ import { PLACES, languages, said, speak, suits, t } from '../public/i18n.js';
 
 const PUBLIC = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public');
 const PAGES = ['index.html', 'tv.html', 'cast.html', 'admin.html', 'party.js', 'player.js', 'frames.js'];
-const MOVED = ['index.html', 'tv.html', 'cast.html', 'party.js', 'player.js', 'frames.js']; // pages with no text of their own any more
-const LEFT = { 'admin.html': 146 }; // admin moves over tab by tab (#154): this only goes down
 // Text that is the same in every language.
-const EXCEPT = new Set(['OpenSing', 'OpenSing TV', 'Bearer …', 'Escape', 'Enter', 'Backspace', 'Electron', 'Mac', 'Safari', 'Chrome', 'Ctrl+K', '… ms', '…… dB',
+const EXCEPT = new Set(['OpenSing', 'OpenSing …', 'Space', 'OpenSing TV', 'Bearer …', 'Escape', 'Enter', 'Backspace', 'Electron', 'Mac', 'Safari', 'Chrome', 'Ctrl+K', '… ms', '…… dB',
   'Dry', 'Karaoke', 'Big hall', 'Long echo', 'Warm voice', 'Retro radio']); // the built-in presets' names in the code: shown through BUILT_IN
 
 // What a message needs: its values, and the forms of each plural.
@@ -249,16 +247,12 @@ for (const name of readdirSync(ADDONS).filter((n) => existsSync(path.join(ADDONS
   wrong.push(...its.wrong.map((x) => `${name}: ${x}`));
   if (its.stale.length) console.log(`${name}: ${its.stale.length} to translate`);
 }
-const left = [], sources = [];
+const sources = [];
 for (const f of PAGES) {
   const source = readFileSync(path.join(PUBLIC, f), 'utf8'), { text, uses } = readPage(source, f.endsWith('.html'));
   sources.push(source);
   wrong.push(...checkUses(`public/${f}`, uses, english));
-  if (MOVED.includes(f)) wrong.push(...text.map((x) => `public/${f}:${x.line} "${x.text}" is written in the page: put it in en.json`));
-  else {
-    left.push(`${f} ${text.length}`);
-    if (text.length !== LEFT[f]) wrong.push(`public/${f} has ${text.length} texts of its own, not ${LEFT[f]}: new ones go in en.json, and moved ones off the count here (LEFT)`);
-  }
+  wrong.push(...text.map((x) => `public/${f}:${x.line} "${x.text}" is written in the page: put it in en.json`));
 }
 // What the party, the player and the helper say for people: { code: 'key', ...values } and Said("key", value=...).
 const inJs = (source) => {
@@ -288,4 +282,4 @@ const MODES = ['standard', 'fast', 'ultra'].map((m) => `song.noModel.${m}`); // 
 for (const k of MODES) if (!english[k]) wrong.push(`helper/make.py: "${k}" isn't in en.json`);
 for (const key of Object.keys(english)) if (!MODES.includes(key) && !sources.some((s) => new RegExp(`['"\`]${key.replaceAll('.', '\\.')}['"\`]`).test(s))) wrong.push(`en ${key}: nothing uses it`);
 assert.deepEqual(wrong, []);
-console.log(`i18n: ok. Text still written in the pages: ${left.join(', ')}`);
+console.log('i18n: ok');
