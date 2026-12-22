@@ -114,6 +114,21 @@ export const builtIn = (kind, text) => {
   return key ? t(key) : text;
 };
 
+// Which of OpenSing's sentences some words on the page are, whatever its values: the one with the most words of its own.
+export function whose(text) {
+  const ways = (parts) => parts.reduce((all, p) => {
+    const next = p.options ? Object.values(p.options).flatMap((o) => ways(o.value)) : [p.type === 0 ? { re: p.value.replace(/[\\^$.*+?()[\]{}|/]/g, '\\$&').replace(/\s+/g, '\\s+'), own: p.value.replace(/\P{L}/gu, '').length } : { re: '.+?', own: 0 }];
+    return all.flatMap((a) => next.map((n) => ({ re: a.re + n.re, own: a.own + n.own })));
+  }, [{ re: '', own: 0 }]);
+  let best = null;
+  for (const key of english ? Object.keys(english) : []) {
+    let all;
+    try { all = ways(message(key).getAst()); } catch { continue; }
+    for (const { re, own } of all) if (own > (best?.own ?? 0) && new RegExp(`^\\s*${re}\\s*$`, 'su').test(text)) best = { own, key };
+  }
+  return best && { language: code, key: best.key, english: english[best.key].text, now: words[best.key] ?? english[best.key].text };
+}
+
 // This language's texts for the app itself, as they are written (app/words.mjs).
 export const appWords = () => Object.fromEntries(Object.entries(words).filter(([key]) => key.startsWith('app.')));
 

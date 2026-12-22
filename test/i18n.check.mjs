@@ -9,12 +9,12 @@ import { fileURLToPath } from 'node:url';
 import { parse as parseJs } from 'acorn';
 import { fullAncestor, simple } from 'acorn-walk';
 import { parse as parseHtml, parseFragment } from 'parse5';
-import { checkLanguage, fillIn, fingerprint, needs, todo } from '../addons/translate.mjs';
+import { checkLanguage, fillIn, fingerprint, fromIssues, needs, todo } from '../addons/translate.mjs';
 import { hostLang, inEnglish, inHosts, keepWords, question, readWords } from '../app/words.mjs';
-import { PLACES, builtIn, languages, said, speak, suits, t } from '../public/i18n.js';
+import { PLACES, builtIn, languages, said, speak, suits, t, whose } from '../public/i18n.js';
 
 const PUBLIC = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public');
-const PAGES = ['index.html', 'tv.html', 'cast.html', 'admin.html', 'party.js', 'player.js', 'frames.js', '../app/loading.html'];
+const PAGES = ['index.html', 'tv.html', 'cast.html', 'admin.html', 'party.js', 'player.js', 'frames.js', 'suggest.js', '../app/loading.html'];
 // Text that is the same in every language.
 const EXCEPT = new Set(['OpenSing', 'OpenSing …', 'Space', 'OpenSing TV', 'Bearer …', 'Escape', 'Enter', 'Backspace', 'Electron', 'Mac', 'Safari', 'Chrome', 'Ctrl+K', '… ms', '…… dB',
   'Dry', 'Karaoke', 'Big hall', 'Long echo', 'Warm voice', 'Retro radio']); // the built-in presets' names in the code: shown through BUILT_IN
@@ -155,6 +155,10 @@ box.innerHTML = \`<p data-i18n="a.g" data-n="\${k}"></p><b>\${x} apples</b>\`; c
   assert.match(fillIn(byAi, file, en).wrong.join(), /\{n\} is missing/);
   assert.match(fillIn(old, { ...file, code: 'it' }, en).wrong.join(), /this is for it/);
   assert.match(fillIn(old, { code: 'ja', texts: { 'a.c': { text: 'x', of: '00000000' } } }, en).wrong.join(), /English changed/);
+  const issue = (number, key, better, language = 'ja') => ({ number, body: `### Language\r\n\r\n${language}\r\n\r\n### Key\r\n\r\n${key}\r\n\r\n### Words now\r\n\r\nx\r\n\r\n### Better words\r\n\r\n${better}` });
+  const { odd, file: theirs } = fromIssues(old, en, [issue(9, 'a.c', 'さがす'), issue(4, 'a.c', '検'), issue(5, 'a.b', 'x', 'it'), issue(6, '_No response_', 'x'), { number: 7, body: null }]);
+  assert.deepEqual([odd, Object.keys(theirs.texts), theirs.texts['a.c'].text, theirs.texts['a.c'].issue], [[6], ['a.c'], 'さがす', 9]);
+  assert.equal(fillIn(old, theirs, en, true).language.texts['a.c'].text, 'さがす');
   assert.notEqual(fingerprint({ text: 'Up', note: 'your turn' }), fingerprint({ text: 'Up' }));
 }
 
@@ -187,6 +191,8 @@ box.innerHTML = \`<p data-i18n="a.g" data-n="\${k}"></p><b>\${x} apples</b>\`; c
   assert.equal(t('only'), 'Only <b> English', 'not translated yet');
   assert.equal(t('off', { x: 1 }), 'Fine 1', 'a broken translation is shown in English');
   assert.equal(t('brand', { x: 1 }), 'OpenSing sings', 'OpenSing keeps its name');
+  assert.deepEqual(['Ecco Al (2)', ' 3 di\n canzoni ', '1 canzone', 'Ann', 'Italia'].map((x) => whose(x)?.key), ['hi', 'n', 'n', undefined, 'list.italy'], 'whose words these are');
+  assert.deepEqual(whose('Ecco Al'), { language: 'it', key: 'hi', english: "It's {name}", now: 'Ecco {name}' }, 'without the name in them');
   assert.equal(languages.it.name, 'Italiano');
   assert.equal(t('nothing'), 'nothing');
   assert.equal(await speak(['en-XA']), 'en-XA');
@@ -205,6 +211,19 @@ box.innerHTML = \`<p data-i18n="a.g" data-n="\${k}"></p><b>\${x} apples</b>\`; c
   files.languages = undefined;
   assert.equal(await speak(['it']), 'en', 'without the list of languages, English');
   assert.equal(t('hi', { name: 'Al' }), "It's Al");
+  // Every sentence of our own packs is found by its words: itself, or another that says the same.
+  const real = JSON.parse(readFileSync(new URL('../public/i18n/en.json', import.meta.url), 'utf8'));
+  for (const name of ['italian', 'japanese']) {
+    const { language } = JSON.parse(readFileSync(new URL(`../addons/language-${name}/addon.json`, import.meta.url), 'utf8'));
+    const texts = Object.fromEntries(Object.entries(language.texts).map(([k, w]) => [k, w.text]));
+    globalThis.fetch = async (url) => Response.json(/en\.json/.test(url) ? real : /languages\/./.test(url) ? texts : { [language.code]: { name: language.name, stamp: 1 } });
+    const own = await import(`../public/i18n.js?${name}`);
+    assert.equal(await own.speak([language.code]), language.code);
+    const found = Object.values(texts).filter((w) => /\p{L}/u.test(w.replace(/\{.*\}/s, '')) && !/plural|select/.test(w)).map((w) => [w, own.whose(w.replaceAll("''", "'"))?.now]);
+    assert.deepEqual(found.filter(([, now]) => !now), [], 'found by its words');
+    const others = found.filter(([w, now]) => now !== w);
+    assert.ok(others.length < 12, `another sentence with the same words: ${others.join(' | ')}`);
+  }
   console.warn = warn;
 }
 

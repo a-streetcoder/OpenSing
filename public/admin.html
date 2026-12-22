@@ -691,7 +691,7 @@
   <div class="card">
     <h2 id="languageTitle" data-i18n="set.language"></h2>
     <select id="language" class="dropdown" aria-labelledby="languageTitle"></select>
-    <p class="note" id="languageAuto" hidden><span data-i18n="language.auto"></span> <a href="https://github.com/a-streetcoder/OpenSing/blob/main/docs/translating.md#helping" target="_blank" rel="noopener" data-i18n="language.help"></a></p>
+    <p class="note" id="languageAuto" hidden><span data-i18n="language.auto"></span> <a href="https://github.com/a-streetcoder/OpenSing/blob/main/docs/translating.md#helping" target="_blank" rel="noopener" data-i18n="language.help"></a> <button type="button" class="link" id="suggestFix" data-i18n="language.fix"></button></p>
     <p class="note" data-i18n="set.language.what"></p>
   </div>
 
@@ -845,6 +845,7 @@ import { listName, $, el, button, connect, status, mins, hostLink, unlock, songL
 import { addonPages } from '/frames.js';
 import { renderSVG } from '/uqr.js';
 import { soundPlayer } from '/player.js';
+import { suggestFixes } from '/suggest.js';
 import { appWords, builtIn, ENGLISH, hostSpeaks, original, said, speak, suits, t } from '/i18n.js';
 
 const { key, joinAt, fresh } = hostLink();
@@ -1875,6 +1876,7 @@ function showLanguage() {
   $('language').value = chosen;
   $('languageAuto').hidden = !packs[document.documentElement.lang]?.beta;
 }
+$('suggestFix').onclick = suggestFixes;
 $('language').onchange = () => send({ type: 'set', language: $('language').value });
 function showSettings() {
   showLanguage();

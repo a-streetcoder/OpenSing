@@ -944,5 +944,12 @@
   "market.tremolo": {"text": "A voice effect: the voice wobbles in loudness. It adds a slider to every microphone, a preset, and a setting for how fast.", "note": "What the add-on Tremolo does. Its own names in quotes or with capitals stay as they are."},
   "language.beta": {"text": "{name} (Beta)", "note": "In a menu of languages: one that no native speaker has checked yet. name: the language."},
   "language.auto": {"text": "This translation was made automatically, so some words may be off.", "note": "Under the menu, when this language hasn’t been checked by a native speaker."},
-  "language.help": {"text": "Help make it better", "note": "A link after the sentence before: to a page that says how."}
+  "language.help": {"text": "Help make it better", "note": "A link after the sentence before: to a page that says how."},
+  "language.fix": {"text": "Suggest a fix", "note": "A button: for words that sound wrong in this language."},
+  "language.fix.how": {"text": "Go to the words that sound wrong, press Pick, then tap them.", "note": "Pick: the button beside it."},
+  "language.fix.pick": {"text": "Pick", "note": "A button: then the reader taps the words that sound wrong. One word."},
+  "language.fix.tap": {"text": "Now tap the words.", "note": "After Pick."},
+  "language.fix.none": {"text": "Those aren’t OpenSing’s own words. Press Pick to try others.", "note": "When a name or a song was tapped."},
+  "language.fix.sent": {"text": "GitHub opens in another tab: write the better words there.", "note": "GitHub: the website where OpenSing is made."},
+  "language.fix.done": {"text": "Done", "note": "A button: closes the line."}
 }
