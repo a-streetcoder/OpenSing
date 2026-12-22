@@ -105,7 +105,7 @@
   #queue button:active { translate: none; background: #000; color: #fff; }
   #queue :focus-visible { outline-color: #000; }
 
-  nav { position: fixed; inset: auto 0 0; z-index: 2; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; background: #0d1714; border-top: 3px solid #000; }
+  nav { position: fixed; inset: auto 0 0; z-index: 2; display: flex; background: #0d1714; border-top: 3px solid #000; }
   /* More: what the host's add-ons give guests to do, drawn here in OpenSing's own look. */
   #viewMore { display: grid; gap: 32px; }
   #viewMore[hidden] { display: none; }
@@ -116,7 +116,7 @@
   .addonPage iframe { display: block; width: 100%; border: 1px solid #ffffff33; border-radius: 4px; background: #0d1714; color-scheme: dark; }
   #viewMore label { display: grid; gap: 6px; font-weight: 600; }
   #viewMore .said { min-height: 1.4em; font-weight: 600; }
-  nav button { min-width: 0; max-height: calc(var(--nav) + env(safe-area-inset-bottom)); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-height: var(--nav); padding-bottom: calc(8px + env(safe-area-inset-bottom)); background: transparent; color: var(--pale); border: 0; box-shadow: none; padding-inline: 4px; font-size: min(1.1rem, 4.4vw); }
+  nav button { flex: 1 1 auto; min-width: 22%; max-height: calc(var(--nav) + env(safe-area-inset-bottom)); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-height: var(--nav); padding-bottom: calc(8px + env(safe-area-inset-bottom)); background: transparent; color: var(--pale); border: 0; box-shadow: none; padding-inline: 4px; font-size: min(1.1rem, 4.4vw); }
   nav button:active:not(:disabled) { translate: none; box-shadow: none; }
   nav button[aria-pressed="true"] { background: var(--gel); color: #000; }
   nav :focus-visible { outline-offset: -6px; }

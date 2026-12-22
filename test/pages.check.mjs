@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict';
 import { spawn, execFileSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { readFileSync, writeFileSync, rmSync, cpSync, mkdirSync } from 'node:fs';
+import { readFileSync, readdirSync, writeFileSync, rmSync, cpSync, mkdirSync } from 'node:fs';
 import { createServer } from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -1904,6 +1904,44 @@ try {
   swiss.send(JSON.stringify({ type: 'language', code: 'en-x-banana', name: 'Test', texts: { 'guest.songs.found': 'FOUND', 'guest.folder': 'FOLDER' } }));
   await phone.until(`document.documentElement.lang === 'en-x-banana' && document.getElementById('songsTitle').textContent === 'FOUND' && document.getElementById('folderTitle').textContent === 'FOLDER'`).catch(async (e) => { throw new Error(`${e.message}: ${await phone.js(`JSON.stringify([document.documentElement.lang, localStorage.language, document.getElementById('songsTitle').textContent, document.getElementById('folderTitle').textContent, document.getElementById('q').value])`)} ${await (await fetch(`${BASE}/api/languages`)).text()}`); });
   assert.equal(await phone.js(`document.getElementById('q').value`), 'zzzz');
+  // Every pack of ours on the phone, admin and the TV: each shows it, and nothing is cut off or too wide.
+  {
+    const boss = new WebSocket(`${BASE.replace('http', 'ws')}/api/party`);
+    await new Promise((r) => { boss.onopen = r; });
+    boss.send(JSON.stringify({ type: 'hello', role: 'admin', key: KEY }));
+    const big = await page(`${BASE}/tv#key=${KEY}&join=127.0.0.1:8798`, 1920, 1080);
+    await phone.js(`(() => { const q = document.getElementById('q'); q.value = ''; q.dispatchEvent(new Event('input')); })()`);
+    await phone.cdp('Emulation.setDeviceMetricsOverride', { width: 360, height: 740, deviceScaleFactor: 1, mobile: true });
+    const tight = [], seen = (p) => p.js(`[...document.querySelectorAll('button, label, h2, .dropdown')].filter((b) => b.checkVisibility() && b.textContent.trim() && !b.closest('#controlsMenu') && (b.scrollWidth > b.clientWidth + 1 || b.closest('nav') && b.scrollWidth > b.clientWidth)).map((b) => b.textContent.trim().slice(0, 40))`);
+    for (const folder of readdirSync(new URL('../addons/', import.meta.url)).filter((n) => n.startsWith('language-'))) {
+      const { language: l } = JSON.parse(readFileSync(new URL(`../addons/${folder}/addon.json`, import.meta.url), 'utf8'));
+      const words = Object.fromEntries(Object.entries(l.texts).map(([k, w]) => [k, w.text]));
+      swiss.send(JSON.stringify({ type: 'language', code: l.code, name: l.name, beta: true, texts: words }));
+      boss.send(JSON.stringify({ type: 'set', language: l.code }));
+      await phone.until(`[...document.getElementById('language').options].some((o) => o.value === '${l.code}')`);
+      await phone.js(`(() => { const s = document.getElementById('language'); s.value = '${l.code}'; s.dispatchEvent(new Event('change')); })()`);
+      for (const p of [phone, admin, big]) await p.until(`document.documentElement.lang === '${l.code}'`);
+      await phone.until(`document.getElementById('songsTitle').textContent === ${JSON.stringify(words['guest.songs.ready'])}`);
+      for (const id of ['tabAdd', 'tabQueue', 'tabMore']) {
+        await phone.js(`document.getElementById('${id}')?.click()`);
+        await phone.js(`document.getElementById('tabQueue').textContent = document.getElementById('tabQueue').textContent.replace(/\\d+/, '12')`);
+      const cut = await seen(phone);
+        if (await phone.overflow() > 0 || cut.length) tight.push(`${l.code} ${id}: ${cut}`);
+        if (id !== 'tabMore') await phone.shot(`pack-${l.code}-${id}`);
+      }
+      for (const id of ['tab-live', 'tab-songs', 'tab-voice', 'tab-addons']) {
+        await admin.js(`document.getElementById('${id}')?.click()`);
+        const cut = await seen(admin);
+        if (await admin.overflow() > 0 || cut.length) tight.push(`${l.code} admin ${id}: ${cut}`);
+      }
+      await admin.js(`document.getElementById('tab-live')?.click()`);
+      await admin.shot(`pack-${l.code}-admin`);
+      if (await big.overflow() > 0) tight.push(`${l.code}: the TV is too wide`);
+      await big.shot(`pack-${l.code}-tv`);
+    }
+    assert.deepEqual(tight, []);
+    boss.close();
+  }
   swiss.close();
   assert.deepEqual(problems, []);
   console.log('All page checks passed');

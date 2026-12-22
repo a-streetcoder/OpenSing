@@ -327,10 +327,11 @@
     [role=tablist] { flex: 1 1 100%; }
     .tabsbar .acts { flex: 1 1 100%; padding: 8px 14px; }
     .tabsbar .acts button { flex: 1 1 auto; }
-    [role=tab] { flex: 1 1 0; min-width: 0; padding: 8px 6px; gap: 6px; font-size: 1rem; justify-content: center; border-left: 0 !important; } /* four tabs across a phone */
+    .tabsbar [role=tab] { flex: 1 1 auto; min-width: min-content; white-space: normal; line-height: 1.15; padding: 8px 4px; gap: 5px; font-size: min(1rem, 3.8vw); justify-content: center; border-left: 0 !important; } /* four tabs across a phone */
     [role=tab]:last-child { border-right: 0; }
     .play { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
     #play { grid-column: 1 / -1; }
+    .play button:not(#play) { white-space: normal; line-height: 1.15; padding-inline: 10px; }
     .tools { grid-template-columns: minmax(0, 1fr); }
     .mixrow { grid-template-columns: minmax(0, 1fr); }
     header .lights { margin-left: 0; }

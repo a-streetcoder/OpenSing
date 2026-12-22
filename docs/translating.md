@@ -1,8 +1,8 @@
 # Translating OpenSing
 
 Every sentence of OpenSing is in `public/i18n/en.json`, once. Every other language is a
-[language pack](addons.md#a-language), an add-on with no code: Italian and Japanese are in `addons/language-italian` and
-`addons/language-japanese`.
+[language pack](addons.md#a-language), an add-on with no code, in a folder of `addons` such as
+`addons/language-italian`.
 
 ## Helping
 
