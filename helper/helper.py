@@ -795,7 +795,7 @@ class Helper:
                 # disconnect the helper on every reconnect.
                 async with websockets.connect(url, max_size=None) as ws:
                     await ws.send(json.dumps({"type": "hello", "role": "helper", "key": KEY, "busy": self.busy,
-                                              "gpu": GPU, "maker": make.MAKER, **await asyncio.to_thread(addons.hello_parts)}))
+                                              "gpu": GPU, "maker": make.MAKER, "language": os.environ.get("OPENSING_LANGUAGE", ""), **await asyncio.to_thread(addons.hello_parts)}))
                     self.ws = ws
                     wait = 1
                     await ws.send(json.dumps({"type": "looks", "looks": addons.worn()}))  # what the TV's looks are made of

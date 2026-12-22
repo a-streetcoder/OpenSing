@@ -11,6 +11,8 @@ The OpenSing installers bundle these programs, unchanged. Each keeps its own lic
 | FFmpeg 9.1, Mac (Martin Riedl's build) | GPL-3.0-or-later | https://ffmpeg.martin-riedl.de, https://git.martin-riedl.de/ffmpeg/build-script, https://ffmpeg.org/download.html |
 | Microsoft Visual C++ runtime (Windows) | Microsoft redistributable licence | https://learn.microsoft.com/cpp/windows/latest-supported-vc-redist |
 
+The pages use uqr (MIT, `public/uqr.js`) for the join code and intl-messageformat (BSD-3-Clause, with MIT parts, `public/intl-messageformat.js`) for their messages.
+
 FFmpeg is a separate program that OpenSing runs; it is not part of OpenSing's own code. Its full licence texts are at https://ffmpeg.org/legal.html. On request, we provide the exact FFmpeg source used for a release.
 
 On first start, OpenSing installs Python packages (PyTorch, audio-separator and others) from PyPI and downloads models from their authors' pages. Those keep their own licences. One of them, sounddevice (MIT), carries PortAudio (MIT) built with Steinberg's ASIO interface, which the voice mix uses to reach sound cards on Windows. ASIO is a trademark of Steinberg Media Technologies GmbH.

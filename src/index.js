@@ -44,8 +44,9 @@ const MAX_HISTORY = 50; // songs sung, skipped or removed, newest first
 const RANGES = { lead: [0, 100], lead1: [0, 100], lead2: [0, 100], bvox: [0, 100], volume: [0, 100], sync: [-500, 500], gap: [0, 600], screenDelay: [0, 3000] };
 // How songs are made (helper/make.py MODES, #94): the default for every new song. Fast for a new install.
 const MODES = ['standard', 'fast', 'ultra'];
+const isLanguage = (c) => typeof c === 'string' && /^[a-zA-Z0-9]{2,8}(-[a-zA-Z0-9]{1,8}){0,3}$/.test(c); // its code: it, zh-Hans, pt-BR
 const CHOICES = { requests: ['open', 'ask', 'closed'], auto: [true, false], hold: [true, false], out: ['computer', 'tv'], maker: ['computer'], banana: [true, false], mode: MODES };
-const DEFAULTS = { lead: 15, lead1: 15, lead2: 15, bvox: 100, volume: 100, sync: 0, gap: 60, screenDelay: 0, requests: 'open', auto: true, hold: false, out: 'computer', maker: 'computer', folder: '', banana: false, mode: 'fast' };
+const DEFAULTS = { lead: 15, lead1: 15, lead2: 15, bvox: 100, volume: 100, sync: 0, gap: 60, screenDelay: 0, requests: 'open', auto: true, hold: false, out: 'computer', maker: 'computer', folder: '', language: '', banana: false, mode: 'fast' };
 // OpenSing turns the host's own audio files into karaoke songs. Searching elsewhere (the banana) is a secret: hidden
 // everywhere until the host unlocks it in Settings, and only there if the helper has the add-on.
 const PHASES = ['locked', 'idle', 'loading', 'playing', 'paused', 'error'];
@@ -489,7 +490,8 @@ export class Party extends DurableObject {
         msg.news = Object.values(this.s.shown?.guests ?? {}); // a line from each add-on that has something to tell everyone
         msg.requestFields = (helper && this.who(this.helper()).machine?.request) || []; // more to fill in with a request
         msg.browse = this.browsable(); // the music folder and stores, whose songs can be looked through a page at a time
-      } else Object.assign(msg, { set, playing, take, resumePos: this.s.resumePos ?? 0, session: this.s.session, lookStamp: this.s.lookStamp ?? 0, join: this.s.join?.url ?? '', joinShown: this.s.join?.shown ?? '', tvBox: Object.values(this.s.shown?.tv ?? {}), music: this.s.music ?? null });
+      } else Object.assign(msg, { language: set.language || (this.machine ?? this.ctx.storage.kv.get('machine'))?.language || 'en', // the host's choice, or the computer's
+        set, playing, take, resumePos: this.s.resumePos ?? 0, session: this.s.session, lookStamp: this.s.lookStamp ?? 0, join: this.s.join?.url ?? '', joinShown: this.s.join?.shown ?? '', tvBox: Object.values(this.s.shown?.tv ?? {}), music: this.s.music ?? null });
       if (role === 'admin') {
         msg.pending = pending.map((q) => this.view(q));
         // Moves add-ons ask the host to accept, each on the song it would move.
@@ -673,7 +675,7 @@ export class Party extends DurableObject {
       // What the helper can make songs with: its graphics card. And what each of its
       // add-ons (helper/addons.py) says about itself and brings.
       if (Number.isInteger(m.maker) && m.maker !== this.s.maker) { this.s.maker = m.maker; this.ctx.storage.kv.put('state', this.s); } // kept, so it is known while the helper is off
-      this.machine = { gpu: clean(m.gpu, 80), search: clean(m.search, 40), stores: m.stores === true, addons: addons(m.addons),
+      this.machine = { gpu: clean(m.gpu, 80), language: isLanguage(m.language) ? m.language : '', search: clean(m.search, 40), stores: m.stores === true, addons: addons(m.addons),
         // Stores that can be browsed a page at a time, in Add song with nothing typed.
         browse: (Array.isArray(m.browse) ? m.browse : []).slice(0, 10).filter((b) => /^[a-z0-9][a-z0-9-]{0,39}$/.test(b?.id)).map((b) => ({ id: b.id, title: clean(b.title, 60) || b.id })),
         guest: guestCards(m.guest),
@@ -1490,6 +1492,7 @@ export class Party extends DurableObject {
       for (const [k, [low, high]] of Object.entries(RANGES)) {
         if (Number.isFinite(m[k])) s.set[k] = Math.max(low, Math.min(high, Math.round(m[k])));
       }
+      if (m.language === '' || isLanguage(m.language)) s.set.language = m.language; // '': the computer's
       for (const [k, allowed] of Object.entries(CHOICES)) if (allowed.includes(m[k])) s.set[k] = m[k];
       // Songs can also be made wherever an add-on of the helper's makes them.
       if (this.helper() && this.who(this.helper()).machine?.makers?.some((x) => x.id === m.maker && x.ready)) s.set.maker = m.maker;

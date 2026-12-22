@@ -1157,6 +1157,9 @@ try {
   for (const p of [tv, phone, admin]) await p.until(`!document.querySelector('#pages iframe, #hostPages iframe')`);
   site.close();
 
+  // The words of the pages: the files and the message library load, within the page's own rules.
+  assert.equal(await phone.js(`import('/i18n.js').then(({ speak }) => speak(['en-GB']))`), 'en');
+
   // A page that never comes is asked for again, with nothing else happening at the party.
   await phone.js(`(async () => { const { addonPages } = await import('/frames.js'); const was = window.setInterval; window.setInterval = (f, ms) => was(f, ms / 20); window.tries = 0;
     const box = document.createElement('div'); document.body.append(box); const p = addonPages({ box, where: 'host', send: () => {} });
