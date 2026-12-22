@@ -1694,6 +1694,8 @@ try {
     // Suggest a fix: a tap on Join picks its words, and doesn't join.
     await abroad.js(`window.open = (url) => { window.opened = url; }; 1`);
     await abroad.click(`document.getElementById('suggestFix')`);
+    await abroad.shot(`${pack}-suggest`);
+    assert.ok(await abroad.js(`(() => { const [a, b] = [...document.querySelectorAll('#suggesting button')].map((x) => x.getBoundingClientRect().top); return Math.abs(a - b) < 2; })()`), 'its buttons side by side');
     await abroad.click(`document.querySelector('#suggesting .primary')`);
     await abroad.js(`document.getElementById('name').value = 'Gina'; document.getElementById('code').value = 'WRONG1'; 1`); // it would be sent
     await abroad.click(`document.getElementById('joinGo')`);
@@ -1708,7 +1710,6 @@ try {
     await abroad.js(`document.getElementById('name').value = document.getElementById('code').value = ''; 1`);
     assert.ok(await abroad.js(`!document.getElementById('join').hidden && !document.documentElement.classList.contains('picking')`));
     if (await abroad.overflow()) amiss.push(`${pack}: Suggest a fix is too wide`);
-    await abroad.shot(`${pack}-suggest`);
     await abroad.click(`document.querySelector('#suggesting button:last-child')`);
     assert.ok(await abroad.js(`!document.getElementById('suggesting').matches(':popover-open')`));
     // A wrong code: the reason is above Join, not over it, and in sight on a short phone.

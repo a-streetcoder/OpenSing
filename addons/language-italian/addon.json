@@ -961,7 +961,7 @@
       "language.fix.how": {"text": "Vai alle parole che suonano male, premi Scegli e poi toccale.", "of": "0d44a45d", "by": "ai"},
       "language.fix.pick": {"text": "Scegli", "of": "df9b44dd", "by": "ai"},
       "language.fix.none": {"text": "Quelle non sono parole di OpenSing. Premi Scegli per provarne altre.", "of": "53e012ed", "by": "ai"},
-      "language.fix.sent": {"text": "GitHub si apre in un’altra scheda: scrivi lì le parole migliori.", "of": "b903eead", "by": "ai"},
+      "language.fix.sent": {"text": "GitHub si apre in un’altra scheda: lì puoi scrivere come diresti tu.", "of": "b903eead", "by": "ai"},
       "language.fix.done": {"text": "Fine", "of": "dec214ee", "by": "ai"}
     }
   }
