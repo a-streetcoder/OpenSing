@@ -2,7 +2,7 @@
   "name": "banana-language",
   "title": "Banana language",
   "description": "The guests' phones in banana-speak. Guests choose it where they enter their name. No code, only words: copy it to add a language of your own.",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "category": "languages",
   "api": 1,
   "opensing": "0.2.8",
@@ -83,7 +83,20 @@
       "job.ready": {"text": "Ripe", "of": "11853674", "by": "person"},
       "job.failed": {"text": "This banana went bad", "of": "dab16ba5", "by": "person"},
       "job.working": {"text": "Ripening", "of": "81ca36b6", "by": "person"},
-      "job.waiting": {"text": "Still green", "of": "7720ea25", "by": "person"}
+      "job.waiting": {"text": "Still green", "of": "7720ea25", "by": "person"},
+      "tv.together": {"text": "Both monkeys", "of": "df60bf39", "by": "person"},
+      "tv.join": {"text": "Join the bunch", "of": "6dfc12a6", "by": "person"},
+      "tv.paused": {"text": "Banana break", "of": "a6b3952f", "by": "person"},
+      "tv.singIn": {"text": "Peel in {n}", "of": "00e7e32e", "by": "person"},
+      "tv.upNext": {"text": "Next banana", "of": "82feb331", "by": "person"},
+      "tv.making": {"text": "Growing {name}’s banana", "of": "1a2798eb", "by": "person"},
+      "tv.makingNext": {"text": "Growing the next banana", "of": "a8482730", "by": "person"},
+      "tv.whoFirst": {"text": "Who’s the first monkey?", "of": "c4302f08", "by": "person"},
+      "tv.scan": {"text": "Scan the code to pick a banana", "of": "58289946", "by": "person"},
+      "tv.soon": {"text": "Bananas soon", "of": "6ebc666f", "by": "person"},
+      "tv.warmUp": {"text": "Start peeling", "of": "dd9cc470", "by": "person"},
+      "tv.startsIn": {"text": "Ripe in {time}", "of": "933b91cf", "by": "person"},
+      "tv.noLyrics": {"text": "No words in this banana", "of": "ef100666", "by": "person"}
     }
   }
 }

@@ -1,8 +1,8 @@
 # Translating OpenSing
 
 Every word of the pages is in `public/i18n/en.json`, once. Every other language is a
-[language pack](addons.md#a-language), an add-on with no code. The pages ask for a text by its key. This is being built (0.2.8): the guests' page is
-done, the TV and admin still have their text in them. Italian and Japanese are translated by an AI and wait for a
+[language pack](addons.md#a-language), an add-on with no code. The pages ask for a text by its key. This is being built (0.2.8): the guests' page,
+the TV and the casting page are done, admin still has its text in it. Italian and Japanese are translated by an AI and wait for a
 person's check (`addons/language-italian`, `addons/language-japanese`).
 
 ## The files
@@ -34,14 +34,14 @@ A pack changes sentences and nothing else: OpenSing's name, logo, colours and la
 
 ## Who sees which language
 
-A guest's phone uses its own language if the host has its pack, or the one chosen where they enter their name. The TV and admin are
-still in English. They will use the host's choice, or else the language of the computer OpenSing runs on.
+A guest's phone uses its own language if the host has its pack, or the one chosen where they enter their name. The TV uses
+the host's choice, or else the language of the computer OpenSing runs on. Admin is still in English, and will do the same.
 
 ## In a page
 
 ```js
 import { speak, t } from '/i18n.js';
-await speak(navigator.languages);                    // or [state.language] on the TV and in admin
+await speak(navigator.languages);                    // a page in the host's language: hostSpeaks(redraw), called with each state
 box.textContent = t('guest.queue.count', { n: 3 });
 ```
 

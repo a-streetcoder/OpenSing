@@ -230,7 +230,7 @@ export function connect(hello, onMessage, onLink) {
       return true;
     },
     reconnect,
-    again() { if (state) onMessage(JSON.parse(state, (_, v) => said(v))); }, // the last state once more: the page's language changed
+    again(take = onMessage) { if (state) take(JSON.parse(state, (_, v) => said(v))); }, // the last state once more: the page's language changed
     close() {
       end();
       ws.close();

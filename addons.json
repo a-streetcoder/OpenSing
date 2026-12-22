@@ -102,13 +102,13 @@
       "name": "banana-language",
       "title": "Banana language",
       "description": "The guests' phones in banana-speak. Guests choose it where they enter their name. No code, only words: copy it to add a language of your own.",
-      "version": "1.1.0",
+      "version": "1.2.0",
       "category": "languages",
       "pack": true,
       "language": "en-x-banana",
       "path": "addons/banana-language",
       "files": {
-        "addon.json": "c3e8f6b4e3c7f6798c3b6b9d2846ced70db5b026943e8bfaabefceb2c7f4beb3"
+        "addon.json": "9f69d230748391b10f1e022776f72a245ec55aa4178ce0064c08649414f9ca13"
       }
     },
     {
@@ -357,27 +357,27 @@
     {
       "name": "language-italian",
       "title": "Italiano",
-      "description": "Italian for the guests' phones. Translated by an AI, not yet checked by a person.",
-      "version": "1.0.0",
+      "description": "Italian for the TV and the guests' phones. Translated by an AI, not yet checked by a person.",
+      "version": "1.1.0",
       "category": "languages",
       "pack": true,
       "language": "it",
       "path": "addons/language-italian",
       "files": {
-        "addon.json": "bc23ff4efb33107ec33ff13069e5850993ca2d5a8e0104079aa9b06342c7fb07"
+        "addon.json": "302d29088acd4e7201baa5d24dce9578b7670bfb260e3d3eddc9cc392d24226d"
       }
     },
     {
       "name": "language-japanese",
       "title": "日本語 (Japanese)",
-      "description": "Japanese for the guests' phones. Translated by an AI, not yet checked by a native speaker.",
-      "version": "1.0.0",
+      "description": "Japanese for the TV and the guests' phones. Translated by an AI, not yet checked by a native speaker.",
+      "version": "1.1.0",
       "category": "languages",
       "pack": true,
       "language": "ja",
       "path": "addons/language-japanese",
       "files": {
-        "addon.json": "2ae05e1dec9e8fae74c26b82a4ca539f2cf9af3be1ee28e676c8d3aaff03227a"
+        "addon.json": "7b242d817ec7593b1b658cc07af12c54e47ab1fce9bfa1365f53583172baeb60"
       }
     },
     {

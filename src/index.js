@@ -505,6 +505,7 @@ export class Party extends DurableObject {
       if (role === 'screen') msg.player = this.player();
       // Add-ons' own pages, as this helper said them. While none has, there is no list: pages already open stay, so a
       // game outlives the helper starting again, but none is opened that may be switched off by now.
+      msg.languages = this.languages(); // so a page changes when the host adds or removes one
       if (this.pagesOn()) msg.pages = this.s.pages.filter((p) => this.sees(role, p.where));
       if (role === 'guest') {
         msg.pending = pending.filter((q) => belongs(q, gid)).map((q) => this.view(q, gid));
@@ -516,7 +517,6 @@ export class Party extends DurableObject {
         msg.songButtons = ((helper && this.who(this.helper()).machine?.songButtons) || []).filter((b) => b.guests); // and on each saved song, where the add-on lets guests
         msg.news = Object.values(this.s.shown?.guests ?? {}); // a line from each add-on that has something to tell everyone
         msg.requestFields = (helper && this.who(this.helper()).machine?.request) || []; // more to fill in with a request
-        msg.languages = this.languages(); // so a phone changes when the host adds or removes one
         msg.browse = this.browsable(); // the music folder and stores, whose songs can be looked through a page at a time
       } else Object.assign(msg, { language: set.language || (this.machine ?? this.ctx.storage.kv.get('machine'))?.language || 'en', // the host's choice, or the computer's
         set, playing, take, resumePos: this.s.resumePos ?? 0, session: this.s.session, lookStamp: this.s.lookStamp ?? 0, join: this.s.join?.url ?? '', joinShown: this.s.join?.shown ?? '', tvBox: Object.values(this.s.shown?.tv ?? {}), music: this.s.music ?? null });
