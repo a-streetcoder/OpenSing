@@ -179,6 +179,9 @@ try {
   await cast.until(`document.getElementById('go').hidden && document.getElementById('status').textContent.startsWith('The TV is showing')`);
   tvCast.close();
   await cast.until(`!document.getElementById('go').hidden && document.getElementById('status').textContent.startsWith('The cast stopped')`);
+  // Closing Chrome's list without choosing a TV isn't a problem to report.
+  await cast.js(`PresentationRequest.prototype.start = async () => { throw new DOMException('Dialog closed.', 'NotAllowedError'); }; document.getElementById('go').click()`);
+  await cast.until(`/^(Looking for TVs|A TV is ready|Choose Cast)/.test(document.getElementById('status').textContent)`);
   await cast.cdp('Page.close');
   await admin.until(`document.querySelectorAll('#songs li').length === 5`);
   assert.equal(await admin.js('location.hash'), '', 'the key leaves the address');

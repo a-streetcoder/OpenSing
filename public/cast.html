@@ -88,7 +88,7 @@ if (!('PresentationRequest' in window)) {
       now('cast.showing');
       $('go').hidden = true;
     } catch (e) {
-      if (e.name === 'AbortError') { if (!live) rest(); return; } // no TV was chosen
+      if (['AbortError', 'NotAllowedError'].includes(e.name)) { if (!live) rest(); return; } // no TV was chosen: Chrome says NotAllowedError
       shown = null;
       // A TV that's off or asleep often takes too long to wake for the first cast. The second one works.
       if (/launch session/i.test(e.message)) return now('cast.asleep');
