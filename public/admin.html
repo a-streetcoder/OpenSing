@@ -1977,7 +1977,7 @@ function showAddons() {
         .then((ok) => { if (ok) forgetDrafts(a.name); });
     });
     const says = a.off ? 'Switched off.' : !state.machine ? (helperOff() ? 'The helper is off, so this can’t be checked.' : 'The helper is starting…') : !l ? 'It starts the next time the helper does.'
-      : l.error ? `It didn’t start: ${l.error}` : status.text ?? '';
+      : l.error ? `It didn’t start: ${l.error}` : l.refused || (status.text ?? '');
     const update = markets.find((m) => m.source === a.source)?.addons.find((x) => x.name === a.name && x.version && x.version !== a.version);
     const on = part('input', { type: 'checkbox', className: 'switch', checked: !a.off });
     on.setAttribute('aria-label', a.title); // the checkbox itself says on or off (#208)
@@ -2010,7 +2010,7 @@ function showAddons() {
     // One row, closed until it's clicked: its name and how it is. Open, its own settings and the ways to manage it.
     const row = rows[a.name] = part('details', { className: 'addon', open: open.has(a.name) },
       part('summary', {}, a.title, part('small', { textContent: [a.version, markets.find((m) => m.source === a.source)?.name].filter(Boolean).join(', from ') }), part('span', { className: 'says', textContent: says }), ...(fresh ? [fresh] : [])),
-      part('p', { className: 'note', textContent: l?.note || a.description }), ...(steps ? [steps] : []),
+      part('p', { className: 'note', textContent: l?.note || a.description }), ...(a.uses ? [part('p', { className: 'note', textContent: a.uses })] : []), ...(steps ? [steps] : []),
       ...(l?.adds?.length ? [part('p', { className: 'note', textContent: `It adds: ${l.adds.join(', ')}.` })] : []), part('p', { textContent: says }),
       ...(state.cardWords?.[a.name] && !a.off ? [part('p', { textContent: state.cardWords[a.name] })] : []), // what it is doing now, in its own words
       // Its look for the TV: on, taken off by the TV (and why), or waiting behind another add-on's.
@@ -2035,7 +2035,8 @@ function showAddons() {
     const offer = (x) => {
       const get = part('button', { type: 'button', className: 'primary', textContent: 'Add' });
       get.onclick = () => appTask('addonsNote', [get], 'Adding it. This can take a minute…', () => window.opensing.addons.install(m.source, x.name)).finally(loadAddons);
-      return part('div', { className: 'offer' }, part('span', {}, part('strong', { textContent: x.title }), part('small', { textContent: ` ${x.version}` }), part('br'), part('span', { className: 'note', textContent: x.description })), get);
+      return part('div', { className: 'offer' }, part('span', {}, part('strong', { textContent: x.title }), part('small', { textContent: ` ${x.version}` }), part('br'), part('span', { className: 'note', textContent: x.description }),
+        ...(x.uses ? [part('br'), part('span', { className: 'note', textContent: x.uses })] : [])), get);
     };
     // What else it offers: a section for each category (the app makes an unknown one "other") that opens and closes,
     // Examples closed to start, and as the host left it when the list is drawn again.

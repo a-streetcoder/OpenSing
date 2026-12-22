@@ -180,8 +180,8 @@ class Secrets:
             Secrets.trying.write_text(json.dumps(kept), encoding="utf-8")
         return kept.get(self.service, {})
 
-    def __init__(self, name):
-        self.service = f"OpenSing add-on: {name}"
+    def __init__(self, addon):
+        self.addon, self.service = addon, f"OpenSing add-on: {addon.name}"
 
     @staticmethod
     def refusals(add=None, drop=None):
@@ -271,9 +271,11 @@ class Addon:
         self.built = built
         self._log, self._took = kept.setdefault(self.name, (deque(maxlen=20), {})) if built else (None, None)
         self.title, self.version = str(about.get("title") or self.name)[:60], str(about.get("version") or "")[:20]
-        self.settings, self.secrets = Settings(self.name), Secrets(self.name)
+        self.settings, self.secrets = Settings(self.name), Secrets(self)
         self.server, self.auth = where
         self.error = ""
+        self.permissions = permissions(about)  # what it says it needs, or None: it doesn't say, so it has everything
+        self.refused, self._refusals = "", set()  # what it was last refused for not saying so, for its card; and all of it
         self.closed = False  # True once this add-on has been loaded again: a thread it started should then stop
         self._ready, self._waiting = False, []  # told "ready" yet (False, "sending", True), and events kept until then
         self._source, self._store, self._handlers, self._card = None, None, {}, None
@@ -908,6 +910,64 @@ class Addon:
         return timed
 
 
+# "permissions" in addon.json (#166): each one's words, for the host, and the calls that need it. The app has the same
+# words (app/addons.mjs). "keychain" is opensing.secrets, "songs" also opensing.server and opensing.auth, and
+# "internet" is held to by the add-on's own program (supervisor.py, no_internet).
+PERMISSIONS = {
+    "internet": ("the internet", ()),
+    "songs": ("your saved songs", ("songs", "update_song", "keep", "remove", "lists", "set_lists")),
+    "party": ("the party's controls", ("move_queue", "swap_queue", "request_gate", "join_address")),
+    "microphones": ("the microphones", ("effect", "mix_effect", "listener", "output", "driver")),
+    "keychain": ("its own passwords in the keychain", ()),
+}
+
+
+def permissions(about):
+    """The permissions an addon.json lists, or None when it has no such field (made before 0.2.8: it has everything)."""
+    if about.get("pack") is True or "permissions" not in about:
+        return None
+    return about["permissions"] if isinstance(about["permissions"], list) else []
+
+
+def bad_permissions(about):
+    """What's wrong with an addon.json's "permissions", or ""."""
+    if about.get("pack") is True or "permissions" not in about:
+        return ""
+    asked = about["permissions"]
+    if not isinstance(asked, list) or not all(isinstance(p, str) for p in asked):
+        return 'Its "permissions" must be a list, such as ["internet"].'
+    unknown = [p for p in asked if p not in PERMISSIONS]
+    return f'It asks for "{unknown[0][:30]}", which this OpenSing doesn\'t know.' if unknown else ""
+
+
+def allow(addon, permission):
+    """Raises a Problem when an add-on uses what its addon.json doesn't list, and keeps it for its card."""
+    if addon.permissions is None or permission in addon.permissions:
+        return
+    said = (f"It tried to use {PERMISSIONS[permission][0]} without saying it needs to, so OpenSing refused. "
+            f'Its maker can add "{permission}" to "permissions" in addon.json.')
+    addon.refused = said
+    if permission not in addon._refusals:  # once for each: refresh() has OpenSing's helper connect again
+        addon._refusals.add(permission)
+        logging.warning("%s: %s", addon.title, said)
+        addon.refresh()  # its card says so now
+    raise Problem(said)
+
+
+def _needs(permission, function, owner=lambda self: self):
+    @functools.wraps(function)
+    def held(self, *args, **kwargs):
+        allow(owner(self), permission)
+        return function(self, *args, **kwargs)
+    return held
+
+
+for _permission, (_, _calls) in PERMISSIONS.items():  # here, not in supervisor.py: the voice mix loads add-ons itself
+    for _call in _calls:
+        setattr(Addon, _call, _needs(_permission, getattr(Addon, _call)))
+for _call in ("get", "set", "delete"):
+    setattr(Secrets, _call, _needs("keychain", getattr(Secrets, _call), lambda self: self.addon))
+
 # What an add-on's own program may call on its opensing object (supervisor.py): Addon's public methods.
 __import__("supervisor").Problem = Problem
 __import__("supervisor").METHODS.update(n for n, v in vars(Addon).items() if not n.startswith("_") and callable(v) and n != "Problem")
@@ -940,6 +1000,8 @@ def load_folder(folder, off=(), only=None):
     try:
         if needs_newer(about):
             raise Problem(needs_newer(about))
+        if bad_permissions(about):
+            raise Problem(bad_permissions(about))
         if about.get("api") != API:
             raise Problem(f"It was made for another version of OpenSing (add-on API {about.get('api')}, this is {API})")
         if about.get("pack") is True:
@@ -1751,6 +1813,8 @@ def report():
     each = 12_000 // max(1, sum(a.built for a in loaded.values()))
     for name, a in loaded.items():
         says = {"title": a.title, "version": a.version, "error": a.error, "adds": adds(a), "look": bool(a._looks or a._styles)}
+        if a.refused and a.refused != a.error:
+            says["refused"] = a.refused
         if a._card:
             c = a._card
             says["note"] = c["note"][:1000]
@@ -2662,10 +2726,11 @@ def check():
                                                                        delete_password=remove,
                                                                        errors=types.SimpleNamespace(KeyringLocked=Locked, PasswordDeleteError=DeleteError)), None
         os.environ["OPENSING_SESSION"] = "one"
+        listed, hello.permissions = hello.permissions, ["keychain"]  # hello itself lists none
         try:
             answers.append(Locked("Can't get password from keychain: (-128, 'Keychain Access Denied')"))
             assert [hello.secrets.get("token") for _ in range(3)] == ["", "", ""] and asked == ["token.0"], asked
-            assert Secrets("hello").get("token") == "" and asked == ["token.0"], "another process of the session doesn't ask either"
+            assert Secrets(hello).get("token") == "" and asked == ["token.0"], "another process of the session doesn't ask either"
             os.environ["OPENSING_SESSION"] = "two"
             assert hello.secrets.get("token") == "" and asked == ["token.0"] * 2, "OpenSing started again: asked again"
             os.environ["OPENSING_SESSION"] = "one"
@@ -2730,7 +2795,7 @@ def check():
                 make.DATA = data
             assert {("a", "1"), ("b", "2"), ("c", "3")} <= Secrets.refusals() and len(list((tmp / "refused-secrets").glob("one-*.json"))) >= 2
         finally:
-            Secrets.trying, Secrets.refused = trying, set()
+            Secrets.trying, Secrets.refused, hello.permissions = trying, set(), listed
             for left in (tmp / "refused-secrets").glob("*"):
                 left.unlink()
             if session is None:
@@ -3916,6 +3981,7 @@ def check():
         assert addon_template.write(tmp / "My New One", list(addon_template.PARTS))[1] and not addon_template.write(tmp / "x", ["nonsense"])[1]
         fresh = tmp / "My New One"
         assert "Fuzz" in try_out(fresh)[0][0] and json.loads((fresh / "addon.json").read_text())["name"] == "my-new-one"
+        assert json.loads((fresh / "addon.json").read_text())["permissions"] == ["party", "microphones"], "the template lists what its parts use"
         for args in (("search", "x"), ("find", "x"), ("browse",), ("fetch", "AAAAAAAAAAA"), ("lyrics", "a.mp3"), ("card",), ("save", ["note=hi"])):
             assert try_out(fresh, *args)[1], args
         try:
@@ -3931,6 +3997,19 @@ def check():
             (tmp / "addons" / "idle" / "addon.py").write_text("def setup(o):\n    o.effect('idle', 'Idle', lambda rate: lambda x, amount: x)\n")
             lines, ok = try_out(tmp / "addons" / "idle", "effect")
             assert not ok and "so it does nothing" in "\n".join(lines), lines
+        # Permissions (#166): what isn't listed is refused, in words for the card; no field at all means everything.
+        for asked, call, ok in ((None, "o.request_gate(lambda r: None)", True), (["party"], "o.request_gate(lambda r: None)", True),
+                                ([], "o.request_gate(lambda r: None)", False), (["party"], "o.effect('e', 'E', lambda rate: None)", False),
+                                ([], "o.secrets.get('k')", False), ([], "o.settings.get('k')", True),
+                                (["bananas"], "pass", False), ("internet", "pass", False)):
+            (fruit / "addon.py").write_text(f"def setup(o):\n    {call}\n")
+            (fruit / "addon.json").write_text(json.dumps({"name": "fruit", "api": 1, **({} if asked is None else {"permissions": asked})}))
+            loaded.clear()
+            tried = load_folder(fruit)
+            assert bool(tried.error) != ok, (asked, call, tried.error)
+            assert ok or any(x in tried.error for x in ("without saying", "doesn't know", "must be a list")), tried.error
+        assert all(callable(getattr(Addon, c)) for _, calls in PERMISSIONS.values() for c in calls)
+        loaded.clear()
         # Each code add-on in its own program (#164): its parts work as here; a crash or a hang restarts it, and a
         # third switches it off; the broker keeps the host key.
         __import__("supervisor").check(tmp)

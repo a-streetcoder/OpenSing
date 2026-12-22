@@ -207,9 +207,13 @@ def write(folder, parts):
         return [f"{folder} already has files in it. Choose a new folder."], False
     folder.mkdir(parents=True, exist_ok=True)
     title = name.replace("-", " ").capitalize()
+    code, needs = "".join(PARTS[p] for p in parts), {"songs": ("server", "auth"), "keychain": ("secrets",)}
+    import addons
+    used = "\n".join(x for x in code.splitlines() if not x.lstrip().startswith("#"))
+    asks = [p for p, (_, calls) in addons.PERMISSIONS.items() if any(f"opensing.{c}" in used for c in (*calls, *needs.get(p, ())))]
     (folder / "addon.json").write_text(json.dumps({"name": name, "title": title, "description": "One line that says what it does.",
-                                                   "version": "0.1.0", "api": 1}, indent=2) + "\n", encoding="utf-8")
+                                                   "version": "0.1.0", "api": 1, "permissions": asks}, indent=2) + "\n", encoding="utf-8")
     (folder / "addon.py").write_text(f'"""{title}: an OpenSing add-on. docs/addons.md says what each part below is for."""\n\n\n'
-                                     "def setup(opensing):" + "".join(PARTS[p] for p in parts), encoding="utf-8")
+                                     "def setup(opensing):" + code, encoding="utf-8")
     return [f"Made {folder} with: {', '.join(parts)}.", f"Next:  python helper/addons.py try {folder}",
             "In OpenSing: the Add-ons tab, Add one from a folder."], True

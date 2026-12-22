@@ -7,9 +7,12 @@
       "description": "Needs OpenSing 0.2.7. A party rule at the door of the queue: a song already waiting, or sung in the last hour, is turned away with a friendly word, and a guest's second song while others have none goes to you to decide.",
       "version": "1.0.0",
       "category": "examples",
+      "permissions": [
+        "party"
+      ],
       "path": "addons/banana-bouncer",
       "files": {
-        "addon.json": "ae91a6b4925bfb85c39d4220e7d9994998b74667810835e72daa8897b115acd4",
+        "addon.json": "5ceb00d7b652e77d87a72a2df5b7a5f186aa6ac9e1037b4dfc2721348839ad60",
         "addon.py": "e966398e3f5ad6c32dab5d7fc78d2c74594540172f9f0380d34ad3e2423619d8"
       }
     },
@@ -19,9 +22,12 @@
       "description": "Needs OpenSing 0.2.7. A crate of finished songs in a folder you pick: Put in crate on a saved song packs it in, and Add a song finds and browses the crate. Point two computers at one shared folder to swap bananas.",
       "version": "1.0.1",
       "category": "examples",
+      "permissions": [
+        "songs"
+      ],
       "path": "addons/banana-crate",
       "files": {
-        "addon.json": "0a84f991944aa25338b7f86a09d972dc8e95eb0b5bd15d326315957e51ba4b75",
+        "addon.json": "a48c6cb54bb1a3cf18969bc0605cd7ed2a3eb67ff898ea9a8c35bf0cbd98948c",
         "addon.py": "0e6736860dba3ed4ed89c52b161f443bf7a447da6e14fb70f187fee04e4e1175"
       }
     },
@@ -31,9 +37,10 @@
       "description": "Needs OpenSing 0.2.7. Tidies a song's credits before it is made: a featured singer (\"A feat. B\", or \"(feat. B)\" in the title) becomes one of its singers, so a duet is known for one, and a TITLE IN CAPITALS gets small letters. A switch for each on its card, and one more, off to start with, that also splits \"A & B\", \"A x B\" and \"A, B and C\" (bands such as Mumford & Sons too).",
       "version": "1.0.0",
       "category": "examples",
+      "permissions": [],
       "path": "addons/banana-credits",
       "files": {
-        "addon.json": "cfb8cef74a2847376239c5663c18e54d9362277134362e7d4e166e7a209d22c9",
+        "addon.json": "62fc363f292351f147b96e5d983c0e8cfc0b6fa831112c5b9388dce2d130fd39",
         "addon.py": "22e5b3828a821864ad75c4862f04d0d8c373a2591c7f990b1ee5e5e836dea8db"
       }
     },
@@ -55,9 +62,10 @@
       "description": "Needs OpenSing 0.2.6. A folder and a list on one card. Pick a folder and list a few words; on Save its card counts the bananas in the folder (the music files) and says which of your words are in their names.",
       "version": "1.0.0",
       "category": "examples",
+      "permissions": [],
       "path": "addons/banana-folders",
       "files": {
-        "addon.json": "d794fdaf08a3eb9be76c78ce8ba5ce487288e8f0eed01ecf28353101544dd089",
+        "addon.json": "be63d06abd68a5be2214a066c4f0ddb9214feae5f163deacc73d62bc72ff4005",
         "addon.py": "e92d63556166a360864194f399e2f1e5f644bbf85df6def6cdd3da413f5fa0b4"
       }
     },
@@ -67,9 +75,10 @@
       "description": "Needs OpenSing 0.2.7. Moves a song up or down by up to three semitones, for a singer who finds it too high or too low: choose Key on the song in the queue, and it is ripened while the song waits. The words stay in time, and the guide voice moves too, so it still matches.",
       "version": "1.0.0",
       "category": "examples",
+      "permissions": [],
       "path": "addons/banana-key",
       "files": {
-        "addon.json": "9ba12a53eaad848579bdc2fd6b0f46faedad24addcdf53b33c934e78d8a29ba4",
+        "addon.json": "bbb67f18197452ba237507aaf22e7588d6887f7e3e0f381a2e076e41ed88605c",
         "addon.py": "b78d0812603aa35dda9a2ee31010019f9f7fcec2f01c37ee63bad1f8fcd14cc2"
       }
     },
@@ -79,9 +88,12 @@
       "description": "Needs OpenSing 0.2.6. A limiter for everyone: when the whole bunch sings at once, the loudest moments are held under a ceiling, so the speakers don't crackle.",
       "version": "1.0.1",
       "category": "examples",
+      "permissions": [
+        "microphones"
+      ],
       "path": "addons/banana-limiter",
       "files": {
-        "addon.json": "8d9ef8a9caadc4a41a0c06c2c55d126f09766189c122211a4aa225499c75637b",
+        "addon.json": "84c72059f6a8aa54553dde8e26efe707f4fa65d1b5824a6b2d36da570a205eca",
         "addon.py": "780ab7c78322a926d61257b789f945f773183a142316058656f57a7f0c02922a"
       }
     },
@@ -91,9 +103,10 @@
       "description": "Needs OpenSing 0.2.7. Music between songs, so the room never goes quiet: each break a random track from a folder of your own music, or, with no folder, a little marimba loop it ripens itself. It stops when the next singer starts.",
       "version": "1.0.0",
       "category": "examples",
+      "permissions": [],
       "path": "addons/banana-lounge",
       "files": {
-        "addon.json": "8026efc76fc08ec09eb1b6fcbf726d7a6386e7723c6e3a5070893862bd85a1b2",
+        "addon.json": "ae14e04cadb98778d77c6521260aaee330e1acacd562fcae41b25f165df11627",
         "addon.py": "96f107e142aafd97f27da8ec1f235fd87d1ce7198e3b2f8a50467930fef0c6e6"
       }
     },
@@ -103,9 +116,12 @@
       "description": "Needs OpenSing 0.2.6. A pretend microphone that sings a short tune, for trying the voice mix and its effects without a microphone. Choose Banana mic (pretend) in the Sound tab and turn the microphones on: the tune plays through this computer's usual speakers, with the effects you set.",
       "version": "1.0.0",
       "category": "examples",
+      "permissions": [
+        "microphones"
+      ],
       "path": "addons/banana-mic",
       "files": {
-        "addon.json": "d596e29f69f7eda029c2f7faa715eb3eb4975bc681e40acf512c062ba77cef9c",
+        "addon.json": "cb849598f775123f84493bc57af95fe17ee29ac9a4f44dd44067d201f70273a2",
         "addon.py": "5c4f900488b109c67f3fc642559d7360021eda99635db2011aa1f4d905cc869b"
       }
     },
@@ -127,9 +143,10 @@
       "description": "A banana look for the TV, banana notes on requests, and guests rate singers from 1 to 5 bananas.",
       "version": "2.0.1",
       "category": "examples",
+      "permissions": [],
       "path": "addons/banana-party",
       "files": {
-        "addon.json": "680448f9125d1158812b74627544bb9bb3be190ec8b29db112dde472ef29b5ed",
+        "addon.json": "f315e5235070a66a80564c9b357ad0ca5a1ef2425bc180924d826e0a13e99917",
         "addon.py": "43786391b3f7a0edbb7818adcb9ff27bd69018d1685470ed4f5996140dc94249",
         "banana.svg": "b01344a7cda3395850d9816910e8054f6c1440d79a5b4ff6e08922600486a72d"
       }
@@ -140,9 +157,12 @@
       "description": "Needs OpenSing 0.2.7. A Peel button on each saved song, for the host: it peels the skin off a title, such as (Official Video), [Karaoke Version], (Lyrics) or HD, and a trailing - Topic off the artist.",
       "version": "1.0.0",
       "category": "examples",
+      "permissions": [
+        "songs"
+      ],
       "path": "addons/banana-peel",
       "files": {
-        "addon.json": "4a62d7ebc8ec615953e4cef4006e53304b25e6972e91294414d171878b1f0405",
+        "addon.json": "06d564754083080a458f0068c3ac4122698628bfa01bc7483da2fb5d64cb0d85",
         "addon.py": "5ab5bdc2c740becaa4884892755fc6585fb889a10e354295047b349be3e73500"
       }
     },
@@ -152,9 +172,12 @@
       "description": "Needs OpenSing 0.2.7. Listens to the bunch while they sing and checks how ripe each note is against the guide voice, then shows a score on the TV at the end of the song: Pitch: Ann 82, Ben 74. Switch it on under Listeners in the Sound tab.",
       "version": "1.0.0",
       "category": "examples",
+      "permissions": [
+        "microphones"
+      ],
       "path": "addons/banana-pitch",
       "files": {
-        "addon.json": "f13973315d8a32df755cf1ad138e69c73d823f8b1171067a022c97676c722648",
+        "addon.json": "af46fe10ddee3d60952fd4035750da111856c7d79f075b3cdd3f7856e6b4d3da",
         "addon.py": "cf95ce74cfd88c89467076d4c9745606e5d8dc48fce11a6a31bd5cbb540cef9d"
       }
     },
@@ -164,9 +187,12 @@
       "description": "Needs OpenSing 0.2.7. Another room: sends the whole bunch, the song as the TV plays it and the singers, to another of this computer's speakers, so the party ripens next door too. Choose the speakers on its card, then switch it on under Outputs in the Sound tab, where it has its own volumes and timing.",
       "version": "1.0.0",
       "category": "examples",
+      "permissions": [
+        "microphones"
+      ],
       "path": "addons/banana-room",
       "files": {
-        "addon.json": "24889ab89b079ee28abb955cb69a607d4a2dda78d923951b06824bd546c5d0f3",
+        "addon.json": "9b3a2109c5f6dee3e6dae1e05ac27e0213cf3d08d77f22827b1cf6a49291c688",
         "addon.py": "6a8a0cb83d68d887d6ee306a20702b3b127c5f4c4804ae67db172a104af0ad11"
       }
     },
@@ -176,9 +202,10 @@
       "description": "Needs OpenSing 0.2.7. A gentle clean-up of a song's separated tracks before they are kept: the music that bleeds into the voices is turned down where nobody sings, and every track fades in and out in a moment, so nothing starts or stops with a click. A switch for each on its card and a slider for how strong.",
       "version": "1.0.0",
       "category": "examples",
+      "permissions": [],
       "path": "addons/banana-smoothie",
       "files": {
-        "addon.json": "97cd9a7c71b934a983b0a6dbd3cbf5ab1706c1cef25e94e390242561d0048626",
+        "addon.json": "be36c90f8376705643a040c75edf8cf50a0fdcac795125f81a11787d936f79d4",
         "addon.py": "a0ffe8d69454b62efde48315021ae1d8cc5c1e7da0c47f0956a9cc47ea0474e0"
       }
     },
@@ -188,9 +215,10 @@
       "description": "Separates the voices in a second, the old way: whatever sits in the middle of the stereo is the voice. Rough, no download, for a computer without a graphics card in a hurry. Its music track is made of the two speakers' difference, so on a single speaker the music can vanish.",
       "version": "1.0.0",
       "category": "examples",
+      "permissions": [],
       "path": "addons/banana-split",
       "files": {
-        "addon.json": "9ddf90efaadccadfa231d287f825825aa2788b6a90c0a6ff47fbaa4ec90ab5bf",
+        "addon.json": "8a67f4bdfcc482b965f77576cb7facf5aeef699299ff85b49e82765b4a326e51",
         "addon.py": "df63e205e2635b7c043f6fc58588feb30a4aa1e038416261e9ee167f3d03a0d8"
       }
     },
@@ -200,9 +228,12 @@
       "description": "Needs OpenSing 0.2.7. A voice effect that ripens wobbly notes: it pulls each singer's pitch toward the guide voice's note at that moment, or toward the nearest note when the guide is quiet. Its slider, on every microphone in the Sound tab, sets how hard it pulls.",
       "version": "1.0.0",
       "category": "examples",
+      "permissions": [
+        "microphones"
+      ],
       "path": "addons/banana-tune",
       "files": {
-        "addon.json": "2783902c8710481193f9b297f39430f68b60c4a4346f9b878a03cfb2c43b34bb",
+        "addon.json": "7bc615117b74e26ecde6fb50f434b6db1c447ac8939dda75ed3b617b9ff1dc29",
         "addon.py": "0c3e4d1a9a8a3a0b1f6b26ecbf583662e5b63fbf5b4994db99675dae37f36f17"
       }
     },
@@ -212,9 +243,16 @@
       "description": "Needs OpenSing 0.2.8. Finds songs saved twice, from the Live tab: two bananas from the same bunch. An example of an add-on with a library of its own (xxhash), installed for it.",
       "version": "1.0.0",
       "category": "examples",
+      "permissions": [
+        "songs"
+      ],
+      "libraries": [
+        "xxhash==3.6.0"
+      ],
+      "download": 31542,
       "path": "addons/banana-twins",
       "files": {
-        "addon.json": "30eb308de20de1185d99d5eaccfd4174ebac6600ed8ea0c5589f5a3e6aab6fcd",
+        "addon.json": "d4bf594bb726f9fba8d233c5242432868fccc9cfef5c9106349d20b3989c190c",
         "addon.py": "d79c6b50ade08926817e33130d4284793332ebd9acb983220d485b2b33eadad3"
       }
     },
@@ -224,9 +262,12 @@
       "description": "Needs OpenSing 0.2.7. A Ripe! button on each song waiting in the queue, on the guests' phones: one vote each, and a song with enough votes moves up one place, once you accept it or straight away, as you choose on its card.",
       "version": "1.0.0",
       "category": "examples",
+      "permissions": [
+        "party"
+      ],
       "path": "addons/banana-votes",
       "files": {
-        "addon.json": "caddb1dc9cc03f29fee51bfea6e295114b861090b4217cfc41e8765cdf38c9cc",
+        "addon.json": "f1c9d13507987e2729784b6955e8e66f3f2736069c74520cb668fea3a2fbc95a",
         "addon.py": "df9a0055cc913b99eb1fdaefdb43a7fe335bd874293b3d56ed970c2826474965"
       }
     },
@@ -236,9 +277,10 @@
       "description": "A banana on the TV for every new singer, and a count of the songs waiting in the bunch.",
       "version": "1.0.0",
       "category": "examples",
+      "permissions": [],
       "path": "addons/banana-welcome",
       "files": {
-        "addon.json": "cd6e595e4ac20622f401dfb79194799edf50ff66767f5be7fc26a474ddcd6388",
+        "addon.json": "71cd1cbce4d5d16ab99d991a4148122556e4552e1a19db5659683a18e405eb57",
         "addon.py": "5b6a39a438003090d9b1c8e2fa36f6e84dc8f2978230ac4fa69fe5f8446d4b25"
       }
     },
@@ -248,9 +290,10 @@
       "description": "Needs OpenSing 0.2.6. Songs with their words next to them: an audio file and a .txt file of the same name, one line of the song per line. OpenSing takes the singer out and times those words, instead of looking the words up.",
       "version": "1.0.1",
       "category": "examples",
+      "permissions": [],
       "path": "addons/banana-words",
       "files": {
-        "addon.json": "d16e7b02ff8ff297ab608842e226b5c37bf3224aee353ccf78d8e4fb3b8dad82",
+        "addon.json": "f10b8b07f3c3253b68c0b319b807ef0f9913e747b9a345db6c104bb895ff54a7",
         "addon.py": "e5458223d3d7a62615a046c826f1732dd3b15ce81dfbdc10ec80f87445f8fec1"
       }
     },
@@ -260,9 +303,10 @@
       "description": "Applause on the TV when a song starts, and fireworks when it has been sung.",
       "version": "1.1.0",
       "category": "core",
+      "permissions": [],
       "path": "addons/fireworks",
       "files": {
-        "addon.json": "9af141da418030cea1a82525235c57a473290cc6bdd988c9b748205a88a92ec2",
+        "addon.json": "ad778a7fc1be7b91d7cd5ea077f9967c1d3fca95132e106d1ff22c90b7481ce1",
         "addon.py": "553ea1e204a2f82fb8c06bed6218cedf3833e5783fe5a16a0bf4baa4083452ec"
       }
     },
@@ -272,9 +316,10 @@
       "description": "Guests tap an emoji on their phones while someone sings, and it floats up the TV for everyone.",
       "version": "2.0.1",
       "category": "core",
+      "permissions": [],
       "path": "addons/live-reactions",
       "files": {
-        "addon.json": "8eac6be943959dfff4bf31673f1ce2ce9ff9bf271ffac6b55ba9a3fb9633080a",
+        "addon.json": "1dc86078c099bade5349b4717614d3f0617f551aaa315965de95de24da686850",
         "addon.py": "1ce35c4fed55006bfd84e1df64b36e37ffbb690117c6fe33b44e65a24d3e970a"
       }
     },
@@ -284,9 +329,10 @@
       "description": "Songs with .lrc files of words: they become a kind of song OpenSing plays, give their words to songs being made, and can be written for the songs OpenSing times.",
       "version": "1.0.1",
       "category": "core",
+      "permissions": [],
       "path": "addons/lrc-songs",
       "files": {
-        "addon.json": "14aad8862ce380b1a2eeddf63db14053f4f537558c9b992a1f33a3606458a0a7",
+        "addon.json": "42a2006dea9a0afb5d19b00ae372d473d70f102de2275665396d9f747b32a801",
         "addon.py": "930195832e2c62fae150d49572fa618e1f6a45ab30a19b6335df217f47645002"
       }
     },
@@ -296,9 +342,16 @@
       "description": "Makes songs on Modal's graphics cards instead of this computer: faster, for a few cents a song, on your own Modal account.",
       "version": "1.0.1",
       "category": "core",
+      "permissions": [
+        "internet",
+        "keychain"
+      ],
+      "needs": [
+        "modal==1.7.0"
+      ],
       "path": "addons/modal-maker",
       "files": {
-        "addon.json": "545dfec5e3a8b3915b8f87542431d69127bcfca909227cefca160761fb348e20",
+        "addon.json": "9b672c37ead7d51e2d426aead0a8dad0e9ac3e85b75ecb4a52695afb0ba650aa",
         "addon.py": "175cc1ed25c2b029f4ec2ac5658e11a8e6543794e450084d586cfedfa049ec71",
         "modal_make.py": "c12784cfb5758383d5d40ccdc84de7a8a727ebb847e64007d27d69df33538367",
         "requirements.txt": "15bf1253b15731d17ebed81a206622ed858d26cc97189063a9e79832dc9c41e1"
@@ -310,9 +363,17 @@
       "description": "Lets guests join from anywhere, not only your Wi-Fi, through a Cloudflare Worker on your own account.",
       "version": "0.5.2",
       "category": "core",
+      "permissions": [
+        "internet",
+        "party",
+        "keychain"
+      ],
+      "needs": [
+        "websockets>=15"
+      ],
       "path": "addons/party-link",
       "files": {
-        "addon.json": "5d6b7e9ca42490277e5c28c33362ced7942502564f0e6df02660bdd6cb861f8d",
+        "addon.json": "25035a8404777bf4e1cd8fc4e6c4427f3147cf41ba344c86e3b35258699fb947",
         "addon.py": "8316cc62c4b1720153eb4202da58b211d0ccbde98d726cc8dc29fd55c224ace6",
         "worker.js": "200b7e831a447bd31fbe89cac47f64d90f1d944ac17d09cea890e5b5e655d8cd"
       }
@@ -323,9 +384,12 @@
       "description": "A voice effect: the voice wobbles in loudness. It adds a slider to every microphone, a preset, and a setting for how fast.",
       "version": "1.0.1",
       "category": "core",
+      "permissions": [
+        "microphones"
+      ],
       "path": "addons/tremolo",
       "files": {
-        "addon.json": "8169da93cc7d00801b6259e148809be495780b6a31c46c8c78d36d21dbadce9b",
+        "addon.json": "a876a1eac76847dd222ec62dab200e8f13fc87f1d3808d18660b60c5716f62b5",
         "addon.py": "6fa030666bf12769c82ef4fcb84a398825f0b67b29561e0d6ce40f8960fcef3d"
       }
     }

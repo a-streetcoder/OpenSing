@@ -22,8 +22,27 @@ const NEED = /^[A-Za-z0-9][\w.-]{0,60}(\[[\w,.-]{1,60}\])?((==|>=|<=|~=)[\w.*]{1
 const text = (v, n) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, n) : '');
 // A marketplace's sections, in the card's order; anything else in "category", or none, is "other".
 const CATEGORIES = ['core', 'examples'];
+// "permissions" in addon.json (#166): what an add-on says it uses, in words for the host. The helper has the same
+// ones (helper/addons.py, PERMISSIONS) and refuses an add-on what it didn't list.
+export const PERMISSIONS = { internet: 'the internet', songs: 'your saved songs', party: 'the party’s controls',
+  microphones: 'the microphones', keychain: 'its own passwords in the keychain' };
+const and = (words) => (words.length > 1 ? `${words.slice(0, -1).join(', ')} and ${words.at(-1)}` : words.join(''));
+const megabytes = (bytes) => (bytes >= 1e6 ? `${Math.round(bytes / 1e6)} MB` : 'under 1 MB');
+const strings = (v, n) => (Array.isArray(v) ? v : []).filter((x) => typeof x === 'string').slice(0, 30).map((x) => text(x, n)).filter(Boolean);
+// What an add-on uses and installs, in a line or two for the host. '' for a pack, which runs nothing. One that doesn't
+// say (made before 0.2.8) can use everything. download: the bytes its libraries are, when known.
+export function uses({ pack, permissions, libraries, needs }, download) {
+  if (pack) return '';
+  const known = Array.isArray(permissions) ? Object.keys(PERMISSIONS).filter((p) => permissions.includes(p)).map((p) => PERMISSIONS[p]) : null;
+  const libs = [...strings(libraries, 90), ...strings([needs ?? []].flat(), 90)].map((l) => l.replace('==', ' '));
+  return [known === null ? 'It doesn’t say what it uses, so it can use everything.' : known.length ? `It uses ${and(known)}.` : 'It uses nothing beyond OpenSing’s own parts for add-ons.',
+    ...(libs.length ? [`It installs ${and(libs)}${Number.isFinite(download) ? ` (${megabytes(download)} to download)` : ''}.`] : [])].join(' ');
+}
 const WARNING = 'An add-on is code that someone else wrote. It runs on this computer with the same access as OpenSing, to your '
   + 'files and the internet, and nobody at OpenSing has checked it. Only go on if you trust who made it.';
+// For one that lists its permissions. Honest about what they are: OpenSing holds it to them, but it isn't a sandbox.
+const LISTED = 'OpenSing refuses it anything else on that list, but this isn’t a lock: it is code that someone else wrote, it can reach your files, '
+  + 'and nobody at OpenSing has checked it. Only go on if you trust who made it.';
 
 // Whether a frame may open the folder dialog for a card's folder field: only admin itself, on the address the app
 // loaded it from (adminOrigin, '' until then). Not whatever page the window shows now, which may be elsewhere.
@@ -57,7 +76,7 @@ export function addons({ data, root, ipcMain, mine, confirm, runPython, chooseFo
   const about = (folder) => {
     try {
       const a = JSON.parse(readFileSync(path.join(folder, 'addon.json'), 'utf8'));
-      return NAME.test(a.name) ? { name: a.name, title: text(a.title, 60) || a.name, description: text(a.description, 300), version: text(a.version, 20), needs: a.needs, libraries: a.libraries, pack: a.pack === true, ...(Object.hasOwn(a, 'opensing') && { opensing: a.opensing }) } : null;
+      return NAME.test(a.name) ? { name: a.name, title: text(a.title, 60) || a.name, description: text(a.description, 300), version: text(a.version, 20), needs: a.needs, libraries: a.libraries, permissions: a.permissions, pack: a.pack === true, ...(Object.hasOwn(a, 'opensing') && { opensing: a.opensing }) } : null;
     } catch { return null; }
   };
 
@@ -80,7 +99,8 @@ export function addons({ data, root, ipcMain, mine, confirm, runPython, chooseFo
         && Object.entries(a.files).every(([f, sha]) => FILE.test(f) && SHA.test(sha)) && SHA.test(a.files['addon.json'] ?? '')
         && (a.pack === true ? Object.keys(a.files).length === 1 : SHA.test(a.files['addon.py'] ?? ''))) // a pack is its addon.json alone
         .map((a) => ({ name: a.name, title: text(a.title, 60) || a.name, description: text(a.description, 300), version: text(a.version, 20),
-          category: CATEGORIES.includes(text(a.category, 20).toLowerCase()) ? text(a.category, 20).toLowerCase() : 'other', path: text(a.path, 100).replace(/^\/+|\/+$/g, ''), files: a.files, pack: a.pack === true })) };
+          category: CATEGORIES.includes(text(a.category, 20).toLowerCase()) ? text(a.category, 20).toLowerCase() : 'other', path: text(a.path, 100).replace(/^\/+|\/+$/g, ''), files: a.files, pack: a.pack === true,
+          uses: uses(a, typeof a.download === 'number' ? a.download : undefined) })) };
     lists.set(source, found);
     return found;
   }
@@ -98,7 +118,6 @@ export function addons({ data, root, ipcMain, mine, confirm, runPython, chooseFo
   async function installOne(source, name, ask) {
     const entry = (await market(source, true)).addons.find((a) => a.name === name);
     if (!entry || /(^|\/)\.\.(\/|$)/.test(entry.path)) throw new Error('That marketplace no longer has that add-on.');
-    if (ask && !entry.pack && !(await confirm('Install this add-on?', WARNING, 'Install it', 'Cancel'))) return cancelled;
     const base = lists.get(source).base + (entry.path ? `${entry.path}/` : '');
     const fresh = path.join(dir, `.${name}.new`);
     rmSync(fresh, { recursive: true, force: true });
@@ -114,8 +133,22 @@ export function addons({ data, root, ipcMain, mine, confirm, runPython, chooseFo
       const made = about(fresh);
       if (made?.name !== name || made.pack !== entry.pack) throw new Error('That add-on’s files don’t say what it is, so it wasn’t installed.');
       if (needsNewer(made, version)) throw new Error(needsNewer(made, version));
+      const odd = !made.pack && made.permissions !== undefined
+        && (!Array.isArray(made.permissions) || made.permissions.some((p) => typeof p !== 'string' || !Object.hasOwn(PERMISSIONS, p)));
+      if (odd) throw new Error('It asks for a permission this OpenSing doesn’t know, so it wasn’t installed.');
       const needs = made.pack ? [] : [made.needs ?? []].flat(); // a pack runs nothing, pip included
       if (!needs.every((n) => typeof n === 'string' && NEED.test(n))) throw new Error('That add-on asks for something OpenSing won’t install for it.');
+      // Before anything of its is installed or run, the host sees what it uses, from its own addon.json (checked above).
+      // An update from the same place isn't asked about again, unless it wants more than the one here.
+      const had = about(path.join(dir, name));
+      const more = !ask && source !== official && !made.pack && Array.isArray(had?.permissions)
+        && (!Array.isArray(made.permissions) || made.permissions.some((p) => !had.permissions.includes(p)));
+      if (!made.pack && (ask || more)) {
+        const weighed = made.libraries ? await runPython([path.join(root, 'helper/libraries.py'), 'size', fresh]) : null;
+        if (weighed && !weighed.ok) throw new Error(weighed.text || 'Couldn’t look up its libraries. Check the internet connection and try again.');
+        const words = `${uses(made, weighed ? Number(weighed.text) : undefined)} ${Array.isArray(made.permissions) ? LISTED : WARNING}`;
+        if (!(await confirm(more ? 'This update asks for more. Install it?' : 'Install this add-on?', words, 'Install it', 'Cancel'))) return cancelled;
+      }
       if (needs.length) {
         const r = await runPython(['-m', 'pip', 'install', '--upgrade', ...needs]);
         if (!r.ok) throw new Error('Couldn’t install what the add-on needs. Check the internet connection and try again.');
@@ -152,11 +185,11 @@ export function addons({ data, root, ipcMain, mine, confirm, runPython, chooseFo
     const here = [
       ...Object.entries(s.installed).map(([name, i]) => ({ ...about(path.join(dir, name)), name, source: i.source, version: i.version })),
       ...s.local.map((folder) => ({ ...about(folder), folder })).filter((a) => a.name),
-    ].map((a) => ({ name: a.name, title: a.title || a.name, description: a.description || '', version: a.version || '', source: a.source, folder: a.folder, off: s.off.includes(a.name) }));
+    ].map((a) => ({ name: a.name, title: a.title || a.name, description: a.description || '', version: a.version || '', uses: uses(a), source: a.source, folder: a.folder, off: s.off.includes(a.name) }));
     const markets = await Promise.all(s.sources.map(async (source) => {
       try {
         const m = await market(source);
-        return { source, name: m.name, addons: m.addons.map(({ name, title, description, version, category, pack }) => ({ name, title, description, version, category, pack })) };
+        return { source, name: m.name, addons: m.addons.map(({ name, title, description, version, category, pack, uses }) => ({ name, title, description, version, category, pack, uses })) };
       } catch (err) { return { source, name: source, error: err.message, addons: [] }; }
     }));
     return { here, markets, ...(official && { official }) }; // official: so the tab can offer it back once removed
