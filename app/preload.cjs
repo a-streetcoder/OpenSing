@@ -12,7 +12,7 @@ contextBridge.exposeInMainWorld('opensing', {
   onClose: (ask) => ipcRenderer.on('ask-close', () => ask()),
   // After Update now: { step: 'download', done, total } in bytes, then { step: 'check' }, or { step: 'failed', text }.
   onUpdate: (show) => ipcRenderer.on('update-progress', (e, said) => show(said)),
-  // A question from the app, shown in admin's style; ask answers true for yes.
+  // A question from the app, shown in admin's style; ask answers true for yes. Its words are keys (words.mjs).
   onConfirm: (ask) => ipcRenderer.on('confirm', async (e, q) => ipcRenderer.send('confirm-answer', q.id, !!(await ask(q)))),
   chooseFolder: (title) => ipcRenderer.invoke('choose-folder', title), // title: for an add-on's folder field
   // After an update: { version, notes: [{ version, lines }] } for what's new since the last Got it, or null.
@@ -27,7 +27,7 @@ contextBridge.exposeInMainWorld('opensing', {
     install: (source, name) => ipcRenderer.invoke('addons-install', String(source), String(name)),
     remove: (name) => ipcRenderer.invoke('addons-remove', String(name)),
     turn: (name, on) => ipcRenderer.invoke('addons-switch', String(name), !!on),
-    folder: () => ipcRenderer.invoke('addons-folder'),
+    folder: (title) => ipcRenderer.invoke('addons-folder', String(title)), // title: the folder window's
     run: (name, action, values) => ipcRenderer.invoke('addons-run', String(name), String(action), values),
     onProgress: (show) => ipcRenderer.on('addon-progress', (e, update) => show(update)), // how far a button's work has got
   },

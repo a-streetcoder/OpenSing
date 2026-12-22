@@ -1279,7 +1279,7 @@ try {
     const nothing = () => {}, ok = async () => ({ ok: true }), calls = [];
     window.modelsHere = ['standard'];
     const did = (what) => async (...args) => { calls.push([what, ...args]); return { ok: true, text: 'Saved.' }; };
-    window.opensing = { calls, chrome: false, restart: nothing, answer: nothing, playing: nothing, close: nothing, onClose: nothing, onConfirm: nothing,
+    window.opensing = { calls, chrome: false, restart: nothing, answer: nothing, playing: nothing, close: nothing, onClose: nothing, onConfirm: (f) => { window.askHost = f; },
       chooseFolder: async () => null, dismissWhatsNew: did('dismissWhatsNew'),
       // Models: Standard's are here. A download says how far it is, then waits for the check's finishGet(true or false).
       models: { status: async () => window.modelsHere, onProgress: (f) => { window.modelsSay = f; },
@@ -1298,7 +1298,7 @@ try {
             { name: 'sleepy', title: 'Sleepy', description: 'One that is switched off.', version: '0.1.0', folder: 'C:/sleepy', off: true },
             { name: 'banana-welcome', title: 'Banana welcome', description: 'A banana for every new singer.', version: '1.0.0', folder: 'C:/banana-welcome', off: false }],
           markets: [{ source: 'someone/addons', name: 'Someone’s add-ons', addons: [{ name: 'hello', title: 'Hello', description: 'An example.', version: '1.1.0' },
-            { name: 'other', title: 'Other', description: 'Another one.', version: '2.0.0', category: 'core' },
+            { name: 'other', title: 'Other', description: 'Another one.', version: '2.0.0', category: 'core', uses: { listed: ['internet', 'songs', 'party'], installs: ['xxhash 3.6.0', 'modal 1'], bytes: 31542 } },
             { name: 'peel', title: 'Peel', description: 'An example banana.', version: '1.0.0', category: 'examples' },
             { name: 'odd', title: 'Odd', description: 'A banana from nowhere.', version: '1.0.0', category: 'other' }] },
             ...(window.withPacks ? [{ source: 'a-streetcoder/OpenSing', name: 'OpenSing', addons: [{ name: 'language-italian', title: 'Italiano', description: '', version: '1.0.0', category: 'languages', language: 'it' }] }] : [])], official: 'a-streetcoder/OpenSing' }) } };
@@ -1409,7 +1409,17 @@ try {
   has(await words(`document.querySelectorAll('#addonList .group')[0]`), ['Updates (1)', 'Hello', '1.0.0, from Someone’s add-ons', 'It says: <b>Hello</b>', 'Update to 1.1.0'], 'an update, at the top');
   has(await words(`document.querySelectorAll('#addonList .group')[1]`), ['Installed (2)', 'Sleepy', '0.1.0', 'Switched off.'], 'everything else installed, closed');
   assert.ok(!(await inApp.js(`!!document.querySelectorAll('#addonList .group')[1].querySelector('details.addon[data-name=hello]')`)), 'one with an update isn’t under Installed too');
-  has(await words(`document.querySelectorAll('#addonList .group')[2]`), ['Someone’s add-ons', 'someone/addons', 'Remove', 'Other', '2.0.0', 'Another one.', 'Add'], 'a marketplace: what it offers');
+  has(await words(`document.querySelectorAll('#addonList .group')[2]`), ['Someone’s add-ons', 'someone/addons', 'Remove', 'Other', '2.0.0', 'Another one.', 'It uses the internet, your saved songs and the party’s controls. It installs xxhash 3.6.0 and modal 1 (under 1 MB to download).', 'Add'], 'a marketplace: what it offers');
+  // The app's question before it installs someone's code (app/addons.mjs). In English too when it asks for that.
+  const question = (original) => `window.askHost({ title: { code: 'addons.ask.install' }, text: [{ uses: { listed: null, installs: [] } }, { code: 'addons.warning' }], yes: { code: 'addons.ask.yes' }, no: { code: 'guest.cancel' }, lead: 'cancel', original: ${original} }).then((yes) => { window.hostSaid = yes; }); 1`;
+  await inApp.js(question(true));
+  has(await words(`document.getElementById('notice')`), ['Install this add-on?', 'It doesn’t say what it uses, so it can use everything. An add-on is code that someone else wrote.', 'Install it', 'Cancel']);
+  assert.ok(await inApp.js(`document.getElementById('noticeOriginal').hidden && document.activeElement.id === 'noticeNo'`), 'nothing to add to English, and Cancel is the one ready');
+  await inApp.js(`document.documentElement.lang = 'it'; document.getElementById('noticeNo').click(); 1`);
+  await inApp.until(`window.hostSaid === false`);
+  await inApp.js(question(true));
+  assert.match(await inApp.js(`document.getElementById('noticeOriginal').hidden ? '' : document.getElementById('noticeOriginal').textContent`), /^Install this add-on\? It doesn’t say what it uses.*An add-on is code/, 'the English under a translation');
+  await inApp.js(`document.documentElement.lang = 'en'; document.getElementById('noticeNo').click(); 1`);
   assert.ok(!(await inApp.js(`!!document.querySelectorAll('#addonList .group')[2].querySelector('details.addon')`)) && !(await words(`document.querySelectorAll('#addonList .group')[2]`)).includes('Hello'), 'a marketplace no longer lists what is installed from it');
   assert.ok(!(await words(`document.getElementById('addonList')`)).includes('Greeting'), 'a closed row keeps its settings to itself');
   // What it offers, in sections that open and close: Core and Other open, Examples closed.

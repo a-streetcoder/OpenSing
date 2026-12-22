@@ -809,6 +809,7 @@
   <form method="dialog">
     <h2 id="noticeTitle"></h2>
     <p id="noticeText" class="note"></p>
+    <p id="noticeOriginal" class="note" lang="en" hidden></p>
     <div class="row"><button type="button" id="noticeYes"></button><button class="primary" id="noticeNo" autofocus></button></div>
   </form>
 </dialog>
@@ -843,7 +844,7 @@ import { $, el, button, connect, status, mins, hostLink, unlock, songList, match
 import { addonPages } from '/frames.js';
 import { renderSVG } from '/uqr.js';
 import { soundPlayer } from '/player.js';
-import { ENGLISH, hostSpeaks, speak, suits, t } from '/i18n.js';
+import { ENGLISH, hostSpeaks, original, said, speak, suits, t } from '/i18n.js';
 
 const { key, joinAt, fresh } = hostLink();
 // Opened on another device (the host's phone): the host's own password instead of the key, and the live controls only.
@@ -1836,13 +1837,22 @@ function showTime() {
 // Where songs are made: this computer, or somewhere an add-on makes them.
 // Settings that change files or programs on this computer run in the app (preload.cjs), never through the server.
 // When one works, the helper looks again and tells admin what it has now.
+// What an add-on uses and installs (app/addons.mjs, uses). tell: t, or original for the English.
+const PERMISSIONS = { internet: 'addons.perm.internet', songs: 'addons.perm.songs', party: 'addons.perm.party', microphones: 'addons.perm.microphones', keychain: 'addons.perm.keychain' };
+function usesText({ listed, installs, bytes }, tell = t) {
+  const lang = tell === original || document.documentElement.lang === 'en' ? 'en-GB' : document.documentElement.lang; // en-GB: a, b and c
+  const all = (words) => new Intl.ListFormat(lang).format(words);
+  return [!listed ? tell('addons.uses.unknown') : listed.length ? tell('addons.uses', { what: all(listed.map((p) => tell(PERMISSIONS[p]))) }) : tell('addons.uses.none'),
+    !installs.length ? '' : bytes === undefined ? tell('addons.installs', { what: all(installs) })
+      : tell('addons.installs.size', { what: all(installs), size: bytes < 1e6 ? tell('addons.small') : `${Math.round(bytes / 1e6)} MB` })].filter(Boolean).join(' ');
+}
 async function appTask(note, buttons, waiting, run, say) {
   for (const b of buttons) b.disabled = true;
   $(note).textContent = waiting;
   $(note).className = 'note busy';
   try {
     const r = await run();
-    $(note).textContent = r?.ok ? (say && r.text) || t('addons.done') : r?.text || t('addons.failed');
+    $(note).textContent = r?.ok ? (say && r.text) || t('addons.done') : said(r?.text) || t('addons.failed');
     if (r?.ok) { send({ type: 'reloadHelper' }); helperGrace(); } // the restart it asks for isn't "Helper off", however many in a row
     return r?.ok;
   } finally {
@@ -2097,7 +2107,7 @@ function showAddons() {
     // One row, closed until it's clicked: its name and how it is. Open, its own settings and the ways to manage it.
     const row = rows[a.name] = part('details', { className: 'addon', open: open.has(a.name) },
       part('summary', {}, a.title, part('small', { textContent: a.version && from ? t('addons.from', { version: a.version, name: from }) : a.version || from || '' }), part('span', { className: 'says', textContent: says }), ...(fresh ? [fresh] : [])),
-      part('p', { className: 'note', textContent: l?.note || a.description }), ...(a.uses ? [part('p', { className: 'note', textContent: a.uses })] : []), ...(steps ? [steps] : []),
+      part('p', { className: 'note', textContent: l?.note || a.description }), ...(a.uses ? [part('p', { className: 'note', textContent: usesText(a.uses) })] : []), ...(steps ? [steps] : []),
       ...(l?.adds?.length ? [part('p', { className: 'note', textContent: t('addons.adds', { what: l.adds.join('; ') }) })] : []), part('p', { textContent: says }),
       ...(state.cardWords?.[a.name] && !a.off ? [part('p', { textContent: state.cardWords[a.name] })] : []), // what it is doing now, in its own words
       // Its look for the TV: on, taken off by the TV (and why), or waiting behind another add-on's.
@@ -2123,7 +2133,7 @@ function showAddons() {
       const get = part('button', { type: 'button', className: 'primary', textContent: t('addons.get') });
       get.onclick = () => appTask('addonsNote', [get], t('addons.adding.long'), () => window.opensing.addons.install(m.source, x.name)).finally(loadAddons);
       return part('div', { className: 'offer' }, part('span', {}, part('strong', { textContent: x.title }), part('small', { textContent: ` ${x.version}` }), part('br'), part('span', { className: 'note', textContent: x.description }),
-        ...(x.uses ? [part('br'), part('span', { className: 'note', textContent: x.uses })] : [])), get);
+        ...(x.uses ? [part('br'), part('span', { className: 'note', textContent: usesText(x.uses) })] : [])), get);
     };
     // What else it offers: a section for each category (the app makes an unknown one "other") that opens and closes,
     // Examples closed to start, and as the host left it when the list is drawn again.
@@ -2136,7 +2146,7 @@ function showAddons() {
       return d;
     }).filter(Boolean);
     groups.push(group(m.name, m.name === m.source ? t('addons.market') : m.source, [drop],
-      ...(m.error ? [part('p', { className: 'note', textContent: m.error })] : []),
+      ...(m.error ? [part('p', { className: 'note', textContent: said(m.error) })] : []),
       ...sections,
       ...(!m.error && !offers.length ? [part('p', { className: 'note', textContent: t(m.addons.length ? 'addons.market.all' : 'addons.market.none') })] : [])));
   }
@@ -2165,7 +2175,7 @@ $('addonNew').onclick = () => {
 $('addonNewMenu').onkeydown = $('remakeMenu').onkeydown; // up and down move between them
 $('addonFolder').onclick = () => {
   $('addonNewMenu').hidePopover();
-  appTask('addonsNote', [$('addonNew')], t('addons.folder.choosing'), () => window.opensing.addons.folder()).finally(loadAddons);
+  appTask('addonsNote', [$('addonNew')], t('addons.folder.choosing'), () => window.opensing.addons.folder(t('addons.folder.pick'))).finally(loadAddons);
 };
 // From repo: the address in a window. The app reads the marketplace's list before adding it; what's wrong stays here.
 $('addonRepo').onclick = () => {
@@ -2721,12 +2731,15 @@ function showNews(w) {
 $('whatsNewOk').onclick = () => { $('whatsNew').hidden = true; newsSaid = null; window.opensing.dismissWhatsNew(); };
 window.opensing?.onClose(() => { if (!$('quit').open) $('quit').showModal(); });
 // The safe answer is the highlighted one, as in the close question. With no second answer, it's a message with one button.
-window.opensing?.onConfirm?.(({ title, text, yes, no, lead }) => new Promise((done) => {
-  $('noticeTitle').textContent = title;
-  $('noticeText').textContent = text;
-  $('noticeYes').textContent = yes;
+window.opensing?.onConfirm?.(({ title, text, yes, no, lead, original: also }) => new Promise((done) => {
+  const words = (tell) => [text].flat().map((x) => (x.uses ? usesText(x.uses, tell) : x.code ? tell(x.code, x) : x)).join(' ');
+  $('noticeTitle').textContent = said(title);
+  $('noticeText').textContent = words(t);
+  $('noticeOriginal').hidden = !also || document.documentElement.lang === 'en';
+  if (also) $('noticeOriginal').textContent = `${original(title.code, title)} ${words(original)}`;
+  $('noticeYes').textContent = said(yes);
   $('noticeYes').hidden = !no;
-  $('noticeNo').textContent = no || yes;
+  $('noticeNo').textContent = said(no || yes);
   $('noticeYes').className = no && lead === 'yes' ? 'primary' : '';
   $('noticeNo').className = lead === 'cancel' ? 'cancel' : no && lead === 'yes' ? '' : 'primary'; // the app's questions too
   $('noticeYes').onclick = () => { $('notice').close('yes'); };

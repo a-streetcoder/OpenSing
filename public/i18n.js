@@ -106,6 +106,9 @@ export function t(key, values) {
   try { return String(inEnglish(key).format(values)); } catch (e) { console.warn(`${key}: ${e.message}`); return key; }
 }
 
+// The same in English, whatever the page speaks: beside a translation that isn't to be relied on.
+export const original = (key, values) => String(inEnglish(key).format(values));
+
 // What is written in the page itself: <p data-i18n="key">, and the attributes a reader sees or hears.
 // Its values come from the same element: data-n="2" is the {n}.
 export const PLACES = { 'data-i18n-placeholder': 'placeholder', 'data-i18n-aria': 'aria-label', 'data-i18n-tip': 'data-tip', 'data-i18n-title': 'title', 'data-i18n-alt': 'alt' };

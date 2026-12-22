@@ -4,11 +4,12 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { python } from '../runtime-paths.mjs';
 import { addons, isAdminFrame, needsNewer, PERMISSIONS, uses } from '../app/addons.mjs';
+import { inEnglish } from '../app/words.mjs';
 
 const root = path.join(import.meta.dirname, '..'), data = mkdtempSync(path.join(os.tmpdir(), 'opensing-addons-'));
 const handlers = {}, asked = [];
@@ -20,10 +21,13 @@ const runPython = (args, input) => new Promise((done) => {
   p.stdin.end(input ?? '');
 });
 const example = path.join(root, 'examples/addons/hello');
-let folder = example, said = '', agree = true;
+let folder = example, said = '', also, agree = true;
 addons({ data, root, ipcMain: { handle: (name, fn) => { handlers[name] = fn; } }, mine: (e) => e === 'app', runPython, note: () => {},
-  confirm: async (title, words) => { asked.push(title); said = words; return agree; }, chooseFolder: async () => folder });
-const ask = (name, ...args) => handlers[name]('app', ...args);
+  confirm: async (title, words, yes, no, lead, original) => { asked.push(inEnglish(title)); said = words; also = original; return agree; }, chooseFolder: async () => folder });
+const ask = async (name, ...args) => {
+  const r = await handlers[name]('app', ...args);
+  return r?.text ? { ...r, text: inEnglish(r.text) } : r;
+};
 const state = () => JSON.parse(readFileSync(path.join(data, 'helper/addons.json'), 'utf8'));
 
 try {
@@ -116,29 +120,37 @@ try {
     assert.deepEqual([asked.length, state().installed.flip], [3, { version: '1.0.0', source: A }], 'asked: it is code now');
     // Permissions (#166): the question says what it uses, and No installs nothing. An update is asked about again only
     // when it wants more, and one asking for something unknown isn't installed.
-    assert.match(said, /doesn’t say what it uses, so it can use everything/, 'one without the field');
+    assert.deepEqual(said, [{ uses: { listed: null, installs: [] } }, { code: 'addons.warning' }], 'one without the field');
     asked.length = 0; wants = ['internet'];
     agree = false;
     assert.equal((await ask('addons-install', A, 'asker')).ok, false);
     assert.ok(!existsSync(path.join(data, 'helper/addons/asker')) && !state().installed.asker, 'No: nothing is installed');
     agree = true;
     assert.deepEqual(await ask('addons-install', A, 'asker'), { ok: true });
-    assert.match(said, /^It uses the internet\. OpenSing refuses it anything else/);
-    assert.equal((await ask('addons-list')).here.find((a) => a.name === 'asker').uses, 'It uses the internet.');
-    assert.equal((await ask('addons-list')).markets[0].addons.find((a) => a.name === 'asker').uses, 'It uses the internet.');
+    const internet = { listed: ['internet'], installs: [] };
+    assert.deepEqual([said, also], [[{ uses: internet }, { code: 'addons.warning.listed' }], false]);
+    assert.equal((await ask('addons-list')).here.find((a) => a.name === 'asker').uses, internet);
+    assert.equal((await ask('addons-list')).markets[0].addons.find((a) => a.name === 'asker').uses, internet);
     await ask('addons-install', A, 'asker');
     assert.equal(asked.length, 2, 'the same permissions: the update isn’t asked about');
     wants = ['internet', 'songs'];
     agree = false;
     assert.equal((await ask('addons-install', A, 'asker')).ok, false);
-    assert.deepEqual([asked.at(-1), (await ask('addons-list')).here.find((a) => a.name === 'asker').uses], ['This update asks for more. Install it?', 'It uses the internet.'], 'No to an update keeps the one here');
+    assert.deepEqual([asked.at(-1), (await ask('addons-list')).here.find((a) => a.name === 'asker').uses], ['This update asks for more. Install it?', internet], 'No to an update keeps the one here');
     agree = true; wants = ['bananas'];
     assert.match((await ask('addons-install', A, 'asker')).text, /a permission this OpenSing doesn’t know/);
     wants = undefined;
-    assert.equal(uses({ permissions: ['internet', 'songs', 'party'], libraries: ['xxhash==3.6.0'], needs: 'modal==1' }, 31542), 'It uses the internet, your saved songs and the party’s controls. It installs xxhash 3.6.0 and modal 1 (under 1 MB to download).');
-    assert.equal(uses({ pack: true }), '');
-    const theirs = await runPython(['-c', 'import sys, json; sys.path.insert(0, "helper"); import addons; print(json.dumps({k: v[0] for k, v in addons.PERMISSIONS.items()}))']);
-    assert.deepEqual(JSON.parse(theirs.text.replaceAll("'", '’')), PERMISSIONS, 'the helper has the same permissions, in the same words');
+    assert.deepEqual(uses({ permissions: ['party', 'internet'], libraries: ['xxhash==3.6.0'], needs: 'modal==1' }, 31542), { listed: ['internet', 'party'], installs: ['xxhash 3.6.0', 'modal 1'], bytes: 31542 });
+    assert.equal(uses({ pack: true }), null);
+    const theirs = await runPython(['-c', 'import sys, json; sys.path.insert(0, "helper"); import addons; print(json.dumps(list(addons.PERMISSIONS)))']);
+    assert.deepEqual(JSON.parse(theirs.text), PERMISSIONS, 'the helper has the same permissions');
+    // With someone else's language pack here, the question is in English too.
+    mkdirSync(path.join(data, 'helper/addons/fruit'), { recursive: true });
+    writeFileSync(path.join(data, 'helper/addons/fruit/addon.json'), JSON.stringify({ name: 'fruit', pack: true, language: { code: 'it' } }));
+    wants = ['internet', 'songs'];
+    await ask('addons-install', A, 'asker');
+    assert.equal(also, true);
+    wants = undefined;
     for (const name of ['asker', 'fruit', 'constructor', 'flip']) await ask('addons-remove', name);
     for (const m of [A, B]) await ask('addons-market-remove', m);
     asked.length = 0;
@@ -161,7 +173,7 @@ try {
   // The "opensing" field: the same cases as the helper's (helper/addons.py --check).
   const versions = JSON.parse(readFileSync(path.join(root, 'test/opensing-versions.json'), 'utf8'));
   for (const [v, want] of versions.cases) {
-    const said = needsNewer({ opensing: v }, versions.version);
+    const said = inEnglish(needsNewer({ opensing: v }, versions.version));
     assert.equal(said, { '': '', newer: `It needs OpenSing ${v} or newer. Update OpenSing to use it.`, bad: 'Its "opensing" must be a version like 0.2.6.' }[want], String(v));
   }
   assert.equal(needsNewer({}, versions.version), '');

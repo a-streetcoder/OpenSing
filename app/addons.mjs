@@ -14,35 +14,28 @@ import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { newer } from './changes.mjs';
+import { known, Stopped } from './words.mjs';
 
 const NAME = /^[a-z0-9][a-z0-9-]{0,39}$/, FILE = /^\w[\w.-]{0,59}$/, SHA = /^[0-9a-f]{64}$/;
 const REPO = /^[\w.-]{1,60}\/[\w.-]{1,100}$/;
 // What pip may be asked for: a package, with extras and a version, and nothing that could be an option.
 const NEED = /^[A-Za-z0-9][\w.-]{0,60}(\[[\w,.-]{1,60}\])?((==|>=|<=|~=)[\w.*]{1,30})?$/;
 const text = (v, n) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, n) : '');
+// What helper/libraries.py says when it can't, that has a translation. The rest is uv's own.
+const LIBRARIES = ['addons.libs.getting', 'addons.libs.noBuild'];
 // A marketplace's sections, in the card's order; anything else in "category", or none, is "other".
 const CATEGORIES = ['core', 'languages', 'examples'];
-// "permissions" in addon.json (#166): what an add-on says it uses, in words for the host. The helper has the same
-// ones (helper/addons.py, PERMISSIONS) and refuses an add-on what it didn't list.
-export const PERMISSIONS = { internet: 'the internet', songs: 'your saved songs', party: 'the party’s controls',
-  microphones: 'the microphones', keychain: 'its own passwords in the keychain' };
-const and = (words) => (words.length > 1 ? `${words.slice(0, -1).join(', ')} and ${words.at(-1)}` : words.join(''));
-const megabytes = (bytes) => (bytes >= 1e6 ? `${Math.round(bytes / 1e6)} MB` : 'under 1 MB');
+// "permissions" in addon.json (#166): what an add-on may say it uses. The helper has the same ones
+// (helper/addons.py, PERMISSIONS) and refuses an add-on what it didn't list. Admin has the words (usesText).
+export const PERMISSIONS = ['internet', 'songs', 'party', 'microphones', 'keychain'];
 const strings = (v, n) => (Array.isArray(v) ? v : []).filter((x) => typeof x === 'string').slice(0, 30).map((x) => text(x, n)).filter(Boolean);
-// What an add-on uses and installs, in a line or two for the host. '' for a pack, which runs nothing. One that doesn't
-// say (made before 0.2.8) can use everything. download: the bytes its libraries are, when known.
+// What an add-on uses and installs, for admin to say. Nothing for a pack, which runs nothing. One that doesn't say
+// (made before 0.2.8) has listed null: it can use everything. bytes: its libraries' download, when known.
 export function uses({ pack, permissions, libraries, needs }, download) {
-  if (pack) return '';
-  const known = Array.isArray(permissions) ? Object.keys(PERMISSIONS).filter((p) => permissions.includes(p)).map((p) => PERMISSIONS[p]) : null;
-  const libs = [...strings(libraries, 90), ...strings([needs ?? []].flat(), 90)].map((l) => l.replace('==', ' '));
-  return [known === null ? 'It doesn’t say what it uses, so it can use everything.' : known.length ? `It uses ${and(known)}.` : 'It uses nothing beyond OpenSing’s own parts for add-ons.',
-    ...(libs.length ? [`It installs ${and(libs)}${Number.isFinite(download) ? ` (${megabytes(download)} to download)` : ''}.`] : [])].join(' ');
+  if (pack) return null;
+  return { listed: Array.isArray(permissions) ? PERMISSIONS.filter((p) => permissions.includes(p)) : null,
+    installs: [...strings(libraries, 90), ...strings([needs ?? []].flat(), 90)].map((l) => l.replace('==', ' ')), ...(Number.isFinite(download) && { bytes: download }) };
 }
-const WARNING = 'An add-on is code that someone else wrote. It runs on this computer with the same access as OpenSing, to your '
-  + 'files and the internet, and nobody at OpenSing has checked it. Only go on if you trust who made it.';
-// For one that lists its permissions. Honest about what they are: OpenSing holds it to them, but it isn't a sandbox.
-const LISTED = 'OpenSing refuses it anything else on that list, but this isn’t a lock: it is code that someone else wrote, it can reach your files, '
-  + 'and nobody at OpenSing has checked it. Only go on if you trust who made it.';
 
 // Whether a frame may open the folder dialog for a card's folder field: only admin itself, on the address the app
 // loaded it from (adminOrigin, '' until then). Not whatever page the window shows now, which may be elsewhere.
@@ -54,12 +47,12 @@ export function isAdminFrame(frameUrl, adminOrigin) {
 }
 
 // "opensing" in addon.json: the oldest OpenSing an add-on works with, as X.Y.Z. Why this one can't take it, or ''.
-// The helper checks it the same way when it loads one (helper/addons.py, needs_newer).
+// Said as admin shows it. The helper checks it the same way when it loads one (helper/addons.py, needs_newer).
 export function needsNewer(about, version) {
   if (!Object.hasOwn(about, 'opensing')) return '';
   const v = about.opensing;
   if (typeof v !== 'string' || !/^\d+\.\d+\.\d+$/.test(v)) return 'Its "opensing" must be a version like 0.2.6.';
-  return newer(v, version) ? `It needs OpenSing ${v} or newer. Update OpenSing to use it.` : '';
+  return newer(v, version) ? { code: 'addons.needsNewer', version: v } : '';
 }
 
 export function addons({ data, root, ipcMain, mine, confirm, runPython, chooseFolder, note, progress, official }) {
@@ -80,6 +73,13 @@ export function addons({ data, root, ipcMain, mine, confirm, runPython, chooseFo
     } catch { return null; }
   };
 
+  // Whether a language pack here came from someone else. Then a security question is in English too, whatever the pack
+  // makes of it: a pack installs without a question of its own.
+  const strangers = () => {
+    const s = read(), speaks = (folder) => { try { return !!JSON.parse(readFileSync(path.join(folder, 'addon.json'), 'utf8')).language; } catch { return false; } };
+    return s.local.some(speaks) || Object.entries(s.installed).some(([name, i]) => i.source !== official && speaks(path.join(dir, name)));
+  };
+
   // A marketplace's list, asked for at most every five minutes.
   const lists = new Map();
   const address = (source) => (REPO.test(source) ? `https://raw.githubusercontent.com/${source}/HEAD/addons.json` : source);
@@ -87,13 +87,13 @@ export function addons({ data, root, ipcMain, mine, confirm, runPython, chooseFo
     const had = lists.get(source);
     if (had && !fresh && Date.now() - had.at < 300_000) return had;
     const url = address(source);
-    if (!/^https:\/\//.test(url)) throw new Error('That isn’t a marketplace. It looks like owner/repo on GitHub, or an https address of an addons.json.');
+    if (!/^https:\/\//.test(url)) throw new Stopped({ code: 'addons.err.notMarket' });
     const r = await fetch(url, { headers: { 'User-Agent': 'OpenSing' } }).catch(() => null);
-    if (!r) throw new Error('Couldn’t reach that marketplace. Check the internet connection.');
-    if (r.status === 404) throw new Error(REPO.test(source) ? 'That repo has no add-on list. It needs an addons.json at its top, and to exist and be public.' : 'There is no add-on list at that address.');
-    if (!r.ok) throw new Error('Couldn’t read that marketplace just now. Try again in a minute.');
+    if (!r) throw new Stopped({ code: 'addons.err.noReach' });
+    if (r.status === 404) throw new Stopped(REPO.test(source) ? { code: 'addons.err.noList' } : { code: 'addons.err.noListAt' });
+    if (!r.ok) throw new Stopped({ code: 'addons.err.notRead' });
     const list = await r.json().catch(() => null);
-    if (!Array.isArray(list?.addons)) throw new Error('That address has no list of add-ons.');
+    if (!Array.isArray(list?.addons)) throw new Stopped({ code: 'addons.err.badList' });
     const found = { at: Date.now(), base: new URL('.', url).href, name: text(list.name, 60) || source,
       addons: list.addons.slice(0, 100).filter((a) => NAME.test(a?.name) && a.files && typeof a.files === 'object'
         && Object.entries(a.files).every(([f, sha]) => FILE.test(f) && SHA.test(sha)) && SHA.test(a.files['addon.json'] ?? '')
@@ -111,13 +111,13 @@ export function addons({ data, root, ipcMain, mine, confirm, runPython, chooseFo
   const installing = new Set();
   // ask: warn about code before installing it, unless the list (the same one it is checked against) says it's a pack.
   async function install(source, name, ask) {
-    if (installing.has(name)) throw new Error('It’s still being installed. Give it a moment.');
+    if (installing.has(name)) throw new Stopped({ code: 'addons.err.busy' });
     installing.add(name);
     try { return await installOne(source, name, ask); } finally { installing.delete(name); }
   }
   async function installOne(source, name, ask) {
     const entry = (await market(source, true)).addons.find((a) => a.name === name);
-    if (!entry || /(^|\/)\.\.(\/|$)/.test(entry.path)) throw new Error('That marketplace no longer has that add-on.');
+    if (!entry || /(^|\/)\.\.(\/|$)/.test(entry.path)) throw new Stopped({ code: 'addons.err.gone' });
     const base = lists.get(source).base + (entry.path ? `${entry.path}/` : '');
     const fresh = path.join(dir, `.${name}.new`);
     rmSync(fresh, { recursive: true, force: true });
@@ -125,19 +125,19 @@ export function addons({ data, root, ipcMain, mine, confirm, runPython, chooseFo
     try {
       for (const [f, sha] of Object.entries(entry.files).slice(0, 30)) {
         const r = await fetch(base + f, { headers: { 'User-Agent': 'OpenSing' } }).catch(() => null);
-        if (!r?.ok) throw new Error('Couldn’t download it. Check the internet connection and try again.');
+        if (!r?.ok) throw new Stopped({ code: 'addons.err.download' });
         const bytes = Buffer.from(await r.arrayBuffer());
-        if (bytes.length > 5_000_000 || createHash('sha256').update(bytes).digest('hex') !== sha) throw new Error('The download didn’t match its marketplace’s list, so it wasn’t installed.');
+        if (bytes.length > 5_000_000 || createHash('sha256').update(bytes).digest('hex') !== sha) throw new Stopped({ code: 'addons.err.mismatch' });
         writeFileSync(path.join(fresh, f), bytes);
       }
       const made = about(fresh);
-      if (made?.name !== name || made.pack !== entry.pack) throw new Error('That add-on’s files don’t say what it is, so it wasn’t installed.');
-      if (needsNewer(made, version)) throw new Error(needsNewer(made, version));
+      if (made?.name !== name || made.pack !== entry.pack) throw new Stopped({ code: 'addons.err.nameless' });
+      if (needsNewer(made, version)) throw new Stopped(needsNewer(made, version));
       const odd = !made.pack && made.permissions !== undefined
-        && (!Array.isArray(made.permissions) || made.permissions.some((p) => typeof p !== 'string' || !Object.hasOwn(PERMISSIONS, p)));
-      if (odd) throw new Error('It asks for a permission this OpenSing doesn’t know, so it wasn’t installed.');
+        && (!Array.isArray(made.permissions) || made.permissions.some((p) => typeof p !== 'string' || !PERMISSIONS.includes(p)));
+      if (odd) throw new Stopped({ code: 'addons.err.permission' });
       const needs = made.pack ? [] : [made.needs ?? []].flat(); // a pack runs nothing, pip included
-      if (!needs.every((n) => typeof n === 'string' && NEED.test(n))) throw new Error('That add-on asks for something OpenSing won’t install for it.');
+      if (!needs.every((n) => typeof n === 'string' && NEED.test(n))) throw new Stopped({ code: 'addons.err.needs' });
       // Before anything of its is installed or run, the host sees what it uses, from its own addon.json (checked above).
       // An update from the same place isn't asked about again, unless it wants more than the one here.
       const had = about(path.join(dir, name));
@@ -145,13 +145,13 @@ export function addons({ data, root, ipcMain, mine, confirm, runPython, chooseFo
         && (!Array.isArray(made.permissions) || made.permissions.some((p) => !had.permissions.includes(p)));
       if (!made.pack && (ask || more)) {
         const weighed = made.libraries ? await runPython([path.join(root, 'helper/libraries.py'), 'size', fresh]) : null;
-        if (weighed && !weighed.ok) throw new Error(weighed.text || 'Couldn’t look up its libraries. Check the internet connection and try again.');
-        const words = `${uses(made, weighed ? Number(weighed.text) : undefined)} ${Array.isArray(made.permissions) ? LISTED : WARNING}`;
-        if (!(await confirm(more ? 'This update asks for more. Install it?' : 'Install this add-on?', words, 'Install it', 'Cancel', 'cancel'))) return cancelled;
+        if (weighed && !weighed.ok) throw new Stopped(known(weighed.text, LIBRARIES) || { code: 'addons.err.libsSize' });
+        const words = [{ uses: uses(made, weighed ? Number(weighed.text) : undefined) }, { code: Array.isArray(made.permissions) ? 'addons.warning.listed' : 'addons.warning' }];
+        if (!(await confirm({ code: more ? 'addons.ask.more' : 'addons.ask.install' }, words, { code: 'addons.ask.yes' }, { code: 'guest.cancel' }, 'cancel', strangers()))) return cancelled;
       }
       if (needs.length) {
         const r = await runPython(['-m', 'pip', 'install', '--upgrade', ...needs]);
-        if (!r.ok) throw new Error('Couldn’t install what the add-on needs. Check the internet connection and try again.');
+        if (!r.ok) throw new Stopped({ code: 'addons.err.needsFailed' });
       }
       await libraries(fresh, made);
       rmSync(path.join(dir, name), { recursive: true, force: true });
@@ -168,7 +168,7 @@ export function addons({ data, root, ipcMain, mine, confirm, runPython, chooseFo
   async function libraries(folder, made) {
     if (made.pack || !made.libraries) return;
     const r = await runPython([path.join(root, 'helper/libraries.py'), 'install', folder]);
-    if (!r.ok) throw new Error(r.text || 'Couldn’t install its libraries. Check the internet connection and try again.');
+    if (!r.ok) throw new Stopped(known(r.text, LIBRARIES) || { code: 'addons.err.libsFailed' });
   }
   // Each install is a folder of its own (<name>@<when>). One its program still uses (Windows) is left for the helper
   // to delete when it starts (libraries.py, tidy).
@@ -190,31 +190,31 @@ export function addons({ data, root, ipcMain, mine, confirm, runPython, chooseFo
       try {
         const m = await market(source);
         return { source, name: m.name, addons: m.addons.map(({ name, title, description, version, category, pack, language, uses }) => ({ name, title, description, version, category, pack, language, uses })) };
-      } catch (err) { return { source, name: source, error: err.message, addons: [] }; }
+      } catch (err) { return { source, name: source, error: err.said ?? err.message, addons: [] }; }
     }));
     return { here, markets, ...(official && { official }) }; // official: so the tab can offer it back once removed
   }
 
   const done = (work) => async (e, ...args) => {
     if (!mine(e)) return { ok: false };
-    try { return (await work(...args)) ?? { ok: true }; } catch (err) { note(`\nAdd-ons: ${err.message}\n`); return { ok: false, text: err.message }; }
+    try { return (await work(...args)) ?? { ok: true }; } catch (err) { note(`\nAdd-ons: ${err.message}\n`); return { ok: false, text: err.said ?? err.message }; }
   };
-  const cancelled = { ok: false, text: 'Nothing was changed.' };
+  const cancelled = { ok: false, text: { code: 'addons.cancelled' } };
   ipcMain.handle('addons-list', (e) => (mine(e) ? list().catch(() => ({ here: [], markets: [] })) : null));
   ipcMain.handle('addons-market-add', done(async (source, sure) => {
     source = String(source).trim().replace(/^https:\/\/github\.com\/([\w.-]+\/[\w.-]+?)(\.git)?\/?$/, '$1');
     const s = read();
     if (s.sources.includes(source)) return;
     const m = await market(source, true);
-    if (!m.addons.length) throw new Error('That list has no add-on this version of OpenSing can use, so it wasn’t added.');
+    if (!m.addons.length) throw new Stopped({ code: 'addons.err.empty' });
     // OpenSing's own, added back: the warning about someone else's code would be wrong for it (as when installing).
-    if (!sure && source !== official && !(await confirm(`Add the marketplace “${m.name}”?`, `Its add-ons will be offered in the Add-ons tab. ${WARNING}`, 'Add it', 'Cancel', 'cancel'))) return cancelled;
+    if (!sure && source !== official && !(await confirm({ code: 'addons.ask.market', name: m.name }, [{ code: 'addons.ask.market.what' }, { code: 'addons.warning' }], { code: 'addons.market.add.go' }, { code: 'guest.cancel' }, 'cancel', strangers()))) return cancelled;
     write({ ...read(), sources: [...s.sources, source] });
   }));
   ipcMain.handle('addons-market-remove', done((source) => { const s = read(); write({ ...s, sources: s.sources.filter((x) => x !== source) }); }));
   ipcMain.handle('addons-install', done(async (source, name) => {
     const s = read();
-    if (!s.sources.includes(source) || !NAME.test(name)) throw new Error('That marketplace isn’t one of yours.');
+    if (!s.sources.includes(source) || !NAME.test(name)) throw new Stopped({ code: 'addons.err.notYours' });
     // OpenSing's own are ours, so the warning about someone else's code would be wrong for them. Nor is it needed
     // for a pack, which runs nothing, or to update code the host already said yes to, from this same marketplace.
     const had = Object.hasOwn(s.installed, name) ? s.installed[name] : null;
@@ -234,11 +234,11 @@ export function addons({ data, root, ipcMain, mine, confirm, runPython, chooseFo
     write({ ...s, off: on ? s.off.filter((n) => n !== name) : [...new Set([...s.off, name])] });
   }));
   // For someone building an add-on: it's loaded from where it is, so a change shows the next time the helper starts.
-  ipcMain.handle('addons-folder', done(async () => {
-    const folder = await chooseFolder('Choose an add-on’s folder');
+  ipcMain.handle('addons-folder', done(async (title) => {
+    const folder = await chooseFolder(text(title, 200));
     if (!folder) return cancelled;
     const a = about(folder);
-    if (!a || !(a.pack || existsSync(path.join(folder, 'addon.py')))) throw new Error('That folder isn’t an add-on: it needs an addon.json with a name, and an addon.py (or "pack": true).');
+    if (!a || !(a.pack || existsSync(path.join(folder, 'addon.py')))) throw new Stopped({ code: 'addons.err.notAddon' });
     await libraries(folder, a);
     const s = read();
     if (!s.local.includes(folder)) write({ ...s, local: [...s.local, folder] });

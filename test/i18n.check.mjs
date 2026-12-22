@@ -273,11 +273,14 @@ const inPython = (source) => [...source.matchAll(/\bSaid\("([\w.]+)"/g)].map((m)
 });
 assert.deepEqual(inPython('x\nraise E(Said("a.b", n=max(1, round(x["l"] / 60)), who=y))'), [{ line: 2, key: 'a.b', given: ['n', 'who'] }]);
 const ROOT = path.join(PUBLIC, '..');
-for (const f of ['src/index.js', 'public/player.js', ...readdirSync(path.join(ROOT, 'helper')).filter((x) => x.endsWith('.py')).map((x) => `helper/${x}`)]) {
+for (const f of ['src/index.js', 'public/player.js', 'app/addons.mjs', 'app/main.mjs', ...readdirSync(path.join(ROOT, 'helper')).filter((x) => x.endsWith('.py')).map((x) => `helper/${x}`)]) {
   const source = readFileSync(path.join(ROOT, f), 'utf8');
   sources.push(source);
   wrong.push(...checkUses(f, f.endsWith('.py') ? inPython(source) : inJs(source), english));
 }
+// What helper/libraries.py says that the app knows by its English (app/words.mjs, known).
+const LIBRARIES = readFileSync(path.join(ROOT, 'helper/libraries.py'), 'utf8');
+for (const k of ['addons.libs.getting', 'addons.libs.noBuild']) if (!LIBRARIES.includes(`"${english[k].text}"`)) wrong.push(`helper/libraries.py doesn't say ${k}`);
 const MODES = ['standard', 'fast', 'ultra'].map((m) => `song.noModel.${m}`); // Said(f"song.noModel.{mode}")
 for (const k of MODES) if (!english[k]) wrong.push(`helper/make.py: "${k}" isn't in en.json`);
 for (const key of Object.keys(english)) if (!MODES.includes(key) && !sources.some((s) => new RegExp(`['"\`]${key.replaceAll('.', '\\.')}['"\`]`).test(s))) wrong.push(`en ${key}: nothing uses it`);
