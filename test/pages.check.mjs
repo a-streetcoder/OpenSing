@@ -1782,6 +1782,7 @@ try {
   await sleep(1500);
   await admin.js(`if (document.getElementById('session').open) document.getElementById('carryOn').click()`);
   const asOpened = await inAdmin(admin);
+  assert.equal(await admin.js(`localStorage.adminLanguage`), 'ja', 'the next time it opens in it from the start');
   // What the host has begun stays: words typed in an add-on's card. Half a list's deletion doesn't: its warning is gone.
   await admin.js(`(() => { document.querySelector('#hostCards input').value = 'half a sentence'; [...document.querySelectorAll('#chips button')].find((b) => b.textContent === 'Italy').click(); document.getElementById('listDelete').click(); })()`);
   const listsBefore = await admin.js(`document.querySelectorAll('#chips button').length`);

@@ -2470,6 +2470,8 @@ for (const id of Object.keys(UNITS)) {
 // In another language now: everything the script wrote is written again, also what is only drawn when it changes.
 const inHostsWords = hostSpeaks(() => {
   for (const n of document.querySelectorAll('[data-sig], [data-list]')) { delete n.dataset.sig; delete n.dataset.list; }
+  store.set('adminLanguage', state.language); // the next time it opens in it from the start
+  $('addonsNote').textContent = ''; // how the last task went
   addonDrawn = '';
   deleting = null; // its button says Delete list again
   $('modeText').textContent = modeWords();
@@ -3083,7 +3085,7 @@ function showRestart() {
   $('restartApp').hidden = !window.opensing || (!helperOff() && !(lostAt && Date.now() - lostAt >= 8000));
 }
 // After everything above listens: the app may ask something as soon as the page is there.
-await speak(navigator.languages); // until the party says the host's
+await speak([store.get('adminLanguage'), ...navigator.languages].filter(Boolean)); // until the party says the host's
 worded = true;
 showModes();
 showSetup(setupSaid);
