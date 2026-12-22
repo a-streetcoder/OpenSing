@@ -163,7 +163,7 @@
       "path": "addons/banana-party",
       "files": {
         "addon.json": "f315e5235070a66a80564c9b357ad0ca5a1ef2425bc180924d826e0a13e99917",
-        "addon.py": "ad92c9a7ec785ab1e7da8517b404dc7ab9b8c922477bee2f68a291a7a02844e4",
+        "addon.py": "43786391b3f7a0edbb7818adcb9ff27bd69018d1685470ed4f5996140dc94249",
         "banana.svg": "b01344a7cda3395850d9816910e8054f6c1440d79a5b4ff6e08922600486a72d"
       }
     },
@@ -250,7 +250,7 @@
       "path": "addons/banana-trivia",
       "files": {
         "addon.json": "d5f912eb3eac8ad3002893ccb21dc61d18a8163b710ad73debe5d682703db1cf",
-        "addon.py": "4e297cbf720fad9eb29a9202ccacd263625bd4dd51ac72200df028d184abae15"
+        "addon.py": "c52a626a916fe441f3937a81101c6da1391cd7bd86b8d6f35a6b4be692977958"
       }
     },
     {

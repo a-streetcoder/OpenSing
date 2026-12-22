@@ -53,7 +53,7 @@ Each of these is a complete add-on:
 | `addons/banana-bouncer` | A party rule for requests: `request_gate` |
 | `addons/banana-votes` | A vote button on waiting songs that moves the winner up: `queue_button`, `move_queue`, `move_answered` |
 | `addons/banana-twins` | [Libraries of its own](#libraries-of-its-own): finds songs saved twice with `xxhash`, which OpenSing doesn't have |
-| `addons/banana-trivia` | [Permissions](#permissions): something about the next song's artist on the TV, looked up on Wikipedia |
+| `addons/banana-trivia` | [Permissions](#permissions): something about the next song's artist on the TV, looked up on Wikipedia. Guests say if they knew: [choices](#choices-in-another-language) with a value and a label |
 | `addons/banana-catch` | [Pages of its own](#a-page-of-your-own): a game on the phones, its scores on the TV and for the host |
 
 Start with `hello`.
