@@ -2,7 +2,7 @@
   "name": "language-japanese",
   "title": "日本語 (Japanese)",
   "description": "Japanese for admin, the TV and the guests' phones. Translated by an AI, not yet checked by a native speaker.",
-  "version": "1.11.0",
+  "version": "1.12.0",
   "category": "languages",
   "api": 1,
   "opensing": "0.2.8",
@@ -979,7 +979,11 @@
       "market.languageFinnish": {"text": "管理画面、テレビ、ゲストのスマホをフィンランド語にします。AIによる翻訳で、まだフィンランド語を母語とする人が確認していません。", "of": "bda30f4f", "by": "ai"},
       "market.languagePolish": {"text": "管理画面、テレビ、ゲストのスマホをポーランド語にします。AIによる翻訳で、まだポーランド語を母語とする人が確認していません。", "of": "68f68181", "by": "ai"},
       "market.languageDutch": {"text": "管理画面、テレビ、ゲストのスマホをオランダ語にします。AIによる翻訳で、まだオランダ語を母語とする人が確認していません。", "of": "3b4e81f0", "by": "ai"},
-      "market.languageTurkish": {"text": "管理画面、テレビ、ゲストのスマホをトルコ語にします。AIによる翻訳で、まだトルコ語を母語とする人が確認していません。", "of": "1d5496b4", "by": "ai"}
+      "market.languageTurkish": {"text": "管理画面、テレビ、ゲストのスマホをトルコ語にします。AIによる翻訳で、まだトルコ語を母語とする人が確認していません。", "of": "1d5496b4", "by": "ai"},
+      "market.languageKhmer": {"text": "管理画面、テレビ、ゲストのスマホをクメール語にします。AIによる翻訳で、まだクメール語を母語とする人が確認していません。", "of": "5591fe37", "by": "ai"},
+      "market.languageBurmese": {"text": "管理画面、テレビ、ゲストのスマホをビルマ語にします。AIによる翻訳で、まだビルマ語を母語とする人が確認していません。", "of": "4a38ea2b", "by": "ai"},
+      "market.languageMongolian": {"text": "管理画面、テレビ、ゲストのスマホをモンゴル語にします。AIによる翻訳で、まだモンゴル語を母語とする人が確認していません。", "of": "4cbe15f3", "by": "ai"},
+      "market.languageHindi": {"text": "管理画面、テレビ、ゲストのスマホをヒンディー語にします。AIによる翻訳で、まだヒンディー語を母語とする人が確認していません。", "of": "09682d21", "by": "ai"}
     }
   }
 }

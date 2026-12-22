@@ -2,7 +2,7 @@
   "name": "language-simplified-chinese",
   "title": "简体中文 (Simplified Chinese)",
   "description": "Simplified Chinese for admin, the TV and the guests' phones. Translated by an AI, not yet checked by a native speaker.",
-  "version": "0.13.0",
+  "version": "0.14.0",
   "category": "languages",
   "api": 1,
   "opensing": "0.2.8",
@@ -979,7 +979,11 @@
       "market.languageFinnish": {"text": "管理页、电视和客人手机的芬兰语。由 AI 翻译，尚未经母语者检查。", "of": "bda30f4f", "by": "ai"},
       "market.languagePolish": {"text": "管理页、电视和客人手机的波兰语。由 AI 翻译，尚未经母语者检查。", "of": "68f68181", "by": "ai"},
       "market.languageDutch": {"text": "管理页、电视和客人手机的荷兰语。由 AI 翻译，尚未经母语者检查。", "of": "3b4e81f0", "by": "ai"},
-      "market.languageTurkish": {"text": "管理页、电视和客人手机的土耳其语。由 AI 翻译，尚未经母语者检查。", "of": "1d5496b4", "by": "ai"}
+      "market.languageTurkish": {"text": "管理页、电视和客人手机的土耳其语。由 AI 翻译，尚未经母语者检查。", "of": "1d5496b4", "by": "ai"},
+      "market.languageKhmer": {"text": "管理页、电视和客人手机的高棉语。由 AI 翻译，尚未经母语者检查。", "of": "5591fe37", "by": "ai"},
+      "market.languageBurmese": {"text": "管理页、电视和客人手机的缅甸语。由 AI 翻译，尚未经母语者检查。", "of": "4a38ea2b", "by": "ai"},
+      "market.languageMongolian": {"text": "管理页、电视和客人手机的蒙古语。由 AI 翻译，尚未经母语者检查。", "of": "4cbe15f3", "by": "ai"},
+      "market.languageHindi": {"text": "管理页、电视和客人手机的印地语。由 AI 翻译，尚未经母语者检查。", "of": "09682d21", "by": "ai"}
     }
   }
 }

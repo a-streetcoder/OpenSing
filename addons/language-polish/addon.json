@@ -2,7 +2,7 @@
   "name": "language-polish",
   "title": "Polski",
   "description": "Polish for admin, the TV and the guests' phones. Translated by an AI, not yet checked by a native speaker.",
-  "version": "0.11.0",
+  "version": "0.12.0",
   "category": "languages",
   "api": 1,
   "opensing": "0.2.8",
@@ -979,7 +979,11 @@
       "market.languageFinnish": {"text": "Panel gospodarza, ekran TV i telefony gości po fińsku. Tłumaczenie przygotowała sztuczna inteligencja. Nie sprawdziła go jeszcze osoba, dla której fiński jest językiem ojczystym.", "of": "bda30f4f", "by": "ai"},
       "market.languagePolish": {"text": "Panel gospodarza, ekran TV i telefony gości po polsku. Tłumaczenie przygotowała sztuczna inteligencja. Nie sprawdziła go jeszcze osoba, dla której polski jest językiem ojczystym.", "of": "68f68181", "by": "ai"},
       "market.languageDutch": {"text": "Panel gospodarza, ekran TV i telefony gości po niderlandzku. Tłumaczenie przygotowała sztuczna inteligencja. Nie sprawdziła go jeszcze osoba, dla której niderlandzki jest językiem ojczystym.", "of": "3b4e81f0", "by": "ai"},
-      "market.languageTurkish": {"text": "Panel gospodarza, ekran TV i telefony gości po turecku. Tłumaczenie przygotowała sztuczna inteligencja. Nie sprawdziła go jeszcze osoba, dla której turecki jest językiem ojczystym.", "of": "1d5496b4", "by": "ai"}
+      "market.languageTurkish": {"text": "Panel gospodarza, ekran TV i telefony gości po turecku. Tłumaczenie przygotowała sztuczna inteligencja. Nie sprawdziła go jeszcze osoba, dla której turecki jest językiem ojczystym.", "of": "1d5496b4", "by": "ai"},
+      "market.languageKhmer": {"text": "Panel gospodarza, ekran TV i telefony gości po khmersku. Tłumaczenie przygotowała sztuczna inteligencja. Nie sprawdziła go jeszcze osoba, dla której khmerski jest językiem ojczystym.", "of": "5591fe37", "by": "ai"},
+      "market.languageBurmese": {"text": "Panel gospodarza, ekran TV i telefony gości po birmańsku. Tłumaczenie przygotowała sztuczna inteligencja. Nie sprawdziła go jeszcze osoba, dla której birmański jest językiem ojczystym.", "of": "4a38ea2b", "by": "ai"},
+      "market.languageMongolian": {"text": "Panel gospodarza, ekran TV i telefony gości po mongolsku. Tłumaczenie przygotowała sztuczna inteligencja. Nie sprawdziła go jeszcze osoba, dla której mongolski jest językiem ojczystym.", "of": "4cbe15f3", "by": "ai"},
+      "market.languageHindi": {"text": "Panel gospodarza, ekran TV i telefony gości w języku hindi. Tłumaczenie przygotowała sztuczna inteligencja. Nie sprawdziła go jeszcze osoba, dla której hindi jest językiem ojczystym.", "of": "09682d21", "by": "ai"}
     }
   }
 }

@@ -2,7 +2,7 @@
   "name": "language-traditional-chinese",
   "title": "繁體中文 (Traditional Chinese)",
   "description": "Traditional Chinese for admin, the TV and the guests' phones. Translated by an AI, not yet checked by a native speaker.",
-  "version": "0.13.0",
+  "version": "0.14.0",
   "category": "languages",
   "api": 1,
   "opensing": "0.2.8",
@@ -979,7 +979,11 @@
       "market.languageFinnish": {"text": "主控台、電視和來賓手機的芬蘭文。由 AI 翻譯，尚未經母語人士校對。", "of": "bda30f4f", "by": "ai"},
       "market.languagePolish": {"text": "主控台、電視和來賓手機的波蘭文。由 AI 翻譯，尚未經母語人士校對。", "of": "68f68181", "by": "ai"},
       "market.languageDutch": {"text": "主控台、電視和來賓手機的荷蘭文。由 AI 翻譯，尚未經母語人士校對。", "of": "3b4e81f0", "by": "ai"},
-      "market.languageTurkish": {"text": "主控台、電視和來賓手機的土耳其文。由 AI 翻譯，尚未經母語人士校對。", "of": "1d5496b4", "by": "ai"}
+      "market.languageTurkish": {"text": "主控台、電視和來賓手機的土耳其文。由 AI 翻譯，尚未經母語人士校對。", "of": "1d5496b4", "by": "ai"},
+      "market.languageKhmer": {"text": "主控台、電視和來賓手機的高棉文。由 AI 翻譯，尚未經母語人士校對。", "of": "5591fe37", "by": "ai"},
+      "market.languageBurmese": {"text": "主控台、電視和來賓手機的緬甸文。由 AI 翻譯，尚未經母語人士校對。", "of": "4a38ea2b", "by": "ai"},
+      "market.languageMongolian": {"text": "主控台、電視和來賓手機的蒙古文。由 AI 翻譯，尚未經母語人士校對。", "of": "4cbe15f3", "by": "ai"},
+      "market.languageHindi": {"text": "主控台、電視和來賓手機的印地文。由 AI 翻譯，尚未經母語人士校對。", "of": "09682d21", "by": "ai"}
     }
   }
 }

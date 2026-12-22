@@ -2,7 +2,7 @@
   "name": "language-vietnamese",
   "title": "Tiếng Việt",
   "description": "Vietnamese for admin, the TV and the guests' phones. Translated by an AI, not yet checked by a native speaker.",
-  "version": "0.13.0",
+  "version": "0.14.0",
   "category": "languages",
   "api": 1,
   "opensing": "0.2.8",
@@ -979,7 +979,11 @@
       "market.languageFinnish": {"text": "Tiếng Phần Lan cho trang quản lý, TV và điện thoại của khách. Do AI dịch, chưa được người bản ngữ kiểm tra.", "of": "bda30f4f", "by": "ai"},
       "market.languagePolish": {"text": "Tiếng Ba Lan cho trang quản lý, TV và điện thoại của khách. Do AI dịch, chưa được người bản ngữ kiểm tra.", "of": "68f68181", "by": "ai"},
       "market.languageDutch": {"text": "Tiếng Hà Lan cho trang quản lý, TV và điện thoại của khách. Do AI dịch, chưa được người bản ngữ kiểm tra.", "of": "3b4e81f0", "by": "ai"},
-      "market.languageTurkish": {"text": "Tiếng Thổ Nhĩ Kỳ cho trang quản lý, TV và điện thoại của khách. Do AI dịch, chưa được người bản ngữ kiểm tra.", "of": "1d5496b4", "by": "ai"}
+      "market.languageTurkish": {"text": "Tiếng Thổ Nhĩ Kỳ cho trang quản lý, TV và điện thoại của khách. Do AI dịch, chưa được người bản ngữ kiểm tra.", "of": "1d5496b4", "by": "ai"},
+      "market.languageKhmer": {"text": "Tiếng Khmer cho trang quản lý, TV và điện thoại của khách. Do AI dịch, chưa được người bản ngữ kiểm tra.", "of": "5591fe37", "by": "ai"},
+      "market.languageBurmese": {"text": "Tiếng Miến Điện cho trang quản lý, TV và điện thoại của khách. Do AI dịch, chưa được người bản ngữ kiểm tra.", "of": "4a38ea2b", "by": "ai"},
+      "market.languageMongolian": {"text": "Tiếng Mông Cổ cho trang quản lý, TV và điện thoại của khách. Do AI dịch, chưa được người bản ngữ kiểm tra.", "of": "4cbe15f3", "by": "ai"},
+      "market.languageHindi": {"text": "Tiếng Hindi cho trang quản lý, TV và điện thoại của khách. Do AI dịch, chưa được người bản ngữ kiểm tra.", "of": "09682d21", "by": "ai"}
     }
   }
 }
