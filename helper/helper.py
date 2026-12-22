@@ -581,8 +581,10 @@ class Helper:
 
     async def send(self, msg):
         try:
-            page = str(msg.get("type")).startswith("page")  # what an add-on tells its own page is theirs, as it is
-            await self.ws.send(json.dumps(msg if page else make.words(msg)))
+            # The messages that are words for people: an add-on's own texts in them go as their key. Elsewhere (a song's
+            # title, what it tells its page) they are the English.
+            say = msg.get("type") in ("label", "show", "scene", "gated", "pages")
+            await self.ws.send(json.dumps(make.words(msg) if say else msg))
             return True
         except (AttributeError, websockets.ConnectionClosed):
             return False

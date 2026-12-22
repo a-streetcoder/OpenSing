@@ -188,7 +188,7 @@ box.innerHTML = \`<p data-i18n="a.g" data-n="\${k}"></p><b>\${x} apples</b>\`; c
   files.it['addon.votes.n'] = '{n, plural, one {# voto} many {# di voti} other {# voti}}';
   files.it['addon.votes.bad'] = '{n';
   const its = (key, more) => said({ code: `addon.votes.${key}`, en: '{n, plural, one {# vote} other {# votes}}', n: 2, ...more });
-  assert.deepEqual([its('n'), its('n', { n: 1 }), its('n', { most: 3 }), its('n', { en: '{n' })], ['2 votes', '1 vote', '2 v', '{n']);
+  assert.deepEqual([its('n'), its('n', { n: 1 }), its('n', { most: 3 }), its('n', { en: '{nn', most: 2 }), its('n', { en: 'a\nb', lines: 1 })], ['2 votes', '1 vote', '2 v', '{n', 'a']);
   assert.equal(await speak(['it-IT']), 'it');
   assert.deepEqual([its('n'), its('bad'), its('gone')], ['2 voti', '2 votes', '2 votes']);
   assert.equal(document.documentElement.lang, 'it');

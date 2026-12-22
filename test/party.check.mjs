@@ -335,6 +335,11 @@ try {
   newer.send({ type: 'label', addon: 'votes', qid: wanted.qid, text: { ...ripe, most: 9999, bad: { x: 1 } } });
   await until(() => bob.state.queue.find((q) => q.qid === wanted.qid)?.labels?.[0]?.n === 3, 'the label, as its key');
   assert.deepEqual(bob.state.queue.find((q) => q.qid === wanted.qid).labels, [{ ...ripe, most: 30 }]);
+  newer.send({ type: 'show', addon: 'quiz', where: 'guests', text: { ...ripe, who: { ...ripe, code: 'addon.votes.who' } } });
+  await until(() => ann.state.news[0]?.who?.most === 150, 'one inside another');
+  assert.deepEqual([ann.state.news[0].most, ann.state.news[0].lines], [300, 1]);
+  newer.send({ type: 'show', addon: 'quiz', where: 'guests', text: { code: 'addons.warning' } });
+  await until(() => ann.state.news.length === 0, 'an add-on can’t say a sentence of OpenSing’s own');
   newer.send({ type: 'label', addon: 'votes', qid: wanted.qid, text: { ...ripe, code: 'addon.<b>.x' } });
   await until(() => !bob.state.queue.find((q) => q.qid === wanted.qid)?.labels?.[0], 'one that isn’t right is none');
   newer.send({ type: 'label', addon: 'votes', qid: wanted.qid, text: '1 vote' });

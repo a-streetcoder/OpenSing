@@ -92,18 +92,19 @@ function message(key) {
 }
 
 // A text of an add-on's own i18n/ folder (opensing.text): { code, en, ...values }, with its English for a language without
-// it. most: how many characters there is room for.
-const itsWords = ({ code: key, en, most, ...values }) => {
+// it. most, lines: how many characters and lines there is room for.
+const itsWords = ({ code: key, en, most, lines, ...values }) => {
+  const fit = (text) => Array.from(text).slice(0, most).join('').split('\n').slice(0, lines).join('\n');
   for (const [text, lang] of [[words[key], code], [en, 'en']]) {
     if (typeof text !== 'string') continue;
     const id = `${lang} ${text}`;
     try {
       if (!made.has(id)) made.set(id, new IntlMessageFormat(text, lang, undefined, { ignoreTag: true }));
       const m = code === PRETEND ? new IntlMessageFormat(longer(made.get(id).getAst()), 'en') : made.get(id);
-      return Array.from(String(m.format(values))).slice(0, most).join('');
+      return fit(String(m.format(values)));
     } catch (e) { console.warn(`${lang} ${key}: ${e.message}`); }
   }
-  return en;
+  return fit(en);
 };
 
 // What came from the party, with a message of OpenSing's own ({ code, ...values }) said in words. The rest is as it was.

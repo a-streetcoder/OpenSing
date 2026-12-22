@@ -61,17 +61,17 @@ const choices = (all, most, long, words = clean) => {
   const seen = new Set();
   return (Array.isArray(all) ? all : []).slice(0, most).map((c) => {
     const value = words(typeof c === 'string' ? c : c?.value, typeof c === 'string' ? long : Math.max(long, 30));
-    return { value, label: typeof c?.label === 'object' ? said(c.label, long) || words(value, long) : words(typeof c === 'string' ? c : c?.label, long) || words(value, long) };
+    return { value, label: typeof c?.label === 'object' ? theirs(c.label, long) || words(value, long) : words(typeof c === 'string' ? c : c?.label, long) || words(value, long) };
   }).filter((c) => c.value && !seen.has(c.value) && seen.add(c.value));
 };
 // What add-ons put on the guests' phones (helper/addons.py: opensing.guest_card): a title, a note, a few fields and
 // buttons each. Only text gets through, and little of it.
 const guestCards = (cards) => (Array.isArray(cards) ? cards : []).slice(0, 4).filter((c) => /^[a-z0-9][a-z0-9-]{0,39}$/.test(c?.id)).map((c) => ({
-  id: c.id, title: said(c.title, 40) || c.id, note: said(c.note, 300), ...(['on', 'off'].includes(c.on) && { on: c.on }), // on: a host card's switch, as its add-on last said
+  id: c.id, title: theirs(c.title, 40) || c.id, note: theirs(c.note, 300), ...(['on', 'off'].includes(c.on) && { on: c.on }), // on: a host card's switch, as its add-on last said
   fields: (Array.isArray(c.fields) ? c.fields : []).slice(0, 6).filter((f) => /^[a-z0-9_-]{1,30}$/i.test(f?.name)).map((f) => ({
-    name: f.name, label: said(f.label, 60) || f.name, placeholder: said(f.placeholder, 60), kind: f.kind === 'choice' ? 'choice' : 'text',
+    name: f.name, label: theirs(f.label, 60) || f.name, placeholder: theirs(f.placeholder, 60), kind: f.kind === 'choice' ? 'choice' : 'text',
     options: choices(f.options, 12, 60) })),
-  actions: (Array.isArray(c.actions) ? c.actions : []).slice(0, 4).filter((a) => /^[a-z0-9-]{1,30}$/.test(a?.name)).map((a) => ({ name: a.name, label: said(a.label, 30) || (['on', 'off'].includes(a.switch) ? '' : a.name), primary: a.primary === true, ...(['on', 'off'].includes(a.switch) ? { switch: a.switch, active: a.active === true } : {}) })),
+  actions: (Array.isArray(c.actions) ? c.actions : []).slice(0, 4).filter((a) => /^[a-z0-9-]{1,30}$/.test(a?.name)).map((a) => ({ name: a.name, label: theirs(a.label, 30) || (['on', 'off'].includes(a.switch) ? '' : a.name), primary: a.primary === true, ...(['on', 'off'].includes(a.switch) ? { switch: a.switch, active: a.active === true } : {}) })),
 }));
 // A guest as add-ons know them: an id that is theirs for the whole party (not the key their phone holds), so "one vote
 // each" can be counted even when two guests share a name.
@@ -81,14 +81,15 @@ const clean = (v, n) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().s
 // public/i18n/en.json with its values, { code, ... }, as the party's own are, and each page says them in its language.
 // Why the TV took an add-on's look off (tv.html checkLook).
 const LOOK_OFF = { hid: { code: 'look.hid' }, small: { code: 'look.small' }, covered: { code: 'look.covered' }, tiny: { code: 'look.tiny' } };
+// One of an add-on's own (opensing.text) brings its English, and goes with the most characters there is room for.
+const isTheirs = (v) => typeof v?.code === 'string' && /^addon\.[a-z0-9-]{1,40}\.[\w.]{1,60}$/.test(v.code) && typeof v.en === 'string' && !!v.en;
+const theirs = (v, n) => (v && typeof v === 'object' && !isTheirs(v) ? '' : said(v, n)); // where only an add-on speaks: never a sentence of OpenSing's
 const said = (v, n) => {
   if (!v || typeof v !== 'object') return clean(v, n);
-  if (typeof v.code !== 'string') return '';
-  // One of an add-on's own (opensing.text) brings its English, and goes with the most characters there is room for.
-  const its = typeof v.en === 'string' && !!v.en && /^addon\.[a-z0-9-]{1,40}\.[\w.]{1,60}$/.test(v.code);
-  if (!its && !/^[a-zA-Z0-9.]{1,60}$/.test(v.code)) return '';
-  const values = Object.entries(v).filter(([k, x]) => !['code', 'en', 'most'].includes(k) && /^\w{1,20}$/.test(k) && (typeof x === 'string' || Number.isFinite(x))).slice(0, 5);
-  return { code: v.code, ...(its && { en: v.en.slice(0, 500), most: n }), ...Object.fromEntries(values.map(([k, x]) => [k, typeof x === 'string' ? clean(x, 150) : x])) };
+  const its = isTheirs(v);
+  if (!its && (typeof v.code !== 'string' || !/^[a-zA-Z0-9.]{1,60}$/.test(v.code))) return '';
+  const values = Object.entries(v).filter(([k, x]) => !['code', 'en', 'most', 'lines'].includes(k) && /^\w{1,20}$/.test(k) && (typeof x === 'string' || Number.isFinite(x) || isTheirs(x))).slice(0, 5);
+  return { code: v.code, ...(its && { en: v.en.slice(0, 500), most: n }), ...Object.fromEntries(values.map(([k, x]) => [k, typeof x === 'number' ? x : said(x, 150)])) };
 };
 // A saved song's names, however they came: made here, from a store, or changed by an add-on (opensing.update_song).
 const names = (title, artist) => ({ title: clean(title, 150), artist: clean(artist, 100) });
@@ -711,24 +712,24 @@ export class Party extends DurableObject {
         browse: (Array.isArray(m.browse) ? m.browse : []).slice(0, 10).filter((b) => /^[a-z0-9][a-z0-9-]{0,39}$/.test(b?.id)).map((b) => ({ id: b.id, title: clean(b.title, 60) || b.id })),
         guest: guestCards(m.guest),
         // Buttons on the song being sung, on the guests' phones: a few choices from an add-on, such as a rating.
-        now: (Array.isArray(m.now) ? m.now : []).slice(0, 100).filter((b) => /^[a-z0-9][a-z0-9-]{0,39}$/.test(b?.id)).map((b) => ({ id: b.id, title: said(b.title, 40),
+        now: (Array.isArray(m.now) ? m.now : []).slice(0, 100).filter((b) => /^[a-z0-9][a-z0-9-]{0,39}$/.test(b?.id)).map((b) => ({ id: b.id, title: theirs(b.title, 40),
           labels: choices(b.labels, 12, 12, cleanPoints) })),
         // For the host: a card from each add-on on the Live tab, and a button on each song in the queue.
         host: guestCards(m.host),
-        hostButtons: (Array.isArray(m.hostButtons) ? m.hostButtons : []).slice(0, 3).filter((b) => /^[a-z0-9][a-z0-9-]{0,39}$/.test(b?.id)).map((b) => ({ id: b.id, label: said(b.label, 20) || b.id })),
+        hostButtons: (Array.isArray(m.hostButtons) ? m.hostButtons : []).slice(0, 3).filter((b) => /^[a-z0-9][a-z0-9-]{0,39}$/.test(b?.id)).map((b) => ({ id: b.id, label: theirs(b.label, 20) || b.id })),
         // A button on each song in the guests' queue, one for each add-on that wants one.
-        queue: (Array.isArray(m.queue) ? m.queue : []).slice(0, 3).filter((b) => /^[a-z0-9][a-z0-9-]{0,39}$/.test(b?.id)).map((b) => ({ id: b.id, label: said(b.label, 20) || b.id })),
+        queue: (Array.isArray(m.queue) ? m.queue : []).slice(0, 3).filter((b) => /^[a-z0-9][a-z0-9-]{0,39}$/.test(b?.id)).map((b) => ({ id: b.id, label: theirs(b.label, 20) || b.id })),
         // A button on each saved song, for the host, and for guests too where the add-on says so.
-        songButtons: (Array.isArray(m.songButtons) ? m.songButtons : []).slice(0, 3).filter((b) => /^[a-z0-9][a-z0-9-]{0,39}$/.test(b?.id)).map((b) => ({ id: b.id, label: said(b.label, 20) || b.id, guests: b.guests === true })),
+        songButtons: (Array.isArray(m.songButtons) ? m.songButtons : []).slice(0, 3).filter((b) => /^[a-z0-9][a-z0-9-]{0,39}$/.test(b?.id)).map((b) => ({ id: b.id, label: theirs(b.label, 20) || b.id, guests: b.guests === true })),
         // More to fill in when someone asks for a song, as fields like a card's.
         request: guestCards([{ id: 'request', fields: (Array.isArray(m.request) ? m.request : []).map((f) => ({ ...f, name: String(f?.name ?? '').replace('.', '--') })) }])[0].fields
           .map((f) => ({ ...f, name: f.name.replace('--', '.') })),
         // Add-ons with a request gate: each guest's request waits for their answer (opensing.request_gate).
         gates: (Array.isArray(m.gates) ? m.gates : []).filter((g) => /^[a-z0-9][a-z0-9-]{0,39}$/.test(g)).slice(0, 20),
         // Effects on one song (opensing.song_effect), each a choice for the host on every song waiting: up to three add-ons'.
-        effects: (Array.isArray(m.effects) ? m.effects : []).slice(0, 3).filter((e) => /^[a-z0-9][a-z0-9-]{0,39}$/.test(e?.id)).map((e) => ({ id: e.id, label: (typeof e.label === 'object' ? said(e.label, 20) : cleanPoints(e.label, 20)) || e.id,
+        effects: (Array.isArray(m.effects) ? m.effects : []).slice(0, 3).filter((e) => /^[a-z0-9][a-z0-9-]{0,39}$/.test(e?.id)).map((e) => ({ id: e.id, label: (typeof e.label === 'object' ? theirs(e.label, 20) : cleanPoints(e.label, 20)) || e.id,
           version: cleanPoints(e.version, 20), choices: choices(e.choices, 6, 8, cleanPoints) })).filter((e) => e.choices.length),
-        makers: Array.isArray(m.makers) ? m.makers.slice(0, 10).filter((x) => /^[a-z0-9][a-z0-9-]{0,39}$/.test(x?.id)).map((x) => ({ id: x.id, label: said(x.label, 30) || x.id, ready: x.ready !== false, why: said(x.why, 120) })) : [] };
+        makers: Array.isArray(m.makers) ? m.makers.slice(0, 10).filter((x) => /^[a-z0-9][a-z0-9-]{0,39}$/.test(x?.id)).map((x) => ({ id: x.id, label: theirs(x.label, 30) || x.id, ready: x.ready !== false, why: said(x.why, 120) })) : [] };
       this.ctx.storage.kv.put('machine', this.machine);
       // Requests the last helper's gates were deciding won't be answered now: the host decides them.
       for (const g of [...(this.s.gating ?? [])]) this.gated(g, 'host', { code: 'gate.restarted', names: this.titled(g.gates) });
@@ -1767,7 +1768,7 @@ export class Party extends DurableObject {
       return this.send(ws, { type: 'results', items, error: said(m.error, 200) || undefined });
     }
     if (m.type === 'gated') { // add-ons' request gates answered: an answer it doesn't know sends the request to the host
-      const g = (this.s.gating ?? []).find((x) => x.qid === m.rid), reason = said(m.reason, 200);
+      const g = (this.s.gating ?? []).find((x) => x.qid === m.rid), reason = theirs(m.reason, 200);
       if (!g) return; // too late: it went to the host already
       if (Date.now() > g.until) return this.gated(g, 'host', { code: 'gate.late', names: this.titled(g.gates) }); // and the alarm hasn't come yet
       if (m.answer === 'no' && reason) return this.gated(g, 'no', reason);
@@ -1789,7 +1790,7 @@ export class Party extends DurableObject {
       const was = this.s.pages ?? [];
       this.s.pages = (Array.isArray(m.pages) ? m.pages : []).slice(0, 24).filter((p) => PAGE_ID.test(p?.id) && PAGE_WHERE.includes(p.where) && /^[0-9a-f]{12}$/.test(p.v)
           && this.ctx.storage.kv.get(`page:${p.id}:${p.where}`)?.v === p.v) // only one that came, as it is now
-        .map((p) => ({ id: p.id, where: p.where, v: p.v, t: was.find((x) => x.id === p.id && x.where === p.where && x.v === p.v)?.t ?? crypto.randomUUID(), title: said(p.title, 40) || p.id, from: clean(p.from, 60) || p.id, height: Math.max(120, Math.min(600, Math.round(+p.height) || 320)) }));
+        .map((p) => ({ id: p.id, where: p.where, v: p.v, t: was.find((x) => x.id === p.id && x.where === p.where && x.v === p.v)?.t ?? crypto.randomUUID(), title: theirs(p.title, 40) || p.id, from: clean(p.from, 60) || p.id, height: Math.max(120, Math.min(600, Math.round(+p.height) || 320)) }));
       const on = new Set(this.s.pages.map((p) => `page:${p.id}:${p.where}`));
       for (const [k] of [...this.ctx.storage.kv.list({ prefix: 'page:' })]) if (!on.has(k)) this.ctx.storage.kv.delete(k);
       this.ctx.storage.kv.put('pageData', {}); // the helper sends what each add-on last said after this
@@ -1870,7 +1871,7 @@ export class Party extends DurableObject {
       const now = Date.now(), name = clean(m.name, 40);
       if (!/^[a-z0-9][a-z0-9-]{0,39}$/.test(name) || now - (this.lastScene ?? 0) < 500) return;
       this.lastScene = now;
-      for (const ws of [...this.byRole('tv'), ...this.byRole('screen'), ...this.byRole('admin')]) this.send(ws, { type: 'scene', name, seconds: Math.max(1, Math.min(30, +m.seconds || 5)), text: said(m.text, 60), solid: m.solid === true });
+      for (const ws of [...this.byRole('tv'), ...this.byRole('screen'), ...this.byRole('admin')]) this.send(ws, { type: 'scene', name, seconds: Math.max(1, Math.min(30, +m.seconds || 5)), text: theirs(m.text, 60), solid: m.solid === true });
       return;
     }
     if (m.type === 'breakMusic') { // opensing.break_music(): an add-on's music in this break, on the page playing the sound
@@ -1897,21 +1898,21 @@ export class Party extends DurableObject {
     }
     if (m.type === 'show') { // an add-on's words for everybody: the guests, the TV, or the host's card
       const addon = clean(m.addon, 40), most = ['host', 'more'].includes(m.where) ? 1000 : 300;
-      const text = typeof m.text === 'string' ? m.text.replace(/[^\S\n]+/g, ' ').trim().slice(0, most) : said(m.text, most);
+      const text = typeof m.text === 'string' ? m.text.replace(/[^\S\n]+/g, ' ').trim().slice(0, most) : theirs(m.text, most);
       if (!['guests', 'tv', 'host', 'more', 'card', 'switch'].includes(m.where) || !/^[a-z0-9][a-z0-9-]{0,39}$/.test(addon)) return;
       if (m.where === 'switch' && !['on', 'off', ''].includes(text)) return; // which side of its card's switch is on
       this.s.shown ??= {};
       this.s.shown[m.where] ??= {};
       // The TV has room for six lines, the host's and the guests' cards for twenty; the rest are one line.
       const lines = { tv: 6, host: 20, more: 20 }[m.where];
-      if (text) this.s.shown[m.where][addon] = typeof text === 'object' ? text : lines ? text.split('\n').slice(0, lines).join('\n') : text.replace(/\n/g, ' ');
+      if (text) this.s.shown[m.where][addon] = typeof text === 'object' ? { ...text, lines: lines ?? 1 } : lines ? text.split('\n').slice(0, lines).join('\n') : text.replace(/\n/g, ' ');
       else delete this.s.shown[m.where][addon];
       return this.commit();
     }
     if (m.type === 'label') { // an add-on's few words on a song in the queue, until that song leaves it
       const here = new Set([...this.s.queue, ...this.s.pending, this.s.current].filter(Boolean).map((q) => String(q.qid)));
       const labels = Object.fromEntries(Object.entries(this.s.labels ?? {}).filter(([qid]) => here.has(qid)));
-      const addon = clean(m.addon, 40), text = said(m.text, 30);
+      const addon = clean(m.addon, 40), text = theirs(m.text, 30);
       if (here.has(String(m.qid)) && /^[a-z0-9][a-z0-9-]{0,39}$/.test(addon)) {
         labels[m.qid] = { ...labels[m.qid], [addon]: text };
         if (!text) delete labels[m.qid][addon];

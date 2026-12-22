@@ -1012,7 +1012,7 @@ const pages = addonPages({ box: $('hostPages'), where: 'host', send: (m) => send
   section.className = 'addonPage';
   const from = el('p', t('admin.addons.from', { name: page.from }));
   Object.assign(from.dataset, { i18n: 'admin.addons.from', name: page.from }); // a page stays when the language changes
-  section.append(el('h2', page.title), from, frame);
+  section.append(el('h2', page.title, 'pageTitle'), from, frame);
   return section;
 } });
 function showHostCards() {
@@ -1841,7 +1841,7 @@ function showTime() {
 // Settings that change files or programs on this computer run in the app (preload.cjs), never through the server.
 // When one works, the helper looks again and tells admin what it has now.
 // What an add-on does: its own words as it runs, or what it said to be listed. OpenSing's own have a translation of that.
-const does = (note, description) => { const here = builtIn('market', description); return here !== description ? here : note || description; };
+const does = (note, description, speaks) => { const lang = document.documentElement.lang; if (note && speaks?.some((c) => c === lang || c === lang.split('-')[0])) return note; const here = builtIn('market', description); return here !== description ? here : note || description; };
 // What an add-on uses and installs (app/addons.mjs, uses). tell: t, or original for the English.
 const PERMISSIONS = { internet: 'addons.perm.internet', songs: 'addons.perm.songs', party: 'addons.perm.party', microphones: 'addons.perm.microphones', keychain: 'addons.perm.keychain' };
 function usesText({ listed, installs, bytes }, tell = t) {
@@ -2114,7 +2114,7 @@ function showAddons() {
     // One row, closed until it's clicked: its name and how it is. Open, its own settings and the ways to manage it.
     const row = rows[a.name] = part('details', { className: 'addon', open: open.has(a.name) },
       part('summary', {}, a.title, part('small', { textContent: a.version && from ? t('addons.from', { version: a.version, name: from }) : a.version || from || '' }), part('span', { className: 'says', textContent: says }), ...(fresh ? [fresh] : [])),
-      part('p', { className: 'note', textContent: does(l?.note, a.description) }), ...(a.uses ? [part('p', { className: 'note', textContent: usesText(a.uses) })] : []), ...(steps ? [steps] : []),
+      part('p', { className: 'note', textContent: does(l?.note, a.description, l?.speaks) }), ...(a.uses ? [part('p', { className: 'note', textContent: usesText(a.uses) })] : []), ...(steps ? [steps] : []),
       ...(l?.adds?.length ? [part('p', { className: 'note', textContent: t('addons.adds', { what: l.adds.join('; ') }) })] : []), part('p', { textContent: says }),
       ...(state.cardWords?.[a.name] && !a.off ? [part('p', { textContent: state.cardWords[a.name] })] : []), // what it is doing now, in its own words
       // Its look for the TV: on, taken off by the TV (and why), or waiting behind another add-on's.
@@ -2498,7 +2498,7 @@ const inHostsWords = hostSpeaks(() => {
   toastWords();
   // What the party says, in the new language. Not the whole state again: its times are old by now.
   party.again((m) => {
-    for (const k of ['queue', 'current', 'pending', 'proposals', 'history', 'machine', 'wishes', 'look', 'cardWords']) state[k] = m[k];
+    for (const k of ['queue', 'current', 'pending', 'proposals', 'history', 'machine', 'wishes', 'look', 'cardWords', 'hostCards', 'hostButtons', 'songButtons', 'effects', 'pages']) state[k] = m[k];
     if (state.player && m.player) state.player.error = m.player.error;
   });
   show();

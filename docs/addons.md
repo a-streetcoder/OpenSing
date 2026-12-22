@@ -775,7 +775,8 @@ added that [language pack](#a-language).
   `raise opensing.Problem(opensing.text("..."))`. Voice effects, listeners, outputs, colours, `burst` and `join_address`
   show the English, and a page of your own has its own words.
 - **Whole sentences.** In your code a text is its English, so one put together (`text("a") + "!"`) stays English. Put the
-  names and numbers in as values, five at most: text or numbers, not called `code`, `en` or `most`.
+  names and numbers in as values, five at most: text or numbers, with names of up to 20 characters that aren't `code`,
+  `en`, `most` or `lines`.
 - **Choices:** give `{"value": "boo", "label": opensing.text("boo")}`, so what your function gets never changes.
 - **The format** is OpenSing's own ([Translating OpenSing](translating.md)): a text, or `{"text", "note"}`, with ICU's
   plurals. Keys are letters, digits, `_` and dots, up to 60. At most 200 texts of 500 characters.
@@ -1500,7 +1501,8 @@ works too.
 }
 ```
 
-- `path` is the add-on's folder, relative to `addons.json`. Files are plain names in that folder, up to 30 of them.
+- `path` is the add-on's folder, relative to `addons.json`. Files are plain names in that folder, and
+  `i18n/<language>.json` (with an `i18n/en.json`): up to 30 of them in all.
 - `files` must list `addon.json` and `addon.py`, and any other file the add-on needs. A pack lists `addon.json`
   alone and has `"pack": true` beside `files` (`node addons/market.mjs` does that for OpenSing's own), which an older
   OpenSing skips.

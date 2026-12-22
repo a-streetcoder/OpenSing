@@ -97,7 +97,7 @@ class Theirs(Said):
     """A text of an add-on's own i18n/ folder (addons.py, Addon.text): sent with its English, so a page always has words
     for it. given: the key and values, for the add-on's own program (supervisor.py)."""
 
-    def __new__(cls, addon, key, en, **values):
+    def __new__(cls, addon, key, en, /, **values):
         self = str.__new__(cls, plain(en, values))
         self.wire = {"code": f"addon.{addon}.{key}", "en": en, **values}
         self.given = [key, values]
@@ -144,7 +144,10 @@ def wire(text):
 
 def in_english(wired):
     """What wire gave, as text for the log."""
-    return Said(wired["code"], **{k: v for k, v in wired.items() if k != "code"}) if isinstance(wired, dict) else wired
+    if not isinstance(wired, dict):
+        return wired
+    values = {k: in_english(v) for k, v in wired.items() if k not in ("code", "en")}
+    return plain(wired["en"], values) if "en" in wired else Said(wired["code"], **values)  # en: an add-on's own text
 
 
 class SongError(Exception):

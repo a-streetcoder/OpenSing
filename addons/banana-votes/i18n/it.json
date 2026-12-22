@@ -7,7 +7,7 @@
   "ripe.asked": {"text": "Matura! Chi ospita deciderà se farla salire nel casco.", "of": "3045ad7b", "by": "ai"},
   "ripe.moved": {"text": "Matura! È salita nel casco.", "of": "1c043118", "by": "ai"},
   "label.votes": {"text": "🍌 voti: {n}", "of": "0ffe5a96", "by": "ai"},
-  "label.no": {"text": "🍌 ancora acerba, dice chi ospita", "of": "728409a1", "by": "ai"},
+  "label.no": {"text": "🍌 per chi ospita è acerba", "of": "728409a1", "by": "ai"},
   "card.note": {"text": "Gli ospiti dicono che una canzone in coda è matura, e con abbastanza voti sale di un posto nel casco.", "of": "80f96b10", "by": "ai"},
   "card.votes": {"text": "Voti per far salire una canzone", "of": "6a06dd1e", "by": "ai"},
   "card.ask": {"text": "Prima chiedi a chi ospita", "of": "ad6ed725", "by": "ai"},

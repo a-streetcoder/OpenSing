@@ -639,7 +639,7 @@ function show() {
 const pages = addonPages({ box: $('pages'), where: 'guests', send: (m) => party.send(m), wrap: (page, frame) => {
   const section = document.createElement('section');
   section.className = 'addonPage';
-  section.append(el('h2', page.title), Object.assign(el('p', t('guest.addonPage.from', { name: page.from })), { className: 'from' }), frame);
+  section.append(Object.assign(el('h2', page.title), { className: 'pageTitle' }), Object.assign(el('p', t('guest.addonPage.from', { name: page.from })), { className: 'from' }), frame);
   section.querySelector('.from').dataset.from = page.from;
   return section;
 } });
