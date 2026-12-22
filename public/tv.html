@@ -48,6 +48,9 @@
   #after { font-size: min(3vw, 6vh); line-height: 1.25; opacity: .82; }
   #label, #clock { font-size: min(3vw, 6vh); line-height: 1.2; font-weight: 650; font-stretch: 88%; color: var(--gel); font-variant-numeric: tabular-nums; }
   #label:empty, #clock:empty { display: none; }
+  /* These scripts get taller lines (controls.css): letters a fifth smaller, so two lines of each take the room they do in English. */
+  :is(:lang(km), :lang(my), :lang(hi)) > body #now { font-size: min(4.48vw, 8.8vh); }
+  :is(:lang(km), :lang(my), :lang(hi)) > body :is(#after, #label, #clock) { font-size: min(2.4vw, 4.8vh); }
   /* Four fixed places. A line never moves while it's on screen: movement made the word highlight look out of time. */
   #stage.singing { grid-template-rows: minmax(0, 1fr); align-content: stretch; padding-block: 1vh; }
   #lyrics { display: none; font-size: min(4vw, 6.4vh); line-height: 1.2; font-weight: 750; font-stretch: 88%; }
@@ -63,7 +66,7 @@
   .w { position: relative; display: inline-block; padding: .02em .09em; white-space: pre; }
   .current .w { isolation: isolate; }
   .w .fill { position: absolute; z-index: -1; inset: 0; background: var(--fill, var(--gel)); transform: scaleX(0); transform-origin: left; }
-  .w .lit { position: absolute; inset: 0; padding: inherit; color: #140d09; clip-path: inset(0 100% 0 0); }
+  .w .lit { position: absolute; inset: 0; padding: inherit; color: #140d09; clip-path: inset(-.5em 100% -.5em 0); }
 
   footer { display: grid; grid-template-columns: auto minmax(0, 1fr); justify-items: end; column-gap: 3vw; row-gap: 1.1vw; padding: 0 3vw 1vw; font-size: max(16px, 1.5vw); }
   #singer, #song { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -417,7 +420,7 @@ function sing(pos) {
     if (p === a.p) continue;
     a.p = p;
     a.fill.style.transform = `scaleX(${p})`;
-    a.lit.style.clipPath = `inset(0 ${100 - p * 100}% 0 0)`;
+    a.lit.style.clipPath = `inset(-.5em ${100 - p * 100}% -.5em 0)`;
   }
   const n = lines.findIndex((l) => l.t > pos); // the next line to sing
   if (n < 0) return null;

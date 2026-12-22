@@ -2,7 +2,7 @@
   "name": "language-french",
   "title": "Français",
   "description": "French for admin, the TV and the guests' phones. Translated by an AI, not yet checked by a native speaker.",
-  "version": "0.11.0",
+  "version": "0.12.0",
   "category": "languages",
   "api": 1,
   "opensing": "0.2.8",
@@ -979,7 +979,11 @@
       "market.languageFinnish": {"text": "Le finnois pour l’admin, la TV et les téléphones des invités. Traduction par IA, pas encore relue par une personne dont le finnois est la langue maternelle.", "of": "bda30f4f", "by": "ai"},
       "market.languagePolish": {"text": "Le polonais pour l’admin, la TV et les téléphones des invités. Traduction par IA, pas encore relue par une personne dont le polonais est la langue maternelle.", "of": "68f68181", "by": "ai"},
       "market.languageDutch": {"text": "Le néerlandais pour l’admin, la TV et les téléphones des invités. Traduction par IA, pas encore relue par une personne dont le néerlandais est la langue maternelle.", "of": "3b4e81f0", "by": "ai"},
-      "market.languageTurkish": {"text": "Le turc pour l’admin, la TV et les téléphones des invités. Traduction par IA, pas encore relue par une personne dont le turc est la langue maternelle.", "of": "1d5496b4", "by": "ai"}
+      "market.languageTurkish": {"text": "Le turc pour l’admin, la TV et les téléphones des invités. Traduction par IA, pas encore relue par une personne dont le turc est la langue maternelle.", "of": "1d5496b4", "by": "ai"},
+      "market.languageKhmer": {"text": "Le khmer pour l’admin, la TV et les téléphones des invités. Traduction par IA, pas encore relue par une personne dont le khmer est la langue maternelle.", "of": "5591fe37", "by": "ai"},
+      "market.languageBurmese": {"text": "Le birman pour l’admin, la TV et les téléphones des invités. Traduction par IA, pas encore relue par une personne dont le birman est la langue maternelle.", "of": "4a38ea2b", "by": "ai"},
+      "market.languageMongolian": {"text": "Le mongol pour l’admin, la TV et les téléphones des invités. Traduction par IA, pas encore relue par une personne dont le mongol est la langue maternelle.", "of": "4cbe15f3", "by": "ai"},
+      "market.languageHindi": {"text": "Le hindi pour l’admin, la TV et les téléphones des invités. Traduction par IA, pas encore relue par une personne dont le hindi est la langue maternelle.", "of": "09682d21", "by": "ai"}
     }
   }
 }

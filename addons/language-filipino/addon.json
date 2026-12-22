@@ -2,7 +2,7 @@
   "name": "language-filipino",
   "title": "Filipino",
   "description": "Filipino for admin, the TV and the guests' phones. Translated by an AI, not yet checked by a native speaker.",
-  "version": "0.13.0",
+  "version": "0.14.0",
   "category": "languages",
   "api": 1,
   "opensing": "0.2.8",
@@ -979,7 +979,11 @@
       "market.languageFinnish": {"text": "Finnish para sa admin, sa TV at sa phone ng mga guest. AI ang nagsalin, hindi pa nache-check ng native speaker.", "of": "bda30f4f", "by": "ai"},
       "market.languagePolish": {"text": "Polish para sa admin, sa TV at sa phone ng mga guest. AI ang nagsalin, hindi pa nache-check ng native speaker.", "of": "68f68181", "by": "ai"},
       "market.languageDutch": {"text": "Dutch para sa admin, sa TV at sa phone ng mga guest. AI ang nagsalin, hindi pa nache-check ng native speaker.", "of": "3b4e81f0", "by": "ai"},
-      "market.languageTurkish": {"text": "Turkish para sa admin, sa TV at sa phone ng mga guest. AI ang nagsalin, hindi pa nache-check ng native speaker.", "of": "1d5496b4", "by": "ai"}
+      "market.languageTurkish": {"text": "Turkish para sa admin, sa TV at sa phone ng mga guest. AI ang nagsalin, hindi pa nache-check ng native speaker.", "of": "1d5496b4", "by": "ai"},
+      "market.languageKhmer": {"text": "Khmer para sa admin, sa TV at sa phone ng mga guest. AI ang nagsalin, hindi pa nache-check ng native speaker.", "of": "5591fe37", "by": "ai"},
+      "market.languageBurmese": {"text": "Burmese para sa admin, sa TV at sa phone ng mga guest. AI ang nagsalin, hindi pa nache-check ng native speaker.", "of": "4a38ea2b", "by": "ai"},
+      "market.languageMongolian": {"text": "Mongolian para sa admin, sa TV at sa phone ng mga guest. AI ang nagsalin, hindi pa nache-check ng native speaker.", "of": "4cbe15f3", "by": "ai"},
+      "market.languageHindi": {"text": "Hindi para sa admin, sa TV at sa phone ng mga guest. AI ang nagsalin, hindi pa nache-check ng native speaker.", "of": "09682d21", "by": "ai"}
     }
   }
 }

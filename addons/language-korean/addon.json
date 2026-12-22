@@ -2,7 +2,7 @@
   "name": "language-korean",
   "title": "한국어 (Korean)",
   "description": "Korean for admin, the TV and the guests' phones. Translated by an AI, not yet checked by a native speaker.",
-  "version": "0.13.0",
+  "version": "0.14.0",
   "category": "languages",
   "api": 1,
   "opensing": "0.2.8",
@@ -979,7 +979,11 @@
       "market.languageFinnish": {"text": "관리자 화면, TV, 게스트 휴대폰에 쓰는 핀란드어예요. AI가 번역했고 아직 원어민이 확인하지 않았어요.", "of": "bda30f4f", "by": "ai"},
       "market.languagePolish": {"text": "관리자 화면, TV, 게스트 휴대폰에 쓰는 폴란드어예요. AI가 번역했고 아직 원어민이 확인하지 않았어요.", "of": "68f68181", "by": "ai"},
       "market.languageDutch": {"text": "관리자 화면, TV, 게스트 휴대폰에 쓰는 네덜란드어예요. AI가 번역했고 아직 원어민이 확인하지 않았어요.", "of": "3b4e81f0", "by": "ai"},
-      "market.languageTurkish": {"text": "관리자 화면, TV, 게스트 휴대폰에 쓰는 튀르키예어예요. AI가 번역했고 아직 원어민이 확인하지 않았어요.", "of": "1d5496b4", "by": "ai"}
+      "market.languageTurkish": {"text": "관리자 화면, TV, 게스트 휴대폰에 쓰는 튀르키예어예요. AI가 번역했고 아직 원어민이 확인하지 않았어요.", "of": "1d5496b4", "by": "ai"},
+      "market.languageKhmer": {"text": "관리자 화면, TV, 게스트 휴대폰에 쓰는 크메르어예요. AI가 번역했고 아직 원어민이 확인하지 않았어요.", "of": "5591fe37", "by": "ai"},
+      "market.languageBurmese": {"text": "관리자 화면, TV, 게스트 휴대폰에 쓰는 버마어예요. AI가 번역했고 아직 원어민이 확인하지 않았어요.", "of": "4a38ea2b", "by": "ai"},
+      "market.languageMongolian": {"text": "관리자 화면, TV, 게스트 휴대폰에 쓰는 몽골어예요. AI가 번역했고 아직 원어민이 확인하지 않았어요.", "of": "4cbe15f3", "by": "ai"},
+      "market.languageHindi": {"text": "관리자 화면, TV, 게스트 휴대폰에 쓰는 힌디어예요. AI가 번역했고 아직 원어민이 확인하지 않았어요.", "of": "09682d21", "by": "ai"}
     }
   }
 }

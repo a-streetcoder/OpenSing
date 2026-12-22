@@ -2,7 +2,7 @@
   "name": "language-finnish",
   "title": "Suomi",
   "description": "Finnish for admin, the TV and the guests' phones. Translated by an AI, not yet checked by a native speaker.",
-  "version": "0.11.0",
+  "version": "0.12.0",
   "category": "languages",
   "api": 1,
   "opensing": "0.2.8",
@@ -979,7 +979,11 @@
       "market.languageFinnish": {"text": "Hallinta, TV ja vieraiden puhelimet suomeksi. Tekoälyn tekemää käännöstä ei ole vielä tarkistanut kukaan suomea äidinkielenään puhuva.", "of": "bda30f4f", "by": "ai"},
       "market.languagePolish": {"text": "Hallinta, TV ja vieraiden puhelimet puolaksi. Tekoälyn tekemää käännöstä ei ole vielä tarkistanut kukaan puolaa äidinkielenään puhuva.", "of": "68f68181", "by": "ai"},
       "market.languageDutch": {"text": "Hallinta, TV ja vieraiden puhelimet hollanniksi. Tekoälyn tekemää käännöstä ei ole vielä tarkistanut kukaan hollantia äidinkielenään puhuva.", "of": "3b4e81f0", "by": "ai"},
-      "market.languageTurkish": {"text": "Hallinta, TV ja vieraiden puhelimet turkiksi. Tekoälyn tekemää käännöstä ei ole vielä tarkistanut kukaan turkkia äidinkielenään puhuva.", "of": "1d5496b4", "by": "ai"}
+      "market.languageTurkish": {"text": "Hallinta, TV ja vieraiden puhelimet turkiksi. Tekoälyn tekemää käännöstä ei ole vielä tarkistanut kukaan turkkia äidinkielenään puhuva.", "of": "1d5496b4", "by": "ai"},
+      "market.languageKhmer": {"text": "Hallinta, TV ja vieraiden puhelimet khmeriksi. Tekoälyn tekemää käännöstä ei ole vielä tarkistanut kukaan khmeriä äidinkielenään puhuva.", "of": "5591fe37", "by": "ai"},
+      "market.languageBurmese": {"text": "Hallinta, TV ja vieraiden puhelimet burmaksi. Tekoälyn tekemää käännöstä ei ole vielä tarkistanut kukaan burmaa äidinkielenään puhuva.", "of": "4a38ea2b", "by": "ai"},
+      "market.languageMongolian": {"text": "Hallinta, TV ja vieraiden puhelimet mongoliksi. Tekoälyn tekemää käännöstä ei ole vielä tarkistanut kukaan mongolia äidinkielenään puhuva.", "of": "4cbe15f3", "by": "ai"},
+      "market.languageHindi": {"text": "Hallinta, TV ja vieraiden puhelimet hindiksi. Tekoälyn tekemää käännöstä ei ole vielä tarkistanut kukaan hindiä äidinkielenään puhuva.", "of": "09682d21", "by": "ai"}
     }
   }
 }

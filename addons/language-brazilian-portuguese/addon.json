@@ -2,7 +2,7 @@
   "name": "language-brazilian-portuguese",
   "title": "Português (Brasil)",
   "description": "Brazilian Portuguese for admin, the TV and the guests' phones. Translated by an AI, not yet checked by a native speaker.",
-  "version": "0.13.0",
+  "version": "0.14.0",
   "category": "languages",
   "api": 1,
   "opensing": "0.2.8",
@@ -979,7 +979,11 @@
       "market.languageFinnish": {"text": "Finlandês para o admin, a TV e os celulares dos convidados. Traduzido por uma IA, ainda não verificado por um falante nativo.", "of": "bda30f4f", "by": "ai"},
       "market.languagePolish": {"text": "Polonês para o admin, a TV e os celulares dos convidados. Traduzido por uma IA, ainda não verificado por um falante nativo.", "of": "68f68181", "by": "ai"},
       "market.languageDutch": {"text": "Holandês para o admin, a TV e os celulares dos convidados. Traduzido por uma IA, ainda não verificado por um falante nativo.", "of": "3b4e81f0", "by": "ai"},
-      "market.languageTurkish": {"text": "Turco para o admin, a TV e os celulares dos convidados. Traduzido por uma IA, ainda não verificado por um falante nativo.", "of": "1d5496b4", "by": "ai"}
+      "market.languageTurkish": {"text": "Turco para o admin, a TV e os celulares dos convidados. Traduzido por uma IA, ainda não verificado por um falante nativo.", "of": "1d5496b4", "by": "ai"},
+      "market.languageKhmer": {"text": "Khmer para o admin, a TV e os celulares dos convidados. Traduzido por uma IA, ainda não verificado por um falante nativo.", "of": "5591fe37", "by": "ai"},
+      "market.languageBurmese": {"text": "Birmanês para o admin, a TV e os celulares dos convidados. Traduzido por uma IA, ainda não verificado por um falante nativo.", "of": "4a38ea2b", "by": "ai"},
+      "market.languageMongolian": {"text": "Mongol para o admin, a TV e os celulares dos convidados. Traduzido por uma IA, ainda não verificado por um falante nativo.", "of": "4cbe15f3", "by": "ai"},
+      "market.languageHindi": {"text": "Hindi para o admin, a TV e os celulares dos convidados. Traduzido por uma IA, ainda não verificado por um falante nativo.", "of": "09682d21", "by": "ai"}
     }
   }
 }

@@ -379,6 +379,7 @@
   details.addon > summary > :not(.says) { flex: none; }
   details.addon > summary small { font-weight: 600; color: var(--muted); }
   details.addon > summary > button { align-self: center; min-height: 34px; padding: 4px 10px; } /* Update to, in the Updates group (#212) */
+  @media (max-width: 599px) { details.addon > summary:has(> button) { flex-wrap: wrap; } details.addon > summary:has(> button) > * { max-width: 100%; } }
   details.addon > summary .says { margin-left: auto; font-weight: 500; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
   details.addon[open] > summary { margin-bottom: 12px; }
   details.addon > :not(summary) { margin-top: 12px; }
