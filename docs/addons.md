@@ -44,7 +44,7 @@ Each of these is a complete add-on:
 | `addons/banana-pack` | [A pack](#a-pack-an-add-on-with-no-code): presets and a song list, with no code |
 | `addons/banana-desk` | A pack with a sound card's layout: a Focusrite Scarlett 2i2 |
 | `addons/banana-language` | [A language](#a-language): the guests' phones in banana-speak |
-| `addons/language-italian`, `addons/language-japanese` | Languages: the guests' phones in Italian and Japanese |
+| `addons/language-…` | Languages: admin, the TV and the guests' phones in Italian, Japanese, Korean, Filipino, Chinese (Simplified and Traditional), Vietnamese, Spanish, Brazilian Portuguese, Thai and Indonesian |
 | `addons/banana-mic` | A driver: a pretend microphone that sings a tune, to try the voice mix without a microphone |
 | `addons/banana-words` | A file type that needs making: music with a `.txt` of its words next to it |
 | `addons/banana-folders` | A card with a folder and a list: it counts the bananas in the folder and looks for your words |
