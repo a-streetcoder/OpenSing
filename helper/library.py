@@ -27,7 +27,7 @@ from array import array
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from make import WORK, norm
+from make import WORK, Said, norm
 
 AUDIO = (".mp3", ".m4a", ".flac", ".wav", ".ogg", ".opus", ".aac", ".wma", ".aiff", ".alac")  # the first is preferred
 VIDEO = {".mp4", ".m4v", ".mov", ".mkv", ".avi", ".webm"}
@@ -472,10 +472,10 @@ def reading(folder):
         return ""
     listing = _scan["folder"] == key and _scan["thread"] and _scan["thread"].is_alive()
     if listing and _scan["total"]:  # new files coming
-        return f"Reading your music: {_scan['done']:,} of {_scan['total']:,} new files"
+        return Said("files.reading", done=_scan['done'], total=_scan['total'])
     if ix["folder"] == key and not ix["partial"]:
-        return "Checking your music folder for new songs" if listing or time.time() - ix["listed"] >= FRESH else ""
-    return "Reading your music folder"  # not listed yet, listed after other folders, or what the cache had so far
+        return Said("files.checking") if listing or time.time() - ix["listed"] >= FRESH else ""
+    return Said("files.folder")  # not listed yet, listed after other folders, or what the cache had so far
 
 
 def songs(folder):

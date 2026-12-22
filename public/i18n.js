@@ -64,6 +64,9 @@ function message(key) {
   return m;
 }
 
+// What came from the party, with a message of OpenSing's own ({ code, ...values }) said in words. The rest is as it was.
+export const said = (v) => (typeof v?.code === 'string' && english && Object.hasOwn(english, v.code) ? t(v.code, v) : v);
+
 // The text for a key, with its values filled in. In English if the language hasn't got it, or its message is broken.
 export function t(key, values) {
   if (!english || !Object.hasOwn(english, key)) { console.warn(`No text for ${key}`); return key; }

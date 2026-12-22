@@ -1,4 +1,6 @@
 // Shared by the phone, admin and TV pages.
+import { said } from './i18n.js';
+
 export const GELS = [
   { name: 'Coral', c: '#ff8463', deep: '#5a1a10', pale: '#ffe3da' },
   { name: 'Turquoise', c: '#38c7d4', deep: '#06414a', pale: '#d8f7fa' },
@@ -183,7 +185,9 @@ export function connect(hello, onMessage, onLink) {
       ws.send(JSON.stringify({ type: 'hello', ...hello() }));
       onLink(true);
     };
-    ws.onmessage = (e) => onMessage(JSON.parse(e.data));
+    // OpenSing's own messages come as { code, ... }: said here, so a page only sees words. What an add-on and its own
+    // page tell each other ('pageData', 'pageAnswer') is theirs, and stays as it is.
+    ws.onmessage = (e) => onMessage(e.data.startsWith('{"type":"page') ? JSON.parse(e.data) : JSON.parse(e.data, (_, v) => said(v)));
     ws.onclose = (e) => {
       // Wrong host key, another page took over, a guest not let in, or a new session started: this connection is
       // finished, so waking the phone or getting back online mustn't open it again either.

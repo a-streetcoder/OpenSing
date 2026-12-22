@@ -102,7 +102,7 @@ try {
   const noCode = await client({ role: 'guest', gid: 'eve-eve-eve-eve-1', name: 'Eve' });
   const wrong = await client({ role: 'guest', gid: 'eve-eve-eve-eve-1', name: 'Eve', code: 'WRONG1' });
   await until(() => noCode.closed === 4002 && wrong.closed === 4002, 'no code or a wrong one is refused');
-  assert.match(wrong.log.find((m) => m.type === 'refused').text, /isn’t right/);
+  assert.deepEqual(wrong.log.find((m) => m.type === 'refused').text, { code: 'guest.wrongCode' });
   assert.ok(!host.state.singers.includes('Eve'), 'refused guests aren’t singers');
   host.ws.close();
 
@@ -275,7 +275,7 @@ try {
   await until(() => admin.state.language === 'it-IT', 'back to the computer’s');
   admin.send({ type: 'set', folder: 'C:\\Music' });
   await until(() => ann.state.browse.length === 2, 'the music folder joins the stores to browse');
-  assert.deepEqual(ann.state.browse[0], { id: '-folder', title: 'Music folder' });
+  assert.deepEqual(ann.state.browse[0], { id: '-folder', title: { code: 'files.title' } });
   assert.deepEqual(admin.state.machine.browse, ann.state.browse, 'on admin too');
   ann.send({ type: 'files', browse: '-folder', page: 2 });
   await until(() => browsed().length === 3, 'the helper is asked for a page of the folder');
@@ -491,7 +491,7 @@ try {
   assert.deepEqual([peel.addon, peel.host, peel.song], ['quiz', true, { id: B, title: 'Two!', artist: 'Y' }]);
   ann.send({ type: 'songPress', addon: 'quiz', id: B }); // not for guests
   admin.send({ type: 'songPress', addon: 'quiz', id: 'ccccccccccc' }); // not a saved song: the host is told
-  await until(() => admin.log.some((m) => m.type === 'extra' && m.toast && !m.ok && m.text === 'That song isn’t saved any more.'), 'a song deleted since');
+  await until(() => admin.log.some((m) => m.type === 'extra' && m.toast && !m.ok && m.text.code === 'songs.gone'), 'a song deleted since');
   admin.send({ type: 'songPress', addon: 'hello', id: B }); // no such button
   ann.send({ type: 'songPress', addon: 'votes', id: B });
   await until(() => newer.log.filter((m) => m.type === 'guest').length === songBefore + 2, 'a guest’s press where it is allowed');
@@ -550,6 +550,15 @@ try {
   await until(() => tv.log.some((m) => m.type === 'scene'), 'the TV gets the scene');
   assert.deepEqual(tv.log.find((m) => m.type === 'scene'), { type: 'scene', name: 'fireworks', seconds: 30, text: 'Bravo', solid: false });
   assert.ok(admin.log.some((m) => m.type === 'scene') && admin.log.some((m) => m.type === 'burst'), 'admin gets them too, for its preview of the TV');
+  // The TV takes off an add-on's look that covers something, and the host is told what.
+  newer.send({ type: 'looks', looks: [{ id: 'quiz', from: 'Quiz', css: 'b { color: red }' }] });
+  await until(() => admin.state.look?.id === 'quiz', 'a look');
+  const wall = await client({ role: 'screen', key: KEY });
+  wall.send({ type: 'lookRefused', id: 'quiz', why: 'covered' });
+  await until(() => admin.state.look.problem?.code === 'look.covered', 'taken off, and why');
+  newer.send({ type: 'looks', looks: [] });
+  await until(() => !admin.state.look, 'and gone');
+  wall.ws.close();
   // An add-on can hide its choices on the song being sung: the host's off switch.
   newer.send({ type: 'nowOn', addon: 'quiz', on: false });
   const barsNow = () => ann.state.nowButtons.map((b) => b.id).join();
@@ -626,7 +635,7 @@ try {
   admin.send({ type: 'remake', id: KEEP });
   await until(() => admin.state.wishes.find((w) => w.song === KEEP)?.job, 'made again, to find no words');
   newer.send({ type: 'done', id: KEEP, title: 'Kept', artist: 'Store', duration: 10, lyrics: 'none', stats: {} });
-  await until(() => admin.log.some((m) => m.type === 'note' && /^Kept: its words weren’t found.*add it again\.$/.test(m.text)), 'the host is told its words weren’t found');
+  await until(() => admin.log.some((m) => m.type === 'note' && m.text.code === 'host.noWords' && m.text.title === 'Kept'), 'the host is told its words weren’t found');
   admin.send({ type: 'deleteSong', id: KEEP });
   await until(() => newer.log.some((m) => m.type === 'event' && m.name === 'song_removed' && m.data.id === KEEP), 'add-ons are told a song was deleted');
   assert.ok(!(await songsNow()).some((x) => x.id === KEEP), 'and it is gone from the library');
@@ -790,7 +799,7 @@ try {
   admin.send({ type: 'set', requests: 'closed' });
   await until(() => bob.state.requests === 'closed', 'requests closed');
   bob.send({ type: 'add', id: B });
-  await until(() => bob.log.some((m) => m.type === 'error' && /taking requests/.test(m.text)), 'closed requests refused');
+  await until(() => bob.log.some((m) => m.type === 'error' && m.text.code === 'guest.closed'), 'closed requests refused');
 
   // The host can add a song for someone without a phone, and move songs.
   const joinedBefore = heard('singer_joined').length;
@@ -820,9 +829,9 @@ try {
   assert.ok(!given().includes(C));
   // Making progress and an add-on's label aren't changes to the queue, so add-ons aren't told of them.
   const queues = heard('queue_changed').length, four = admin.state.queue.find((q) => q.song === D);
-  newer.send({ type: 'progress', id: D, step: 'Separating' });
+  newer.send({ type: 'progress', id: D, step: { code: 'making.own', addon: '  Peel  er ', nested: { no: 1 } } }); // OpenSing's own words come as a key and values
   newer.send({ type: 'label', addon: 'votes', qid: four.qid, text: '2 votes' });
-  await until(() => { const q = admin.state.queue.find((x) => x.qid === four.qid); return q?.job?.step === 'Separating' && q.labels?.includes('2 votes'); }, 'progress and a label');
+  await until(() => { const q = admin.state.queue.find((x) => x.qid === four.qid); return q?.job?.step?.code === 'making.own' && q.job.at === 'making.own' && q.job.step.addon === 'Peel er' && !q.job.step.nested && q.labels?.includes('2 votes'); }, 'progress and a label');
   newer.send({ type: 'label', addon: 'votes', qid: four.qid, text: '' });
   await until(() => !admin.state.queue.find((x) => x.qid === four.qid).labels, 'the label taken off');
   assert.equal(heard('queue_changed').length, queues, 'no queue_changed for progress or labels');
@@ -976,7 +985,7 @@ try {
   // Songs for other people count towards the limit of the phone that added them.
   await added(cat, { name: 'Luca' });
   cat.send({ type: 'add', id: B, name: 'Someone new' });
-  await until(() => cat.log.some((m) => m.type === 'error' && /up to 5 songs/.test(m.text)), 'the limit is for each phone');
+  await until(() => cat.log.some((m) => m.type === 'error' && m.text.code === 'guest.full' && m.text.n === 5), 'the limit is for each phone');
   assert.ok(!admin.state.singers.includes('Someone new'));
   // The singer and whoever added the song can remove it. Nobody else can.
   dan.send({ type: 'remove', qid: friend.qid });
@@ -1050,8 +1059,8 @@ try {
   await until(() => g.heard().some((x) => x.type === 'error' && x.text === 'Not tonight'), 'turned down');
   assert.ok(!admin.state.singers.includes('Zoe') && !heard('singer_joined').some((x) => x.singer === 'Zoe'), 'Zoe never joined');
   g = await gate(eve);
-  answer(g, { answer: 'host', note: 'bouncer asked for your OK' });
-  await until(() => admin.state.pending.some((q) => q.why === 'bouncer asked for your OK'), 'sent to the host, saying why');
+  answer(g, { answer: 'host', note: [{ code: 'gate.asked', names: 'bouncer' }, ' its own  words '] });
+  await until(() => admin.state.pending.some((q) => q.why?.[0]?.names === 'bouncer' && q.why[1] === 'its own words'), 'sent to the host, saying why');
   await until(() => eve.state.pending.length === 1, 'the guest sees it waiting');
   assert.ok(g.heard().some((x) => x.type === 'added' && x.ask === true) && !('why' in eve.state.pending[0]), 'for the host, without the host’s note');
   answer(g, { answer: 'in' });
@@ -1059,7 +1068,7 @@ try {
   assert.equal(eve.log.filter((x) => x.type === 'added').length, 2, 'a second answer to the same request is ignored');
   g = await gate(eve);
   answer(g, { answer: 'no', reason: '' });
-  await until(() => admin.state.pending.some((q) => q.why === 'bouncer gave no answer OpenSing knows'), 'a no without a reason goes to the host');
+  await until(() => admin.state.pending.some((q) => q.why?.code === 'gate.odd'), 'a no without a reason goes to the host');
   for (const q of admin.state.pending) admin.send({ type: 'decline', qid: q.qid });
   await until(() => !admin.state.pending.length, 'declined');
   // With a request id (#179): a resend while the gate decides gets nothing and isn't asked about again; the real
@@ -1093,7 +1102,7 @@ try {
   await until(() => admin.state.pending.length === 1 && eve.state.requests === 'ask', 'asking again');
   // No answer in time, or a helper that goes away: the request goes to the host, never lost, and they see why.
   g = await gate(eve);
-  await until(() => admin.state.pending.some((q) => q.why === 'bouncer didn’t answer in time'), 'out of time');
+  await until(() => admin.state.pending.some((q) => q.why?.code === 'gate.late' && q.why.names === 'bouncer'), 'out of time');
   answer(g, { answer: 'in' });
   await sleep(200);
   assert.equal(admin.state.pending.length, 2, 'a late answer changes nothing');
@@ -1103,20 +1112,20 @@ try {
   const second = await gate(eve);
   assert.deepEqual(second.party.deciding, [{ song: B, title: 'Two!', artist: 'Y', singer: 'Eve' }]);
   eve.send({ type: 'add', id: B });
-  await until(() => eve.log.some((x) => x.type === 'error' && /up to 5 songs/.test(x.text)), 'the limit counts it');
+  await until(() => eve.log.some((x) => x.type === 'error' && x.text.code === 'guest.full'), 'the limit counts it');
   newer.ws.close();
-  await until(() => admin.state.pending.some((q) => q.why === 'bouncer didn’t answer: the helper went away'), 'the helper went away');
+  await until(() => admin.state.pending.some((q) => q.why?.code === 'gate.left' && q.why.names === 'bouncer'), 'the helper went away');
   // With the helper away, its gates can't check a request: the host decides it.
   for (const q of admin.state.pending) admin.send({ type: 'decline', qid: q.qid });
   await until(() => !admin.state.pending.length, 'declined');
   eve.send({ type: 'add', id: B });
-  await until(() => admin.state.pending.some((q) => q.why === 'the add-ons that check requests aren’t running'), 'no helper to run the gates');
+  await until(() => admin.state.pending.some((q) => q.why?.code === 'gate.off'), 'no helper to run the gates');
   await rehello({ gates: ['bouncer'] });
   for (const q of admin.state.pending) admin.send({ type: 'decline', qid: q.qid });
   await until(() => !admin.state.pending.length, 'declined');
   g = await gate(eve);
   await rehello(); // and without gates from now on
-  await until(() => admin.state.pending.some((q) => q.why === 'bouncer didn’t answer: the helper started again'), 'the helper started again');
+  await until(() => admin.state.pending.some((q) => q.why?.code === 'gate.restarted' && q.why.names === 'bouncer'), 'the helper started again');
   for (const q of admin.state.pending) admin.send({ type: 'decline', qid: q.qid });
   admin.send({ type: 'remove', qid: admin.state.queue.find((q) => q.singer === 'Eve').qid });
   await until(() => !admin.state.pending.length && !admin.state.queue.some((q) => q.singer === 'Eve'), 'Eve’s songs gone');
@@ -1146,8 +1155,8 @@ try {
   assert.match((await moved.json()).line, new RegExp(`^Moved .+ \\(Mo\\) from place ${prior.indexOf(mo2) + 1} to 1$`), 'a line for its log');
   await until(() => inLine()[0] === mo2, 'moved to the top');
   assert.deepEqual(inLine(), [mo2, ...prior.filter((x) => x !== mo2)]);
-  assert.equal(admin.state.queue[0].moved, 'Moved by Quiz', 'the host sees which add-on moved it');
-  assert.match(admin.state.cardWords.quiz, /^Moved .+ \(Mo\) from place \d+ to 1$/, 'and on its row in the Add-ons tab');
+  assert.deepEqual(admin.state.queue[0].moved, { code: 'queue.movedBy', names: 'Quiz' }, 'the host sees which add-on moved it');
+  assert.ok(admin.state.cardWords.quiz.code === 'queue.moved' && admin.state.cardWords.quiz.song.endsWith(' (Mo)') && admin.state.cardWords.quiz.to === 1, 'and on its row in the Add-ons tab');
   assert.ok(!('moved' in dan.state.queue[0]), 'guests don’t');
   assert.ok(newer.log.slice(mark).some((m) => m.name === 'queue_changed') && !newer.log.slice(mark).some((m) => m.name === 'move_answered'), 'add-ons hear the queue, and nothing is answered');
   admin.send({ type: 'move', qid: ned2, to: 1 });
@@ -1162,8 +1171,8 @@ try {
   await moveIt('quiz', { qid: ned1, to: 0, ask: true }); // replaces the last
   await moveIt('hello', { qid: ned1, to: 3, ask: true });
   await until(() => admin.state.proposals?.length === 2, 'two moves to answer');
-  assert.deepEqual(admin.state.proposals.map((p) => [p.addon, p.qid, p.swap, p.words]), [['quiz', ned1, false, `Two! (Ned) from place ${prior.indexOf(ned1) + 1} to 1`],
-    ['hello', ned1, false, `Two! (Ned) from place ${prior.indexOf(ned1) + 1} to 4`]]);
+  assert.deepEqual(admin.state.proposals.map((p) => [p.addon, p.qid, p.swap, p.words]), [['quiz', ned1, false, { code: 'queue.move', song: 'Two! (Ned)', from: prior.indexOf(ned1) + 1, to: 1 }],
+    ['hello', ned1, false, { code: 'queue.move', song: 'Two! (Ned)', from: prior.indexOf(ned1) + 1, to: 4 }]]);
   assert.deepEqual(inLine(), prior, 'nothing moved yet');
   assert.ok(!('proposals' in dan.state), 'guests don’t see them');
   admin.send({ type: 'answerMove', pid: admin.state.proposals[1].pid, yes: false });
@@ -1176,14 +1185,14 @@ try {
   assert.deepEqual([answers()[1].addon, answers()[1].data], ['quiz', { qid: ned1, to: 0, accepted: true, why: 'accepted' }]);
   const after = newer.log.slice(mark);
   assert.ok(after.findIndex((m) => m.name === 'queue_changed') < after.findIndex((m) => m.name === 'move_answered'), 'after the queue it changed');
-  assert.equal(admin.state.queue[0].moved, 'Moved by Quiz');
-  assert.match(admin.state.cardWords.quiz, /^Moved Two! \(Ned\) from place \d+ to 1$/, 'an accepted move is on its row too');
+  assert.deepEqual(admin.state.queue[0].moved, { code: 'queue.movedBy', names: 'Quiz' });
+  assert.ok(admin.state.cardWords.quiz.code === 'queue.moved' && admin.state.cardWords.quiz.song === 'Two! (Ned)' && admin.state.cardWords.quiz.to === 1, 'an accepted move is on its row too');
   assert.equal(admin.state.proposals.length, 0);
   // A swap, asked for and accepted: the two change places.
   prior = inLine();
   await moveIt('quiz', { qid: mo1, with: ned3, ask: true });
   await until(() => admin.state.proposals.length === 1, 'a swap to answer');
-  assert.deepEqual([admin.state.proposals[0].swap, admin.state.proposals[0].words], [true, `Two! (Mo) and Two! (Ned), places ${prior.indexOf(mo1) + 1} and ${prior.indexOf(ned3) + 1}`]);
+  assert.deepEqual([admin.state.proposals[0].swap, admin.state.proposals[0].words], [true, { code: 'queue.swap', song: 'Two! (Mo)', other: 'Two! (Ned)', from: prior.indexOf(mo1) + 1, to: prior.indexOf(ned3) + 1 }]);
   admin.send({ type: 'answerMove', pid: admin.state.proposals[0].pid, yes: true });
   await until(() => answers().length === 3, 'swapped');
   assert.deepEqual(inLine(), prior.map((x) => (x === mo1 ? ned3 : x === ned3 ? mo1 : x)));
@@ -1196,7 +1205,7 @@ try {
   admin.send({ type: 'remove', qid: qb });
   await until(() => !inLine().includes(qa) && !inLine().includes(qb), 'two songs ahead left');
   const qcAt = inLine().indexOf(qc);
-  assert.match(admin.state.proposals[0].words, new RegExp(`from place ${qcAt + 1} to ${qcAt}$`), 'admin shows the move from where it is now');
+  assert.deepEqual([admin.state.proposals[0].words.from, admin.state.proposals[0].words.to], [qcAt + 1, qcAt], 'admin shows the move from where it is now');
   admin.send({ type: 'answerMove', pid: admin.state.proposals[0].pid, yes: true });
   await until(() => answers().length === 4, 'accepted');
   assert.equal(inLine().indexOf(qc), qcAt - 1, 'up one from where it was then');
@@ -1209,7 +1218,7 @@ try {
   admin.send({ type: 'answerMove', pid: admin.state.proposals[0].pid, yes: true });
   await until(() => answers().length === 5, 'answered');
   assert.deepEqual(answers()[4].data, { qid: qc, to: 0, accepted: true, why: 'already there' });
-  assert.equal(admin.state.queue[0].moved, movedBefore, 'nothing moved, nothing said');
+  assert.deepEqual(admin.state.queue[0].moved, movedBefore, 'nothing moved, nothing said');
   admin.send({ type: 'remove', qid: qc });
   // Left unanswered while the song leaves the queue: dropped, nothing changes, and the add-on hears so. An answer
   // that comes after says so to the host.
@@ -1221,7 +1230,7 @@ try {
   assert.deepEqual(answers()[5].data, { qid: mo3, to: 0, accepted: false, why: 'left the queue' });
   assert.equal(admin.state.proposals.length, 0);
   admin.send({ type: 'answerMove', pid: stale, yes: true });
-  await until(() => admin.log.some((m) => m.type === 'note' && /That move isn’t there any more/.test(m.text)), 'an answer too late');
+  await until(() => admin.log.some((m) => m.type === 'note' && m.text.code === 'host.moveGone'), 'an answer too late');
   // An add-on switched off (the helper starts again without it) can't move songs, and its open moves go.
   await moveIt('quiz', { qid: mo1, to: 0, ask: true });
   await until(() => admin.state.proposals.length === 1, 'a move to answer');
@@ -1283,7 +1292,7 @@ try {
   const joinedSoFar = heard('singer_joined').length;
   const late = await client({ role: 'guest', gid: 'fay-fay-fay-fay-1', name: 'Fay', code: CODE });
   await until(() => late.closed === 4002, 'a new guest can’t join while requests are closed');
-  assert.match(late.log.find((m) => m.type === 'refused').text, /closed requests/);
+  assert.deepEqual(late.log.find((m) => m.type === 'refused').text, { code: 'guest.closedJoin' });
   cat.ws.close();
   const catAgain = await client({ role: 'guest', gid: 'cat-cat-cat-cat-1', name: 'Cat', code: CODE });
   await until(() => catAgain.state, 'a guest who joined gets back in');
@@ -1330,7 +1339,7 @@ try {
   }
   const right = await client({ role: 'guest', gid: 'guess-guess-guess-1', name: 'G', code: CODE }, { from: '10.0.0.6' });
   await until(() => right.closed === 4002, 'blocked after 5 wrong codes');
-  assert.match(right.log.find((m) => m.type === 'refused').text, /Too many wrong codes.*10 minutes/);
+  assert.deepEqual(right.log.find((m) => m.type === 'refused').text, { code: 'guest.blocked', n: 10 });
   assert.equal((await fetch(`${BASE}/api/songs`, { headers: { ...guess, 'X-Session-Code': CODE } })).status, 401, 'the song list too');
   const other = await client({ role: 'guest', gid: 'other-other-other-1', name: 'O', code: CODE }, { from: '10.0.0.7' });
   await until(() => other.state, 'another device still joins');
@@ -1382,8 +1391,8 @@ try {
 
   // A page sending far too much is slowed down.
   for (let i = 0; i < 40; i++) other.send({ type: 'search', q: 'x' });
-  await until(() => other.log.some((m) => m.type === 'error' && /too fast/.test(m.text)), 'too fast');
-  assert.equal(other.log.filter((m) => /too fast/.test(m.text ?? '')).length, 1, 'said once');
+  await until(() => other.log.some((m) => m.type === 'error' && m.text.code === 'guest.tooFast'), 'too fast');
+  assert.equal(other.log.filter((m) => m.text?.code === 'guest.tooFast').length, 1, 'said once');
   other.ws.close();
 
   // Through the relay, a device can't claim to be this computer: the relay puts in its real address.

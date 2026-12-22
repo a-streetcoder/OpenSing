@@ -153,7 +153,7 @@ try {
     if (m.type === 'files' && m.browse) ws.send(JSON.stringify({ type: 'files', rid: m.rid, browse: m.browse, page: m.page, items: m.page ? [respect] : SITE_SONGS, more: !m.page }));
     else if (m.type === 'files') ws.send(JSON.stringify({ type: 'files', rid: m.rid, q: m.q, items: m.q === 'zombie' ? [{ id: 'fAbCdEfGhIj', title: 'Zombie', artist: 'The Cranberries', duration: 306 }] : m.q === 'ripe' ? [CRATED] : m.q === 'the' ? SITE_SONGS : [] }));
     // Its request gate lets everything in, but sends a request with a note to the host.
-    if (m.type === 'gate') ws.send(JSON.stringify({ type: 'gated', rid: m.rid, ...(m.request.notes['extras.note'] ? { answer: 'host', note: 'hello asked for your OK' } : { answer: 'in' }) }));
+    if (m.type === 'gate') ws.send(JSON.stringify({ type: 'gated', rid: m.rid, ...(m.request.notes['extras.note'] ? { answer: 'host', note: [{ code: 'gate.asked', names: 'hello' }] } : { answer: 'in' }) }));
     if (m.type === 'job') ws.send(JSON.stringify({ type: 'progress', id: m.id, step: 'Removing the lead vocal' }));
     // An effect on one song, rendered: here the song's own tracks, put beside it as a render.
     if (m.type === 'fx') (async () => {

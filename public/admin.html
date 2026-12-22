@@ -836,6 +836,7 @@ import { $, el, button, connect, status, mins, hostLink, unlock, songList, match
 import { addonPages } from '/frames.js';
 import { renderSVG } from '/uqr.js';
 import { soundPlayer } from '/player.js';
+import { speak } from '/i18n.js';
 
 const { key, joinAt, fresh } = hostLink();
 // Opened on another device (the host's phone): the host's own password instead of the key, and the live controls only.
@@ -1147,7 +1148,7 @@ function pendingRow(q) {
   const yes = button('Accept', () => send({ type: 'approve', qid: q.qid }), `Accept: ${q.singer}, ${q.title}`);
   yes.className = 'primary';
   return line({
-    name: q.singer, colour: q.colour, title: full(q), detail: withNotes(q, ['Wants to sing this', q.why].filter(Boolean).join(' · ')), // why: an add-on's request gate sent it here
+    name: q.singer, colour: q.colour, title: full(q), detail: withNotes(q, ['Wants to sing this', [q.why ?? []].flat().join('; ')].filter(Boolean).join(' · ')), // why: an add-on's request gate sent it here
     acts: [yes, button('Decline', () => send({ type: 'decline', qid: q.qid }), `Decline: ${q.singer}, ${q.title}`)],
   });
 }
@@ -1715,7 +1716,7 @@ async function upload(song, file) {
 
 /* ---- Making: the song being made, how far it's got and for how long, and what's waiting ---- */
 // ponytail: the helper only reports which step it's on, so the bar moves by step. Have it send a percentage if this needs to be exact.
-const STEPS = [['Starting', 0], ['Getting the audio', 0.04], ['Sending', 0.08], ['Separating', 0.12], ['Finding the lyrics', 0.62], ['Timing the words', 0.7], ['Finding who sings', 0.84], ['Saving', 0.95]];
+const STEPS = { starting: 0, audio: 0.04, here: 0.04, voices: 0.12, own: 0.12, lead: 0.4, lyrics: 0.62, timing: 0.7, duet: 0.84, saving: 0.95 }; // the end of each step's key (making.voices)
 let makingNow = null, makingOpen = false;
 
 function makingItems() {
@@ -1759,7 +1760,7 @@ function tickMaking() {
   const run = $('makingNow').querySelector('.run');
   if (!run || !makingNow) return;
   const job = makingNow.job, on = job.stage === 'working';
-  const step = on ? STEPS.findLast(([name]) => (job.step ?? '').startsWith(name))?.[1] ?? 0.3 : 0;
+  const step = on ? STEPS[job.at?.split('.')[1]] ?? 0.08 : 0;
   run.querySelector('i').style.width = `${Math.max(on ? 2 : 0, step * 100)}%`;
   run.querySelector('i').style.animationPlayState = on ? 'running' : 'paused';
   run.querySelector('span').textContent = on && job.took !== undefined ? mins(job.took + (performance.now() - heard) / 1000) : '';
@@ -2973,6 +2974,8 @@ const helperGrace = () => { upAt = Date.now(); setTimeout(() => state && show(),
 function showRestart() {
   $('restartApp').hidden = !window.opensing || (!helperOff() && !(lostAt && Date.now() - lostAt >= 8000));
 }
+// After everything above listens: the app may ask something as soon as the page is there.
+await speak(['en']); // the host's language with the page's own words (#154)
 refused = unlock($('unlock'), key, () => {
   if (!remote) startPreview(); // the TV page, like the sound, only opens on this computer
   party = connect(() => ({ role: 'admin', key }), receive, (up) => {

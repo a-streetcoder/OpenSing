@@ -152,7 +152,7 @@ export function soundPlayer(key, changed) {
       }
       follow(); // it may have been paused or resumed while loading
     } catch (e) {
-      if (mine === loading) setPhase('error', `Couldn’t play this song: ${e.message}`);
+      if (mine === loading) setPhase('error', { code: 'player.failed', why: e.message });
     }
   }
 

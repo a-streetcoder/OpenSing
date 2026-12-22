@@ -88,6 +88,7 @@ from pathlib import Path
 import library
 import libraries
 import make
+from make import Said
 
 API = 1  # goes up when an add-on written for this file would no longer work
 VERSION = json.loads((Path(__file__).resolve().parent.parent / "package.json").read_text(encoding="utf-8"))["version"]
@@ -1253,14 +1254,14 @@ def browse(name, page):
     long to send loses songs from its end and says there's more: those songs are skipped, as Next asks for the next page."""
     a = loaded.get(name)
     if not (a and a._store and a._store.get("browse")):
-        return [], False, "That store isn't there any more."
+        return [], False, Said("addon.noStore")
     try:
         got = a._store["browse"](page)
     except Problem as e:
         return [], False, str(e)[:200]
     except Exception as e:
         logging.warning("%s: its browse failed: %s", a.title, e)
-        return [], False, f"{a.title} can't show its songs right now. Try again soon."
+        return [], False, Said("addon.storeBroken", addon=a.title)
     items, more = (got.get("items"), got.get("more") is True) if isinstance(got, dict) else (got, False)
     items = [{"id": x["id"], "title": x["title"].strip()[:150], "artist": str(x.get("artist") or "").strip()[:100],
               "duration": x.get("duration") if isinstance(x.get("duration"), (int, float)) else 0, "kind": str(x.get("kind") or "audio")[:30]}
@@ -1419,16 +1420,16 @@ def host_run(name, action, values, entry):
         else:
             todo = act and (lambda: act["run"](values))
     if not todo:
-        return False, "That isn't there any more."
+        return False, Said("addon.gone")
     try:
-        return True, str(todo() or "Done.")[:300]
+        return True, str(todo() or "")[:300] or Said("addon.done")
     except Problem as e:
         return False, str(e)[:300]
     except Exception as e:
         logging.warning("%s: the host's press failed: %s", addon.title, e)
         if TRY:
             faulted.append(f"it failed: {e!r}")
-        return False, "That didn't work."
+        return False, Said("addon.failed")
 
 
 def now_buttons():
@@ -1442,16 +1443,16 @@ def now_run(name, entry, guest, choice):
     if not addon or not addon._now or choice not in [c["value"] for c in addon._now["labels"]]:
         if TRY:
             faulted.append(f"it has no choice {choice!r}")
-        return False, "That isn't there any more."
+        return False, Said("addon.gone")
     try:
-        return True, str(addon._now["run"](entry, guest, choice) or "Done.")[:300]
+        return True, str(addon._now["run"](entry, guest, choice) or "")[:300] or Said("addon.done")
     except Problem as e:
         return False, str(e)[:300]
     except Exception as e:
         logging.warning("%s: a guest's choice on the song failed: %s", addon.title, e)
         if TRY:
             faulted.append(f"it failed: {e!r}")
-        return False, "That didn't work."
+        return False, Said("addon.failed")
 
 
 def song_buttons():
@@ -1462,16 +1463,16 @@ def song_run(name, song, guest):
     """Someone pressed an add-on's button on a saved song: the host (guest None) or a guest, if it lets them."""
     addon = loaded.get(name)
     if not addon or not addon._song_button or (guest is not None and not addon._song_button["guests"]):
-        return False, "That isn't there any more."
+        return False, Said("addon.gone")
     try:
-        return True, str(addon._song_button["run"](song, guest) or "Done.")[:300]
+        return True, str(addon._song_button["run"](song, guest) or "")[:300] or Said("addon.done")
     except Problem as e:
         return False, str(e)[:300]
     except Exception as e:
         logging.warning("%s: a press on a saved song failed: %s", addon.title, e)
         if TRY:
             faulted.append(f"it failed: {e!r}")
-        return False, "That didn't work."
+        return False, Said("addon.failed")
 
 
 def song_effects():
@@ -1494,16 +1495,16 @@ def queue_run(name, entry, guest):
     """A guest pressed an add-on's button on a song in the queue. Returns (whether it worked, the line to show)."""
     addon = loaded.get(name)
     if not addon or not addon._queue:
-        return False, "That isn't there any more."
+        return False, Said("addon.gone")
     try:
-        return True, str(addon._queue["run"](entry, guest) or "Done.")[:300]
+        return True, str(addon._queue["run"](entry, guest) or "")[:300] or Said("addon.done")
     except Problem as e:
         return False, str(e)[:300]
     except Exception as e:
         logging.warning("%s: a guest's press on the queue failed: %s", addon.title, e)
         if TRY:
             faulted.append(f"it failed: {e!r}")
-        return False, "That didn't work."
+        return False, Said("addon.failed")
 
 
 def request_fields():
@@ -1541,7 +1542,7 @@ def gates():
 
 def gate_answer(request, party, seconds=GATE_SECONDS):
     """Every add-on's request gate, all at once, within seconds. Returns (answer, reason, note): "no" with the first
-    reason given, else "host" if any said so or couldn't answer (note says which, for the host), else "in"."""
+    reason given, else "host" if any said so or couldn't answer (note says which, for the host: a list), else "in"."""
     notes = request.get("notes") or {}
     with loading:  # each is told only what was filled in for its own fields, as song_requested
         asked = [(name, a, {**request, "notes": {k.split(".", 1)[1]: v for k, v in notes.items() if k.startswith(f"{name}.")}}) for name, a in loaded.items() if a._gate]
@@ -1575,21 +1576,21 @@ def gate_answer(request, party, seconds=GATE_SECONDS):
         got = said.get(name, TimeoutError)
         if isinstance(got, str) and got in ("in", "host"):
             host = host or got == "host"
-            why += [f"{a.title} asked for your OK"] if got == "host" else []
+            why += [Said("gate.asked", names=a.title)] if got == "host" else []
             continue
         reason = " ".join(got[1].split())[:200] if isinstance(got, (tuple, list)) and len(got) == 2 and got[0] == "no" and isinstance(got[1], str) else ""
         if reason:
             no = no or reason
             continue
         host = True
-        why.append(f"{a.title} didn't answer in time" if got is TimeoutError else f"{a.title} failed" if isinstance(got, Exception) else f"{a.title} gave an answer OpenSing doesn't know")
+        why.append(Said("gate.late", names=a.title) if got is TimeoutError else Said("gate.failed", names=a.title) if isinstance(got, Exception) else Said("gate.unknown", names=a.title))
         if isinstance(got, Exception):
             logging.warning("%s: its request gate failed: %s", a.title, got)
         if TRY:
             faulted.append(why[-1] + (f": {got!r}" if got is not TimeoutError else ""))
     if no:
-        return "no", no, ""
-    return ("host" if host else "in"), "", "; ".join(why)[:200]
+        return "no", no, []
+    return ("host" if host else "in"), "", why
 
 
 def guest_cards():
@@ -1605,16 +1606,16 @@ def guest_run(name, action, values, guest):
     addon = loaded.get(name)
     todo = next((x["run"] for x in (addon._guest or {}).get("actions", []) if x["name"] == action), None) if addon else None
     if not todo:
-        return False, "That isn't there any more."
+        return False, Said("addon.gone")
     try:
-        return True, str(todo(values, guest) or "Done.")[:300]
+        return True, str(todo(values, guest) or "")[:300] or Said("addon.done")
     except Problem as e:
         return False, str(e)[:300]
     except Exception as e:
         logging.warning("%s: a guest's %s failed: %s", addon.title, action, e)
         if TRY:
             faulted.append(f"it failed: {e!r}")
-        return False, "That didn't work."
+        return False, Said("addon.failed")
 
 
 def js_len(text):
@@ -1651,7 +1652,7 @@ def page_run(name, where, data, guest):
     addon = loaded.get(name)
     run = (addon._pages.get(where) or {}).get("run") if addon else None
     if not run:
-        return False, "This page has nobody to send to."
+        return False, Said("page.nobody")
     try:
         said = run(data, guest)
         if len(json.dumps(said)) > 24_000:
@@ -1663,7 +1664,7 @@ def page_run(name, where, data, guest):
         logging.warning("%s: its page's message failed: %s", addon.title, e)
         if TRY:
             faulted.append(f"it failed: {e!r}")
-        return False, "That didn't work."
+        return False, Said("addon.failed")
 
 
 TRY = False  # under `try`, what would be shown is printed and nothing waits
@@ -2362,7 +2363,7 @@ def try_out(folder, what=None, arg=None, again=False, out=None):
             if x["title"].lower() == request["title"].lower():
                 x["song"] = request["song"]
         answer, reason, note = gate_answer(request, party)
-        out.append({"in": "Let in.", "host": "Sent to the host" + (f": {note}" if note else "."), "no": f"Turned down. The guest sees: {reason}"}[answer])
+        out.append({"in": "Let in.", "host": "Sent to the host" + (f": {'; '.join(note)}" if note else "."), "no": f"Turned down. The guest sees: {reason}"}[answer])
         faults, faulted[:] = list(faulted), []
     elif what == "move":  # move qid=2 to=0 [ask]: as if it moved a song; with ask, the host accepts and it is told
         more = given([w for w in words if "=" in w])
@@ -2827,13 +2828,13 @@ def check():
         assert browse("hello", 0) == ([{k: v for k, v in find("hello")[0].items() if k != "store"}], False, "") and browse("hello", 1) == ([], False, ""), "the example's one song"
         assert browse("crate", 0) == (crated[:50], True, "") and browse("crate", 1) == (crated[55:], False, "")
         assert browse("crate", 2) == ([crated[0]], False, ""), "a plain list is the last page, without its bad songs"
-        assert browse("crate", 3) == ([], False, "The crate is locked") and browse("crate", 4) == ([], False, "Crate can't show its songs right now. Try again soon.")
+        assert browse("crate", 3) == ([], False, "The crate is locked") and browse("crate", 4) == ([], False, "Crate can’t show its songs right now. Try again soon.")
         # A page too long to send: names cut as the party keeps them, then songs dropped from its end, with more pages.
         crated[:] = [{"id": f"crate{n:06d}", "title": "🍌" * 200, "artist": "é" * 200, "duration": 1, "kind": "audio", "junk": "x" * 9000} for n in range(50)]
         long, more, _ = browse("crate", 0)
         assert 0 < len(long) < 50 and more and len(json.dumps(long)) <= BROWSE_ROOM and long[0] == {
             "id": "crate000000", "title": "🍌" * 150, "artist": "é" * 100, "duration": 1, "kind": "audio"}, (len(long), long[0])
-        assert browse("gone", 0)[2] == "That store isn't there any more." and browse("nameless", 0)[2], "an add-on without a store to browse"
+        assert browse("gone", 0)[2] == Said("addon.noStore") and browse("nameless", 0)[2], "an add-on without a store to browse"
         del loaded["crate"]
         said = report()["hello"]
         assert said["title"] == "Hello" and said["fields"][0]["name"] == "greeting" and said["actions"][0] == {"name": "save", "label": "Save", "primary": True}
@@ -3694,7 +3695,7 @@ def check():
             "    o.song_button('Fix', fix)\n")
         assert "a Fix button on each saved song, for you" in try_out(tmp / "addons" / "fixer")[0][0]
         assert try_out(tmp / "addons" / "fixer", "song-button", ["title=abc"])[0] == ["update_song('AAAAAAAAAAA', 'ABC', 'An Artist')", "It answered: Fixed", "That has the right shape."]
-        assert try_out(tmp / "addons" / "fixer", "song-button", ["as=Ann"])[0][0] == "It refused, in its own words: That isn't there any more."
+        assert try_out(tmp / "addons" / "fixer", "song-button", ["as=Ann"])[0][0] == "It refused, in its own words: That isn’t there any more."
         assert song_buttons() == [{"id": "fixer", "label": "Fix", "guests": False}] and hello_parts()["songButtons"] == song_buttons()
         global TRY
         was_trying, posted, fixer = TRY, [], loaded["fixer"]
@@ -3702,7 +3703,7 @@ def check():
         real, sys.modules["requests"], TRY, fixer.server = sys.modules.get("requests"), types.SimpleNamespace(post=reply), False, "http://s"
         try:
             song, ann = {"id": "AAAAAAAAAAA", "title": "abc", "artist": "A"}, {"name": "Ann", "id": "g1"}
-            assert song_run("fixer", song, None) == (True, "Fixed") and song_run("fixer", song, ann) == (False, "That isn't there any more.")  # not for guests
+            assert song_run("fixer", song, None) == (True, "Fixed") and song_run("fixer", song, ann) == (False, "That isn’t there any more.")  # not for guests
             fixer._song_button["guests"] = True
             assert song_run("fixer", song, ann) == (True, "Fixed for Ann") and song_buttons()[0]["guests"] is True
             assert posted == [("http://s/api/songs/AAAAAAAAAAA", {"title": "ABC", "artist": "A"})] * 2
@@ -3795,15 +3796,15 @@ def check():
             loaded[name].request_gate(decide)
         party = {"queue": [{"song": "AAAAAAAAAAA", "title": "Again", "artist": "", "singer": "Ann"}], "now": None, "history": [], "waiting": []}
         ask = lambda title: gate_answer({"song": "BBBBBBBBBBB", "title": title, "artist": "", "singer": "Bob", "by": "Bob", "notes": {"door.note": "hi", "fussy.x": "no"}}, party)
-        assert gates() == ["door", "fussy", "bouncer"] and "gates" in hello_parts() and ask("New") == ("in", "", "")
+        assert gates() == ["door", "fussy", "bouncer"] and "gates" in hello_parts() and ask("New") == ("in", "", [])
         assert asked == [({"note": "hi"}, party["queue"])]
-        assert ask("Again") == ("no", "Not that one again", "")
-        for decide, why in ((lambda r, p: "host", "fussy asked for your OK"), (lambda r, p: "yes", "fussy gave an answer OpenSing doesn't know"),
-                            (lambda r, p: ("no", " "), "fussy gave an answer OpenSing doesn't know"), (lambda r, p: 1 / 0, "fussy failed"),
-                            (lambda r, p: slow.wait(5) and "in", "fussy didn't answer in time")):
+        assert ask("Again") == ("no", "Not that one again", [])
+        for decide, why in ((lambda r, p: "host", "fussy asked for your OK"), (lambda r, p: "yes", "fussy gave an answer OpenSing doesn’t know"),
+                            (lambda r, p: ("no", " "), "fussy gave an answer OpenSing doesn’t know"), (lambda r, p: 1 / 0, "fussy failed"),
+                            (lambda r, p: slow.wait(5) and "in", "fussy didn’t answer in time")):
             loaded["fussy"].request_gate(decide)
             began = time.monotonic()
-            assert gate_answer({"title": "New", "notes": {}}, party, seconds=1) == ("host", "", why), why
+            assert gate_answer({"title": "New", "notes": {}}, party, seconds=1) == ("host", "", [why]), why
             assert time.monotonic() - began < 2, "a slow gate doesn't hold the answer up"
             assert ask("Again")[0] == "no", "a no still wins over a host"
         slow.set()
@@ -3812,7 +3813,7 @@ def check():
         time.sleep(0.2)  # the slow ones above have returned
         loaded["fussy"].request_gate(lambda r, p: calls.append(1) or stuck.wait(5) and "in")
         for _ in range(3):
-            assert gate_answer({"title": "New", "notes": {}}, party, seconds=0.2) == ("host", "", "fussy didn't answer in time")
+            assert gate_answer({"title": "New", "notes": {}}, party, seconds=0.2) == ("host", "", ["fussy didn’t answer in time"])
             time.sleep(0.05)
         assert len(calls) == 1 and len(loaded["fussy"]._deciding) == 1, calls
         stuck.set()
