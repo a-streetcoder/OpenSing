@@ -982,11 +982,11 @@ class Addon:
 # words (app/addons.mjs). "keychain" is opensing.secrets, "songs" also opensing.server and opensing.auth, and
 # "internet" is held to by the add-on's own program (supervisor.py, no_internet).
 PERMISSIONS = {
-    "internet": ("the internet", ()),
-    "songs": ("your saved songs", ("songs", "update_song", "keep", "remove", "lists", "set_lists")),
-    "party": ("the party's controls", ("move_queue", "swap_queue", "request_gate", "join_address")),
-    "microphones": ("the microphones", ("effect", "mix_effect", "listener", "output", "driver")),
-    "keychain": ("its own passwords in the keychain", ()),
+    "internet": (Said("addons.perm.internet"), ()),
+    "songs": (Said("addons.perm.songs"), ("songs", "update_song", "keep", "remove", "lists", "set_lists")),
+    "party": (Said("addons.perm.party"), ("move_queue", "swap_queue", "request_gate", "join_address")),
+    "microphones": (Said("addons.perm.microphones"), ("effect", "mix_effect", "listener", "output", "driver")),
+    "keychain": (Said("addons.perm.keychain"), ()),
 }
 
 
@@ -1005,15 +1005,14 @@ def bad_permissions(about):
     if not isinstance(asked, list) or not all(isinstance(p, str) for p in asked):
         return 'Its "permissions" must be a list, such as ["internet"].'
     unknown = [p for p in asked if p not in PERMISSIONS]
-    return f'It asks for "{unknown[0][:30]}", which this OpenSing doesn\'t know.' if unknown else ""
+    return Said("addons.unknownPermission", name=unknown[0][:30]) if unknown else ""
 
 
 def allow(addon, permission):
     """Raises a Problem when an add-on uses what its addon.json doesn't list, and keeps it for its card."""
     if addon.permissions is None or permission in addon.permissions:
         return
-    said = (f"It tried to use {PERMISSIONS[permission][0]} without saying it needs to, so OpenSing refused. "
-            f'Its maker can add "{permission}" to "permissions" in addon.json.')
+    said = Said("addons.refused", what=PERMISSIONS[permission][0], permission=permission)
     addon.refused = said
     if permission not in addon._refusals:  # once for each: refresh() has OpenSing's helper connect again
         addon._refusals.add(permission)
@@ -1865,7 +1864,7 @@ def ready(server, auth):
 
 def ours(text):
     """For the party: OpenSing's own sentence as its key and values. An add-on's text stays text, whatever it says."""
-    return text.wire if isinstance(text, Said) else text
+    return {k: ours(v) for k, v in text.wire.items()} if isinstance(text, Said) else text
 
 
 def why(e, wrapped):
@@ -2009,9 +2008,10 @@ def report():
     # With so many that a share is too small to say anything, none of them shows a log.
     each = 12_000 // max(1, sum(a.built for a in loaded.values()))
     for name, a in loaded.items():
-        says = {"title": a.title, "version": a.version, "error": ours(a.error), "adds": [ours(x) for x in adds(a)], "look": bool(a._looks or a._styles)}
+        says = {"title": a.title, "version": a.version, "error": ours(a.refused if a.refused == a.error else a.error),  # from its own program it came as text
+                 "adds": [ours(x) for x in adds(a)], "look": bool(a._looks or a._styles)}
         if a.refused and a.refused != a.error:
-            says["refused"] = a.refused
+            says["refused"] = ours(a.refused)
         if a._card:
             c = a._card
             says["note"] = c["note"][:1000]
@@ -4294,7 +4294,7 @@ def check():
             loaded.clear()
             tried = load_folder(fruit)
             assert bool(tried.error) != ok, (asked, call, tried.error)
-            assert ok or any(x in tried.error for x in ("without saying", "doesn't know", "must be a list")), tried.error
+            assert ok or any(x in tried.error for x in ("without saying", "doesn’t know", "must be a list")), tried.error
         assert all(callable(getattr(Addon, c)) for _, calls in PERMISSIONS.values() for c in calls)
         loaded.clear()
         # Each code add-on in its own program (#164): its parts work as here; a crash or a hang restarts it, and a

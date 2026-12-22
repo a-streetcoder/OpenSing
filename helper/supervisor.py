@@ -746,7 +746,7 @@ def check(tmp):
                 addons.run_action(a, "go", {"how": how})
                 assert ok, (asked, how)
             except addons.Problem as e:
-                assert not ok and "without saying" in str(e) and a.refused == str(e) == addons.report()["sup"]["refused"], (asked, how, e)
+                assert not ok and "without saying" in str(e) and a.refused == str(e) and addons.report()["sup"]["refused"]["what"]["code"].startswith("addons.perm."), (asked, how, e)
 
         # The broker: only an add-on's key, only the two reads, with the helper's key in its place.
         heard = []
