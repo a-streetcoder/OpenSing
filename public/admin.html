@@ -1566,8 +1566,8 @@ $('newListForm').onsubmit = (e) => {
   closeNew();
 };
 $('listName').onchange = () => {
-  const name = $('listName').value.trim();
-  if (name) edit('rename', saved.chosen, { name }); else showListBar();
+  const name = $('listName').value.trim(), l = lists().find((x) => x.id === saved.chosen);
+  if (name && l && name !== listName(l)) edit('rename', saved.chosen, { name }); else showListBar();
 };
 $('listHidden').onchange = () => edit('hide', saved.chosen, { hidden: $('listHidden').checked });
 const shift = (by) => edit('move', saved.chosen, { to: lists().findIndex((l) => l.id === saved.chosen) + by });

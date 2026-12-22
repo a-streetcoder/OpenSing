@@ -1815,6 +1815,7 @@ try {
   }
   assert.equal(await admin.js(`document.querySelector('#hostCards input').value`), 'half a sentence');
   assert.equal(await admin.js(`document.getElementById('listName').value`), 'イタリア', 'the first lists too');
+  await admin.js(`(() => { const n = document.getElementById('listName'); n.value += ' '; n.onchange(); })()`);
   await admin.js(`document.getElementById('listDelete').click()`);
   await sleep(500);
   assert.equal(await admin.js(`document.querySelectorAll('#chips button').length`), listsBefore, 'one press deletes no list');
@@ -1857,6 +1858,7 @@ try {
   await pretend.cdp('Page.close');
   asHost.send(JSON.stringify({ type: 'set', language: 'en' }));
   await screen.until(`document.querySelector('#join strong').textContent === 'Join' && document.documentElement.lang === 'en'`);
+  await admin.until(`[...document.querySelectorAll('#chips button')].some((b) => b.textContent === 'Italy')`); // a space typed after its translation didn't save that as its name
   await screen.cdp('Page.close');
   await casting.cdp('Page.close');
   asHost.close();
