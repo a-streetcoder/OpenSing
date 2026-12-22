@@ -857,7 +857,7 @@
       "app.again": {"text": "Riavvia", "of": "7279884b", "by": "ai"},
       "app.restarting": {"text": "Riavvio…", "of": "2e8d9513", "by": "ai"},
       "app.ready": {"text": "Preparazione…", "of": "98bc0575", "by": "ai"},
-      "app.opening": {"text": "Apertura della pagina di chi ospita…", "of": "cd99ac24", "by": "ai"},
+      "app.opening": {"text": "Apertura del pannello di controllo…", "of": "cd99ac24", "by": "ai"},
       "app.setup": {"text": "Configurazione di OpenSing", "of": "53c65401", "by": "ai"},
       "app.setup.what": {"text": "Succede una volta sola e richiede un minuto o due. Poi OpenSing si apre e scarica ciò che serve per creare le canzoni (diversi GB) mentre dai un’occhiata.", "of": "3177f120", "by": "ai"},
       "app.setup.base": {"text": "Preparazione in corso. Ci vuole un minuto o due", "of": "06e04392", "by": "ai"},

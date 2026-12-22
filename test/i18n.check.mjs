@@ -11,7 +11,7 @@ import { parse as parseJs } from 'acorn';
 import { fullAncestor, simple } from 'acorn-walk';
 import { parse as parseHtml, parseFragment } from 'parse5';
 import { IntlMessageFormat } from '../public/intl-messageformat.js';
-import { inEnglish, inHosts, keepWords, question, readWords } from '../app/words.mjs';
+import { hostLang, inEnglish, inHosts, keepWords, question, readWords } from '../app/words.mjs';
 import { PLACES, languages, said, speak, suits, t } from '../public/i18n.js';
 
 const PUBLIC = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public');
@@ -236,7 +236,7 @@ box.innerHTML = \`<p data-i18n="a.g" data-n="\${k}"></p><b>\${x} apples</b>\`; c
 {
   const dir = mkdtempSync(path.join(tmpdir(), 'opensing-words-')), file = path.join(dir, 'words.json');
   readWords(file);
-  assert.equal(inHosts({ code: 'app.starting' }), 'Starting the party…', 'none yet');
+  assert.deepEqual([hostLang(), inHosts({ code: 'app.starting' })], ['en', 'Starting the party…'], 'none yet');
   keepWords(file, { lang: 'it', texts: { 'app.starting': 'Si parte…', 'app.again': 'Di nuovo {x}', 'app.failed': 'BananaSing è giù', 'app.log': '{text} Vedi {where}.', 'app.stopped': 'Ferma', 'guest.cancel': 'No', 'app.nothing': 'x', 'app.ready': 7 } });
   assert.equal(question({ code: 'app.starting' }), 'Si parte… (Starting the party…)', 'someone else’s translation');
   const kept = readFileSync(file, 'utf8');

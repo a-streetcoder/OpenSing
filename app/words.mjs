@@ -11,7 +11,7 @@ export const inEnglish = (v) => fill(v, {});
 // OpenSing's name, is left out, and so said in English.
 let host = { lang: 'en', texts: {}, sure: true }; // sure: no translation of someone else's was here
 const holes = (text) => (text.match(/\{\w*\}?|\}/g) ?? []).sort().join();
-const good = (said) => ({ sure: said?.sure === true, lang: /^[\w-]{2,20}$/.test(said?.lang) ? said.lang : 'en', texts: Object.fromEntries(Object.entries(said?.texts ?? {}).filter(([k, text]) =>
+const good = (said) => ({ sure: said?.sure === true, lang: /^[\w-]{2,20}$/.test(said?.lang ?? '') ? said.lang : 'en', texts: Object.fromEntries(Object.entries(said?.texts ?? {}).filter(([k, text]) =>
   k.startsWith('app.') && Object.hasOwn(english, k) && typeof text === 'string' && text.trim() && text.length <= 2000
   && holes(text) === holes(english[k].text) && (text.includes('OpenSing') || !english[k].text.includes('OpenSing')))) });
 export function readWords(file) {
