@@ -251,7 +251,7 @@ let colour = /^[0-5]$/.test(store.get('colour')) ? Number(store.get('colour')) :
 
 // Messages go inside the window when it's open, because it covers the page.
 // The message: in the window that is open, under the code while joining (over the page it would cover Join), or over the page.
-const place = () => { if (!$('ask').open && !$('join').hidden) $('codeBox').after($('status')); else ($('ask').open ? $('ask') : document.body).append($('status')); };
+const place = () => { if (!$('ask').open && !$('codeBox').hidden && !$('join').hidden) $('codeBox').after($('status')); else ($('ask').open ? $('ask') : document.body).append($('status')); };
 const askLabel = () => { $('askGo').textContent = state.requests === 'ask' ? t('guest.ask.host') : t('guest.ask.add'); };
 // Closing the window drops a song still waiting to be resent. Cancel does it at once, as a state could arrive
 // before the close event and send it.

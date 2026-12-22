@@ -1677,6 +1677,10 @@ try {
     await abroad.click(`document.getElementById('askCancel')`);
     await abroad.click(`document.getElementById('tabQueue')`);
     await fits('queue');
+    // Editing the name while a message is up: it stays over the page and moves nothing in the form.
+    await abroad.js(`document.getElementById('status').textContent = 'Added'; document.getElementById('me').click()`);
+    if (await abroad.js(`document.getElementById('join').hidden || !!document.querySelector('#join #status')`)) amiss.push(`${pack}: a message in the way while editing`);
+    await abroad.js(`document.getElementById('joinCancel').click()`);
     const tabs = await abroad.js(`['Add a song', 'Peel more', 'Queue (12)'].filter((w) => { const b = document.getElementById('tabAdd'), was = b.textContent; b.textContent = w; const cut = b.scrollWidth > b.clientWidth; b.textContent = was; return cut; })`);
     if (tabs.length) amiss.push(`cut off on a tab: ${tabs}`);
     await abroad.cdp('Page.close');
