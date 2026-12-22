@@ -3717,7 +3717,7 @@ def check():
         assert making_steps() == {"separate": ("Quiz", print), "credits": ("Quiz", len)} and "a way to separate the voices when a song is made" in adds(quiz)
         assert "credits tidied before a song is made" in adds(quiz)
         quiz.step("tracks", repr)
-        assert making_steps()["tracks"] == ("Quiz", repr) and "a touch on the separated tracks before they are kept" in adds(quiz)
+        assert making_steps()["tracks"] == ("Quiz", repr) and "a change to the separated music and voices before they are saved" in adds(quiz)
         try:
             quiz.step("lyrics", print)
             raise AssertionError("only credits, separate and tracks")

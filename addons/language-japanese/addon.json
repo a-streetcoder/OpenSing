@@ -763,7 +763,7 @@
       "adds.finish": {"text": "曲を作るときの最後の仕上げ", "of": "aeec557f", "by": "ai"},
       "adds.credits": {"text": "曲を作る前の曲名とアーティスト名の整理", "of": "6ec7d717", "by": "ai"},
       "adds.separate": {"text": "曲を作るときに歌声を分ける方法", "of": "f37feb68", "by": "ai"},
-      "adds.tracks": {"text": "分けた音声を保存する前の調整", "of": "17ea9d9e", "by": "ai"},
+      "adds.tracks": {"text": "分けた音声を保存する前の調整", "of": "f95ef04b", "by": "ai"},
       "adds.maker": {"text": "{name}：曲を作る場所（設定の「曲の作成」で選びます）", "of": "c0cbc2b6", "by": "ai"},
       "adds.card": {"text": "「{name}」という名前のオーディオ機器の端子配置", "of": "541bc307", "by": "ai"},
       "adds.device": {"text": "{name}：声のミックス用の音声デバイス（「音声」タブで選びます）", "of": "534476d7", "by": "ai"},

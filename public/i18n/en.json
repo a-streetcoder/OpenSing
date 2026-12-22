@@ -751,7 +751,7 @@
   "adds.finish": {"text": "a last step when a song is made"},
   "adds.credits": {"text": "credits tidied before a song is made", "note": "credits: the song's title and artist."},
   "adds.separate": {"text": "a way to separate the voices when a song is made"},
-  "adds.tracks": {"text": "a touch on the separated tracks before they are kept", "note": "tracks: the music and the voices of a song."},
+  "adds.tracks": {"text": "a change to the separated music and voices before they are saved", "note": "tracks: the music and the voices of a song."},
   "adds.maker": {"text": "{name}, a place to make songs (choose it under Making songs, in Settings)", "note": "Making songs: a title in Settings."},
   "adds.card": {"text": "the layout of sound cards named {name}", "note": "layout: which of its sockets are for microphones and speakers."},
   "adds.device": {"text": "{name}, a sound device for the voice mix (choose it in the Sound tab)"},
