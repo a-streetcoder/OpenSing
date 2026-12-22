@@ -73,16 +73,19 @@ def english():
         return {}
 
 
+FAR = "opensing-said:"  # before a sentence sent as its key and values, so no add-on's own text is taken for one
+
+
 class Said(str):
     """One of OpenSing's own sentences: a key of public/i18n/en.json with its values, so each page can say it in its
     reader's language (wire). As text it is in English, for the log and for add-ons. Without that file it is the key and
-    values as JSON, which wire reads too: so a song made on Modal says what happens in every language as well."""
+    values as JSON (FAR), which wire reads too: so a song made on Modal says what happens in every language as well."""
 
     def __new__(cls, code, **values):
         said = {"code": code, **values}
         text = english()[code]["text"] if english() else None
         fill = lambda m: f"{values[m[1]]:,}" if isinstance(values[m[1]], int) else str(values[m[1]])
-        self = super().__new__(cls, json.dumps(said) if text is None else re.sub(r"\{(\w+)\}", fill, text))
+        self = super().__new__(cls, FAR + json.dumps(said) if text is None else re.sub(r"\{(\w+)\}", fill, text))
         self.wire = said
         return self
 
@@ -97,10 +100,15 @@ def wire(text):
     if isinstance(text, Said):
         return text.wire
     text = str(text)
-    if text.startswith('{"code": "'):
+    if text.startswith(FAR):
         with contextlib.suppress(ValueError):
-            return json.loads(text)
+            return json.loads(text[len(FAR):])
     return text
+
+
+def in_english(wired):
+    """What wire gave, as text for the log."""
+    return Said(wired["code"], **{k: v for k, v in wired.items() if k != "code"}) if isinstance(wired, dict) else wired
 
 
 class SongError(Exception):
@@ -1979,6 +1987,7 @@ def check():
             far = pickle.dumps(Said("song.trackShape", track="lead")), str(SongError(Said("song.tooLong")))
         finally:
             globals()["english"] = words
+        assert wire('{"code": "BUSY"}') == '{"code": "BUSY"}' and in_english(wire(own)) == own and in_english("Busy") == "Busy"
         assert wire(pickle.loads(far[0])) == {"code": "song.trackShape", "track": "lead"} and wire(far[1]) == {"code": "song.tooLong"}, far
         h.library.path_of = paths
         looked.clear()

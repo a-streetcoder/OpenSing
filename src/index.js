@@ -515,7 +515,7 @@ export class Party extends DurableObject {
         msg.pending = pending.map((q) => this.view(q));
         // Moves add-ons ask the host to accept, each on the song it would move.
         msg.proposals = (this.s.proposals ?? []).filter((p) => list.some((q) => q.qid === p.qid)).map((p) => ({ ...this.view(list.find((q) => q.qid === p.qid)),
-          pid: p.pid, addon: p.addon, swap: p.with !== undefined, words: this.moveSaid(p, 'queue.move', 'queue.swap') }));
+          pid: p.pid, addon: p.addon, swap: p.with !== undefined, words: this.moveSaid(p) }));
         msg.wishes = wishes.map((w) => ({ ...w, job: jobView(jobs[w.song]) }));
         msg.singers = [...new Set(Object.values(singers).map((x) => x.name))];
         msg.player = this.player();
@@ -1087,17 +1087,17 @@ export class Party extends DurableObject {
     return other === undefined ? `${song} from place ${from} to ${to}` : `${song} and ${other}, places ${from} and ${to}`;
   }
 
-  // The same for people, as one of two messages.
-  moveSaid(p, move, swap) {
+  // The same for people: asked for, or done.
+  moveSaid(p, done) {
     const list = ordered(this.s.queue), at = (id) => list.findIndex((q) => q.qid === id);
     const name = (i) => `${list[i]?.title} (${this.s.singers[list[i]?.gid]?.name ?? ''})`, a = at(p.qid), b = at(p.with);
-    return p.with === undefined ? { code: move, song: name(a), from: a + 1, to: this.aim(p) + 1 } : { code: swap, song: name(a), other: name(b), from: a + 1, to: b + 1 };
+    return p.with === undefined ? { code: done ? 'queue.moved' : 'queue.move', song: name(a), from: a + 1, to: this.aim(p) + 1 } : { code: done ? 'queue.swapped' : 'queue.swap', song: name(a), other: name(b), from: a + 1, to: b + 1 };
   }
 
   // Moves songs for an add-on: one joins the round it lands in, as the host's own move does; two swapped trade places and
   // rounds. The songs, and the add-on's row in the Add-ons tab, say which add-on moved them. Returns that line.
   moveNow(p) {
-    const { s } = this, { addon, qid, with: other } = p, line = `${other === undefined ? 'Moved' : 'Swapped'} ${this.moveWords(p)}`, words = this.moveSaid(p, 'queue.moved', 'queue.swapped');
+    const { s } = this, { addon, qid, with: other } = p, line = `${other === undefined ? 'Moved' : 'Swapped'} ${this.moveWords(p)}`, words = this.moveSaid(p, true);
     s.queue = other === undefined ? move(s.queue, qid, this.aim(p)) : swap(s.queue, qid, other);
     for (const q of s.queue) if (q.qid === qid || q.qid === other) { q.moved = { code: 'queue.movedBy', names: this.titled([addon]) }; this.settle(q.gid); }
     s.shown ??= {};

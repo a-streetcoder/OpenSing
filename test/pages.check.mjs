@@ -1152,7 +1152,7 @@ try {
   await phone.js(`theSocket.send('{"type":"pageSend","addon":"hello","n":999,"data":' + '['.repeat(1500) + ']'.repeat(1500) + '}')`);
   await sleep(300);
   assert.equal(heardPages.length, before, 'too deep to send on');
-  assert.equal(await phone.js(`gotPages.at(-1).data`), 'Too much to send.');
+  assert.deepEqual(await phone.js(`gotPages.at(-1).data`), { code: 'page.tooMuch' });
   assert.match((await opened(onTv)).rules, /^sandbox allow-scripts; default-src 'none';.*connect-src 'none'/);
   helper.send(JSON.stringify({ type: 'page', id: 'hello', where: 'tv', html: 'hi', internet: true, v: V('c') }));
   helper.send(JSON.stringify({ type: 'pages', pages: [{ id: 'hello', where: 'tv', v: V('c'), title: 'Net', from: 'Hello' }, { id: 'hello', where: 'host', v: V('d'), title: 'Never came', from: 'Hello' }] }));

@@ -255,10 +255,13 @@ const inJs = (source) => {
   const uses = [];
   simple(parseJs(source, { ecmaVersion: 'latest', sourceType: 'module', locations: true }), { ObjectExpression(n) {
     const code = n.properties.find((p) => p.key?.name === 'code')?.value;
-    if (typeof code?.value === 'string' && /^\w+(\.\w+)+$/.test(code.value)) uses.push({ line: n.loc.start.line, key: code.value, given: n.properties.map((p) => p.key.name).filter((k) => k !== 'code') });
+    for (const c of code?.type === 'ConditionalExpression' ? [code.consequent, code.alternate] : [code]) {
+      if (typeof c?.value === 'string' && /^\w+(\.\w+)+$/.test(c.value)) uses.push({ line: n.loc.start.line, key: c.value, given: n.properties.map((p) => p.key.name).filter((k) => k !== 'code') });
+    }
   } });
   return uses;
 };
+assert.deepEqual(inJs("x = { code: y ? 'a.b' : 'a.c', n }; z = { code: 'ABC' }").map((u) => [u.key, u.given]), [['a.b', ['n']], ['a.c', ['n']]]);
 const inPython = (source) => [...source.matchAll(/\bSaid\("([\w.]+)"/g)].map((m) => {
   let end = m.index + 4, depth = 0;
   do { depth += { '(': 1, ')': -1 }[source[end]] ?? 0; end++; } while (depth && end < source.length);

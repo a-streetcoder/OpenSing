@@ -21,7 +21,7 @@ import websockets
 import addons
 import library
 import make
-from make import Said, wire
+from make import Said, in_english, wire
 
 # Songs come from the host's own files. An add-on (addons.py) may bring another place to search.
 NO_SEARCH = Said("search.nowhere")
@@ -694,7 +694,7 @@ class Helper:
 
         async with self.card:
             result = await asyncio.to_thread(run_job, m, progress)
-        print(f"  {result['type']} after {time.perf_counter() - started:.0f} s {result.get('error', '')}", flush=True)
+        print(f"  {result['type']} after {time.perf_counter() - started:.0f} s {in_english(result.get('error', ''))}", flush=True)
         # Stay "busy" until the result is sent, so a reconnect doesn't make the server start this song again.
         self.unsent = result
         if await self.send(result) and self.unsent is result:
@@ -720,7 +720,7 @@ class Helper:
                         await asyncio.sleep(3)
                     print(f"Kept {result.get('title')}", flush=True)
                 else:
-                    logging.warning("Couldn't keep %s: %s", song, result.get("error"))
+                    logging.warning("Couldn't keep %s: %s", song, in_english(result.get("error")))
             except Exception as e:
                 logging.warning("Couldn't keep %s: %s", song, e)
 
