@@ -20,7 +20,8 @@ const NAME = /^[a-z0-9][a-z0-9-]{0,39}$/, FILE = /^\w[\w.-]{0,59}$/, SHA = /^[0-
 const REPO = /^[\w.-]{1,60}\/[\w.-]{1,100}$/;
 // What pip may be asked for: a package, with extras and a version, and nothing that could be an option.
 const NEED = /^[A-Za-z0-9][\w.-]{0,60}(\[[\w,.-]{1,60}\])?((==|>=|<=|~=)[\w.*]{1,30})?$/;
-const text = (v, n) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, n) : '');
+// No marks that turn the writing direction: a name with one could turn round the warning it is shown in.
+const text = (v, n) => (typeof v === 'string' ? v.replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, '').replace(/\s+/g, ' ').trim().slice(0, n) : '');
 // What helper/libraries.py says when it can't, that has a translation. The rest is uv's own.
 const LIBRARIES = ['addons.libs.getting', 'addons.libs.noBuild'];
 // A marketplace's sections, in the card's order; anything else in "category", or none, is "other".
@@ -77,7 +78,7 @@ export function addons({ data, root, ipcMain, mine, confirm, runPython, chooseFo
   // makes of it: a pack installs without a question of its own.
   const strangers = () => {
     const s = read(), speaks = (folder) => { try { return !!JSON.parse(readFileSync(path.join(folder, 'addon.json'), 'utf8')).language; } catch { return false; } };
-    return s.local.some(speaks) || Object.entries(s.installed).some(([name, i]) => i.source !== official && speaks(path.join(dir, name)));
+    return s.local.some(speaks) || (existsSync(dir) ? readdirSync(dir) : []).some((name) => !(official && s.installed[name]?.source === official) && speaks(path.join(dir, name))); // the helper loads every folder there
   };
 
   // A marketplace's list, asked for at most every five minutes.
@@ -137,7 +138,7 @@ export function addons({ data, root, ipcMain, mine, confirm, runPython, chooseFo
         && (!Array.isArray(made.permissions) || made.permissions.some((p) => typeof p !== 'string' || !PERMISSIONS.includes(p)));
       if (odd) throw new Stopped({ code: 'addons.err.permission' });
       const needs = made.pack ? [] : [made.needs ?? []].flat(); // a pack runs nothing, pip included
-      if (!needs.every((n) => typeof n === 'string' && NEED.test(n))) throw new Stopped({ code: 'addons.err.needs' });
+      if (needs.length > 30 || !needs.every((n) => typeof n === 'string' && NEED.test(n))) throw new Stopped({ code: 'addons.err.needs' });
       // Before anything of its is installed or run, the host sees what it uses, from its own addon.json (checked above).
       // An update from the same place isn't asked about again, unless it wants more than the one here.
       const had = about(path.join(dir, name));
@@ -249,7 +250,7 @@ export function addons({ data, root, ipcMain, mine, confirm, runPython, chooseFo
     ? runPython([path.join(root, 'helper/addons.py'), 'run', name, action], `${JSON.stringify(values ?? {})}\n`, (line) => {
       // What it says on the way, for work that takes minutes: shown under the add-on's card as it comes.
       try { const said = JSON.parse(line); if (typeof said?.progress === 'string') progress?.(name, said); } catch { /* its answer, or other output */ }
-    }) : { ok: false }));
+    }).then((r) => ({ ...r, text: known(r.text, ['addon.done']) })) : { ok: false }));
 
   // Before add-ons were folders, one could be added as a single file (helper/addon/banana.py). Whoever has that gets
   // its marketplace and the add-on as it is now, once, and the old file goes.

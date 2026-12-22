@@ -1841,7 +1841,7 @@ function showTime() {
 const PERMISSIONS = { internet: 'addons.perm.internet', songs: 'addons.perm.songs', party: 'addons.perm.party', microphones: 'addons.perm.microphones', keychain: 'addons.perm.keychain' };
 function usesText({ listed, installs, bytes }, tell = t) {
   const lang = tell === original || document.documentElement.lang === 'en' ? 'en-GB' : document.documentElement.lang; // en-GB: a, b and c
-  const all = (words) => new Intl.ListFormat(lang).format(words);
+  const all = (words) => { try { return new Intl.ListFormat(lang).format(words); } catch { return words.join(', '); } }; // a pack's code can be one no browser knows
   return [!listed ? tell('addons.uses.unknown') : listed.length ? tell('addons.uses', { what: all(listed.map((p) => tell(PERMISSIONS[p]))) }) : tell('addons.uses.none'),
     !installs.length ? '' : bytes === undefined ? tell('addons.installs', { what: all(installs) })
       : tell('addons.installs.size', { what: all(installs), size: bytes < 1e6 ? tell('addons.small') : `${Math.round(bytes / 1e6)} MB` })].filter(Boolean).join(' ');
@@ -1852,7 +1852,7 @@ async function appTask(note, buttons, waiting, run, say) {
   $(note).className = 'note busy';
   try {
     const r = await run();
-    $(note).textContent = r?.ok ? (say && r.text) || t('addons.done') : said(r?.text) || t('addons.failed');
+    $(note).textContent = r?.ok ? (say && said(r.text)) || t('addons.done') : said(r?.text) || t('addons.failed');
     if (r?.ok) { send({ type: 'reloadHelper' }); helperGrace(); } // the restart it asks for isn't "Helper off", however many in a row
     return r?.ok;
   } finally {
@@ -2481,7 +2481,9 @@ for (const id of Object.keys(UNITS)) {
 const inHostsWords = hostSpeaks(() => {
   for (const n of document.querySelectorAll('[data-sig], [data-list]')) { delete n.dataset.sig; delete n.dataset.list; }
   store.set('adminLanguage', state.language); // the next time it opens in it from the start
-  $('addonsNote').textContent = ''; // how the last task went
+  $('addonsNote').textContent = ''; // how the last tasks went
+  for (const name of Object.keys(addonNotes)) delete addonNotes[name];
+  asking();
   addonDrawn = '';
   deleting = null; // its button says Delete list again
   $('modeText').textContent = modeWords();
@@ -2731,19 +2733,25 @@ function showNews(w) {
 $('whatsNewOk').onclick = () => { $('whatsNew').hidden = true; newsSaid = null; window.opensing.dismissWhatsNew(); };
 window.opensing?.onClose(() => { if (!$('quit').open) $('quit').showModal(); });
 // The safe answer is the highlighted one, as in the close question. With no second answer, it's a message with one button.
+let asking = () => {}; // the app's question on screen, said again in another language
 window.opensing?.onConfirm?.(({ title, text, yes, no, lead, original: also }) => new Promise((done) => {
   const words = (tell) => [text].flat().map((x) => (x.uses ? usesText(x.uses, tell) : x.code ? tell(x.code, x) : x)).join(' ');
-  $('noticeTitle').textContent = said(title);
-  $('noticeText').textContent = words(t);
-  $('noticeOriginal').hidden = !also || document.documentElement.lang === 'en';
-  if (also) $('noticeOriginal').textContent = `${original(title.code, title)} ${words(original)}`;
-  $('noticeYes').textContent = said(yes);
+  // Beside someone else's translation the answers are in English too: it could swap them.
+  const answer = (v) => { const now = said(v); return also && v.code && now !== original(v.code) ? `${now} (${original(v.code)})` : now; };
+  asking = () => {
+    $('noticeTitle').textContent = said(title);
+    $('noticeText').textContent = words(t);
+    $('noticeOriginal').hidden = !also || document.documentElement.lang === 'en';
+    if (also) $('noticeOriginal').textContent = `${original(title.code, title)} ${words(original)}`;
+    $('noticeYes').textContent = answer(yes);
+    $('noticeNo').textContent = answer(no || yes);
+  };
+  asking();
   $('noticeYes').hidden = !no;
-  $('noticeNo').textContent = said(no || yes);
   $('noticeYes').className = no && lead === 'yes' ? 'primary' : '';
   $('noticeNo').className = lead === 'cancel' ? 'cancel' : no && lead === 'yes' ? '' : 'primary'; // the app's questions too
   $('noticeYes').onclick = () => { $('notice').close('yes'); };
-  $('notice').onclose = () => done(no ? $('notice').returnValue === 'yes' : true);
+  $('notice').onclose = () => { asking = () => {}; done(no ? $('notice').returnValue === 'yes' : true); };
   $('notice').returnValue = '';
   $('notice').showModal();
   (no && lead === 'yes' ? $('noticeYes') : $('noticeNo')).focus();

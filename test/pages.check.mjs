@@ -1419,6 +1419,7 @@ try {
   await inApp.until(`window.hostSaid === false`);
   await inApp.js(question(true));
   assert.match(await inApp.js(`document.getElementById('noticeOriginal').hidden ? '' : document.getElementById('noticeOriginal').textContent`), /^Install this add-on\? It doesn’t say what it uses.*An add-on is code/, 'the English under a translation');
+  assert.equal(await inApp.text('noticeNo'), 'Cancel', 'the same word isn’t said twice');
   await inApp.js(`document.documentElement.lang = 'en'; document.getElementById('noticeNo').click(); 1`);
   assert.ok(!(await inApp.js(`!!document.querySelectorAll('#addonList .group')[2].querySelector('details.addon')`)) && !(await words(`document.querySelectorAll('#addonList .group')[2]`)).includes('Hello'), 'a marketplace no longer lists what is installed from it');
   assert.ok(!(await words(`document.getElementById('addonList')`)).includes('Greeting'), 'a closed row keeps its settings to itself');

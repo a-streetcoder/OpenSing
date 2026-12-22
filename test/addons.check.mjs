@@ -129,8 +129,8 @@ try {
     assert.deepEqual(await ask('addons-install', A, 'asker'), { ok: true });
     const internet = { listed: ['internet'], installs: [] };
     assert.deepEqual([said, also], [[{ uses: internet }, { code: 'addons.warning.listed' }], false]);
-    assert.equal((await ask('addons-list')).here.find((a) => a.name === 'asker').uses, internet);
-    assert.equal((await ask('addons-list')).markets[0].addons.find((a) => a.name === 'asker').uses, internet);
+    assert.deepEqual((await ask('addons-list')).here.find((a) => a.name === 'asker').uses, internet);
+    assert.deepEqual((await ask('addons-list')).markets[0].addons.find((a) => a.name === 'asker').uses, internet);
     await ask('addons-install', A, 'asker');
     assert.equal(asked.length, 2, 'the same permissions: the update isn’t asked about');
     wants = ['internet', 'songs'];
