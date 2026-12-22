@@ -250,7 +250,7 @@
       "path": "addons/banana-trivia",
       "files": {
         "addon.json": "d5f912eb3eac8ad3002893ccb21dc61d18a8163b710ad73debe5d682703db1cf",
-        "addon.py": "464a7406bb69c0482e838827e58820dbc0f8ca4dea7064bae9356f375d54acc0"
+        "addon.py": "f28a3d0a9f4e4c2a4c7f38c8cb8714f2c744d02ab52719871257ca5671be40a3"
       }
     },
     {
@@ -284,7 +284,7 @@
       "path": "addons/banana-twins",
       "files": {
         "addon.json": "d4bf594bb726f9fba8d233c5242432868fccc9cfef5c9106349d20b3989c190c",
-        "addon.py": "d79c6b50ade08926817e33130d4284793332ebd9acb983220d485b2b33eadad3"
+        "addon.py": "667cae3e0a184ba83d58c1f5eb84bca9ae6626682e7013f2700a6c4f28c22178"
       }
     },
     {

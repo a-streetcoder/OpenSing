@@ -53,7 +53,7 @@ Each of these is a complete add-on:
 | `addons/banana-bouncer` | A party rule for requests: `request_gate` |
 | `addons/banana-votes` | A vote button on waiting songs that moves the winner up: `queue_button`, `move_queue`, `move_answered` |
 | `addons/banana-twins` | [Libraries of its own](#libraries-of-its-own): finds songs saved twice with `xxhash`, which OpenSing doesn't have |
-| `addons/banana-trivia` | [Permissions](#permissions): something about the next song's artist on the TV, looked up on Wikipedia |
+| `addons/banana-trivia` | [Permissions](#permissions): something about the next song's artist on the TV, looked up on Wikipedia. Guests say if they knew: [choices](#choices-in-another-language) with a value and a label |
 | `addons/banana-catch` | [Pages of its own](#a-page-of-your-own): a game on the phones, its scores on the TV and for the host |
 
 Start with `hello`.
@@ -722,7 +722,15 @@ def rate(entry, guest, choice):
 
 While someone sings, every guest's page shows these buttons with the singer's name: a rating, a cheer or a boo.
 With `song_started` and `song_ended`, that is everything a "rate the performance" add-on needs.
-`opensing.now_buttons_on(False)` hides them, for a host's off switch.
+`opensing.now_buttons_on(False)` hides them, for a host's off switch. A guest sees the buttons of three add-ons at most at
+once, so hide yours when they have nothing to ask.
+
+### Choices in another language
+
+Anywhere an add-on offers choices (`now_buttons`, `song_effect`, a field of the kind `"choice"`), each is a text, or
+since 0.2.8 `{"value": "boo", "label": "Buuu!"}`: people see the label, and your function gets the value. Give both when the
+words may change or be translated, so your code never depends on them. For an Off and On switch on a `host_card`, leave
+the two labels out (`{"name": "off", "switch": "off", ...}`).
 
 ### A label on a song in the queue
 

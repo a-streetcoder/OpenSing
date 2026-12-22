@@ -165,7 +165,8 @@ function run() {
     // Settings. Only this window may ask.
     const mine = (e) => e.sender === win.webContents;
     // A question in admin's own style (its notice dialog, through preload.cjs onConfirm): true for yes. With no second
-    // answer, a message with one button. lead is the highlighted answer: the safe one, unless it's yes.
+    // answer, a message with one button. lead is the highlighted answer: the safe one, unless it's
+    // yes; cancel is the safe one drawn as a Cancel.
     const confirm = (title, text, yes, no, lead = 'no') => new Promise((done) => {
       const id = randomUUID();
       const answer = (e, rid, choice) => { if (mine(e) && rid === id) { ipcMain.off('confirm-answer', answer); done(choice); } };

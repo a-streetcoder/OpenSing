@@ -1011,7 +1011,7 @@ function showHostCards() {
     const values = () => Object.fromEntries([...form.elements].filter((x) => x.name).map((x) => [x.name, x.value]));
     form.append(...c.fields.map((f) => {
       const box = f.kind === 'choice' ? part('select', { className: 'dropdown' }) : Object.assign(document.createElement('input'), { maxLength: 300, placeholder: f.placeholder || f.label, autocomplete: 'off' });
-      if (f.kind === 'choice') box.append(...f.options.map((o) => new Option(o)));
+      if (f.kind === 'choice') box.append(...f.options.map((o) => new Option(o.label, o.value)));
       box.name = f.name;
       box.setAttribute('aria-label', f.label);
       return box;
@@ -1020,16 +1020,16 @@ function showHostCards() {
       if (a.primary) b.className = 'primary';
       return b;
     }));
-    // Two actions marked switch "off" and "on", in the app's own controls (#213): labelled just Off and On, the switch;
+    // Two actions marked switch "off" and "on", in the app's own controls (#213): with no labels (or just Off and On), the switch;
     // with words of their own (Wi-Fi only, Open to anywhere), a choice of the two. Either shows the side its add-on said.
     if (paired.length) {
       const press = (a) => send({ type: 'hostPress', addon: c.id, action: a.name, values: values() });
       let flip;
-      if (/^off$/i.test(off.label.trim()) && /^on$/i.test(on.label.trim())) {
+      if ((!off.label && !on.label) || (/^off$/i.test(off.label.trim()) && /^on$/i.test(on.label.trim()))) {
         flip = part('input', { type: 'checkbox', className: 'switch', onchange: () => press(flip.checked ? on : off) });
         flip.setAttribute('aria-label', c.title);
       } else {
-        flip = part('div', { className: 'chiprow' }, ...[off, on].map((a) => button(a.label, () => press(a))));
+        flip = part('div', { className: 'chiprow' }, ...[off, on].map((a) => button(a.label || a.name, () => press(a))));
         flip.children[0].dataset.side = 'off';
         flip.children[1].dataset.side = 'on';
         flip.setAttribute('role', 'group');
@@ -1063,12 +1063,15 @@ function showHostCards() {
 const withNotes = (q, text) => [text, ...(q.labels ?? []), ...(q.notes ?? []).map((n) => `${n.label}: ${n.text}`)].filter(Boolean).join(' · ');
 
 // An add-on's effect on one song (opensing.song_effect): its label, the choice, and how it's getting on.
-const fxLabel = (fx) => `${(state.effects ?? []).find((e) => e.id === fx.addon)?.label ?? fx.addon} ${fx.choice}`;
+const fxLabel = (fx) => {
+  const e = (state.effects ?? []).find((x) => x.id === fx.addon);
+  return `${e?.label ?? fx.addon} ${e?.choices.find((c) => c.value === fx.choice)?.label ?? fx.choice}`;
+};
 const fxText = (fx) => fx && `${fxLabel(fx)}: ${{ making: 'getting ready', ready: 'ready' }[fx.state] ?? `failed${fx.error ? ` (${fx.error})` : ''}`}`;
 // A list on each song waiting for each add-on's effect: Off, or one of its choices. One effect per song: a choice replaces any other.
 function fxPick(e, q, about) {
   const pick = Object.assign(document.createElement('select'), { className: 'dropdown' });
-  pick.append(new Option(`${e.label}: Off`, ''), ...e.choices.map((c) => new Option(`${e.label} ${c}`, c)));
+  pick.append(new Option(`${e.label}: Off`, ''), ...e.choices.map((c) => new Option(`${e.label} ${c.label}`, c.value)));
   pick.value = q.fx?.addon === e.id ? q.fx.choice : '';
   pick.setAttribute('aria-label', `${e.label}: ${about}`);
   pick.onchange = () => send({ type: 'fx', qid: q.qid, addon: e.id, choice: pick.value || null });
@@ -1084,7 +1087,7 @@ function queueRow(q, n, list) {
     // then each add-on's effect and button for the host, and the host's own
     // (an effect no list offers now, its add-on gone or the helper off, can still be taken off)
     acts: [...fixes(q), ...(state.effects ?? []).map((e) => fxPick(e, q, about)),
-      ...(q.fx && !(state.effects ?? []).some((e) => e.id === q.fx.addon && e.choices.includes(q.fx.choice)) ? [button(`${fxLabel(q.fx)}: Off`, () => send({ type: 'fx', qid: q.qid, choice: null }), `${fxLabel(q.fx)} off: ${about}`)] : []), ...(state.hostButtons ?? []).map((b) => button(b.label, () => send({ type: 'hostPress', addon: b.id, qid: q.qid }), `${b.label}: ${about}`)),
+      ...(q.fx && !(state.effects ?? []).some((e) => e.id === q.fx.addon && e.choices.some((c) => c.value === q.fx.choice)) ? [button(`${fxLabel(q.fx)}: Off`, () => send({ type: 'fx', qid: q.qid, choice: null }), `${fxLabel(q.fx)} off: ${about}`)] : []), ...(state.hostButtons ?? []).map((b) => button(b.label, () => send({ type: 'hostPress', addon: b.id, qid: q.qid }), `${b.label}: ${about}`)),
       top, button('Remove', () => send({ type: 'remove', qid: q.qid }), `Remove: ${about}`)],
   });
   li.dataset.qid = q.qid;
@@ -1223,7 +1226,7 @@ $('askName').addEventListener('keydown', (e) => {
     showSingers(true);
   } else if (e.key === 'Enter' && shown && singerAt >= 0) {
     e.preventDefault(); // takes the name; Enter again adds the song
-    takeSinger(options[singerAt].textContent);
+    options[singerAt].click();
   } else if (e.key === 'Escape' && shown) {
     e.preventDefault(); // closes the list, not the box
     showSingers(false);
@@ -1247,24 +1250,24 @@ let modesHere = null, getting = null; // the modes whose models are on this comp
 // True once mode's models are here: downloaded first if they aren't. A failed download leaves songs made as before.
 async function getMode(mode) {
   if (!window.opensing?.models) return true;
-  if (freeing) { $('modeText').textContent = 'Models are being removed. Try again in a moment.'; return false; } // what's here is about to change
+  if (freeing) { sayMode('other', 'Models are being removed. Try again in a moment.'); return false; } // what's here is about to change
   modesHere ??= await window.opensing.models.status(); // not known yet: asked now, so a click before it's known still downloads
   if (!modesHere || modesHere.includes(mode)) return true; // unknown still: the helper uses a way that is here
-  if (getting) { $('modeText').textContent = 'Another download is running. Try again when it’s done.'; return false; }
+  if (getting) { sayMode('other', 'Another download is running. Try again when it’s done.'); return false; }
   getting = mode;
-  $('modeText').textContent = '';
+  sayMode('');
   showModes();
   if (setupRunning) $('modeStep').textContent = 'Waits for OpenSing to finish getting ready'; // its own download (#168)
   const r = await window.opensing.models.get(mode);
   modesHere = (await window.opensing.models.status()) ?? modesHere;
   getting = null;
-  if (!r?.ok) $('modeText').textContent = `${r?.error ?? 'The download stopped.'} Songs are still made the way they were. Choose it again to carry on where it stopped.`;
+  if (!r?.ok) sayMode('other', `${r?.error ?? 'The download stopped.'} Songs are still made the way they were. Choose it again to carry on where it stopped.`);
   showModes();
   return !!r?.ok;
 }
 // Settings offers to delete the models only a mode other than the chosen one uses, with their size (#133), whenever
 // they're on this computer (#184): asked again when the mode changes, Settings opens, or a Free is done.
-let spare = null, spareFor = null, freeing = false, freeSaid = null; // { old, now, bytes, modes: the modes losing their model }; the mode it was asked for; Free running; Free's last refusal
+let spare = null, spareFor = null, freeing = false; // { old, now, bytes, modes: the modes losing their model }; the mode it was asked for; Free running
 const names = (modes) => modes.map((m) => MODES[m][0]).join(' and '); // Standard and Fast share theirs
 async function offerFree(now) {
   spareFor = now;
@@ -1276,7 +1279,7 @@ async function offerFree(now) {
   }
   if (spareFor !== now) return; // the mode changed meanwhile: its own ask answers
   spare = found;
-  if (freeSaid && $('modeText').textContent === freeSaid) $('modeText').textContent = ''; // was about the offer before
+  if (modeSays === 'free') sayMode(''); // was about the offer before
   showModes();
 }
 $('freeOld').onclick = async () => {
@@ -1286,11 +1289,16 @@ $('freeOld').onclick = async () => {
   const r = await window.opensing.models.free(old, now);
   modesHere = (await window.opensing.models.status()) ?? modesHere;
   freeing = false;
-  freeSaid = r?.ok ? null : r?.error ?? 'The models couldn’t be removed.';
-  $('modeText').textContent = freeSaid ?? `Freed ${(r.bytes / 1e9).toFixed(1)} GB. Choosing ${names(modes)} again downloads its model.`;
+  if (r?.ok) sayMode('freed', `Freed ${(r.bytes / 1e9).toFixed(1)} GB. Choosing ${names(modes)} again downloads its model.`);
+  else sayMode('free', r?.error ?? 'The models couldn’t be removed.'); // goes with the offer
   if (r?.ok) { spare = null; spareFor = null; } // asked again (showModes): another mode may have models to free
   showModes();
 };
+let modeSays = ''; // what the line under the modes is about, so it goes when that is over
+function sayMode(about, text = '') {
+  modeSays = about;
+  $('modeText').textContent = text;
+}
 function showModes() {
   for (const b of $('modes').children) {
     const [, what, size] = MODES[b.dataset.mode];
@@ -1304,10 +1312,9 @@ function showModes() {
   $('freeOld').disabled = freeing;
   if (spare) $('freeOld').textContent = `Free ${(spare.bytes / 1e9).toFixed(1)} GB from ${names(spare.modes)}?`;
   // An add-on's maker separates songs its own way.
-  const note = 'An add-on makes songs now. This is how they’re made when this computer makes them.';
   const addon = state?.machine?.makers?.some((x) => x.id === state.set.maker && x.ready);
-  if (addon && !$('modeText').textContent) $('modeText').textContent = note;
-  else if (!addon && $('modeText').textContent === note) $('modeText').textContent = '';
+  if (addon && !modeSays) sayMode('addon', 'An add-on makes songs now. This is how they’re made when this computer makes them.');
+  else if (!addon && modeSays === 'addon') sayMode('');
 }
 // After updating: an install still on High quality (id standard) is told once that Standard (id fast) is the new default. Not on a phone (no downloads).
 // It comes before the add-on box, which waits until it's answered.
@@ -1407,7 +1414,8 @@ const songRow = (s, more = true) => {
   return li;
 };
 const saved = songList({ input: $('filter'), chips: $('chips'), list: $('songs'), failed: say, row: (s) => songRow(s), auth: () => ({ Authorization: `Bearer ${key}` }),
-  next: (text, first) => state?.external ? ` Search externally to make ${first ? 'the first' : 'a new'} one.` : '' }); // only while its button shows (#188)
+  none: (text, first) => first ? (state?.external ? 'No saved songs yet. Search externally to make the first one.' : 'No saved songs yet.')
+    : state?.external ? 'No saved songs match. Search externally to make a new one.' : 'No saved songs match.' }); // only while its button shows (#188)
 
 let duetLinesSongId = '', duetLinesEtag = '', duetLineInitial = [], duetLineWho = [], duetLinesReq = 0, duetLinesSaveSeq = 0, duetLinesSaving = false;
 async function openDuetLines(s) {
@@ -2619,7 +2627,7 @@ window.opensing?.onConfirm?.(({ title, text, yes, no, lead }) => new Promise((do
   $('noticeYes').hidden = !no;
   $('noticeNo').textContent = no || yes;
   $('noticeYes').className = no && lead === 'yes' ? 'primary' : '';
-  $('noticeNo').className = no === 'Cancel' ? 'cancel' : no && lead === 'yes' ? '' : 'primary'; // the app's questions too
+  $('noticeNo').className = lead === 'cancel' ? 'cancel' : no && lead === 'yes' ? '' : 'primary'; // the app's questions too
   $('noticeYes').onclick = () => { $('notice').close('yes'); };
   $('notice').onclose = () => done(no ? $('notice').returnValue === 'yes' : true);
   $('notice').returnValue = '';

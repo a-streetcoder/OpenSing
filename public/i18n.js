@@ -36,7 +36,9 @@ const longer = (parts) => parts.map((p) => {
 export async function speak(wanted) {
   const turn = ++asked;
   let next = PRETEND, theirs = {};
-  english ??= await file('en');
+  while (!english) { // without it a page has no words at all, so it is asked for until it comes
+    try { english = await file('en'); } catch { await new Promise((r) => { setTimeout(r, 2000); }); }
+  }
   try {
     if (wanted[0] !== PRETEND) next = suits(wanted, Object.keys(await file('languages')));
     if (next !== 'en' && next !== PRETEND) theirs = await file(next);

@@ -194,8 +194,8 @@ try {
   const helperHello = { role: 'helper', key: KEY, busy: null, gpu: 'Test card', language: 'it-IT', maker: 2,
     addons: { hello: { title: 'Hello', status: { text: 'Hi' } }, quiz: { title: 'Quiz' } },
     hostButtons: [{ id: 'quiz', label: 'Star' }], host: [{ id: 'quiz', title: 'Announce', note: 'Tell everyone.', fields: [{ name: 'say', label: 'What' }], actions: [{ name: 'go', label: 'Announce', primary: true }] }], makers: [{ id: 'far-away', label: 'Far away' }, { id: 'Bad Id', label: 'x' }, { id: 'asleep', label: 'Asleep', ready: false, why: 'Paste your key first' }],
-    now: [{ id: 'quiz', title: 'Rate', labels: ['1', '2', '3'] }],
-    request: [{ name: 'extras.note', label: 'A note for the host' }], colours: [{ name: 'Hot pink', c: '#ff4fa3', deep: '#3a0a22', pale: '#ffe6f2' }, { name: 'Bad', c: 'red' }],
+    now: [{ id: 'quiz', title: 'Rate', labels: ['1', { value: '2', label: 'Due' }, '3', { value: '3', label: 'again' }, { label: 'no value' }] }, ...['b2', 'b3', 'b4'].map((id) => ({ id, title: id, labels: ['ok', 'Sounds good now'] }))],
+    request: [{ name: 'extras.note', label: 'A note for the host' }, { name: 'extras.mood', label: 'Mood', kind: 'choice', options: ['calm', { value: 'wild', label: 'Scatenato' }] }], colours: [{ name: 'Hot pink', c: '#ff4fa3', deep: '#3a0a22', pale: '#ffe6f2' }, { name: 'Bad', c: 'red' }],
     queue: [{ id: 'votes', label: 'Vote' }], browse: [{ id: 'quiz', title: 'Quiz' }, { id: 'Bad Id', title: 'x' }], songButtons: [{ id: 'quiz', label: 'Peel' }, { id: 'votes', label: 'Like', guests: true }, { id: 'Bad Id', label: 'x' }],
     guest: [{ id: 'vote', title: 'Cheer', note: 'Cheer for a singer.', fields: [{ name: 'for', label: 'Who' }], actions: [{ name: 'cheer', label: 'Cheer', primary: true, run: 'no' }] }],
     effects: [{ id: 'quiz', label: '  Key  ', version: '1.0.0', choices: ['+1', ' -1 ', '', '+1', '123456789', 'a', 'seventh'] }, { id: 'Bad Id', label: 'x', choices: ['x'] }, { id: 'votes', label: 'None', choices: [] }] };
@@ -298,17 +298,17 @@ try {
   admin.send({ type: 'set', folder: '' });
   await until(() => ann.state.browse.length === 1, 'and leaves with it');
   // Add-ons can also sit inside the pages: more to fill in when asking for a song, and more colours to choose.
-  assert.deepEqual(ann.state.requestFields.map((f) => [f.name, f.label]), [['extras.note', 'A note for the host']], 'guests see the extra field');
+  assert.deepEqual(ann.state.requestFields.map((f) => [f.name, f.label]), [['extras.note', 'A note for the host'], ['extras.mood', 'Mood']], 'guests see the extra field');
   assert.deepEqual(tv.state.gels, [{ name: 'Hot pink', c: '#ff4fa3', deep: '#3a0a22', pale: '#ffe6f2' }], 'every page gets the extra colours, and only real ones');
   const logged = newer.log.length;
-  ann.send({ type: 'add', id: B, name: 'Ann', colour: 6, notes: { 'extras.note': '  for Bob  ', 'other.thing': 'x' } });
+  ann.send({ type: 'add', id: B, name: 'Ann', colour: 6, notes: { 'extras.note': '  for Bob  ', 'extras.mood': 'wild', 'other.thing': 'x' } });
   await until(() => admin.state.queue.some((q) => q.notes), 'the request is in the queue with what was filled in');
   const noted = admin.state.queue.find((q) => q.notes);
-  assert.deepEqual([noted.notes, noted.colour], [[{ label: 'A note for the host', text: 'for Bob' }], 6], 'the host sees the note, and the new colour was taken');
+  assert.deepEqual([noted.notes, noted.colour], [[{ label: 'A note for the host', text: 'for Bob' }, { label: 'Mood', text: 'Scatenato' }], 6], 'the host sees the note, and the new colour was taken');
   assert.deepEqual(ann.state.queue.find((q) => q.qid === noted.qid).notes, noted.notes, 'whoever noted sees it too');
   assert.ok(!bob.state.queue.find((q) => q.qid === noted.qid).notes, 'other guests don’t');
   const told = newer.log.slice(logged).find((m) => m.type === 'requested');
-  assert.deepEqual([told.request.singer, told.request.notes], ['Ann', { 'extras.note': 'for Bob' }], 'the helper’s add-ons are told');
+  assert.deepEqual([told.request.singer, told.request.notes], ['Ann', { 'extras.note': 'for Bob', 'extras.mood': 'wild' }], 'the helper’s add-ons are told');
   admin.send({ type: 'remove', qid: noted.qid });
   await until(() => !admin.state.queue.some((q) => q.qid === noted.qid), 'taken out again');
   // Voting on who sings next: an add-on's button on each song in the guests' queue, and a label it puts on a song.
@@ -367,7 +367,7 @@ try {
   // An add-on's effect on one song (opensing.song_effect): the host's choice on a song waiting, kept on it as
   // { addon, choice, state, key }, for the host and the page playing the sound only. The helper is handed one render
   // at a time, as it is songs to make, and a song still being made waits for it.
-  assert.deepEqual(admin.state.effects, [{ id: 'quiz', label: 'Key', version: '1.0.0', choices: ['+1', '-1', '12345678', 'a'] }], 'only real effects, cleaned');
+  assert.deepEqual(admin.state.effects, [{ id: 'quiz', label: 'Key', version: '1.0.0', choices: ['+1', '-1', '12345678', 'a'].map((c) => ({ value: c, label: c })) }], 'only real effects, cleaned');
   assert.ok(!('effects' in ann.state) && !('effects' in tv.state), 'only the host gets the choices');
   const renders = () => newer.log.filter((m) => m.type === 'fx'), rendersBefore = renders().length;
   const fxKnown = new Set(admin.state.queue.map((q) => q.qid)), fxAdded = () => admin.state.queue.filter((q) => !fxKnown.has(q.qid)).map((q) => q.qid);
@@ -471,6 +471,7 @@ try {
   newer.send({ type: 'done', id: GONE, title: 'Gone', artist: 'Soon', duration: 10, lyrics: 'aligned', stats: {} });
   await until(async () => (await (await fetch(`${BASE}/api/songs`, { headers: auth })).json()).some((x) => x.id === GONE), 'a song to delete');
   assert.equal((await fetch(`${BASE}/api/fx/${GONE}/quiz/1/0/x/done`, { method: 'PUT', body: 'done', headers: auth })).status, 204);
+  assert.equal((await fetch(`${BASE}/api/fx/${GONE}/quiz/1/0/${'~F0~9F~8D~8C'.repeat(30)}/done`, { method: 'PUT', body: 'done', headers: auth })).status, 204, 'the longest choice, thirty emoji, has a place too');
   admin.send({ type: 'deleteSong', id: GONE });
   await until(async () => (await fetch(`${BASE}/api/fx/${GONE}/quiz/1/0/x/done`, { headers: auth })).status === 404, 'a deleted song’s renders go with it');
   // A helper whose add-on is gone drops its effect from the songs waiting; with it back, the host chooses again.
@@ -519,13 +520,15 @@ try {
   const singingNow = admin.state.current;
   assert.ok(newer.log.some((m) => m.type === 'event' && m.name === 'song_started'), 'add-ons were told a song started');
   assert.deepEqual(Object.keys(newer.log.findLast((m) => m.type === 'event' && m.name === 'song_started').data), ['qid', 'song', 'title', 'artist', 'singer', 'singer_id']);
-  assert.deepEqual(ann.state.nowButtons, [{ id: 'quiz', title: 'Rate', labels: ['1', '2', '3'] }]);
+  assert.deepEqual(ann.state.nowButtons.slice(0, 1), [{ id: 'quiz', title: 'Rate', labels: [{ value: '1', label: '1' }, { value: '2', label: 'Due' }, { value: '3', label: '3' }] }]);
   const rated = newer.log.filter((m) => m.type === 'guest').length;
-  ann.send({ type: 'nowButton', addon: 'quiz', choice: '3' });
+  ann.send({ type: 'nowButton', addon: 'quiz', choice: '2' });
   ann.send({ type: 'nowButton', addon: 'quiz', choice: '9' });
+  ann.send({ type: 'nowButton', addon: 'b4', choice: 'ok' }); // a fourth add-on's, which no phone shows
+  assert.equal(ann.state.nowButtons[1].labels[1].value, 'Sounds good', 'cut as the helper cuts it');
   await until(() => newer.log.filter((m) => m.type === 'guest').length === rated + 1, 'a rating reaches the add-on, and a choice it never offered doesn’t');
   const rating = newer.log.findLast((m) => m.type === 'guest');
-  assert.deepEqual([rating.now, rating.choice, rating.name, rating.entry.qid, /^g[0-9a-z]+$/.test(rating.id)], [true, '3', 'Ann', singingNow.qid, true], 'with who chose, and an id that is theirs');
+  assert.deepEqual([rating.now, rating.choice, rating.name, rating.entry.qid, /^g[0-9a-z]+$/.test(rating.id)], [true, '2', 'Ann', singingNow.qid, true], 'with who chose, and an id that is theirs');
   bob.send({ type: 'nowButton', addon: 'quiz', choice: '1' });
   await until(() => newer.log.filter((m) => m.type === 'guest').length === rated + 2, 'another guest');
   assert.notEqual(newer.log.findLast((m) => m.type === 'guest').id, rating.id, 'has another id');
@@ -549,9 +552,10 @@ try {
   assert.ok(admin.log.some((m) => m.type === 'scene') && admin.log.some((m) => m.type === 'burst'), 'admin gets them too, for its preview of the TV');
   // An add-on can hide its choices on the song being sung: the host's off switch.
   newer.send({ type: 'nowOn', addon: 'quiz', on: false });
-  await until(() => ann.state.nowButtons.length === 0, 'hidden');
+  const barsNow = () => ann.state.nowButtons.map((b) => b.id).join();
+  await until(() => barsNow() === 'b2,b3,b4', 'hidden, and the next add-on’s take its place');
   newer.send({ type: 'nowOn', addon: 'quiz', on: true });
-  await until(() => ann.state.nowButtons.length === 1, 'and back');
+  await until(() => barsNow() === 'quiz,b2,b3', 'and back: three add-ons’ at once');
   // A saved song can be made again and deleted, and add-ons are in on both: a store passes them on to other computers.
   const KEEP = 'kkkkkkkkkkk', songsNow = async () => (await fetch(`${BASE}/api/songs?full=1`, { headers: { Authorization: `Bearer ${KEY}` } })).json();
   newer.send({ type: 'done', id: KEEP, title: 'Kept', artist: 'Store', duration: 10, lyrics: 'aligned', stats: { models: ['old.ckpt'] }, made_at: '2026-01-02 03:04:05' });

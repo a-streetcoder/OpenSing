@@ -75,7 +75,7 @@ page, not a way for the people using that page to add to it.
   count on being the only add-on. A crowd of add-ons is part of OpenSing's own checks.
 - **All `show`, `label` and `burst` text is drawn as plain text.** Each `show` goes to every screen at once: keep
   it to a few a second. A guest's name is 20 characters at most. OpenSing only calls a `now_buttons` `run` with one
-  of your labels (12 characters each; an emoji counts as its code points).
+  of your choices' values. A label is 12 characters at most, a value 30 (an emoji counts as its code points).
 - **`show`, `label`, `burst` and `join_address` work from anywhere in the helper once it is `ready`**: an event handler, any
   `run`, a maker at work, a thread of your own, as often as you like. They do nothing in a `card` action or under a
   plain `try` (where `try` prints what would have been shown).
@@ -88,7 +88,8 @@ page, not a way for the people using that page to add to it.
   listeners, outputs, presets, file types, sound cards, drivers; `colours` takes up to six.
 - **Button labels** are cut to 20 characters (`queue_button`, `host_button`, `song_button`); `now_buttons` labels to 12.
 - **Fields** everywhere are dicts with `"name"`, `"label"`, and `"kind"`: `"text"` (default) or `"choice"` with
-  `"options": [...]`, and on a `card` also `"secret"`, `"switch"`, `"slider"`, `"folder"`, `"list"`. A choice sends the option's text. On
+  `"options": [...]`, and on a `card` also `"secret"`, `"switch"`, `"slider"`, `"folder"`, `"list"`. An option is a text, or
+  `{"value", "label"}` (`value` 30 characters at most for buttons and effects, 60 in a field): people see the label, your code gets the value. On
   a guest or host card it starts on the first option; on a request it starts empty.
 - **A guest** is `{"name", "id"}`. Names are what guests typed and are not unique. `id` is theirs for the whole
   party: count "one vote each" by `id`.
@@ -336,7 +337,7 @@ def render(tracks, choice, song, progress):          # tracks: {name: pathlib.Pa
     ...                                              # edits every file in place; the return is ignored
 ```
 
-`choices`: the first 6, each whitespace-collapsed and cut to 8 code points (the party cuts the same way), empty and repeated ones dropped; none left
+`choices`: the first 6, each a text or `{"value", "label"}`, whitespace-collapsed, a label cut to 8 code points and a value to 30 (the party cuts the same way), empty and repeated values dropped; none left
 raises `Problem`. Hello field `effects`: `[{id, label, choices, version}]`, the first three add-ons with one. Admin
 shows a select (Off plus the choices) on each queue entry; the party stores `fx: {addon, choice, version, key,
 state}` on it (`making`, `ready`, `failed` with `error`), key = `<addon>/<version>/<rev>/<choice>`, `rev` the song's
@@ -493,7 +494,7 @@ opensing.show("tv", "line 1\nline 2")     # a box on the TV: 6 short lines at mo
 opensing.show("host", "text")             # words on this add-on's host_card: up to 20 lines
 opensing.show("more", "text")             # words on this add-on's guest_card, for every guest: up to 20 lines
 opensing.show("card", "text")             # a line on this add-on's own row in the Add-ons tab
-opensing.now_buttons(["1", "2", "3", "4", "5"], run, title="Rate")   # choices on the song being sung, on guests' phones;
+opensing.now_buttons(["1", "2", "3", "4", "5"], run, title="Rate")   # choices on the song being sung, on guests' phones; each a text or {"value", "label"}, run gets the value (also song_effect's choices, since 0.2.8);
                                           # run(entry, guest, choice) -> a line for that guest. Twelve labels at most, 12 characters each.
 ```
 
@@ -591,7 +592,7 @@ opensing.guest_card("Cheer", note="Cheer for whoever is singing.", fields=[{"nam
 ```
 
 One per add-on. The guests' page shows it under a More tab, drawn by OpenSing. Fields: `text` (default) or `choice`
-(with `options`: a list of strings); at most 6 fields and 4 actions; values arrive as text, 300 characters at most.
+(with `options`: each a text or `{"value", "label"}`); at most 6 fields and 4 actions; values arrive as text, 300 characters at most.
 `run` executes in the helper (not a separate process, unlike the admin card's actions), in a thread, possibly for
 several guests at once: keep it fast and thread-safe, and never trust the values. To keep words on the card for every
 guest (standings, a table of scores), call `opensing.show("more", text)`: up to twenty lines.
