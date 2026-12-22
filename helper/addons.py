@@ -114,6 +114,17 @@ kept = {}  # for each add-on being built, by name: its recent log lines and how 
            # is loaded again, so its card still shows what happened before the change
 
 
+def choices_of(given, most, long, tidy=lambda text, n: str(text)[:n]):
+    """Choices for people: each a text, or {"value", "label"}: what the add-on is told, and the words shown, which may be
+    in any language. Returns the second kind, each value once."""
+    found = {}
+    for c in list(given)[:most]:
+        value = tidy(c.get("value", ""), max(long, 30)) if isinstance(c, dict) else tidy(c, long)
+        if value and value not in found:
+            found[value] = {"value": value, "label": tidy(c.get("label") or value, long) if isinstance(c, dict) else value}
+    return list(found.values())
+
+
 class Settings:
     """A few values the add-on wants kept, in a file of its own in the data folder."""
 
@@ -480,11 +491,11 @@ class Addon:
 
     def now_buttons(self, labels, run, title=""):
         """A few choices on the song being sung, on the guests' phones: a rating from 1 to 5, a cheer or a boo.
-        labels: the buttons' words, twelve at most. title: a few words before them ("Rate this singer").
+        labels: the buttons' words, twelve at most, each a text or {"value", "label"}. title: a few words before them ("Rate this singer").
         run(entry, guest, choice) is called in the helper when a guest presses one, with entry =
-        {"qid", "song", "title", "artist", "singer"}, guest = {"name", "id"}, and choice the label pressed. It
+        {"qid", "song", "title", "artist", "singer"}, guest = {"name", "id"}, and choice its value (or its text). It
         returns a line to show that guest, or raises opensing.Problem."""
-        self._now = {"labels": [str(x)[:12] for x in list(labels)[:12]], "title": str(title)[:40], "run": run}
+        self._now = {"labels": choices_of(labels, 12, 12), "title": str(title)[:40], "run": run}
 
     def host_button(self, label, run):
         """A button for the host on each song in the queue, in admin (on their phone too). run(entry) is called in
@@ -521,7 +532,7 @@ class Addon:
         (The add-on's card in the Add-ons tab is for setting it up, on the computer.) fields: "text" or "choice".
         actions: [{"name", "label", "run", "primary"}]; run(values) is called in the helper and returns a line to
         show the host, or raises opensing.Problem. opensing.show("host", text) puts words on the card.
-        Two actions with "switch": "off" and "switch": "on" are one control: labelled just "Off" and "On", the app's
+        Two actions with "switch": "off" and "switch": "on" are one control: with no labels (or just "Off" and "On"), the app's
         switch; with words of their own, a choice of the two. After a press of either that
         works, its side shows as on; the add-on can also say so itself, with opensing.show("switch", "on" or "off"),
         for example at "ready". Until something says, the side marked "active": True (else "on") shows."""
@@ -684,12 +695,12 @@ class Addon:
 
     def song_effect(self, label, render, choices):
         """An effect on one song's audio, chosen by the host for a song in the queue: a key change, say. label: what the
-        host sees ("Key"), 20 characters at most. choices: 1 to 6 short labels ("-1", "+1"), 8 characters each; admin
-        shows them in a list after Off, on each song waiting. One song effect per add-on; the first three add-ons' are
-        offered.
+        host sees ("Key"), 20 characters at most. choices: 1 to 6 short labels ("-1", "+1"), 8 characters each, or
+        {"value", "label"} for a label in the host's language; admin shows them in a list after Off, on each song
+        waiting. One song effect per add-on; the first three add-ons' are offered.
         render(tracks, choice, song, progress) is called in the helper, one song at a time, while the song waits:
         tracks is {name: path to a WAV}, a copy of each track the song has ("backing", "lead", and if it has them
-        "bvox", "lead1", "lead2"), choice the label chosen, song {"id", "title", "artist"}, progress(text) says what it
+        "bvox", "lead1", "lead2"), choice the value (or label) chosen, song {"id", "title", "artist"}, progress(text) says what it
         is doing. It changes every file in place, at the same length, rate and channels, so the words stay in time (no
         tempo change). The copies are checked as the "tracks" step's are; if it fails, raises opensing.Problem, or a
         copy fails the checks, the song plays as it is and the host sees why. A render is kept with the song and used
@@ -699,10 +710,7 @@ class Addon:
         if not callable(render):
             raise Problem("song_effect needs a render function")
         tidy = lambda text, n: " ".join(str(text).split())[:n]  # as the party cleans them (src/index.js clean)
-        picked = []
-        for c in list(choices)[:6]:
-            if tidy(c, 8) and tidy(c, 8) not in picked:
-                picked.append(tidy(c, 8))
+        picked = choices_of(choices, 6, 8, tidy)
         if not picked:
             raise Problem('song_effect needs 1 to 6 choices: short labels such as "+1"')
         self._song_effect = {"label": tidy(label, 20) or self.title[:20], "choices": picked, "render": self._timed("song effect", render)}
@@ -1430,7 +1438,7 @@ def now_buttons():
 def now_run(name, entry, guest, choice):
     """A guest chose one of an add-on's buttons on the song being sung."""
     addon = loaded.get(name)
-    if not addon or not addon._now or choice not in addon._now["labels"]:
+    if not addon or not addon._now or choice not in [c["value"] for c in addon._now["labels"]]:
         if TRY:
             faulted.append(f"it has no choice {choice!r}")
         return False, "That isn't there any more."
@@ -1838,8 +1846,8 @@ def adds(a):
         + ([f"a {a._queue['label']} button on each song in the queue, on the guests' phones"] if a._queue else []) \
         + ([f"a {a._host_button['label']} button for you on each song in the queue"] if a._host_button else []) \
         + ([f"a {a._song_button['label']} button on each saved song" + (", for you and the guests" if a._song_button["guests"] else ", for you")] if a._song_button else []) \
-        + ([f"{a._now['title'] or 'buttons'} on the song being sung, on the guests' phones ({', '.join(a._now['labels'])})"] if a._now else []) \
-        + ([f"{a._song_effect['label']} ({', '.join(a._song_effect['choices'])}), a choice for you on each song in the queue"] if a._song_effect else []) \
+        + ([f"{a._now['title'] or 'buttons'} on the song being sung, on the guests' phones ({', '.join(c['label'] for c in a._now['labels'])})"] if a._now else []) \
+        + ([f"{a._song_effect['label']} ({', '.join(c['label'] for c in a._song_effect['choices'])}), a choice for you on each song in the queue"] if a._song_effect else []) \
         + ([f"{a._host_card['title']}, a card for you on the Live tab"] if a._host_card else []) \
         + [f"{p['title']}, a page of its own " + {"tv": "on the TV", "guests": "on the guests' phones (under More)", "host": "for you on the Live tab"}[w] for w, p in a._pages.items()] + [f"the effect {e['label']} (in the Sound tab, " + ("under Whole mix)" if e["mix"] else "under each microphone's Effects)") for e in a._effects] \
         + [f"the listener {e['label']} (switch it on in the Sound tab)" for e in a._listeners] \
@@ -2274,7 +2282,7 @@ def try_out(folder, what=None, arg=None, again=False, out=None):
         out.append("Try: " + ", ".join((["search <text>", "get <id>"] if addon._source else []) + (["find <text>", "fetch <id>"] if addon._store else []) + (["browse [page]"] if addon._store and addon._store.get("browse") else [])
                                         + (["guest", "guest <action> field=value [as=Name]"] if addon._guest else []) + (["host", "host <action> field=value"] if addon._host_card else []) + ([f"page {w}" + (" <json>" if p["run"] else "") for w, p in addon._pages.items()]) \
             + (["now <choice> [singer=Name] [qid=2] [as=Name]"] if addon._now else []) + (["queue [singer=Name] [qid=2] [as=Name]"] if addon._queue else []) \
-            + (["host-button [singer=Name] [qid=2]"] if addon._host_button else []) + (["gate title=Name singer=Name [queue=Title,Title] [sung=Title,Title]"] if addon._gate else []) + (["song-button [title=Name] [artist=Name] [as=Name]"] if addon._song_button else []) + (["move qid=2 to=0 [ask]"] if "move_answered" in addon._handlers else []) + [f"event {e} [singer=Name] " + ("[songs=3]" if e == "queue_changed" else "[qid=2]") for e in addon._handlers] + (["look"] if addon._looks else []) + (["make <audio file>"] if addon._makers else []) + (["read <file>"] if addon._formats else []) + (["lyrics <audio file>"] if addon._lyrics else []) + (["credits [title=Name] [artist=Name] [singers=Name,Name] [duet=yes|no]"] if "credits" in addon._steps else []) + (["separate <audio file>"] if "separate" in addon._steps else []) + (["tracks [audio file]"] if "tracks" in addon._steps else []) + ([f"song-effect [{'|'.join(addon._song_effect['choices'])}] [audio file]"] if addon._song_effect else []) + (["effect"] if addon._effects else []) + (["listener [singers=Name,Name] [recording] [guide]"] if addon._listeners else []) + (["output [recording]"] if addon._outputs else []) + (["card"] + [f"{a} [field=value ...]" for a in actions] if addon._card else [])))
+            + (["host-button [singer=Name] [qid=2]"] if addon._host_button else []) + (["gate title=Name singer=Name [queue=Title,Title] [sung=Title,Title]"] if addon._gate else []) + (["song-button [title=Name] [artist=Name] [as=Name]"] if addon._song_button else []) + (["move qid=2 to=0 [ask]"] if "move_answered" in addon._handlers else []) + [f"event {e} [singer=Name] " + ("[songs=3]" if e == "queue_changed" else "[qid=2]") for e in addon._handlers] + (["look"] if addon._looks else []) + (["make <audio file>"] if addon._makers else []) + (["read <file>"] if addon._formats else []) + (["lyrics <audio file>"] if addon._lyrics else []) + (["credits [title=Name] [artist=Name] [singers=Name,Name] [duet=yes|no]"] if "credits" in addon._steps else []) + (["separate <audio file>"] if "separate" in addon._steps else []) + (["tracks [audio file]"] if "tracks" in addon._steps else []) + ([f"song-effect [{'|'.join(c['value'] for c in addon._song_effect['choices'])}] [audio file]"] if addon._song_effect else []) + (["effect"] if addon._effects else []) + (["listener [singers=Name,Name] [recording] [guide]"] if addon._listeners else []) + (["output [recording]"] if addon._outputs else []) + (["card"] + [f"{a} [field=value ...]" for a in actions] if addon._card else [])))
     elif what in ("search", "find"):
         have = addon._source if what == "search" else addon._store
         if not have:
@@ -2500,7 +2508,8 @@ def try_out(folder, what=None, arg=None, again=False, out=None):
         import soundfile as sf
         effect, choice = what == "song-effect" and addon._song_effect, None
         if effect:  # the choice named first, else its first; the song would play as it is if it goes wrong
-            choice = words.pop(0) if words and words[0] in effect["choices"] else effect["choices"][0]
+            values = [c["value"] for c in effect["choices"]]
+            choice = words.pop(0) if words and words[0] in values else values[0]
             text = " ".join(words)
             mine = lambda tracks, song, progress: effect["render"](tracks, choice, song, progress)
         else:
@@ -3638,11 +3647,14 @@ def check():
                 pass
         quiz.version = "1.0.0"
         quiz.song_effect("  A label far   too long to show  ", repr, [" +1 ", "", "+1", "-1", "123456789", "a", "seventh"])
-        assert quiz._song_effect["label"] == "A label far too long" and quiz._song_effect["choices"] == ["+1", "-1", "12345678", "a"], quiz._song_effect
+        assert quiz._song_effect["label"] == "A label far too long" and [c["value"] for c in quiz._song_effect["choices"]] == ["+1", "-1", "12345678", "a"], quiz._song_effect
         # Cut by code point, as the party cuts them (src/index.js cleanPoints): labels past the BMP stay apart.
+        # A choice's words may be in any language: its add-on is told the value. A text is both, and each value counts once.
+        both = choices_of(["1", {"value": "boo", "label": "Buuu!"}, {"value": "1", "label": "again"}, {"label": "none"}, 5], 12, 12)
+        assert both == [{"value": "1", "label": "1"}, {"value": "boo", "label": "Buuu!"}, {"value": "5", "label": "5"}], both
         smile, emoji = "😀", Addon(tmp, {"name": "emoji"})
         emoji.song_effect(smile * 21, repr, [smile * 7 + "a", smile * 7 + "b", smile * 9])
-        assert emoji._song_effect == {**emoji._song_effect, "label": smile * 20, "choices": [smile * 7 + "a", smile * 7 + "b", smile * 8]}, emoji._song_effect
+        assert emoji._song_effect == {**emoji._song_effect, "label": smile * 20, "choices": choices_of([smile * 7 + "a", smile * 7 + "b", smile * 8], 6, 8)}, emoji._song_effect
         assert song_effect("quiz") is repr and song_effect("nobody") is None and "A label far too long (+1, -1, 12345678, a), a choice for you on each song in the queue" in adds(quiz)
         try:
             quiz.song_effect("Again", repr, ["x"])
@@ -3653,8 +3665,8 @@ def check():
         for n, a in enumerate(others):
             loaded[a.name] = a
             a.song_effect(f"Fx {n}", repr, ["on"])
-        assert hello_parts()["effects"] == song_effects() == [{"id": "quiz", "label": "A label far too long", "choices": ["+1", "-1", "12345678", "a"], "version": "1.0.0"},
-                                                             {"id": "fx0", "label": "Fx 0", "choices": ["on"], "version": ""}, {"id": "fx1", "label": "Fx 1", "choices": ["on"], "version": ""}]
+        assert hello_parts()["effects"] == song_effects() == [{"id": "quiz", "label": "A label far too long", "choices": choices_of(["+1", "-1", "12345678", "a"], 6, 8), "version": "1.0.0"},
+                                                             {"id": "fx0", "label": "Fx 0", "choices": choices_of(["on"], 6, 8), "version": ""}, {"id": "fx1", "label": "Fx 1", "choices": choices_of(["on"], 6, 8), "version": ""}]
         for a in others:
             del loaded[a.name]
         quiz._song_effect = None

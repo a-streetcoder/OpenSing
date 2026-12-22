@@ -1,1 +1,19 @@
-{}
+{
+  "guest.reconnecting": {"text": "Reconnecting…", "note": "A guest's phone lost the connection. Also on a button."},
+  "guest.reconnecting.song": {"text": "Reconnecting… your song will be added automatically.", "note": "Shown while the phone reconnects with a request waiting."},
+  "guest.added.asked": {"text": "{whose, select, mine {Asked the host for {title}.} other {Asked the host for {title} for {name}.}}", "note": "After a request the host has to accept. title: a song. name: another singer it is for."},
+  "guest.added.queued": {"text": "{whose, select, mine {{title} is in the queue.} other {{title} is in the queue for {name}.}}", "note": "After a request. title: a song. name: another singer it is for."},
+  "guest.closed": {"text": "The host isn’t taking requests right now.", "note": "When the host has closed requests."},
+  "guest.turn.now": {"text": "{whose, select, mine {You’re singing now} other {{name} is singing now}}", "note": "The headline of the guest page. name: a singer this guest added a song for."},
+  "guest.turn.upNext": {"text": "{whose, select, mine {You’re up next} other {{name} is up next}}", "note": "The headline, in the break right before the song starts."},
+  "guest.turn.next": {"text": "{whose, select, mine {You’re next} other {{name} is next}}", "note": "The headline, when one song is being sung and theirs is after it."},
+  "guest.turn.before": {"text": "{whose, select, mine {{n, plural, one {# song before yours} other {# songs before yours}}} other {{n, plural, one {# song before {name}} other {# songs before {name}}}}}", "note": "The headline: how many songs come before theirs."},
+  "guest.turn.asked": {"text": "Waiting for the host", "note": "The headline, when the host has to accept their request."},
+  "guest.turn.hi": {"text": "Hi {name}", "note": "The headline, with no song in the queue."},
+  "guest.turn.song": {"text": "{title}: {status}", "note": "Under the headline: their song, and how it is (Ready, Being made)."},
+  "guest.turn.askedSong": {"text": "{title}: the host needs to say yes", "note": "Under the headline: the song the host has to accept."},
+  "guest.turn.add": {"text": "Add a song to take a turn.", "note": "Under the headline, with no song in the queue."},
+  "guest.tab.queue": {"text": "{n, plural, =0 {Queue} one {Queue (#)} other {Queue (#)}}", "note": "The tab at the bottom. Short. n: songs waiting."},
+  "guest.songs.none": {"text": "{then, select, search {No saved songs yet. Search externally to make the first one.} folder {No saved songs yet. Try the host’s music folder below.} other {No saved songs yet.}}", "note": "In the list of songs, when there are none. Search externally is the name of a button below."},
+  "guest.songs.noMatch": {"text": "{then, select, search {No saved songs match. Search externally to make a new one.} folder {No saved songs match. Try the host’s music folder below.} other {No saved songs match.}}", "note": "In the list of songs, when none fits what they typed. Search externally is the name of a button below."}
+}

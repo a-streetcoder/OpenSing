@@ -147,7 +147,7 @@ export function addons({ data, root, ipcMain, mine, confirm, runPython, chooseFo
         const weighed = made.libraries ? await runPython([path.join(root, 'helper/libraries.py'), 'size', fresh]) : null;
         if (weighed && !weighed.ok) throw new Error(weighed.text || 'Couldn’t look up its libraries. Check the internet connection and try again.');
         const words = `${uses(made, weighed ? Number(weighed.text) : undefined)} ${Array.isArray(made.permissions) ? LISTED : WARNING}`;
-        if (!(await confirm(more ? 'This update asks for more. Install it?' : 'Install this add-on?', words, 'Install it', 'Cancel'))) return cancelled;
+        if (!(await confirm(more ? 'This update asks for more. Install it?' : 'Install this add-on?', words, 'Install it', 'Cancel', 'cancel'))) return cancelled;
       }
       if (needs.length) {
         const r = await runPython(['-m', 'pip', 'install', '--upgrade', ...needs]);
@@ -208,7 +208,7 @@ export function addons({ data, root, ipcMain, mine, confirm, runPython, chooseFo
     const m = await market(source, true);
     if (!m.addons.length) throw new Error('That list has no add-on this version of OpenSing can use, so it wasn’t added.');
     // OpenSing's own, added back: the warning about someone else's code would be wrong for it (as when installing).
-    if (!sure && source !== official && !(await confirm(`Add the marketplace “${m.name}”?`, `Its add-ons will be offered in the Add-ons tab. ${WARNING}`, 'Add it', 'Cancel'))) return cancelled;
+    if (!sure && source !== official && !(await confirm(`Add the marketplace “${m.name}”?`, `Its add-ons will be offered in the Add-ons tab. ${WARNING}`, 'Add it', 'Cancel', 'cancel'))) return cancelled;
     write({ ...read(), sources: [...s.sources, source] });
   }));
   ipcMain.handle('addons-market-remove', done((source) => { const s = read(); write({ ...s, sources: s.sources.filter((x) => x !== source) }); }));

@@ -55,14 +55,23 @@ const PHASES = ['locked', 'idle', 'loading', 'playing', 'paused', 'error'];
 const addons = (all) => {
   try { return all && typeof all === 'object' && JSON.stringify(all).length < 40_000 ? all : {}; } catch { return {}; }
 };
+// A choice an add-on offers: what it is told, and the words people see, which may be in any language. One that is only
+// words is both.
+const choices = (all, most, long, words = clean) => {
+  const seen = new Set();
+  return (Array.isArray(all) ? all : []).slice(0, most).map((c) => {
+    const value = words(typeof c === 'string' ? c : c?.value, typeof c === 'string' ? long : Math.max(long, 30));
+    return { value, label: words(typeof c === 'string' ? c : c?.label, long) || words(value, long) };
+  }).filter((c) => c.value && !seen.has(c.value) && seen.add(c.value));
+};
 // What add-ons put on the guests' phones (helper/addons.py: opensing.guest_card): a title, a note, a few fields and
 // buttons each. Only text gets through, and little of it.
 const guestCards = (cards) => (Array.isArray(cards) ? cards : []).slice(0, 4).filter((c) => /^[a-z0-9][a-z0-9-]{0,39}$/.test(c?.id)).map((c) => ({
   id: c.id, title: clean(c.title, 40) || c.id, note: clean(c.note, 300), ...(['on', 'off'].includes(c.on) && { on: c.on }), // on: a host card's switch, as its add-on last said
   fields: (Array.isArray(c.fields) ? c.fields : []).slice(0, 6).filter((f) => /^[a-z0-9_-]{1,30}$/i.test(f?.name)).map((f) => ({
     name: f.name, label: clean(f.label, 60) || f.name, placeholder: clean(f.placeholder, 60), kind: f.kind === 'choice' ? 'choice' : 'text',
-    options: (Array.isArray(f.options) ? f.options : []).slice(0, 12).map((o) => clean(typeof o === 'string' ? o : o?.value, 60)).filter(Boolean) })),
-  actions: (Array.isArray(c.actions) ? c.actions : []).slice(0, 4).filter((a) => /^[a-z0-9-]{1,30}$/.test(a?.name)).map((a) => ({ name: a.name, label: clean(a.label, 30) || a.name, primary: a.primary === true, ...(['on', 'off'].includes(a.switch) ? { switch: a.switch, active: a.active === true } : {}) })),
+    options: choices(f.options, 12, 60) })),
+  actions: (Array.isArray(c.actions) ? c.actions : []).slice(0, 4).filter((a) => /^[a-z0-9-]{1,30}$/.test(a?.name)).map((a) => ({ name: a.name, label: clean(a.label, 30) || (['on', 'off'].includes(a.switch) ? '' : a.name), primary: a.primary === true, ...(['on', 'off'].includes(a.switch) ? { switch: a.switch, active: a.active === true } : {}) })),
 }));
 // A guest as add-ons know them: an id that is theirs for the whole party (not the key their phone holds), so "one vote
 // each" can be counted even when two guests share a name.
@@ -681,7 +690,7 @@ export class Party extends DurableObject {
         guest: guestCards(m.guest),
         // Buttons on the song being sung, on the guests' phones: a few choices from an add-on, such as a rating.
         now: (Array.isArray(m.now) ? m.now : []).slice(0, 2).filter((b) => /^[a-z0-9][a-z0-9-]{0,39}$/.test(b?.id)).map((b) => ({ id: b.id, title: clean(b.title, 40),
-          labels: (Array.isArray(b.labels) ? b.labels : []).slice(0, 12).map((l) => clean(l, 12)).filter(Boolean) })),
+          labels: choices(b.labels, 12, 12) })),
         // For the host: a card from each add-on on the Live tab, and a button on each song in the queue.
         host: guestCards(m.host),
         hostButtons: (Array.isArray(m.hostButtons) ? m.hostButtons : []).slice(0, 3).filter((b) => /^[a-z0-9][a-z0-9-]{0,39}$/.test(b?.id)).map((b) => ({ id: b.id, label: clean(b.label, 20) || b.id })),
@@ -696,7 +705,7 @@ export class Party extends DurableObject {
         gates: (Array.isArray(m.gates) ? m.gates : []).filter((g) => /^[a-z0-9][a-z0-9-]{0,39}$/.test(g)).slice(0, 20),
         // Effects on one song (opensing.song_effect), each a choice for the host on every song waiting: up to three add-ons'.
         effects: (Array.isArray(m.effects) ? m.effects : []).slice(0, 3).filter((e) => /^[a-z0-9][a-z0-9-]{0,39}$/.test(e?.id)).map((e) => ({ id: e.id, label: cleanPoints(e.label, 20) || e.id,
-          version: cleanPoints(e.version, 20), choices: [...new Set((Array.isArray(e.choices) ? e.choices : []).slice(0, 6).map((c) => cleanPoints(c, 8)).filter(Boolean))] })).filter((e) => e.choices.length),
+          version: cleanPoints(e.version, 20), choices: choices(e.choices, 6, 8, cleanPoints) })).filter((e) => e.choices.length),
         makers: Array.isArray(m.makers) ? m.makers.slice(0, 10).filter((x) => /^[a-z0-9][a-z0-9-]{0,39}$/.test(x?.id)).map((x) => ({ id: x.id, label: clean(x.label, 30) || x.id, ready: x.ready !== false, why: clean(x.why, 120) })) : [] };
       this.ctx.storage.kv.put('machine', this.machine);
       // Requests the last helper's gates were deciding won't be answered now: the host decides them.
@@ -725,7 +734,7 @@ export class Party extends DurableObject {
       for (const q of this.s.queue) {
         const e = q.fx && this.machine.effects.find((x) => x.id === q.fx.addon);
         if (!q.fx) continue;
-        if (!e?.choices.includes(q.fx.choice)) delete q.fx;
+        if (!e?.choices.some((c) => c.value === q.fx.choice)) delete q.fx;
         else if (e.version !== q.fx.version) q.fx = this.newFx(e, q.fx.choice, q.song);
         else delete q.fx.working;
       }
@@ -879,7 +888,7 @@ export class Party extends DurableObject {
       this.files(ws, me, m);
     } else if (m.type === 'nowButton') { // a choice on the song being sung now (a rating, say): its add-on answers this guest
       const helper = this.helper(), q = s.current, mine = helper && this.who(helper).machine?.now?.find((b) => b.id === m.addon);
-      if (!q || !mine?.labels.includes(m.choice) || s.nowOff?.[m.addon]) return;
+      if (!q || !mine?.labels.some((l) => l.value === m.choice) || s.nowOff?.[m.addon]) return;
       const xid = crypto.randomUUID();
       ws.serializeAttachment({ ...me, xid });
       this.send(helper, { type: 'guest', rid: xid, addon: m.addon, now: true, choice: m.choice, name: s.singers[me.gid]?.name ?? '', id: guestId(me.gid), entry: this.entry(q) });
@@ -923,7 +932,8 @@ export class Party extends DurableObject {
       // What they filled in for the fields add-ons added to the request, kept with it and told to those add-ons.
       const helper = this.helper(), fields = (helper && this.who(helper).machine?.request) || [];
       const filled = fields.map((f) => [f, clean(m.notes?.[f.name], 200)]).filter(([, text]) => text);
-      const notes = filled.length ? filled.map(([f, text]) => ({ label: f.label, text })) : undefined;
+      // The host reads a choice's words; its add-on is told the value.
+      const notes = filled.length ? filled.map(([f, text]) => ({ label: f.label, text: f.options.find((o) => o.value === text)?.label ?? text })) : undefined;
       const request = { song: found.song, title: found.title, artist: found.artist, singer: gid ? s.singers[gid].name : name, by: own, notes: Object.fromEntries(filled.map(([f, text]) => [f.name, text])) };
       // ask: whether the host wanted to approve requests when this one came, kept while add-ons decide.
       const q = { qid: ++s.seq, gid, name, by: me.gid, colour, notes, song: found.song, title: found.title, artist: found.artist, ask: s.set.requests === 'ask', rid };
@@ -1545,7 +1555,7 @@ export class Party extends DurableObject {
       const e = helper && this.who(helper).machine?.effects?.find((x) => x.id === m.addon);
       if (!q) return;
       if (m.choice === null || m.choice === undefined) delete q.fx;
-      else if (e?.choices.includes(m.choice)) q.fx = this.newFx(e, m.choice, q.song);
+      else if (e?.choices.some((c) => c.value === m.choice)) q.fx = this.newFx(e, m.choice, q.song);
       else return;
       this.commit();
     } else if (m.type === 'answerMove') { // the host accepts or turns down a move an add-on asked for

@@ -10,13 +10,12 @@ import textwrap
 import threading
 import urllib.parse
 
-import requests
-
 MUSIC = ("singer", "band", "music", "rapper", "group", "songwriter", "duo", "composer", "vocal", "dj")  # so Queen isn't a chess piece
 
 
 def about(artist):
     """A sentence about an artist from Wikipedia, or "" when it has none that is about music."""
+    import requests
     for title in (artist, f"{artist} (band)", f"{artist} (singer)"):
         r = requests.get("https://en.wikipedia.org/api/rest_v1/page/summary/" + urllib.parse.quote(title.replace(" ", "_"), safe=""),
                          headers={"User-Agent": "opensing-banana-trivia"}, timeout=5)
@@ -37,6 +36,7 @@ def setup(opensing):
         threading.Thread(target=look_up, args=(brk,), daemon=True).start()
 
     def look_up(brk):
+        import requests  # here, not above: slow to load, and only needed now
         artist = ((brk.get("next") or {}).get("artist") or "").strip()
         try:
             said = about(artist) if artist else ""

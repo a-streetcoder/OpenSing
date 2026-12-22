@@ -724,6 +724,13 @@ While someone sings, every guest's page shows these buttons with the singer's na
 With `song_started` and `song_ended`, that is everything a "rate the performance" add-on needs.
 `opensing.now_buttons_on(False)` hides them, for a host's off switch.
 
+### Choices in another language
+
+Anywhere an add-on offers choices (`now_buttons`, `song_effect`, a field of the kind `"choice"`), each is a text, or
+since 0.2.8 `{"value": "boo", "label": "Buuu!"}`: people see the label, and your function gets the value. Give both when the
+words may change or be translated, so your code never depends on them. For an Off and On switch on a `host_card`, leave
+the two labels out (`{"name": "off", "switch": "off", ...}`).
+
 ### A label on a song in the queue
 
 ```python

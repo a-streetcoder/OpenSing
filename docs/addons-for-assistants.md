@@ -493,7 +493,7 @@ opensing.show("tv", "line 1\nline 2")     # a box on the TV: 6 short lines at mo
 opensing.show("host", "text")             # words on this add-on's host_card: up to 20 lines
 opensing.show("more", "text")             # words on this add-on's guest_card, for every guest: up to 20 lines
 opensing.show("card", "text")             # a line on this add-on's own row in the Add-ons tab
-opensing.now_buttons(["1", "2", "3", "4", "5"], run, title="Rate")   # choices on the song being sung, on guests' phones;
+opensing.now_buttons(["1", "2", "3", "4", "5"], run, title="Rate")   # choices on the song being sung, on guests' phones; each a text or {"value", "label"}, run gets the value (also song_effect's choices, since 0.2.8);
                                           # run(entry, guest, choice) -> a line for that guest. Twelve labels at most, 12 characters each.
 ```
 

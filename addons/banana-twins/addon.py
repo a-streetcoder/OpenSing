@@ -7,7 +7,6 @@ so its button is on a card on the Live tab, which runs in the helper (a card in 
 
 Try it in OpenSing: add the folder from the Add-ons tab (that installs xxhash), then Find twins on the Live tab.
 """
-import requests
 import xxhash
 
 MOST = 300  # songs looked at, at most
@@ -15,6 +14,7 @@ MOST = 300  # songs looked at, at most
 
 def setup(opensing):
     def find(values):
+        import requests  # here, not above: slow to load, and only needed now
         if not opensing.server:
             raise opensing.Problem("OpenSing isn't running, so there are no songs to look at.")
         songs = requests.get(f"{opensing.server}/api/songs", headers=opensing.auth, timeout=30).json()[:MOST]

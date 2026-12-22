@@ -95,7 +95,7 @@ def setup(opensing):
             total = sum(ballots.values())
         return f"{'Changed to' if again else 'You gave'} {bananas} banana{'' if bananas == 1 else 's'} for {name}, who has {total} in all."
 
-    opensing.now_buttons(["1", "2", "3", "4", "5"], rate, title="Bananas for the singer")
+    opensing.now_buttons([{"value": str(n), "label": f"{n} 🍌"} for n in range(1, 6)], rate, title="Bananas for the singer")
     opensing.guest_card("Banana votes", note="While someone sings, give them 1 to 5 bananas on the song at the top "
                                              "of your page. Press again to change your mind. The count is below.")
 

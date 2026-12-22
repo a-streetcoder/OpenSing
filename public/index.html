@@ -147,7 +147,7 @@
     <button type="button" id="me" hidden><b></b><span>Edit</span></button>
   </header>
 
-  <form id="join">
+  <form id="join" hidden><!-- shown once the page has its words -->
     <div>
       <label for="name">Your name</label>
       <input id="name" name="who" maxlength="24" autocomplete="given-name" required pattern=".*\S.*" title="Enter a name">
@@ -209,6 +209,9 @@
 <script type="module">
 import { $, el, button, connect, status, store, mins, songList, versions, GELS, moreGels } from '/party.js';
 import { addonPages } from '/frames.js';
+import { speak, t } from '/i18n.js';
+
+await speak(navigator.languages);
 
 // getRandomValues also works on a phone using plain http, where randomUUID doesn't.
 const gid = store.get('gid') || [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join('');
@@ -228,13 +231,12 @@ const place = () => ($('ask').open ? $('ask') : document.body).append($('status'
 const askLabel = () => { $('askGo').textContent = state.requests === 'ask' ? 'Ask the host' : 'Add song'; };
 // Closing the window drops a song still waiting to be resent. Cancel does it at once, as a state could arrive
 // before the close event and send it.
-const waiting = 'Reconnecting… your song will be added automatically.';
 const dropAdd = () => {
   pendingAdd = null;
   clearTimeout(addTimer);
   $('askGo').disabled = false;
   askLabel();
-  if ($('status').textContent === waiting) say(letIn ? '' : 'Reconnecting…', true); // no song is coming any more
+  if (saysWaiting) say(letIn ? '' : t('guest.reconnecting'), true); // no song is coming any more
 };
 // Sends the request waiting, and again every few seconds until its answer comes (#179): one the server drops for
 // going too fast gets no answer. The server takes each request id once, so a resend never adds it twice.
@@ -255,8 +257,10 @@ $('ask').onclose = () => {
   dropAdd();
   place();
 };
-function say(text, keep) {
+let saysWaiting = false; // the message is that a song waits for the connection
+function say(text, keep, waiting = false) {
   place();
+  saysWaiting = waiting;
   $('status').textContent = text;
   clearTimeout(sayTimer);
   if (text && !keep) sayTimer = setTimeout(() => say(''), 5000);
@@ -320,8 +324,8 @@ function enter() {
       return profile();
     }
     // A request that hasn't been answered goes again on the next state, and the phone keeps saying so meanwhile.
-    if (!up && pendingAdd) { pendingAdd.sent = false; $('askGo').textContent = 'Reconnecting…'; }
-    say(pendingAdd ? waiting : up ? '' : 'Reconnecting…', true);
+    if (!up && pendingAdd) { pendingAdd.sent = false; $('askGo').textContent = t('guest.reconnecting'); }
+    say(pendingAdd ? t('guest.reconnecting.song') : up ? '' : t('guest.reconnecting'), true, !!pendingAdd);
     // The songs load once the server has let this phone in (its first state), not on connecting: with a wrong code
     // the load would fail and its message would hide the reason.
     if (up) letIn = false; else endSearch();
@@ -335,14 +339,14 @@ const helperGrace = () => { upAt = Date.now(); setTimeout(() => letIn && show(),
 
 /* ---- adding a song ---- */
 function ask(song) {
-  if (state.requests === 'closed') return say('The host isn’t taking requests right now.');
+  if (state.requests === 'closed') return say(t('guest.closed'));
   $('askTitle').textContent = song.title;
   $('askArtist').textContent = song.artist;
   fill($('askForm'), $('ask'), colour ?? 0);
   // What the host's add-ons ask for with a request (a note, a dedication), drawn here like the rest of the form.
   $('askMore').replaceChildren(...(state.requestFields ?? []).map((f) => {
     const box = f.kind === 'choice' ? document.createElement('select') : Object.assign(document.createElement('input'), { maxLength: 200, placeholder: f.placeholder, autocomplete: 'off' });
-    if (f.kind === 'choice') box.append(new Option(''), ...f.options.map((o) => new Option(o)));
+    if (f.kind === 'choice') box.append(new Option(''), ...f.options.map((o) => new Option(o.label, o.value)));
     box.dataset.note = f.name;
     const wrap = document.createElement('div'), label = el('label', f.label);
     box.id = label.htmlFor = `note-${f.name.replace('.', '-')}`;
@@ -362,7 +366,7 @@ function ask(song) {
     // The window stays open, the button saying so, until the answer.
     sendAdd();
     if (pendingAdd.sent) return;
-    $('askGo').textContent = 'Reconnecting…';
+    $('askGo').textContent = t('guest.reconnecting');
     say(waiting, true);
     party?.reconnect?.();
   };
@@ -385,8 +389,7 @@ const saved = songList({
   auth: () => ({ 'X-Session-Code': store.get('code') || '' }),
   row: (s) => row(s, `${mins(s.duration)}${s.lyrics === 'none' ? ', no lyrics' : ''}`, 'Add', true),
   // The same rules as type() uses to show the button and the music folder (#188).
-  next: (text, first) => text.length < 2 ? '' : state?.external ? ` Search externally to make ${first ? 'the first' : 'a new'} one.`
-    : state?.folder ? ' Try the host’s music folder below.' : '',
+  none: (text, first) => t(first ? 'guest.songs.none' : 'guest.songs.noMatch', { then: text.length < 2 ? 'nothing' : state?.external ? 'search' : state?.folder ? 'folder' : 'nothing' }),
 });
 
 function endSearch() {
@@ -508,7 +511,7 @@ function receive(m) {
       $('nowBar').dataset.sig = sig;
       $('nowBar').replaceChildren(...bars.map((bar) => {
         const row = document.createElement('div');
-        row.append(el('b', bar.title ? `${bar.title}: ${m.current.singer}` : m.current.singer), ...bar.labels.map((label) => button(label, () => { if (!party.send({ type: 'nowButton', addon: bar.id, choice: label })) offline(); }, `${bar.title} ${label}: ${m.current.singer}`)));
+        row.append(el('b', bar.title ? `${bar.title}: ${m.current.singer}` : m.current.singer), ...bar.labels.map(({ value, label }) => button(label, () => { if (!party.send({ type: 'nowButton', addon: bar.id, choice: value })) offline(); }, `${bar.title} ${label}: ${m.current.singer}`)));
         return row;
       }));
     }
@@ -523,8 +526,7 @@ function receive(m) {
   else if (m.type === 'catalogue') saved.load();
   else if (m.type === 'added') {
     if (answers(m)) { dropAdd(); $('ask').close(); }
-    const who = m.name === name ? '' : ` for ${m.name}`;
-    say(m.ask ? `Asked the host for ${m.title}${who}.` : `${m.title} is in the queue${who}.`);
+    say(t(m.ask ? 'guest.added.asked' : 'guest.added.queued', { title: m.title, whose: m.name === name ? 'mine' : 'other', name: m.name }));
     $('q').value = '';
     type();
     saved.show();
@@ -552,15 +554,15 @@ function receive(m) {
 function show() {
   const { queue, current, pending } = state, at = queue.findIndex((q) => q.mine), now = !!current?.mine, mine = now ? current : queue[at];
   // Your next song, or the next one you added for someone else.
-  const is = mine?.you ? 'You’re' : `${mine?.singer} is`;
+  const who = mine && { whose: mine.you ? 'mine' : 'other', name: mine.singer };
   $('turn').classList.toggle('on', !!mine);
   if (mine) $('turn').style.setProperty('--c', GELS[mine.colour].c);
-  $('turnTitle').textContent = now ? `${is} ${state.rest ? 'up next' : 'singing now'}`
-    : at < 0 ? (pending.length ? 'Waiting for the host' : `Hi ${name}`)
-    : at === 0 ? `${is} next` : `${at} ${at === 1 ? 'song' : 'songs'} before ${mine.you ? 'yours' : mine.singer}`;
-  $('turnText').textContent = mine ? `${mine.title}${now ? '' : `: ${status(mine)}`}`
-    : pending.length ? `${pending[0].title}: the host needs to say yes` : state.requests === 'closed' ? 'The host isn’t taking requests right now.' : 'Add a song to take a turn.';
-  $('tabQueue').textContent = queue.length ? `Queue (${queue.length})` : 'Queue';
+  $('turnTitle').textContent = now ? t(state.rest ? 'guest.turn.upNext' : 'guest.turn.now', who)
+    : at < 0 ? (pending.length ? t('guest.turn.asked') : t('guest.turn.hi', { name }))
+    : at === 0 ? t('guest.turn.next', who) : t('guest.turn.before', { n: at, ...who });
+  $('turnText').textContent = now ? mine.title : mine ? t('guest.turn.song', { title: mine.title, status: status(mine) })
+    : pending.length ? t('guest.turn.askedSong', { title: pending[0].title }) : state.requests === 'closed' ? t('guest.closed') : t('guest.turn.add');
+  $('tabQueue').textContent = t('guest.tab.queue', { n: queue.length });
   $('closed').hidden = state.requests !== 'closed';
   if (!pendingAdd) askLabel(); // follows the host while the sheet is open, unless it is waiting for its answer
   const entry = (q, detail) => {
@@ -605,7 +607,7 @@ function showExtras() {
     said.setAttribute('aria-live', 'polite');
     const boxes = card.fields.map((f) => {
       const box = f.kind === 'choice' ? document.createElement('select') : Object.assign(document.createElement('input'), { maxLength: 300, placeholder: f.placeholder, autocomplete: 'off' });
-      if (f.kind === 'choice') box.append(...f.options.map((o) => new Option(o)));
+      if (f.kind === 'choice') box.append(...f.options.map((o) => new Option(o.label, o.value)));
       box.name = f.name;
       const label = el('label', `${f.label} `);
       label.append(box);

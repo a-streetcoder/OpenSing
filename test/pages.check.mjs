@@ -303,7 +303,7 @@ try {
   // A wrong code says so and goes back to the join screen. The song list isn't loaded until the phone is let in,
   // so its error can't hide the reason.
   const stranger = await page(`${BASE}/#code=WRONG1`, 390, 844, true);
-  await stranger.until(`document.getElementById('name')`);
+  await stranger.until(`document.getElementById('join')?.hidden === false`);
   await stranger.type('#name', 'Zed');
   await stranger.click(btn('Join the party'));
   await stranger.until(`document.getElementById('status').textContent.includes('isn’t right')`);
@@ -313,7 +313,7 @@ try {
   // The pages share storage, admin's host key included, so remove only what this phone saved.
   await stranger.js(`for (const k of ['name', 'code', 'colour']) localStorage.removeItem(k)`);
   const phone = await page(`${BASE}/#code=${CODE}`, 390, 844, true);
-  await phone.until(`document.getElementById('name')`);
+  await phone.until(`document.getElementById('join')?.hidden === false`);
   await sleep(300);
   await phone.cdp('Page.bringToFront');
   await phone.type('#name', 'Ann');
