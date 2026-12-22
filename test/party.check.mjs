@@ -194,7 +194,7 @@ try {
   const helperHello = { role: 'helper', key: KEY, busy: null, gpu: 'Test card', language: 'it-IT', maker: 2,
     addons: { hello: { title: 'Hello', status: { text: 'Hi' } }, quiz: { title: 'Quiz' } },
     hostButtons: [{ id: 'quiz', label: 'Star' }], host: [{ id: 'quiz', title: 'Announce', note: 'Tell everyone.', fields: [{ name: 'say', label: 'What' }], actions: [{ name: 'go', label: 'Announce', primary: true }] }], makers: [{ id: 'far-away', label: 'Far away' }, { id: 'Bad Id', label: 'x' }, { id: 'asleep', label: 'Asleep', ready: false, why: 'Paste your key first' }],
-    now: [{ id: 'quiz', title: 'Rate', labels: ['1', { value: '2', label: 'Due' }, '3', { value: '3', label: 'again' }, { label: 'no value' }] }, ...['b2', 'b3', 'b4'].map((id) => ({ id, title: id, labels: ['ok'] }))],
+    now: [{ id: 'quiz', title: 'Rate', labels: ['1', { value: '2', label: 'Due' }, '3', { value: '3', label: 'again' }, { label: 'no value' }] }, ...['b2', 'b3', 'b4'].map((id) => ({ id, title: id, labels: ['ok', 'Sounds good now'] }))],
     request: [{ name: 'extras.note', label: 'A note for the host' }, { name: 'extras.mood', label: 'Mood', kind: 'choice', options: ['calm', { value: 'wild', label: 'Scatenato' }] }], colours: [{ name: 'Hot pink', c: '#ff4fa3', deep: '#3a0a22', pale: '#ffe6f2' }, { name: 'Bad', c: 'red' }],
     queue: [{ id: 'votes', label: 'Vote' }], browse: [{ id: 'quiz', title: 'Quiz' }, { id: 'Bad Id', title: 'x' }], songButtons: [{ id: 'quiz', label: 'Peel' }, { id: 'votes', label: 'Like', guests: true }, { id: 'Bad Id', label: 'x' }],
     guest: [{ id: 'vote', title: 'Cheer', note: 'Cheer for a singer.', fields: [{ name: 'for', label: 'Who' }], actions: [{ name: 'cheer', label: 'Cheer', primary: true, run: 'no' }] }],
@@ -524,6 +524,8 @@ try {
   const rated = newer.log.filter((m) => m.type === 'guest').length;
   ann.send({ type: 'nowButton', addon: 'quiz', choice: '2' });
   ann.send({ type: 'nowButton', addon: 'quiz', choice: '9' });
+  ann.send({ type: 'nowButton', addon: 'b4', choice: 'ok' }); // a fourth add-on's, which no phone shows
+  assert.equal(ann.state.nowButtons[1].labels[1].value, 'Sounds good', 'cut as the helper cuts it');
   await until(() => newer.log.filter((m) => m.type === 'guest').length === rated + 1, 'a rating reaches the add-on, and a choice it never offered doesn’t');
   const rating = newer.log.findLast((m) => m.type === 'guest');
   assert.deepEqual([rating.now, rating.choice, rating.name, rating.entry.qid, /^g[0-9a-z]+$/.test(rating.id)], [true, '2', 'Ann', singingNow.qid, true], 'with who chose, and an id that is theirs');

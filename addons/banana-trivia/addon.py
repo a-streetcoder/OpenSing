@@ -38,6 +38,7 @@ def setup(opensing):
 
     def started(brk):
         now["break"], now["about"] = brk["id"], None
+        knew.clear()
         # On a thread of its own: the other add-ons hear of the break after this returns, and Wikipedia may be slow.
         threading.Thread(target=look_up, args=(brk,), daemon=True).start()
 
@@ -57,7 +58,6 @@ def setup(opensing):
         opensing.show("tv", "")
 
     def singing(entry):  # the song may be another than the one it was about: the host skipped that one
-        knew.clear()
         opensing.now_buttons_on(entry["qid"] == now["about"])
 
     def over(*_):

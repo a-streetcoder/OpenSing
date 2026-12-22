@@ -29,7 +29,7 @@ const FX_FILES = { 'backing.m4a': 'audio/mp4', 'lead.m4a': 'audio/mp4', 'bvox.m4
 // A label made safe for a path: letters and digits stay, every other byte of it is ~ and two hex digits ("+2" is ~2b2).
 const pathSafe = (s) => [...new TextEncoder().encode(s)].map((b) => (/[A-Za-z0-9]/.test(String.fromCharCode(b)) ? String.fromCharCode(b) : `~${b.toString(16).padStart(2, '0')}`)).join('') || '~';
 // Text cleaned as clean() does, but cut by code point, as the helper cuts it (addons.py), so both agree on a label.
-const cleanPoints = (v, n) => Array.from(clean(v, 1000)).slice(0, n).join('');
+const cleanPoints = (v, n) => Array.from(clean(v, 1000)).slice(0, n).join('').trimEnd();
 const COLOURS = 6;
 const MAX_WAITING = 5; // per guest
 const GATE_MS = 3000; // how long add-ons' request gates have to answer, before the request goes to the host (helper/addons.py GATE_SECONDS)
@@ -493,7 +493,7 @@ export class Party extends DurableObject {
         msg.colour = singers[gid].colour;
         msg.sessionStarted = this.s.session.started; // a phone that missed the new session (offline) can tell its old request apart
         msg.extras = ((helper && this.who(this.helper()).machine?.guest) || []).map((c) => ({ ...c, shown: this.s.shown?.more?.[c.id] ?? '' })); // more to do, from the helper's add-ons, with the words each is showing
-        msg.nowButtons = ((helper && this.who(this.helper()).machine?.now) || []).filter((b) => !this.s.nowOff?.[b.id]).slice(0, 3); // what is hidden takes no place
+        msg.nowButtons = this.nowShown();
         msg.queueButtons = (helper && this.who(this.helper()).machine?.queue) || []; // a button on each song in the queue
         msg.songButtons = ((helper && this.who(this.helper()).machine?.songButtons) || []).filter((b) => b.guests); // and on each saved song, where the add-on lets guests
         msg.news = Object.values(this.s.shown?.guests ?? {}); // a line from each add-on that has something to tell everyone
@@ -689,7 +689,7 @@ export class Party extends DurableObject {
         browse: (Array.isArray(m.browse) ? m.browse : []).slice(0, 10).filter((b) => /^[a-z0-9][a-z0-9-]{0,39}$/.test(b?.id)).map((b) => ({ id: b.id, title: clean(b.title, 60) || b.id })),
         guest: guestCards(m.guest),
         // Buttons on the song being sung, on the guests' phones: a few choices from an add-on, such as a rating.
-        now: (Array.isArray(m.now) ? m.now : []).slice(0, 10).filter((b) => /^[a-z0-9][a-z0-9-]{0,39}$/.test(b?.id)).map((b) => ({ id: b.id, title: clean(b.title, 40),
+        now: (Array.isArray(m.now) ? m.now : []).slice(0, 100).filter((b) => /^[a-z0-9][a-z0-9-]{0,39}$/.test(b?.id)).map((b) => ({ id: b.id, title: clean(b.title, 40),
           labels: choices(b.labels, 12, 12, cleanPoints) })),
         // For the host: a card from each add-on on the Live tab, and a button on each song in the queue.
         host: guestCards(m.host),
@@ -887,8 +887,8 @@ export class Party extends DurableObject {
     } else if (m.type === 'files') {
       this.files(ws, me, m);
     } else if (m.type === 'nowButton') { // a choice on the song being sung now (a rating, say): its add-on answers this guest
-      const helper = this.helper(), q = s.current, mine = helper && this.who(helper).machine?.now?.find((b) => b.id === m.addon);
-      if (!q || !mine?.labels.some((l) => l.value === m.choice) || s.nowOff?.[m.addon]) return;
+      const helper = this.helper(), q = s.current, mine = this.nowShown().find((b) => b.id === m.addon);
+      if (!q || !mine?.labels.some((l) => l.value === m.choice)) return;
       const xid = crypto.randomUUID();
       ws.serializeAttachment({ ...me, xid });
       this.send(helper, { type: 'guest', rid: xid, addon: m.addon, now: true, choice: m.choice, name: s.singers[me.gid]?.name ?? '', id: guestId(me.gid), entry: this.entry(q) });
@@ -970,6 +970,12 @@ export class Party extends DurableObject {
     if (!ask) return this.enqueue(q.gid, { song: q.song, title: q.title, artist: q.artist, saved }, q);
     s.pending.push({ ...q, ...(answer === 'host' && why && { why }) });
     this.commit();
+  }
+
+  // The add-ons whose buttons are on the guests' phones: three at most, and what is hidden takes no place.
+  nowShown() {
+    const helper = this.helper();
+    return ((helper && this.who(helper).machine?.now) || []).filter((b) => !this.s.nowOff?.[b.id]).slice(0, 3);
   }
 
   // The answer to a guest's request (reply; null while add-ons decide), sent to their phones with its id. Requests with
