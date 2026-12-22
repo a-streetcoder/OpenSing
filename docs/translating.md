@@ -34,8 +34,10 @@ A pack changes sentences and nothing else: OpenSing's name, logo, colours and la
 
 ## Who sees which language
 
-A guest's phone uses its own language if the host has its pack, or the one chosen where they enter their name. The TV uses
-the host's choice, or else the language of the computer OpenSing runs on. Admin is still in English, and will do the same.
+A guest's phone uses its own language if the host has its pack, or the one chosen where they enter their name. The TV
+and admin use the host's choice (Settings, Language), or else the language of the computer OpenSing runs on. After a
+change of language admin draws again what its script wrote (`inHostsWords` in `admin.html`): a new text that isn't drawn
+with every state belongs there too.
 
 ## In a page
 

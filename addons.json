@@ -101,14 +101,14 @@
     {
       "name": "banana-language",
       "title": "Banana language",
-      "description": "The guests' phones in banana-speak. Guests choose it where they enter their name. No code, only words: copy it to add a language of your own.",
-      "version": "1.2.0",
+      "description": "The guests' phones in banana-speak, and the TV and admin too, and the TV and admin too. Guests choose it where they enter their name. No code, only words: copy it to add a language of your own.",
+      "version": "1.3.0",
       "category": "languages",
       "pack": true,
       "language": "en-x-banana",
       "path": "addons/banana-language",
       "files": {
-        "addon.json": "9f69d230748391b10f1e022776f72a245ec55aa4178ce0064c08649414f9ca13"
+        "addon.json": "b5196a1a4fb1d4d767d6c672157aeb60efd6fcfdc46e5b6dce7df8c4a71409e7"
       }
     },
     {
@@ -357,27 +357,27 @@
     {
       "name": "language-italian",
       "title": "Italiano",
-      "description": "Italian for the TV and the guests' phones. Translated by an AI, not yet checked by a person.",
-      "version": "1.1.0",
+      "description": "Italian for admin, the TV and the guests' phones. Translated by an AI, not yet checked by a person.",
+      "version": "1.2.0",
       "category": "languages",
       "pack": true,
       "language": "it",
       "path": "addons/language-italian",
       "files": {
-        "addon.json": "302d29088acd4e7201baa5d24dce9578b7670bfb260e3d3eddc9cc392d24226d"
+        "addon.json": "166a6354cf129a2d239375ba58e9ff39d9776908a6f91e04a899e7f52d88d8e3"
       }
     },
     {
       "name": "language-japanese",
       "title": "日本語 (Japanese)",
-      "description": "Japanese for the TV and the guests' phones. Translated by an AI, not yet checked by a native speaker.",
-      "version": "1.1.0",
+      "description": "Japanese for admin, the TV and the guests' phones. Translated by an AI, not yet checked by a native speaker.",
+      "version": "1.2.0",
       "category": "languages",
       "pack": true,
       "language": "ja",
       "path": "addons/language-japanese",
       "files": {
-        "addon.json": "7b242d817ec7593b1b658cc07af12c54e47ab1fce9bfa1365f53583172baeb60"
+        "addon.json": "445332f5edd3752fe0cca9f2a8c8880fbb22994067b2e14ac50afc643b6b644e"
       }
     },
     {

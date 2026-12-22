@@ -1,8 +1,8 @@
 {
   "name": "banana-language",
   "title": "Banana language",
-  "description": "The guests' phones in banana-speak. Guests choose it where they enter their name. No code, only words: copy it to add a language of your own.",
-  "version": "1.2.0",
+  "description": "The guests' phones in banana-speak, and the TV and admin too, and the TV and admin too. Guests choose it where they enter their name. No code, only words: copy it to add a language of your own.",
+  "version": "1.3.0",
   "category": "languages",
   "api": 1,
   "opensing": "0.2.8",
@@ -96,7 +96,23 @@
       "tv.soon": {"text": "Bananas soon", "of": "6ebc666f", "by": "person"},
       "tv.warmUp": {"text": "Start peeling", "of": "dd9cc470", "by": "person"},
       "tv.startsIn": {"text": "Ripe in {time}", "of": "933b91cf", "by": "person"},
-      "tv.noLyrics": {"text": "No words in this banana", "of": "ef100666", "by": "person"}
+      "tv.noLyrics": {"text": "No words in this banana", "of": "ef100666", "by": "person"},
+      "admin.songs": {"text": "Bananas", "of": "b4343e31", "by": "person"},
+      "admin.songs.count": {"text": "Bananas ({n})", "of": "22b3368f", "by": "person"},
+      "admin.live": {"text": "On the branch", "of": "a729bf07", "by": "person"},
+      "admin.addons": {"text": "Extra bananas", "of": "b41ad3bb", "by": "person"},
+      "admin.sound": {"text": "Jungle noise", "of": "33dda95d", "by": "person"},
+      "queue.title": {"text": "Bunch", "of": "c9c3fa42", "by": "person"},
+      "queue.count": {"text": "Bunch ({n})", "of": "9a50ae2d", "by": "person"},
+      "requests.title": {"text": "Monkeys asking", "of": "5fa4f774", "by": "person"},
+      "live.nobody": {"text": "No monkey is singing", "of": "7655726e", "by": "person"},
+      "live.play.pause": {"text": "Banana break", "of": "e78b2ced", "by": "person"},
+      "live.play.play": {"text": "Peel on", "of": "47ea8399", "by": "person"},
+      "live.end": {"text": "Drop the banana", "of": "b4214749", "by": "person"},
+      "live.next": {"text": "Next monkey", "of": "2bb0fb8b", "by": "person"},
+      "admin.song.delete": {"text": "Eat it", "of": "d00f0879", "by": "person"},
+      "set.language": {"text": "Tongue of the bunch", "of": "170bb0ca", "by": "person"},
+      "mics.mic": {"text": "Banana {n}", "of": "9cc70fd7", "by": "person"}
     }
   }
 }

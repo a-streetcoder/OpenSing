@@ -11,6 +11,7 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anybody:wdth,wght@75..125,400..900&family=Instrument+Sans:wght@400..700&display=swap">
 <!-- The buttons, switches, sliders and the rest (controls.html shows them all). -->
 <link rel="stylesheet" href="controls.css">
+<link rel="preload" href="/i18n/en.json" as="fetch" crossorigin>
 <style>
   /* The TV's look: deep green, gels, black borders and pale block shadows. Dark, because the host sits in a dim room.
      The other colours (--gel, --ground, --muted, --line...) are in controls.css. */
@@ -687,6 +688,12 @@
     <div class="row app-only"><button type="button" id="folderChoose" data-i18n-tip="set.folders.add.tip" data-i18n="set.folders.add"></button><button type="button" id="folderClear" data-i18n-tip="set.folders.clear.tip" data-i18n="set.folders.clear"></button></div>
   </div>
 
+  <div class="card">
+    <h2 id="languageTitle" data-i18n="set.language"></h2>
+    <select id="language" class="dropdown" aria-labelledby="languageTitle"></select>
+    <p class="note" data-i18n="set.language.what"></p>
+  </div>
+
   <!-- The host's phone: the live controls only, with a password the host chooses. Off until they turn it on. -->
   <div class="card" id="remoteCard">
     <h2 data-i18n="set.remote"></h2>
@@ -836,7 +843,7 @@ import { $, el, button, connect, status, mins, hostLink, unlock, songList, match
 import { addonPages } from '/frames.js';
 import { renderSVG } from '/uqr.js';
 import { soundPlayer } from '/player.js';
-import { speak, suits, t } from '/i18n.js';
+import { ENGLISH, hostSpeaks, speak, suits, t } from '/i18n.js';
 
 const { key, joinAt, fresh } = hostLink();
 // Opened on another device (the host's phone): the host's own password instead of the key, and the live controls only.
@@ -999,7 +1006,9 @@ function setSwitch(c, flip = document.querySelector(`[data-switch="${c.id}"]`)) 
 const pages = addonPages({ box: $('hostPages'), where: 'host', send: (m) => send(m), wrap: (page, frame) => {
   const section = document.createElement('section');
   section.className = 'addonPage';
-  section.append(el('h2', page.title), el('p', t('admin.addons.from', { name: page.from })), frame);
+  const from = el('p', t('admin.addons.from', { name: page.from }));
+  Object.assign(from.dataset, { i18n: 'admin.addons.from', name: page.from }); // a page stays when the language changes
+  section.append(el('h2', page.title), from, frame);
   return section;
 } });
 function showHostCards() {
@@ -1058,6 +1067,7 @@ function showHostCards() {
       group.classList.toggle('open', hostOpen.has(c.id));
       info.setAttribute('aria-expanded', String(hostOpen.has(c.id)));
     }, t('admin.about', { name: c.title }));
+    Object.assign(info.dataset, { i18nAria: 'admin.about', name: c.title }); // said again in another language, without drawing the card again
     info.className = 'info';
     info.setAttribute('aria-expanded', String(hostOpen.has(c.id)));
     const more = el('div', null, 'more');
@@ -1260,10 +1270,10 @@ let modesHere = null, getting = null; // the modes whose models are on this comp
 // True once mode's models are here: downloaded first if they aren't. A failed download leaves songs made as before.
 async function getMode(mode) {
   if (!window.opensing?.models) return true;
-  if (freeing) { sayMode('other', t('mode.removing')); return false; } // what's here is about to change
+  if (freeing) { sayMode('other', () => t('mode.removing')); return false; } // what's here is about to change
   modesHere ??= await window.opensing.models.status(); // not known yet: asked now, so a click before it's known still downloads
   if (!modesHere || modesHere.includes(mode)) return true; // unknown still: the helper uses a way that is here
-  if (getting) { sayMode('other', t('mode.another')); return false; }
+  if (getting) { sayMode('other', () => t('mode.another')); return false; }
   getting = mode;
   sayMode('');
   showModes();
@@ -1271,7 +1281,7 @@ async function getMode(mode) {
   const r = await window.opensing.models.get(mode);
   modesHere = (await window.opensing.models.status()) ?? modesHere;
   getting = null;
-  if (!r?.ok) sayMode('other', t('mode.stopped.what', { why: r?.error ?? t('mode.stopped') }));
+  if (!r?.ok) sayMode('other', () => t('mode.stopped.what', { why: r?.error ?? t('mode.stopped') }));
   showModes();
   return !!r?.ok;
 }
@@ -1299,15 +1309,16 @@ $('freeOld').onclick = async () => {
   const r = await window.opensing.models.free(old, now);
   modesHere = (await window.opensing.models.status()) ?? modesHere;
   freeing = false;
-  if (r?.ok) sayMode('freed', t('mode.freed', { size: (r.bytes / 1e9).toFixed(1), names: names(modes) }));
-  else sayMode('free', r?.error ?? t('mode.notFreed')); // goes with the offer
+  if (r?.ok) sayMode('freed', () => t('mode.freed', { size: (r.bytes / 1e9).toFixed(1), names: names(modes) }));
+  else sayMode('free', () => r?.error ?? t('mode.notFreed')); // goes with the offer
   if (r?.ok) { spare = null; spareFor = null; } // asked again (showModes): another mode may have models to free
   showModes();
 };
 let modeSays = ''; // what the line under the modes is about, so it goes when that is over
-function sayMode(about, text = '') {
-  modeSays = about;
-  $('modeText').textContent = text;
+let modeWords = () => ''; // said again in another language
+function sayMode(about, words = () => '') {
+  [modeSays, modeWords] = [about, words];
+  $('modeText').textContent = words();
 }
 let worded = false; // this page's words are here
 function showModes() {
@@ -1326,7 +1337,7 @@ function showModes() {
   if (spare) $('freeOld').textContent = t('mode.free', { size: (spare.bytes / 1e9).toFixed(1), names: names(spare.modes) });
   // An add-on's maker separates songs its own way.
   const addon = state?.machine?.makers?.some((x) => x.id === state.set.maker && x.ready);
-  if (addon && !modeSays) sayMode('addon', t('mode.addon'));
+  if (addon && !modeSays) sayMode('addon', () => t('mode.addon'));
   else if (!addon && modeSays === 'addon') sayMode('');
 }
 // After updating: an install still on High quality (id standard) is told once that Standard (id fast) is the new default. Not on a phone (no downloads).
@@ -1839,7 +1850,20 @@ async function appTask(note, buttons, waiting, run, say) {
     for (const b of buttons) b.disabled = false;
   }
 }
+// The language of this page and the TV: the computer's, or one there is a pack for. Each is named as it calls itself.
+function showLanguage() {
+  const packs = state.languages ?? {}, chosen = state.set.language ?? '';
+  const all = [['', t('set.language.computer')], ['en', ENGLISH], ...Object.entries(packs).map(([code, p]) => [code, p.name])];
+  if (!all.some(([code]) => code === chosen)) all.push([chosen, t('set.language.gone', { code: chosen })]); // its pack was removed
+  if ($('language').dataset.list !== JSON.stringify(all)) {
+    $('language').dataset.list = JSON.stringify(all);
+    $('language').replaceChildren(...all.map(([code, name]) => new Option(name, code)));
+  }
+  $('language').value = chosen;
+}
+$('language').onchange = () => send({ type: 'set', language: $('language').value });
 function showSettings() {
+  showLanguage();
   const folderList = foldersOf(state.set.folder);
   $('folderText').textContent = folderList.length ? '' : t(inApp ? 'set.folders.none' : 'set.folders.noneHere');
   fill('folderList', folderList, (f) => line({ title: f, acts: inApp ? [button(t('admin.remove'), () => send({ type: 'set', folder: folderList.filter((x) => x !== f).join('\n') }), t('addons.remove', { name: f }))] : [] }), '');
@@ -1898,6 +1922,7 @@ const listOf = (v) => { try { const got = Array.isArray(v) ? v : JSON.parse(v ||
 const addonTask = (name, buttons, waiting, run, say) => appTask(`addonNote-${name}`, buttons, waiting, run, say)
   .finally(() => { addonNotes[name] = $(`addonNote-${name}`)?.textContent ?? ''; loadAddons(); });
 let offered = ''; // the language pack the box is offering
+let toastWords = () => {}; // what the box says of OpenSing's own, said again in another language
 function showAddons() {
   if (!state) return; // the party hasn't said hello yet
   const live = state.machine?.addons ?? {}, secret = state.set.banana;
@@ -1911,6 +1936,7 @@ function showAddons() {
   if (needy) {
     const l = live[needy.name], action = l.actions?.find((x) => x.name === l.status.attention.action);
     addonAsked = true;
+    toastWords = () => {};
     $('addonToastTitle').textContent = needy.title;
     $('addonToastText').textContent = l.status.attention.text;
     $('addonToastYes').hidden = !action;
@@ -1923,10 +1949,12 @@ function showAddons() {
   const newer = here.filter((x) => x.source && markets.find((m) => m.source === x.source)?.addons.some((y) => y.name === x.name && y.version && y.version !== x.version));
   if (inApp && !updatesTold && newer.length && $('addonToast').hidden && !fastFirst()) {
     updatesTold = true;
-    $('addonToastTitle').textContent = t('addons.newer', { n: newer.length });
-    $('addonToastText').textContent = t('addons.newer.what', { names: newer.map((x) => x.title).join(', '), n: newer.length });
+    (toastWords = () => {
+      $('addonToastTitle').textContent = t('addons.newer', { n: newer.length });
+      $('addonToastText').textContent = t('addons.newer.what', { names: newer.map((x) => x.title).join(', '), n: newer.length });
+      $('addonToastYes').textContent = t('addons.newer.show');
+    })();
     $('addonToastYes').hidden = false;
-    $('addonToastYes').textContent = t('addons.newer.show');
     $('addonToastYes').onclick = () => { $('addonToast').hidden = true; tab('addons'); };
     $('addonToast').hidden = false;
   }
@@ -1937,10 +1965,12 @@ function showAddons() {
   if (inApp && pack && !store.get(`languageOffered.${pack.language}`) && $('addonToast').hidden && !fastFirst()) {
     store.set(`languageOffered.${pack.language}`, 'yes');
     offered = pack.name;
-    $('addonToastTitle').textContent = t('addons.pack', { name: pack.title });
-    $('addonToastText').textContent = t('addons.pack.what');
+    (toastWords = () => {
+      $('addonToastTitle').textContent = t('addons.pack', { name: pack.title });
+      $('addonToastText').textContent = t('addons.pack.what');
+      $('addonToastYes').textContent = t('addons.pack.add');
+    })();
     $('addonToastYes').hidden = false;
-    $('addonToastYes').textContent = t('addons.pack.add');
     $('addonToastYes').onclick = () => {
       offered = '';
       $('addonToast').hidden = true;
@@ -2068,7 +2098,7 @@ function showAddons() {
     const row = rows[a.name] = part('details', { className: 'addon', open: open.has(a.name) },
       part('summary', {}, a.title, part('small', { textContent: a.version && from ? t('addons.from', { version: a.version, name: from }) : a.version || from || '' }), part('span', { className: 'says', textContent: says }), ...(fresh ? [fresh] : [])),
       part('p', { className: 'note', textContent: l?.note || a.description }), ...(a.uses ? [part('p', { className: 'note', textContent: a.uses })] : []), ...(steps ? [steps] : []),
-      ...(l?.adds?.length ? [part('p', { className: 'note', textContent: t('addons.adds', { what: l.adds.join(', ') }) })] : []), part('p', { textContent: says }),
+      ...(l?.adds?.length ? [part('p', { className: 'note', textContent: t('addons.adds', { what: l.adds.join('; ') }) })] : []), part('p', { textContent: says }),
       ...(state.cardWords?.[a.name] && !a.off ? [part('p', { textContent: state.cardWords[a.name] })] : []), // what it is doing now, in its own words
       // Its look for the TV: on, taken off by the TV (and why), or waiting behind another add-on's.
       ...(l?.look && state.look ? [part('p', { textContent: state.look.id !== a.name ? t('addons.look.other', { name: state.look.from }) : state.look.problem || t('addons.look.on') })] : []), form,
@@ -2437,6 +2467,32 @@ for (const id of Object.keys(UNITS)) {
   };
 }
 
+// In another language now: everything the script wrote is written again, also what is only drawn when it changes.
+const inHostsWords = hostSpeaks(() => {
+  for (const n of document.querySelectorAll('[data-sig], [data-list]')) { delete n.dataset.sig; delete n.dataset.list; }
+  addonDrawn = '';
+  deleting = null; // its button says Delete list again
+  $('modeText').textContent = modeWords();
+  toastWords();
+  // What the party says, in the new language. Not the whole state again: its times are old by now.
+  party.again((m) => {
+    for (const k of ['queue', 'current', 'pending', 'proposals', 'history', 'machine', 'wishes', 'look', 'cardWords']) state[k] = m[k];
+    if (state.player && m.player) state.player.error = m.player.error;
+  });
+  show();
+  saved.show();
+  $('songsTitle').textContent = t('admin.songs.count', { n: saved.songs.length });
+  if ($('find').open) showHits();
+  if ($('session').open) sayLast();
+  showSetup(setupSaid);
+  showUpdate(updateSaid);
+  showNews(newsSaid);
+  for (const k of MICS) {
+    for (const o of $(`preset${k}`).options) o.text = o.value ? presetName(o.value) : t('mics.preset.own');
+    showPreset(k);
+  }
+  if (micsHeard) sayMics(micsHeard);
+});
 function receive(m) {
   if (m.type === 'note') return say(m.text);
   if (m.type === 'denied') {
@@ -2450,6 +2506,7 @@ function receive(m) {
     heard = performance.now();
     if (state.set.out === 'tv') sound.stop();
     show();
+    inHostsWords(m);
     // Only when there's something to carry on: a first party has nothing to choose between.
     if (!sessionAsked) { sessionAsked = true; if (state.queue.length || state.current || state.singers.length || state.history.length || state.pending.length || state.wishes.length) openSession(true); }
   }
@@ -2550,7 +2607,7 @@ function showUpdate(said) {
   $('updateToast').hidden = false;
 }
 window.opensing?.onUpdate?.(showUpdate);
-$('updateToastOk').onclick = () => { $('updateToast').hidden = true; };
+$('updateToastOk').onclick = () => { $('updateToast').hidden = true; updateSaid = null; };
 // The first run's rest (#168): OpenSing opened with what the party needs, and gets what makes songs meanwhile. Hide
 // keeps it hidden until it's done or stops.
 let setupHidden = false, setupRunning = false, setupSaid;
@@ -2572,7 +2629,7 @@ function showSetup(said) {
 }
 window.opensing?.setup?.onProgress(showSetup);
 window.opensing?.setup?.status().then(showSetup);
-$('setupHide').onclick = () => { setupHidden = true; $('setupToast').hidden = true; };
+$('setupHide').onclick = () => { setupHidden = true; $('setupToast').hidden = true; if (!setupRunning) setupSaid = null; };
 $('setupRetry').onclick = () => { $('setupRetry').hidden = true; window.opensing.setup.retry(); };
 $('requests').append(...Object.entries(REQUESTS).map(([mode, [name]]) => {
   const b = button('', () => send({ type: 'set', requests: mode }));
@@ -2618,14 +2675,20 @@ let appPlaying = false;
 
 /* ---- sessions: each has its own code. A new one starts the queue, singers and requests afresh. ---- */
 const suggest = () => [...crypto.getRandomValues(new Uint8Array(6))].map((b) => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[b % 32]).join('');
-// start: the app has just opened, so carrying on is offered first.
-function openSession(start) {
+// The reader's own way to write a date, if it is in this page's language: an Italian date has no place in an English sentence.
+const locale = () => { const l = document.documentElement.lang; return navigator.languages.find((x) => x.split('-')[0] === l.split('-')[0]) ?? l; };
+let sessionStart = false; // the app has just opened, so carrying on is offered first
+function sayLast() {
   const { code, started } = state.session, songs = state.queue.length + (state.current ? 1 : 0), people = state.singers.length;
-  const when = new Date(started).toLocaleString([], { weekday: 'long', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
-  $('sessionTitle').textContent = t(start ? 'session.askFirst' : 'session.ask');
-  $('carry').hidden = !start;
+  const when = new Date(started).toLocaleString(locale(), { weekday: 'long', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  $('sessionTitle').textContent = t(sessionStart ? 'session.askFirst' : 'session.ask');
   const what = [songs && t('session.songs', { n: songs }), people && t('session.singers', { n: people })].filter(Boolean);
   $('carryText').textContent = `${t('session.last', { code, when })} ${what.length ? t('session.has', { what: new Intl.ListFormat(document.documentElement.lang).format(what) }) : t('session.nothing')}`;
+}
+function openSession(start) {
+  sessionStart = start;
+  sayLast();
+  $('carry').hidden = !start;
   $('sessionCancel').hidden = start;
   $('newCode').value = suggest();
   $('session').showModal();
@@ -2638,7 +2701,9 @@ $('sessionForm').onsubmit = (e) => {
   if (send({ type: 'newSession', code: $('newCode').value.toUpperCase().replace(/[^A-Z0-9]/g, '') })) $('session').close();
 };
 // What's new since the last Got it, after an update. Only the app knows; admin elsewhere shows nothing.
+let newsSaid;
 function showNews(w) {
+  newsSaid = w;
   if (!w) return;
   $('whatsNewTitle').textContent = t('news.title', { version: w.notes[0].version }); // the newest notes, even if this version has none
   // Each version's own heading only when there's more than one (an update that skipped some).
@@ -2651,7 +2716,7 @@ function showNews(w) {
   }));
   $('whatsNew').hidden = false;
 }
-$('whatsNewOk').onclick = () => { $('whatsNew').hidden = true; window.opensing.dismissWhatsNew(); };
+$('whatsNewOk').onclick = () => { $('whatsNew').hidden = true; newsSaid = null; window.opensing.dismissWhatsNew(); };
 window.opensing?.onClose(() => { if (!$('quit').open) $('quit').showModal(); });
 // The safe answer is the highlighted one, as in the close question. With no second answer, it's a message with one button.
 window.opensing?.onConfirm?.(({ title, text, yes, no, lead }) => new Promise((done) => {
@@ -2904,6 +2969,18 @@ function newBoot(r) {
   if (boot) { micsBoot = boot; store.set('micsBoot', boot); }
   return fresh;
 }
+let micsHeard = null; // the voice mix's last answer
+// What it says of its lists and the card, in this page's language. Asks nothing and moves nothing.
+function sayMics(r) {
+  addEffects(r.effects, r.presets, r.mixes);
+  addEars(r.listeners, r.follows);
+  addOuts(r.outputs);
+  $('micsNote').textContent = !r.on ? micsProblem : [micsProblem,
+    r.layout?.from ? t('mics.layout', { inputs: r.layout.inputs.join(', '), outputs: r.layout.outputs.join(', '), name: r.layout.from }) : r.mics === 1 ? t('mics.one') : t('mics.many', { n: r.mics }),
+    r.layout?.problem && `${r.layout.problem}.`,
+    r.ms == null ? t('mics.late.unknown') : t(r.ms <= 25 ? 'mics.late.good' : 'mics.late.bad', { ms: r.ms }),
+    r.ms > 25 && t(/ASIO/.test(r.device) ? 'mics.late.asio' : navigator.platform.startsWith('Win') ? 'mics.late.windows' : 'mics.late.other')].filter(Boolean).join(' ');
+}
 async function voice(send = mics, got = null) { // got: an answer already asked for
   if (send === mics) store.set('mics', JSON.stringify(mics));
   if (!worded) return; // asked once this page's words are here
@@ -2919,6 +2996,7 @@ async function voice(send = mics, got = null) { // got: an answer already asked 
     $('micsNote').textContent = mics.on ? t('mics.waiting') : '';
     return;
   }
+  micsHeard = r;
   addEffects(r.effects, r.presets, r.mixes);
   if (newBoot(r) && send !== mics && !r.on && mics.on) return voice(); // so they are turned back on
   if (r.on) { // as the helper has them, kept: a card it went back to (another wouldn't start) is the one a fresh page asks for
@@ -2935,15 +3013,13 @@ async function voice(send = mics, got = null) { // got: an answer already asked 
   $('micsDevice').replaceChildren(...(r.devices || []).map((d) => new Option(d)));
   $('micsDevice').value = r.device || mics.device;
   $('wholeFx').value = mics.whole_fx;
-  addEars(r.listeners, r.follows);
-  addOuts(r.outputs);
   $('tvDelay').value = mics.tv_delay;
   $('tvDelayOut').textContent = `${mics.tv_delay} ms`;
   for (const k of MICS) {
     $(`micRow${k}`).hidden = k > r.mics;
     $(`micRow${k}`).classList.toggle('muted', !!mics[`mute${k}`]);
     $(`mute${k}`).setAttribute('aria-pressed', !!mics[`mute${k}`]);
-    $(`mute${k}`).textContent = mics[`mute${k}`] ? t('mics.muted') : t('mics.mute');
+    swap(`mute${k}`, mics[`mute${k}`] ? 'mics.muted' : 'mics.mute');
     showPreset(k);
   }
   for (const id of KNOBS) {
@@ -2955,11 +3031,7 @@ async function voice(send = mics, got = null) { // got: an answer already asked 
   }
   meters(r);
   voiceAdvice();
-  $('micsNote').textContent = !r.on ? micsProblem : [micsProblem,
-    r.layout?.from ? t('mics.layout', { inputs: r.layout.inputs.join(', '), outputs: r.layout.outputs.join(', '), name: r.layout.from }) : r.mics === 1 ? t('mics.one') : t('mics.many', { n: r.mics }),
-    r.layout?.problem && `${r.layout.problem}.`,
-    r.ms == null ? t('mics.late.unknown') : t(r.ms <= 25 ? 'mics.late.good' : 'mics.late.bad', { ms: r.ms }),
-    r.ms > 25 && t(/ASIO/.test(r.device) ? 'mics.late.asio' : navigator.platform.startsWith('Win') ? 'mics.late.windows' : 'mics.late.other')].filter(Boolean).join(' ');
+  sayMics(r);
 }
 if (!remote) {
   $('micsOn').onchange = () => { mics.on = $('micsOn').checked; voice(); };
@@ -3011,7 +3083,7 @@ function showRestart() {
   $('restartApp').hidden = !window.opensing || (!helperOff() && !(lostAt && Date.now() - lostAt >= 8000));
 }
 // After everything above listens: the app may ask something as soon as the page is there.
-await speak(['en']); // the host's language with the page's own words (#154)
+await speak(navigator.languages); // until the party says the host's
 worded = true;
 showModes();
 showSetup(setupSaid);
