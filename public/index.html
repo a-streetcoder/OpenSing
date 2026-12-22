@@ -116,7 +116,7 @@
   .addonPage iframe { display: block; width: 100%; border: 1px solid #ffffff33; border-radius: 4px; background: #0d1714; color-scheme: dark; }
   #viewMore label { display: grid; gap: 6px; font-weight: 600; }
   #viewMore .said { min-height: 1.4em; font-weight: 600; }
-  nav button { min-width: 0; max-height: calc(var(--nav) + env(safe-area-inset-bottom)); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-height: var(--nav); padding-bottom: calc(8px + env(safe-area-inset-bottom)); background: transparent; color: var(--pale); border: 0; box-shadow: none; font-size: 1.1rem; }
+  nav button { min-width: 0; max-height: calc(var(--nav) + env(safe-area-inset-bottom)); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-height: var(--nav); padding-bottom: calc(8px + env(safe-area-inset-bottom)); background: transparent; color: var(--pale); border: 0; box-shadow: none; padding-inline: 4px; font-size: min(1.1rem, 4.4vw); }
   nav button:active:not(:disabled) { translate: none; box-shadow: none; }
   nav button[aria-pressed="true"] { background: var(--gel); color: #000; }
   nav :focus-visible { outline-offset: -6px; }
@@ -137,6 +137,7 @@
 
   #status { position: fixed; z-index: 3; bottom: calc(var(--nav) + 16px); left: 50%; translate: -50% 0; width: max-content; max-width: min(528px, calc(100vw - 40px)); padding: 10px 14px; background: var(--pale); color: var(--ink); border: 3px solid #000; font-weight: 600; pointer-events: none; }
   #status:empty { border: 0; padding: 0; }
+  #join #status:not(:empty) { position: static; translate: none; width: auto; max-width: none; margin: -18px 0 0; }
   @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 </style>
 </head>
@@ -249,7 +250,8 @@ let party, name = store.get('name') || '', state = { queue: [], pending: [], cur
 let colour = /^[0-5]$/.test(store.get('colour')) ? Number(store.get('colour')) : null;
 
 // Messages go inside the window when it's open, because it covers the page.
-const place = () => ($('ask').open ? $('ask') : document.body).append($('status'));
+// The message: in the window that is open, under the code while joining (over the page it would cover Join), or over the page.
+const place = () => { if (!$('ask').open && !$('join').hidden) $('codeBox').after($('status')); else ($('ask').open ? $('ask') : document.body).append($('status')); };
 const askLabel = () => { $('askGo').textContent = state.requests === 'ask' ? t('guest.ask.host') : t('guest.ask.add'); };
 // Closing the window drops a song still waiting to be resent. Cancel does it at once, as a state could arrive
 // before the close event and send it.
@@ -333,12 +335,14 @@ function profile() {
   $('codeBox').hidden = $('code').disabled = !!party; // only when joining
   $('code').value = store.get('code') || '';
   labels();
+  place();
   scrollTo(0, 0);
 }
 
 function enter() {
   $('join').hidden = true;
   $('app').hidden = $('me').hidden = false;
+  place();
   $('me').firstElementChild.textContent = name;
   labels();
   if (colour !== null) paint(document.documentElement, colour);

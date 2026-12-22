@@ -1658,6 +1658,14 @@ try {
       await abroad.shot(`${pack}-${where}`);
     };
     await fits('join');
+    // A wrong code: the reason is above Join, not over it, and in sight on a short phone.
+    await abroad.type('#name', 'Gina');
+    await abroad.type('#code', 'WRONG1');
+    await abroad.click(`document.getElementById('joinGo')`);
+    await abroad.until(`document.querySelector('#join #status')?.textContent && !document.getElementById('join').hidden`);
+    if (await abroad.js(`document.getElementById('status').getBoundingClientRect().bottom > Math.min(620, document.getElementById('joinGo').getBoundingClientRect().top)`)) amiss.push(`${pack}: the message covers Join, or is out of sight`);
+    await fits('wrong');
+    await abroad.js(`document.getElementById('name').value = document.getElementById('code').value = ''; 1`);
     await abroad.type('#name', 'Gina');
     await abroad.type('#code', await admin.text('code'));
     await abroad.click(`document.getElementById('joinGo')`);
@@ -1669,6 +1677,8 @@ try {
     await abroad.click(`document.getElementById('askCancel')`);
     await abroad.click(`document.getElementById('tabQueue')`);
     await fits('queue');
+    const tabs = await abroad.js(`['Add a song', 'Peel more', 'Queue (12)'].filter((w) => { const b = document.getElementById('tabAdd'), was = b.textContent; b.textContent = w; const cut = b.scrollWidth > b.clientWidth; b.textContent = was; return cut; })`);
+    if (tabs.length) amiss.push(`cut off on a tab: ${tabs}`);
     await abroad.cdp('Page.close');
   }
   assert.deepEqual(amiss, []);
