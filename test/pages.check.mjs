@@ -1925,6 +1925,11 @@ try {
       await phone.js(`(() => { const s = document.getElementById('language'); s.value = '${l.code}'; s.dispatchEvent(new Event('change')); })()`);
       for (const p of [phone, admin, big]) await p.until(`document.documentElement.lang === '${l.code}'`);
       await phone.until(`document.getElementById('songsTitle').textContent === ${JSON.stringify(words['guest.songs.ready'])}`);
+      // The song window's buttons: a word is never split, and each fits.
+      for (const k of ['guest.ask.add', 'guest.ask.host', 'guest.ask.adding']) {
+        const tall = await phone.js(`(() => { const d = document.getElementById('ask'), b = document.getElementById('askGo'); d.showModal(); b.textContent = ${JSON.stringify(words[k])}; const r = document.createRange(); r.selectNodeContents(b); const lines = new Set([...r.getClientRects()].map((x) => Math.round(x.top))).size; const out = [lines, d.scrollWidth <= d.clientWidth]; d.close(); return out; })()`);
+        if (tall[0] > 1 || !tall[1]) tight.push(`${l.code} ${k}: ${tall}`);
+      }
       for (const id of ['tabAdd', 'tabQueue', 'tabMore']) {
         await phone.js(`document.getElementById('${id}')?.click()`);
         await phone.js(`document.getElementById('tabQueue').textContent = document.getElementById('tabQueue').textContent.replace(/\\d+/, '12')`);
