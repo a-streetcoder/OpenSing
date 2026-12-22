@@ -1,7 +1,7 @@
 {
   "name": "banana-language",
   "title": "Banana language",
-  "description": "The guests' phones in banana-speak, and the TV and admin too, and the TV and admin too. Guests choose it where they enter their name. No code, only words: copy it to add a language of your own.",
+  "description": "The guests' phones in banana-speak, and the TV and admin too. Guests choose it where they enter their name. No code, only words: copy it to add a language of your own.",
   "version": "1.3.0",
   "category": "languages",
   "api": 1,
