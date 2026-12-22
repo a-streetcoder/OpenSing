@@ -14,6 +14,7 @@ import { pipeline } from 'node:stream/promises';
 import { basePython, data, installed, python } from '../runtime-paths.mjs';
 import { addons, isAdminFrame } from './addons.mjs';
 import { newer, readSeen, seenAtStart, unseen, writeSeen } from './changes.mjs';
+import { hostLang, inHosts, keepWords, readWords, Stopped } from './words.mjs';
 
 const root = path.join(import.meta.dirname, '..');
 // Chrome is optional: without it, pages open in the default browser and admin has no Cast to a TV.
@@ -36,6 +37,7 @@ const latest = async (repo) => {
 };
 // The last version whose notes the host said Got it to (What's new, changes.mjs).
 const seenFile = path.join(data, 'helper/seen-version.txt');
+const wordsFile = path.join(data, 'helper/app-words.json'); // the start screen's in the host's language (words.mjs)
 
 // Runs the helper's Python for Settings and answers with whether it worked and its last line. onLine gets each line
 // as it comes, for progress.
@@ -48,7 +50,7 @@ function runPython(args, input, onLine) {
     let out = '', rest = '';
     for (const s of [p.stdout, p.stderr]) s.on('data', (d) => { out += d; });
     if (onLine) p.stdout.on('data', (d) => { const lines = (rest + d).split('\n'); rest = lines.pop(); lines.forEach(onLine); });
-    p.on('error', () => done({ ok: false, text: 'The helper’s Python isn’t installed.' }));
+    p.on('error', () => done({ ok: false, text: { code: 'app.noPython' } }));
     p.on('exit', (code) => {
       note(`\n${args.join(' ')}: exit ${code}\n${out.replace(/\b(ak|as)-[A-Za-z0-9]+/g, '$1-HIDDEN')}\n`);
       done({ ok: code === 0, text: out.trim().split('\n').filter(Boolean).at(-1) ?? '' });
@@ -140,12 +142,16 @@ function run() {
       win.webContents.send('ask-close');
     });
     const call = (fn, ...args) => win.isDestroyed() || win.webContents.executeJavaScript(`${fn}(...${JSON.stringify(args)})`).catch(() => {});
-    const fail = async (text, details = '', title) => {
+    // The start screen, in the host's language as admin last gave it. What it says besides comes with step, ask and failed.
+    const step = (said) => call('step', inHosts(said));
+    const startScreen = () => win.loadFile(loading, { query: { lang: hostLang(), starting: inHosts({ code: 'app.starting' }), safe: inHosts({ code: 'app.safe' }), again: inHosts({ code: 'app.again' }) } });
+    const fail = async (text, details = '', title = { code: 'app.failed' }) => {
       if (win.isDestroyed()) return;
-      await (win.webContents.getURL().startsWith('http') ? win.loadFile(loading) : first).catch(() => {});
-      call('failed', text, details, log, ...(title ? [title] : []));
+      await (win.webContents.getURL().startsWith('http') ? startScreen() : first).catch(() => {});
+      call('failed', inHosts(title), details || inHosts(text), inHosts({ code: 'app.log', text, where: log }));
     };
-    const first = win.loadFile(loading);
+    readWords(wordsFile);
+    const first = startScreen();
     win.webContents.setWindowOpenHandler(({ url }) => { openInChrome(url); return { action: 'deny' }; });
     win.webContents.on('will-navigate', (e, url) => { if (!url.startsWith('http://127.0.0.1:')) { e.preventDefault(); openInChrome(url); } });
 
@@ -188,7 +194,8 @@ function run() {
     // Only admin itself, as the app opened it, may ask. A card's caption is one plain line.
     const atAdmin = (e) => mine(e) && isAdminFrame(e.senderFrame?.url, adminOrigin);
     const caption = (t) => (typeof t === 'string' ? t.replace(/[\p{Cc}\p{Cf}]/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, 100) : '');
-    ipcMain.handle('choose-folder', (e, title) => (atAdmin(e) ? chooseFolder(caption(title) || 'Choose your music folder') : null));
+    ipcMain.handle('choose-folder', (e, title) => (atAdmin(e) ? chooseFolder(caption(title)) : null));
+    ipcMain.on('words', (e, said) => { if (atAdmin(e)) try { keepWords(wordsFile, said); } catch (err) { note(`\nThe start screen's words: ${err.message}\n`); } });
     // Add-ons: Settings lists, installs and removes them (addons.mjs).
     const migrateAddons = addons({ data, root, ipcMain, mine, confirm, runPython, chooseFolder, note, official: 'a-streetcoder/OpenSing',
       progress: (name, said) => { if (!win.isDestroyed()) win.webContents.send('addon-progress', { name, text: said.progress, done: said.done, total: said.total }); } });
@@ -207,15 +214,15 @@ function run() {
       // While OpenSing gets ready (#168), a mode asked for (Make again) waits for that, then is got as usual. If that
       // stopped, it is tried here as it would be anyway.
       while (fetching && fetchingMode === null) await fetching;
-      if (fetching && mode !== fetchingMode) return { ok: false, error: 'Another download is running. Try again when it’s done.' };
-      if (freeing) return { ok: false, error: 'Models are being removed. Try again in a moment.' };
+      if (fetching && mode !== fetchingMode) return { ok: false, error: { code: 'mode.another' } };
+      if (freeing) return { ok: false, error: { code: 'mode.removing' } };
       fetchingMode = mode;
       fetching ??= runPython([firstrun, '--mode', mode], '', (line) => {
         try { const said = JSON.parse(line); if (said.text && !win.isDestroyed()) win.webContents.send('models-progress', { mode, ...said }); } catch { /* other output */ }
       }).then((r) => {
         let error;
         try { error = JSON.parse(r.text).error; } catch { /* the last line wasn't ours */ }
-        return r.ok ? { ok: true } : { ok: false, error: error ?? 'The download stopped. Check the internet connection and try again.' };
+        return r.ok ? { ok: true } : { ok: false, error: error ?? { code: 'mode.cut' } };
       }).finally(() => { fetching = null; });
       return fetching;
     });
@@ -228,11 +235,11 @@ function run() {
     });
     ipcMain.handle('models-free', async (e, old, now) => {
       if (!modePair(e, old, now)) return { ok: false };
-      if (fetching) return { ok: false, error: 'A download is running. Try again when it’s done.' };
-      if (freeing) return { ok: false, error: 'Models are being removed. Try again in a moment.' };
+      if (fetching) return { ok: false, error: { code: 'mode.another' } };
+      if (freeing) return { ok: false, error: { code: 'mode.removing' } };
       freeing = runPython([firstrun, '--free', old, now]).finally(() => { freeing = null; });
       const r = await freeing;
-      try { const said = JSON.parse(r.text); return said.error ? { ok: false, error: said.error } : { ok: true, bytes: said.bytes, modes: said.modes }; } catch { return { ok: false, error: 'The models couldn’t be removed.' }; }
+      try { const said = JSON.parse(r.text); return said.error ? { ok: false, error: said.error } : { ok: true, bytes: said.bytes, modes: said.modes }; } catch { return { ok: false, error: { code: 'mode.notFreed' } }; }
     });
     // Admin's Restart button and the error screen's Start again. Only this window may ask.
     ipcMain.on('restart', async (e) => {
@@ -240,8 +247,8 @@ function run() {
       stop();
       playing = false;
       note(`\nRestarted ${new Date().toISOString()}\n`);
-      await win.loadFile(loading).catch(() => {});
-      call('step', 'Starting again…');
+      await startScreen().catch(() => {});
+      step({ code: 'app.restarting' });
       begin();
     });
 
@@ -260,7 +267,7 @@ function run() {
       }).then((r) => {
         let error;
         try { error = JSON.parse(r.text).error; } catch { /* the last line wasn't ours */ }
-        setupTell(r.ok ? { ready: true } : { error: `${error ?? 'It stopped.'} Check the internet connection, then Try again: it carries on from where it was.` });
+        setupTell(r.ok ? { ready: true } : { error: { code: 'setup.error', why: error ?? { code: 'app.setup.stopped' } } });
         return r.ok ? { ok: true } : { ok: false, error };
       }).finally(() => { fetching = null; });
     }
@@ -270,7 +277,7 @@ function run() {
     async function begin() {
       // Installed, the packages go in a Python of their own in the data folder, made once from the bundled one.
       if (installed && !existsSync(python)) {
-        call('step', 'Getting ready…');
+        step({ code: 'app.ready' });
         await new Promise((done) => spawn(basePython, ['-m', 'venv', path.dirname(path.dirname(python))], { windowsHide: true })
           .on('exit', done).on('error', done));
       }
@@ -280,10 +287,10 @@ function run() {
       let said = {};
       try { said = JSON.parse(status.text); } catch { /* not ours: the setup below says what's wrong */ }
       if (status.ok && said.ready) return start();
-      if (!status.ok && !existsSync(python)) return fail('The helper’s Python isn’t installed. Install OpenSing again.');
+      if (!status.ok && !existsSync(python)) return fail({ code: 'app.noPython' });
       // What the party needs is all that's waited for (#168). PyTorch and the models come after it opens.
       if (status.ok && said.base) return start().then(gettingReady);
-      call('setup');
+      call('setup', inHosts({ code: 'app.setup' }), inHosts({ code: 'app.setup.what' }));
       const p = spawn(python, [setup, '--base'], { cwd: root, windowsHide: true, env: { ...process.env, PYTHONIOENCODING: 'utf-8' } });
       server = p; // so closing the app stops it too
       let last = {}, output = '';
@@ -295,16 +302,16 @@ function run() {
         for (const line of lines) {
           note(`${line}\n`);
           try { last = JSON.parse(line); } catch { continue; }
-          if (last.text) call('progress', last);
+          if (last.text) step(last.text);
         }
       });
-      p.on('error', () => fail('The helper’s Python isn’t installed. Install OpenSing again.'));
+      p.on('error', () => fail({ code: 'app.noPython' }));
       p.on('exit', (code) => {
         if (p.stopped) return;
         note(output);
         if (code === 0) return start().then(gettingReady);
-        fail(`${last.error ?? 'Setting up stopped.'} Check the internet connection, then choose Start again: it carries on from where it was.`,
-          output.trim().split('\n').slice(-8).join('\n'), 'Setting up didn’t finish');
+        fail({ code: 'app.setup.carryOn', why: last.error ?? { code: 'app.setup.stopped' } },
+          output.trim().split('\n').slice(-8).join('\n'), { code: 'app.setup.failed' });
       });
     }
 
@@ -312,7 +319,7 @@ function run() {
     const ask = (title, text, yes, no) => new Promise((done) => {
       const answer = (e, choice) => { if (mine(e)) { ipcMain.off('answer', answer); done(choice); } };
       ipcMain.on('answer', answer);
-      call('ask', title, text, yes, no);
+      call('ask', ...[title, text, yes, no].map(inHosts));
     });
     // Windows PowerShell cannot load PowerShell 7's modules; strip inherited PSModulePath so it uses its own.
     const powershell = (command) => new Promise((done) => {
@@ -345,10 +352,8 @@ function run() {
         return rules.includes(`allow${mine}`) && !rules.includes(`block${mine}`);
       };
       if (await has()) return false;
-      if (!(await ask('Let phones join the party', 'Guests join from their phones over the same Wi-Fi as this computer, so Windows needs '
-        + 'to let OpenSing accept connections from it. Choose Allow, then Yes if Windows asks. This happens once. With Not now, the party '
-        + 'runs on this computer only, and OpenSing asks again next time.', 'Allow', 'Not now'))) return true;
-      call('step', 'Choose Yes if Windows asks…');
+      if (!(await ask({ code: 'app.firewall' }, { code: 'app.firewall.what' }, { code: 'app.firewall.yes' }, { code: 'app.firewall.no' }))) return true;
+      step({ code: 'app.firewall.windows' });
       return !(await addRule()) || !(await has());
     }
 
@@ -377,11 +382,11 @@ function run() {
         for (const f of readdirSync(temp)) if (/^OpenSing-(Setup-.*\.exe|.*-mac\.dmg)$/.test(f)) rm(path.join(temp, f), { force: true }, () => {});
         const release = await latest(FEED);
         if (!newer(release.tag_name, app.getVersion())) return;
-        const yes = await confirm(`OpenSing ${release.tag_name.replace(/^v/, '')} is out`,
-          'It downloads now and OpenSing starts again by itself. Your songs and settings stay.', 'Update now', 'Later', 'yes');
+        const yes = await confirm({ code: 'update.out', version: release.tag_name.replace(/^v/, '') },
+          { code: 'update.out.what' }, { code: 'update.now' }, { code: 'update.later' }, 'yes');
         if (!yes) return;
         // Admin's update box (#211) says how far it has got from the press until the app closes, and why it stopped.
-        const r = await install(release).catch((err) => ({ ok: false, text: err.message }));
+        const r = await install(release).catch((err) => ({ ok: false, text: err.said ?? err.message }));
         if (!r.ok) updating({ step: 'failed', text: r.text });
       } catch (err) { note(`\nUpdate check: ${err.message}\n`); }
     }
@@ -391,9 +396,9 @@ function run() {
     async function download(asset) {
       const file = path.join(app.getPath('temp'), asset.name);
       updating({ step: 'download', done: 0, total: asset.size });
-      new Notification({ title: 'Downloading the update', body: 'The party carries on meanwhile.' }).show();
+      new Notification({ title: inHosts({ code: 'app.update.getting' }), body: inHosts({ code: 'app.update.meanwhile' }) }).show();
       const r = await fetch(asset.browser_download_url);
-      if (!r.ok) throw new Error('The download didn’t work. Check the internet connection and try again.');
+      if (!r.ok) throw new Stopped({ code: 'update.cut' });
       let got = 0, told = 0;
       const progress = new Transform({ transform(chunk, _, next) {
         got += chunk.length;
@@ -409,9 +414,9 @@ function run() {
 
     // OpenSing is gone for a while, which looks like a crash without a word first.
     async function goingAway() {
-      new Notification({ title: 'Updating OpenSing', body: 'This takes a few minutes. It opens again by itself.' }).show();
-      await win.loadFile(loading).catch(() => {});
-      call('step', 'Updating. This takes a few minutes, and OpenSing opens again by itself.');
+      new Notification({ title: inHosts({ code: 'app.update.going' }), body: inHosts({ code: 'app.update.back' }) }).show();
+      await startScreen().catch(() => {});
+      step({ code: 'app.update.wait' });
       await new Promise((done) => setTimeout(done, 3000));
       closing = true; // no "a song is playing" question
     }
@@ -433,21 +438,21 @@ function run() {
     async function installMac(release) {
       const bundle = path.resolve(process.execPath, '../../..'), page = () => {
         shell.openExternal(release.html_url);
-        return { ok: false, text: 'Download it from the page that opened, then drag it to Applications.' };
+        return { ok: false, text: { code: 'update.page' } };
       };
       const asset = release.assets.find((a) => /^OpenSing-.*-mac\.dmg$/.test(a.name));
-      if (!asset) return { ok: false, text: 'That release has no Mac app yet. Try again later.' };
+      if (!asset) return { ok: false, text: { code: 'update.noMac' } };
       try { accessSync(path.dirname(bundle), constants.W_OK); } catch { return page(); }
       if (!bundle.endsWith('.app') || bundle.includes('/AppTranslocation/')) return page();
       const file = await download(asset), at = path.join(app.getPath('temp'), 'OpenSing-update');
       await run('hdiutil', ['detach', at, '-force']);
-      if (!(await run('hdiutil', ['attach', file, '-nobrowse', '-readonly', '-mountpoint', at])).ok) return { ok: false, text: 'The download couldn’t be opened. Try again.' };
+      if (!(await run('hdiutil', ['attach', file, '-nobrowse', '-readonly', '-mountpoint', at])).ok) return { ok: false, text: { code: 'update.notOpened' } };
       const fresh = path.join(at, 'OpenSing.app');
       const signed = await run('codesign', ['--verify', '--deep', '--strict', `-R=${OURS}`, fresh]), trusted = await run('spctl', ['--assess', '--type', 'execute', fresh]);
       if (!signed.ok || !trusted.ok) {
         note(`\nUpdate refused: ${signed.out} ${trusted.out}\n`);
         await run('hdiutil', ['detach', at, '-force']);
-        return { ok: false, text: 'The download isn’t signed by StreetCoding, so it wasn’t installed.' };
+        return { ok: false, text: { code: 'update.unsigned' } };
       }
       stop();
       await goingAway();
@@ -459,13 +464,13 @@ function run() {
     async function install(release) {
       if (process.platform !== 'win32') return installMac(release);
       const asset = release.assets.find((a) => /^OpenSing-Setup-.*\.exe$/.test(a.name));
-      if (!asset) return { ok: false, text: 'That release has no Windows installer yet. Try again later.' };
+      if (!asset) return { ok: false, text: { code: 'update.noWindows' } };
       const file = await download(asset);
       const q = file.replaceAll("'", "''");
       const sig = await powershell(`$s = Get-AuthenticodeSignature -LiteralPath '${q}'; "$($s.Status) $($s.SignerCertificate.Subject)"`);
       if (!/^Valid .*CN=STREETCODING LTD/m.test(sig)) {
         note(`\nUpdate refused, signature: ${sig}\n`);
-        return { ok: false, text: 'The download isn’t signed by StreetCoding, so it wasn’t installed.' };
+        return { ok: false, text: { code: 'update.unsigned' } };
       }
       stop(); // the installer replaces the programs, so nothing may be running from the install folder
       // The installer runs with its own progress window, not silently, so there's always something on screen.
@@ -481,12 +486,12 @@ function run() {
 Add-ons, moving the old one: ${err.message}
 `));
     const local = await firewall();
-    call('step', local ? 'Starting the party on this computer only…' : 'Starting the party…');
+    step({ code: local ? 'app.startingLocal' : 'app.starting' });
     // Electron's own Node runs start.mjs (#133). ELECTRON_RUN_AS_NODE stays in the environment, so Wrangler, which
     // starts its program (process.execPath) again with its arguments, gets Node too.
     const p = server = spawn(process.execPath, [path.join(root, 'start.mjs'), '--no-open', ...(carryOn ? ['--carry-on'] : []), ...(local || process.argv.includes('--local') ? ['--local'] : [])],
       { cwd: root, windowsHide: true, env: { ...process.env, ELECTRON_RUN_AS_NODE: '1', OPENSING_LANGUAGE: app.getPreferredSystemLanguages()[0] ?? '' } });
-    p.on('error', (err) => fail(`The server didn’t start: ${err.message}`));
+    p.on('error', (err) => fail({ code: 'app.noServer', why: err.message }));
     let output = '';
     for (const stream of [p.stdout, p.stderr]) {
       stream.on('data', (d) => {
@@ -495,7 +500,7 @@ Add-ons, moving the old one: ${err.message}
         note(hide(text));
         const admin = !win.isDestroyed() && output.match(/http:\/\/127\.0\.0\.1:\d+\/admin#\S+/)?.[0];
         if (admin && !win.webContents.getURL().startsWith('http')) {
-          call('step', 'Opening admin…');
+          step({ code: 'app.opening' });
           // The first time, admin asks whether to carry on the last session. A restart goes straight back into it.
           adminOrigin = new URL(admin).origin;
           win.loadURL(opened ? admin : `${admin}&fresh=1`);
@@ -519,7 +524,7 @@ The server stopped answering. Started again ${new Date().toISOString()}
         return start(true);
       }
       // Stay open with the reason, so it can be read, and a button to start again. Closing the window quits.
-      fail(`It stopped with code ${code}. Your songs and queue are safe.`, hide(output).trim().split('\n').slice(-12).join('\n'));
+      fail({ code: 'app.stopped', number: code }, hide(output).trim().split('\n').slice(-12).join('\n'));
     });
     }
   });

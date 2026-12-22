@@ -19,7 +19,7 @@ import sys
 import time
 from pathlib import Path
 
-from make import DATA, HERE, KARAOKE, LIGHT, MLX, MODELS, MODES, UNMIXX, UNMIXX_FILES, VOCALS, VOICEPRINT, making
+from make import DATA, HERE, KARAOKE, LIGHT, MLX, MODELS, MODES, UNMIXX, UNMIXX_FILES, VOCALS, VOICEPRINT, Said, making, wire
 
 MIRROR = "https://github.com/nomadkaraoke/python-audio-separator/releases/download/model-configs/"
 UVR = "https://github.com/TRvlvr/model_repo/releases/download/all_public_uvr_models/"
@@ -32,24 +32,24 @@ LIGHT_HF = "https://huggingface.co/KimberleyJSN/melbandroformer/resolve/ac9b0614
 TIMING, FULL_TIMING = "checkpoints/model.pt", 1262047414  # torchaudio's MMS_FA, in torch.hub's folder (make.py)
 FILES = [
     (KARAOKE, [MIRROR + KARAOKE, UVR + KARAOKE], 913096801,
-     "1de20d459332fe8869aeb01327a31df0032262706e1365114e852dc271779813", "the lead vocal model"),
+     "1de20d459332fe8869aeb01327a31df0032262706e1365114e852dc271779813", Said("setup.model.lead")),
     (VOCALS, [MIRROR + VOCALS, UVR + VOCALS], 639331213,
-     "5b84f37e8d444c8cb30c79d77f613a41c05868ff9c9ac6c7049c00aefae115aa", "the vocals model"),
+     "5b84f37e8d444c8cb30c79d77f613a41c05868ff9c9ac6c7049c00aefae115aa", Said("setup.model.vocals")),
     (LIGHT, [MIRROR + LIGHT, LIGHT_HF], 913106900,
-     "87201f4d31afb5bc79993230fc49446918425574db48c01c405e44f365c7559e", "the lighter vocals model"),
+     "87201f4d31afb5bc79993230fc49446918425574db48c01c405e44f365c7559e", Said("setup.model.light")),
     (TIMING, ["https://dl.fbaipublicfiles.com/mms/torchaudio/ctc_alignment_mling_uroman/model.pt"],
-     FULL_TIMING, "20ef12963ab4924bef49ac4fc7f58ad5da2ee43b2c11bc8c853c9b90ecdbc680", "the word timing model"),
-    ("voxceleb_resnet34_LM.onnx", [VOICEPRINT[0]], 26530309, VOICEPRINT[1], "the duet voice model"),
+     FULL_TIMING, "20ef12963ab4924bef49ac4fc7f58ad5da2ee43b2c11bc8c853c9b90ecdbc680", Said("setup.model.timing")),
+    ("voxceleb_resnet34_LM.onnx", [VOICEPRINT[0]], 26530309, VOICEPRINT[1], Said("setup.model.duetVoice")),
     (KARAOKE_YAML, [MIRROR + KARAOKE_YAML, UVR + "mdx_model_data/mdx_c_configs/" + KARAOKE_YAML], 1726,
-     "b35077d94861f068097cce1a5e54633c055e7dcc2613eade4e4dc7c7c9c3f48b", "a model's settings"),
+     "b35077d94861f068097cce1a5e54633c055e7dcc2613eade4e4dc7c7c9c3f48b", Said("setup.model.settings")),
     (VOCALS_YAML, [MIRROR + VOCALS_YAML, UVR + "mdx_model_data/mdx_c_configs/" + VOCALS_YAML], 2273,
-     "2bfdd16c656bd9519aba757cc4f8834b7ede675eb1e00ec4772d74ae1c41af7f", "a model's settings"),
+     "2bfdd16c656bd9519aba757cc4f8834b7ede675eb1e00ec4772d74ae1c41af7f", Said("setup.model.settings")),
     (LIGHT_YAML, [MIRROR + LIGHT_YAML], 944,
-     "b958b29c8f7195f0d86bee6759a33980db675c4ecaf2fcaa80fa125828e6cd38", "a model's settings"),
-    *[(f"unmixx/{Path(n).name}", [UNMIXX + n], None, h, "the duet model") for n, h in UNMIXX_FILES.items()],
+     "b958b29c8f7195f0d86bee6759a33980db675c4ecaf2fcaa80fa125828e6cd38", Said("setup.model.settings")),
+    *[(f"unmixx/{Path(n).name}", [UNMIXX + n], None, h, Said("setup.model.duet")) for n, h in UNMIXX_FILES.items()],
     # audio-separator looks for this list before loading a model. It changes upstream, so it has no checksum.
     ("download_checks.json", ["https://raw.githubusercontent.com/TRvlvr/application_data/main/filelists/download_checks.json"],
-     None, None, "the models list"),
+     None, None, Said("setup.model.list")),
 ]
 # MLX only makes Standard faster (#92), so a Mac it won't install on carries on without it: why is kept here, and it's
 # tried again a day later (an update installed offline, a download that broke).
@@ -77,6 +77,8 @@ STATE = MODELS.parent / "getting-ready.json"
 
 
 def say(**update):
+    """A line for the app: text and error are for the host, as keys (make.Said)."""
+    update = {k: wire(v) if k in ("text", "error") else v for k, v in update.items()}
     print(json.dumps(update), flush=True)
     if "text" in update:
         try:
@@ -93,12 +95,12 @@ def missing_base():
 
 def install_base():
     """BASE, at the versions the full install uses (the platform's list as constraints), so it replaces none of them."""
-    say(stage="packages", text="Getting ready. This takes a minute or two")
+    say(stage="packages", text=Said("app.setup.base"))
     reqs = HERE / ("requirements-mac.txt" if sys.platform == "darwin" else "requirements-win.txt")
     p = subprocess.run([sys.executable, "-m", "pip", "install", "--disable-pip-version-check", "-c", str(reqs), *BASE],
                        capture_output=True, text=True, encoding="utf-8")
     if p.returncode:
-        raise RuntimeError("Installing the packages failed:\n" + "\n".join((p.stdout + p.stderr).splitlines()[-15:]))
+        raise RuntimeError(Said("app.installFailed", details="\n" + "\n".join((p.stdout + p.stderr).splitlines()[-15:])))
 
 
 RECORD = "downloaded.json"  # in the models folder: each model OpenSing downloaded, with its checksum
@@ -187,7 +189,7 @@ def _shrink(models):
         if not (rec == sha or rec.startswith(f"fp16:{sha}:")) or not p.is_file() or p.stat().st_size != size:
             continue  # only the file FILES names, checked when downloaded, still at full size
         import torch
-        say(stage="models", text=f"Making {what} smaller. Only the first time")
+        say(stage="models", text=Said("setup.smaller", what=what))
         tmp = p.with_name(p.name + ".new")
         try:
             if sha256_of(p) != sha:  # changed since it was checked: downloaded again, not made smaller
@@ -203,7 +205,7 @@ def _shrink(models):
             note(models, {name: f"fp16:{sha}:{tmp.stat().st_size}:{sha256_of(tmp)}"})  # first: stale() takes either size
             tmp.replace(p)
         except Exception as e:  # a full disk, a file in use: the full-size one still works, and it's tried next start
-            say(stage="models", text=f"{what.capitalize()} stays full size for now: {e}")
+            say(stage="models", text=Said("setup.fullSize", why=str(e)))
             try:
                 tmp.unlink(missing_ok=True)
             except OSError:
@@ -243,13 +245,13 @@ def free(old, new, models=MODELS, lock=None):
     try:
         held.__enter__()  # first: two frees at once can't each delete the other's mode
     except BlockingIOError:
-        raise RuntimeError("A song is being made. Try again when it’s done.") from None
+        raise RuntimeError(Said("mode.busy")) from None
     except OSError as e:  # the lock itself: nothing is deleted unless it's sure no song is being made
-        raise RuntimeError(f"Couldn’t check whether a song is being made, so nothing was removed: {e}") from None
+        raise RuntimeError(Said("mode.unsure", why=str(e))) from None
     try:
         done = record(models)
         if any(stale(models, f, done) for f in FILES if f[0] in mode_files(new)):  # at the size downloaded, too
-            raise RuntimeError("The models of the way songs are made now aren't all here yet, so nothing was removed.")
+            raise RuntimeError(Said("mode.notAllHere"))
         files, freed = only_old(old, new, models), 0
         try:
             for name, size in files.items():
@@ -258,7 +260,7 @@ def free(old, new, models=MODELS, lock=None):
                     p.unlink(missing_ok=True)
                 freed += size
         except OSError as e:
-            raise RuntimeError(f"Couldn’t remove {name}: {e}") from None
+            raise RuntimeError(Said("mode.notRemoved", name=name, why=str(e))) from None
         return freed
     finally:
         held.__exit__(None, None, None)
@@ -486,14 +488,14 @@ def prune_packages(dists=None, needs=None, lock=None, run=subprocess.run):
             names, why = ([], "nothing, a new install") if new else (dropped(dists, addon_needs() if needs is None else needs), "")
         except Exception as e:  # anything unclear: all kept
             names, why = [], f"nothing, as it couldn't tell what still needs them: {e}"
-            say(stage="packages", text=f"Packages OpenSing no longer uses stay, as it couldn't tell what still needs them: {e}")
+            say(stage="packages", text=Said("setup.untidy", why=str(e)))
         try:
             with mark:
                 mark.write(f"Tried once to remove the packages OpenSing no longer uses: {', '.join(names) or why or 'none here'}\n")
         except OSError:
             return
         if names:
-            say(stage="packages", text="Removing packages OpenSing no longer uses")
+            say(stage="packages", text=Said("setup.tidying"))
             env = {k: v for k, v in os.environ.items() if not k.upper().startswith("PIP_")} | {"PIP_CONFIG_FILE": os.devnull}
             try:  # -I and no pip settings: nothing from outside chooses another Python or adds packages to remove
                 p = run([sys.executable, "-I", "-m", "pip", "uninstall", "-y", "-q", "--disable-pip-version-check", *names],
@@ -504,7 +506,7 @@ def prune_packages(dists=None, needs=None, lock=None, run=subprocess.run):
             except Exception as e:
                 problem = str(e)
             if problem:
-                say(stage="packages", text=f"Some packages OpenSing no longer uses stay: {problem}")
+                say(stage="packages", text=Said("setup.untidy", why=problem))
     finally:
         held.__exit__(None, None, None)
 
@@ -528,9 +530,9 @@ def install_packages(mode=None):
             if m := re.match(r"\s*Downloading (\S+?)(?:-\d[^ ]*)?\.(?:whl|tar\.gz)\b", line):
                 name = m[1]
             elif m := re.match(r"Progress (\d+) of (\d+)", line):
-                say(stage="packages", text=f"Downloading {name}", done=int(m[1]), total=int(m[2]))
+                say(stage="packages", text=Said("setup.getting", what=name), done=int(m[1]), total=int(m[2]))
             elif line.startswith("Installing collected packages"):
-                say(stage="packages", text="Installing the packages. This takes a few minutes")
+                say(stage="packages", text=Said("setup.installing"))
         if p.wait() and args[-1] == HERE / "requirements-mlx.txt":
             NO_MLX.parent.mkdir(parents=True, exist_ok=True)
             NO_MLX.write_text("Standard is made with PyTorch, because installing MLX failed:\n" + "\n".join(tail), encoding="utf-8")
@@ -538,7 +540,7 @@ def install_packages(mode=None):
             NO_SWITCH.parent.mkdir(parents=True, exist_ok=True)
             NO_SWITCH.write_text("Kept this PyTorch build, because installing the other failed:\n" + "\n".join(tail), encoding="utf-8")
         elif p.returncode:  # a repair that failed too (only torch, or both builds): no song can be timed without it
-            raise RuntimeError("Installing the packages failed:\n" + "\n".join(tail))
+            raise RuntimeError(Said("app.installFailed", details="\n" + "\n".join(tail)))
         elif args[-1] == HERE / "requirements-mlx.txt":
             NO_MLX.unlink(missing_ok=True)
         elif "--force-reinstall" in args and torch_args():  # pip chose another build (its own settings): a day later
@@ -573,11 +575,11 @@ def download(urls, dest, size, sha256, report):
             problem = e
     if problem:
         print(problem, file=sys.stderr)  # the details, for the log on the setup screen
-        raise RuntimeError(f"Couldn't download {dest.name}.")
+        raise RuntimeError(Said("setup.notGot", name=dest.name))
     if sha256:
         if sha256_of(part) != sha256:
             part.unlink()
-            raise RuntimeError(f"The download of {dest.name} was damaged. Try again")
+            raise RuntimeError(Said("setup.damaged", name=dest.name))
     for wait in range(20):  # Windows' antivirus reads a big new file for a moment after it's written (#168)
         try:
             return part.replace(dest)
@@ -590,7 +592,7 @@ def download(urls, dest, size, sha256, report):
 def download_models(models=MODELS, mode=None):
     """What's missing (missing_files), and mode's models if they aren't here."""
     for name in old_files(models):
-        say(stage="models", text="Removing a model OpenSing no longer uses")
+        say(stage="models", text=Said("setup.oldModel"))
         for p in (models / name, models / (name + ".part")):
             p.unlink(missing_ok=True)
         note(models, {name: None})
@@ -599,7 +601,7 @@ def download_models(models=MODELS, mode=None):
     for name, _, size, sha, what in missing_files(models, mode):
         p = models / name
         if p.exists() and (not size or p.stat().st_size == size) and name not in done:
-            say(stage="models", text=f"Checking {what}")
+            say(stage="models", text=Said("setup.checking", what=what))
             if not sha or sha256_of(p) == sha:
                 note(models, {name: sha})
     # Small files first: a mode's model is then the last of it to arrive, so a cut leaves no mode half there.
@@ -617,7 +619,7 @@ def download_models(models=MODELS, mode=None):
             # Seconds left at the speed so far, over every model in this run (#168). A download carried on from a cut
             # makes it a little hopeful at first.
             left = round((total - got) * (now - began) / got) if total and got and now - began > 5 else None
-            say(stage="models", text=f"Downloading {what}" + (f" ({i} of {len(todo)})" if len(todo) > 1 else ""),
+            say(stage="models", text=Said("setup.gettingOf", what=what, i=i, n=len(todo)) if len(todo) > 1 else Said("setup.getting", what=what),
                 done=got, total=total or file_total, left=left)
         download(urls, models / name, size, sha, report)
         note(models, {name: sha})
@@ -631,7 +633,7 @@ def get_models(mode=None, models=MODELS, lock=None):
         shrink(models, lock)
         if not missing_files(models, mode):
             return
-    raise RuntimeError("A model was damaged after it was downloaded. Try again")
+    raise RuntimeError(Said("setup.modelDamaged"))
 
 
 def check():
@@ -659,7 +661,7 @@ def check():
             download(["http://127.0.0.1:9/x"], tmp / "x", None, None, lambda d, t: None)
             raise AssertionError("a failed download passed")
         except RuntimeError as e:
-            assert str(e).startswith("Couldn't download x")
+            assert str(e).startswith("Couldn’t download x")
         assert any(f[0] == KARAOKE_YAML for f in missing_files(tmp / "empty"))
         # Updates: a model changed in FILES is downloaded again, and one no longer in FILES is deleted, but nothing
         # OpenSing didn't download. Here with the small settings files, in a folder of their own.
@@ -725,7 +727,7 @@ def check():
             free("standard", "fast", both, lock)
             raise AssertionError("freed with the new mode's model cut short")
         except RuntimeError as e:
-            assert "aren't all here" in str(e)
+            assert "aren’t all here" in str(e)
         (both / LIGHT).write_bytes(b"x" * 3)
         assert (both / VOCALS).is_file()
         (both / (VOCALS + ".part")).write_bytes(b"x")
@@ -740,7 +742,7 @@ def check():
                 free("fast", "standard", both, lock)
                 raise AssertionError("freed with the new mode's models missing")
             except RuntimeError as e:
-                assert "aren't all here" in str(e) and (both / LIGHT).is_file(), "songs always have a mode"
+                assert "aren’t all here" in str(e) and (both / LIGHT).is_file(), "songs always have a mode"
         finally:
             FILES = real
         assert not missing_packages(), "this computer has the packages"
@@ -1042,7 +1044,7 @@ if __name__ == "__main__":
                 install_base()
             say(ready=True)
         except Exception as e:
-            say(error=str(e))
+            say(error=e)
             sys.exit(1)
     elif "--spare" in sys.argv[:-2] or "--free" in sys.argv[:-2]:  # OLD NEW: what switching from OLD to NEW leaves (#133)
         i = sys.argv.index("--spare" if "--spare" in sys.argv else "--free")
@@ -1053,7 +1055,7 @@ if __name__ == "__main__":
             modes = losing(old, new)  # before they're gone
             say(bytes=free(old, new) if "--free" in sys.argv else sum(only_old(old, new).values()), modes=modes)
         except Exception as e:
-            say(error=str(e))
+            say(error=e)
             sys.exit(1)
     else:
         mode = sys.argv[sys.argv.index("--mode") + 1] if "--mode" in sys.argv[:-1] else None
@@ -1061,7 +1063,7 @@ if __name__ == "__main__":
             if mode not in (None, *MODES):
                 raise RuntimeError(f"There's no way of making songs called {mode}.")
             if missing_packages(mode):
-                say(stage="packages", text="Getting ready to install the packages")
+                say(stage="packages", text=Said("setup.preparing"))
                 install_packages(mode)
                 prune_torch()
                 prune_packages()
@@ -1069,5 +1071,5 @@ if __name__ == "__main__":
             STATE.unlink(missing_ok=True)
             say(ready=True)
         except Exception as e:  # shown on the setup screen, with Try again
-            say(error=str(e))
+            say(error=e)
             sys.exit(1)

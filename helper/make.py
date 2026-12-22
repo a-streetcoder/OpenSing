@@ -98,7 +98,7 @@ def wire(text):
     if isinstance(text, Exception):
         text = text.args[0] if text.args else ""
     if isinstance(text, Said):
-        return text.wire
+        return {k: wire(v) if isinstance(v, Said) else v for k, v in text.wire.items()}
     text = str(text)
     if text.startswith(FAR):
         with contextlib.suppress(ValueError):

@@ -1279,12 +1279,13 @@ try {
     const nothing = () => {}, ok = async () => ({ ok: true }), calls = [];
     window.modelsHere = ['standard'];
     const did = (what) => async (...args) => { calls.push([what, ...args]); return { ok: true, text: 'Saved.' }; };
-    window.opensing = { calls, chrome: false, restart: nothing, answer: nothing, playing: nothing, close: nothing, onClose: nothing, onConfirm: (f) => { window.askHost = f; },
+    window.opensing = { calls, chrome: false, restart: nothing, answer: nothing, playing: nothing, close: nothing, onClose: nothing, onConfirm: (f) => { window.askHost = f; }, onUpdate: (f) => { window.updateSays = f; }, words: did('words'),
+      setup: { status: async () => null, retry: nothing, onProgress: (f) => { window.setupSays = f; } },
       chooseFolder: async () => null, dismissWhatsNew: did('dismissWhatsNew'),
       // Models: Standard's are here. A download says how far it is, then waits for the check's finishGet(true or false).
       models: { status: async () => window.modelsHere, onProgress: (f) => { window.modelsSay = f; },
         get: (mode) => new Promise((r) => { calls.push(['models', mode]); setTimeout(() => window.modelsSay({ mode, text: 'Downloading the lighter vocals model', done: 456e6, total: 913e6 }));
-          window.finishGet = (ok) => { if (ok) window.modelsHere = [...window.modelsHere, ...(mode === 'standard' ? ['standard'] : ['fast', 'ultra'])]; r(ok ? { ok: true } : { ok: false, error: 'Couldn’t download it.' }); }; }),
+          window.finishGet = (ok) => { if (ok) window.modelsHere = [...window.modelsHere, ...(mode === 'standard' ? ['standard'] : ['fast', 'ultra'])]; r(ok ? { ok: true } : { ok: false, error: { code: 'setup.notGot', name: { code: 'setup.model.light' } } }); }; }),
         // What a mode other than the chosen one frees (#133): High quality's model, or the one Standard and Fast share, while
         // it's here. The first Free is refused, as while a song is made.
         spare: async (old, now) => ((old === 'standard') === (now === 'standard') || !window.modelsHere.includes(old) ? { bytes: 0, modes: [] }
@@ -1339,7 +1340,7 @@ try {
   assert.ok((await modes()).every((m) => m[2]), 'no other choice meanwhile');
   await inApp.shot('admin-mode-download');
   await inApp.js(`window.finishGet(false); 1`);
-  await inApp.until(`document.getElementById('modeGet').hidden && document.getElementById('modeText').textContent.startsWith('Couldn’t download it.')`);
+  await inApp.until(`document.getElementById('modeGet').hidden && document.getElementById('modeText').textContent.startsWith('Couldn’t download the lighter vocals model.')`);
   assert.equal((await modes())[2][1], 'true', 'still High quality');
   await inApp.click(`document.querySelector('#modes [data-mode=fast]')`);
   await inApp.until(`window.finishGet && !document.getElementById('modeGet').hidden`);
@@ -1410,6 +1411,16 @@ try {
   has(await words(`document.querySelectorAll('#addonList .group')[1]`), ['Installed (2)', 'Sleepy', '0.1.0', 'Switched off.'], 'everything else installed, closed');
   assert.ok(!(await inApp.js(`!!document.querySelectorAll('#addonList .group')[1].querySelector('details.addon[data-name=hello]')`)), 'one with an update isn’t under Installed too');
   has(await words(`document.querySelectorAll('#addonList .group')[2]`), ['Someone’s add-ons', 'someone/addons', 'Remove', 'Other', '2.0.0', 'Another one.', 'It uses the internet, your saved songs and the party’s controls. It installs xxhash 3.6.0 and modal 1 (under 1 MB to download).', 'Add'], 'a marketplace: what it offers');
+  // What the app says of its update and of the first setup, as keys, one in another. And it is given its own words.
+  await inApp.js(`window.updateSays({ step: 'failed', text: { code: 'update.unsigned' } }); window.setupSays({ stage: 'models', text: { code: 'setup.gettingOf', what: { code: 'setup.model.timing' }, i: 2, n: 3 }, done: 1, total: 4 }); 1`);
+  has(await words(`document.getElementById('updateToast')`), ['The update didn’t work', 'The download isn’t signed by StreetCoding']);
+  has(await words(`document.getElementById('setupToast')`), ['Downloading the word timing model (2 of 3) · 25%']);
+  await inApp.js(`window.setupSays({ error: { code: 'setup.error', why: { code: 'setup.notGot', name: 'a.ckpt' } } }); 1`);
+  has(await words(`document.getElementById('setupToast')`), ['Getting ready stopped', 'Couldn’t download a.ckpt. Check the internet connection, then Try again']);
+  await inApp.js(`window.updateSays({ step: 'failed', text: 'disk full' }); 1`);
+  has(await words(`document.getElementById('updateToast')`), ['disk full']);
+  await inApp.js(`document.getElementById('updateToastOk').click(); window.setupSays({ ready: true }); document.getElementById('setupHide').click(); 1`);
+  assert.deepEqual(await inApp.js(`window.opensing.calls.find((c) => c[0] === 'words')`), ['words', 'en', {}], 'no words of its own in English');
   // The app's question before it installs someone's code (app/addons.mjs). In English too when it asks for that.
   const question = (original) => `window.askHost({ title: { code: 'addons.ask.install' }, text: [{ uses: { listed: null, installs: [] } }, { code: 'addons.warning' }], yes: { code: 'addons.ask.yes' }, no: { code: 'guest.cancel' }, lead: 'cancel', original: ${original} }).then((yes) => { window.hostSaid = yes; }); 1`;
   await inApp.js(question(true));

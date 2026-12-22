@@ -10,7 +10,9 @@ contextBridge.exposeInMainWorld('opensing', {
   playing: (on) => ipcRenderer.send('playing', !!on),
   close: () => ipcRenderer.send('close'),
   onClose: (ask) => ipcRenderer.on('ask-close', () => ask()),
+  words: (lang, texts) => ipcRenderer.send('words', { lang, texts }), // what the app says outside admin, in the host's language (words.mjs)
   // After Update now: { step: 'download', done, total } in bytes, then { step: 'check' }, or { step: 'failed', text }.
+  // Every text and error from the app is a key with its values, or words of the computer's own.
   onUpdate: (show) => ipcRenderer.on('update-progress', (e, said) => show(said)),
   // A question from the app, shown in admin's style; ask answers true for yes. Its words are keys (words.mjs).
   onConfirm: (ask) => ipcRenderer.on('confirm', async (e, q) => ipcRenderer.send('confirm-answer', q.id, !!(await ask(q)))),

@@ -1864,7 +1864,7 @@ def ready(server, auth):
 
 def ours(text):
     """For the party: OpenSing's own sentence as its key and values. An add-on's text stays text, whatever it says."""
-    return {k: ours(v) for k, v in text.wire.items()} if isinstance(text, Said) else text
+    return make.wire(text) if isinstance(text, Said) else text
 
 
 def why(e, wrapped):

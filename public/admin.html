@@ -844,7 +844,7 @@ import { $, el, button, connect, status, mins, hostLink, unlock, songList, match
 import { addonPages } from '/frames.js';
 import { renderSVG } from '/uqr.js';
 import { soundPlayer } from '/player.js';
-import { ENGLISH, hostSpeaks, original, said, speak, suits, t } from '/i18n.js';
+import { appWords, ENGLISH, hostSpeaks, original, said, speak, suits, t } from '/i18n.js';
 
 const { key, joinAt, fresh } = hostLink();
 // Opened on another device (the host's phone): the host's own password instead of the key, and the live controls only.
@@ -1282,7 +1282,7 @@ async function getMode(mode) {
   const r = await window.opensing.models.get(mode);
   modesHere = (await window.opensing.models.status()) ?? modesHere;
   getting = null;
-  if (!r?.ok) sayMode('other', () => t('mode.stopped.what', { why: r?.error ?? t('mode.stopped') }));
+  if (!r?.ok) sayMode('other', () => t('mode.stopped.what', { why: said(r?.error) ?? t('mode.stopped') }));
   showModes();
   return !!r?.ok;
 }
@@ -1311,7 +1311,7 @@ $('freeOld').onclick = async () => {
   modesHere = (await window.opensing.models.status()) ?? modesHere;
   freeing = false;
   if (r?.ok) sayMode('freed', () => t('mode.freed', { size: (r.bytes / 1e9).toFixed(1), names: names(modes) }));
-  else sayMode('free', () => r?.error ?? t('mode.notFreed')); // goes with the offer
+  else sayMode('free', () => said(r?.error) ?? t('mode.notFreed')); // goes with the offer
   if (r?.ok) { spare = null; spareFor = null; } // asked again (showModes): another mode may have models to free
   showModes();
 };
@@ -1651,7 +1651,7 @@ function showFiles() {
   $('filesGone').hidden = true;
   if (!state.set.folder && !state.machine?.stores) { // with an add-on's store there is something to search without one
     $('files').dataset.sig = '';
-    const pick = async () => { const folder = await window.opensing.chooseFolder(); if (folder) send({ type: 'set', folder }); };
+    const pick = async () => { const folder = await window.opensing.chooseFolder(t('set.folder.choose')); if (folder) send({ type: 'set', folder }); };
     return $('files').replaceChildren(line({ title: t('find.choose'), detail: t(inApp ? 'find.choose.app' : 'find.choose.phone'), acts: inApp ? [button(t('find.choose.go'), pick)] : [] }));
   }
   // With no music folder, this part is what the add-ons keep.
@@ -1902,7 +1902,7 @@ function showSettings() {
 }
 const foldersOf = (v) => String(v || '').split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
 $('folderChoose').onclick = async () => {
-  const folder = await window.opensing.chooseFolder();
+  const folder = await window.opensing.chooseFolder(t('set.folder.choose'));
   if (!folder) return;
   send({ type: 'set', folder: [...foldersOf(state?.set?.folder), folder].join('\n') }); // the party leaves out one already there
 };
@@ -2480,6 +2480,7 @@ for (const id of Object.keys(UNITS)) {
 // In another language now: everything the script wrote is written again, also what is only drawn when it changes.
 const inHostsWords = hostSpeaks(() => {
   for (const n of document.querySelectorAll('[data-sig], [data-list]')) { delete n.dataset.sig; delete n.dataset.list; }
+  window.opensing?.words?.(document.documentElement.lang, appWords());
   store.set('adminLanguage', state.language); // the next time it opens in it from the start
   $('addonsNote').textContent = ''; // how the last tasks went
   for (const name of Object.keys(addonNotes)) delete addonNotes[name];
@@ -2599,20 +2600,20 @@ $('modes').append(...Object.keys(MODES).map((mode) => {
 window.opensing?.models?.onProgress(({ text, done, total }) => {
   if (!worded) return;
   const mb = (n) => (n >= 1e9 ? `${(n / 1e9).toFixed(1)} GB` : `${Math.round(n / 1e6)} MB`);
-  $('modeStep').textContent = text;
+  $('modeStep').textContent = said(text);
   $('modeFill').style.width = total > 0 ? `${Math.min(100, (100 * done) / total)}%` : '0';
   $('modeAmount').textContent = total > 0 ? t('size.of', { done: mb(done), total: mb(total) }) : '';
 });
 window.opensing?.models?.status().then((here) => { modesHere = here; showModes(); });
 // The app's update (#211), from the press of Update now until OpenSing closes to install it.
 let updateSaid;
-function showUpdate(said) {
-  updateSaid = said;
-  if (!said || !worded) return; // told again once this page's words are here
-  const { step, done, total, text } = said;
+function showUpdate(now) {
+  updateSaid = now;
+  if (!now || !worded) return; // told again once this page's words are here
+  const { step, done, total, text } = now;
   const failed = step === 'failed';
   $('updateToastTitle').textContent = t(failed ? 'update.failed' : step === 'check' ? 'update.installing' : 'update.getting');
-  $('updateToastText').textContent = failed ? text
+  $('updateToastText').textContent = failed ? said(text)
     : step === 'check' ? t('update.checking')
     : t('update.sofar', { done: Math.round(done / 1e6), total: Math.round(total / 1e6) });
   $('updateBar').hidden = failed;
@@ -2625,15 +2626,15 @@ $('updateToastOk').onclick = () => { $('updateToast').hidden = true; updateSaid 
 // The first run's rest (#168): OpenSing opened with what the party needs, and gets what makes songs meanwhile. Hide
 // keeps it hidden until it's done or stops.
 let setupHidden = false, setupRunning = false, setupSaid;
-function showSetup(said) {
-  setupSaid = said ?? setupSaid;
-  if (!said || !worded) return;
-  const { ready, error, stage, text, done, total, left } = said;
+function showSetup(now) {
+  setupSaid = now ?? setupSaid;
+  if (!now || !worded) return;
+  const { ready, error, stage, text, done, total, left } = now;
   setupRunning = !ready && !error;
   if (ready || error) setupHidden = false;
   $('setupToastTitle').textContent = t(ready ? 'setup.ready' : error ? 'setup.stopped' : 'setup.running');
-  const sofar = [text, total > 0 && `${Math.round((100 * done) / total)}%`, left > 0 && t('setup.left', { n: Math.max(1, Math.round(left / 60)) })].filter(Boolean).join(' · ');
-  $('setupToastText').textContent = ready ? t('setup.ready.what') : error ?? (stage === 'models' || stage === 'packages' ? t('setup.party', { what: sofar }) : sofar);
+  const sofar = [said(text), total > 0 && `${Math.round((100 * done) / total)}%`, left > 0 && t('setup.left', { n: Math.max(1, Math.round(left / 60)) })].filter(Boolean).join(' · ');
+  $('setupToastText').textContent = ready ? t('setup.ready.what') : error ? said(error) : (stage === 'models' || stage === 'packages' ? t('setup.party', { what: sofar }) : sofar);
   $('setupBar').hidden = !!(ready || error);
   $('setupBar').firstChild.style.width = total > 0 ? `${Math.min(100, (100 * done) / total)}%` : '0';
   $('setupRetry').hidden = !error;
