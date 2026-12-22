@@ -1092,6 +1092,25 @@ try {
   }
   wear('#logo { color: rgb(1, 2, 3); }'); // the add-on was mended: it is tried again
   await tv.until(`getComputedStyle(document.getElementById('logo')).color === 'rgb(1, 2, 3)'`, 20000);
+  // A language pack: a guest can choose it, the page says what it has in it and the rest in English, a sentence can't
+  // drop OpenSing's name or bring anything but words, and without the pack the phone is back in English by itself.
+  assert.equal(await phone.js(`document.getElementById('languageBox').hidden`), true, 'no packs, no menu');
+  const texts = { ...JSON.parse(readFileSync(new URL('../addons/banana-language/addon.json', import.meta.url), 'utf8')).language.texts, 'guest.tab.queue': { text: `<img src=x> {n}${' banana'.repeat(250)}` } };
+  helper.send(JSON.stringify({ type: 'language', code: 'en-x-banana', name: 'Banana 🍌', texts: Object.fromEntries(Object.entries(texts).map(([k, w]) => [k, w.text])) }));
+  helper.send(JSON.stringify({ type: 'languages', codes: ['en-x-banana'] }));
+  await phone.until(`[...document.getElementById('language').options].some((o) => o.value === 'en-x-banana')`);
+  assert.equal(await phone.js(`document.getElementById('language').value`), 'en', 'an English phone stays in English');
+  await phone.js(`(() => { document.getElementById('me').click(); const l = document.getElementById('language'); l.value = 'en-x-banana'; l.dispatchEvent(new Event('change')); })()`);
+  await phone.until(`document.documentElement.lang === 'en-x-banana' && document.getElementById('tabQueue').textContent.startsWith('<img')`);
+  assert.equal(await phone.js(`document.querySelectorAll('img').length`), 0, 'a text is only words');
+  assert.ok(await phone.js(`document.querySelector('nav').offsetHeight < 120 && document.querySelector('nav').scrollWidth <= innerWidth && document.getElementById('tabAdd').offsetWidth > 40`), 'a long one doesn’t cover the page');
+  await phone.js(`document.getElementById('me').click()`);
+  assert.deepEqual(await phone.js(`[document.querySelector('label[for=language]').textContent, document.getElementById('language').value, document.querySelector('h1').textContent]`), ['Tongue of the bunch', 'en-x-banana', 'OpenSing']);
+  if (process.env.SHOTS) writeFileSync(`${process.env.SHOTS}/language.png`, Buffer.from((await phone.cdp('Page.captureScreenshot')).result.data, 'base64'));
+  await phone.js(`document.getElementById('joinCancel').click()`);
+  helper.send(JSON.stringify({ type: 'languages', codes: [] }));
+  await phone.until(`document.documentElement.lang === 'en' && /^Queue/.test(document.getElementById('tabQueue').textContent) && document.getElementById('languageBox').hidden`);
+  assert.deepEqual((await phone.js(`document.getElementById('app').textContent`)).match(/.{0,40}(monkey|, ripe|ripe banana|the bunch|Ba-na-na|by the peel|Grown by).{0,40}/gi), null, 'nothing on it stays in the old language');
   // An add-on's own page (opensing.page), here one that tries everything it shouldn't be able to do. What it reaches is
   // written down by a site of its own, on another port: nothing must arrive there, from it or from a look.
   const reached = [], elsewhere = 'http://127.0.0.1:8796';

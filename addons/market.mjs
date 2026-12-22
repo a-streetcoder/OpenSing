@@ -37,7 +37,7 @@ const list = readdirSync(here).filter((name) => statSync(path.join(here, name)).
   const about = JSON.parse(readFileSync(path.join(here, name, 'addon.json'), 'utf8'));
   if (about.pack === true && readdirSync(path.join(here, name)).join() !== 'addon.json') throw new Error(`${name} is a pack, so addon.json must be its only file`);
   // Every one of ours has its section in the marketplace card (docs/addons.md, "category").
-  if (!['core', 'examples'].includes(about.category)) throw new Error(`${name}/addon.json needs a "category": "core" or "examples"`);
+  if (!['core', 'languages', 'examples'].includes(about.category)) throw new Error(`${name}/addon.json needs a "category": "core", "languages" or "examples"`);
   // What it may use, for the tab to say before it's added (docs/addons.md, "Permissions"). A pack runs nothing.
   if (about.pack !== true && !Array.isArray(about.permissions)) throw new Error(`${name}/addon.json needs "permissions": [] with what it uses`);
   // A pack says so in the list: an app older than packs skips it, as it has no addon.py.

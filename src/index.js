@@ -253,6 +253,14 @@ export default {
       return new Response(PAGE_START + got.html, { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': pageRules(got.internet), 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer', 'X-Content-Type-Options': 'nosniff', 'X-DNS-Prefetch-Control': 'off' } });
     }
 
+    // The languages of the host's language packs, and one's texts. For anyone: a guest reads them before joining.
+    const language = url.pathname.match(/^\/api\/languages(?:\/([a-zA-Z0-9-]{2,40}))?$/);
+    if (language) {
+      if (request.method !== 'GET') return new Response('Method not allowed', { status: 405 });
+      const got = await env.PARTY.getByName('main').languages(language[1]);
+      return got ? Response.json(got, { headers: { 'Cache-Control': 'no-store' } }) : new Response('Not found', { status: 404 });
+    }
+
     // opensing.break_music(): the helper puts in an add-on's music, one file per add-on, replaced each time. The page
     // playing the sound gets it as it gets a song's audio: from this computer, with the host key.
     const music = url.pathname.match(/^\/api\/break-music\/([a-z0-9][a-z0-9-]{0,39})$/);
@@ -508,6 +516,7 @@ export class Party extends DurableObject {
         msg.songButtons = ((helper && this.who(this.helper()).machine?.songButtons) || []).filter((b) => b.guests); // and on each saved song, where the add-on lets guests
         msg.news = Object.values(this.s.shown?.guests ?? {}); // a line from each add-on that has something to tell everyone
         msg.requestFields = (helper && this.who(this.helper()).machine?.request) || []; // more to fill in with a request
+        msg.languages = this.languages(); // so a phone changes when the host adds or removes one
         msg.browse = this.browsable(); // the music folder and stores, whose songs can be looked through a page at a time
       } else Object.assign(msg, { language: set.language || (this.machine ?? this.ctx.storage.kv.get('machine'))?.language || 'en', // the host's choice, or the computer's
         set, playing, take, resumePos: this.s.resumePos ?? 0, session: this.s.session, lookStamp: this.s.lookStamp ?? 0, join: this.s.join?.url ?? '', joinShown: this.s.join?.shown ?? '', tvBox: Object.values(this.s.shown?.tv ?? {}), music: this.s.music ?? null });
@@ -782,6 +791,12 @@ export class Party extends DurableObject {
   addonPage(id, where, t) {
     const page = this.pagesOn() && this.s.pages.find((p) => p.id === id && p.where === where && p.t === t);
     return (page && this.ctx.storage.kv.get(`page:${id}:${where}`)) || null;
+  }
+
+  // The language packs there are, { it: { name, stamp } }, or the texts of one. Kept while the helper is away.
+  languages(code) {
+    const all = (this.tongues ??= this.ctx.storage.kv.get('languages') ?? {});
+    return code === undefined ? all : Object.hasOwn(all, code) ? this.ctx.storage.kv.get(`language:${code}`) : null;
   }
 
   // What each add-on last sent its pages, for a connection that has just come (or come back).
@@ -1796,6 +1811,26 @@ export class Party extends DurableObject {
       const ok = /^https?:\/\/[^\s/?#]+[^\s]*$/i.test(url);
       // shown: the words to display for it, if the add-on wants other than the address itself.
       this.s.join = ok ? { addon, url: url.replace(/\/+$/, ''), shown: clean(m.shown, 60) } : this.s.join?.addon === addon ? null : this.s.join;
+      return this.commit();
+    }
+    // A language pack's texts (helper/addons.py, language), kept apart from the party's state because they are long.
+    // The stamp changes with them, and a page loads them again.
+    if (m.type === 'language' && isLanguage(m.code) && !/^en(-xa)?$/i.test(m.code) && m.texts && typeof m.texts === 'object') {
+      const texts = Object.fromEntries(Object.entries(m.texts).filter(([k, w]) => /^[a-z]\w*(\.\w+)+$/.test(k) && typeof w === 'string' && w && w.length <= 2000).slice(0, 3000));
+      const had = this.languages(), name = clean(m.name, 40) || m.code, key = `language:${m.code}`;
+      if (had[m.code]?.name === name && JSON.stringify(this.ctx.storage.kv.get(key)) === JSON.stringify(texts)) return;
+      if (!had[m.code] && Object.keys(had).length >= 40) return;
+      this.ctx.storage.kv.put(key, texts);
+      this.tongues = { ...had, [m.code]: { name, stamp: Date.now() } };
+      this.ctx.storage.kv.put('languages', this.tongues);
+      return this.commit();
+    }
+    if (m.type === 'languages' && Array.isArray(m.codes)) { // all there are now: the others' packs are gone or off
+      const gone = Object.keys(this.languages()).filter((c) => !m.codes.includes(c));
+      if (!gone.length) return;
+      for (const c of gone) this.ctx.storage.kv.delete(`language:${c}`);
+      this.tongues = Object.fromEntries(Object.entries(this.tongues).filter(([c]) => !gone.includes(c)));
+      this.ctx.storage.kv.put('languages', this.tongues);
       return this.commit();
     }
     if (m.type === 'packLists' && Array.isArray(m.lists)) { // packs' song lists, sent after hello (matchPacks)

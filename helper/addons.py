@@ -312,7 +312,7 @@ class Addon:
         self._formats, self._lyrics, self._finish, self._effects, self._presets = [], [], [], [], {}
         self._steps = {}   # steps of making a song it does instead of OpenSing (step())
         self._makers, self._cards, self._looks, self._guest, self._request, self._colours, self._queue = [], [], [], None, [], [], None
-        self._styles, self._timers, self._lists, self._left_out = [], {}, [], 0
+        self._styles, self._timers, self._lists, self._left_out, self._language = [], {}, [], 0, None
         self._host_button, self._host_card, self._now, self._song_button, self._gate = None, None, None, None, None
         self._switch, self._now_on = None, None   # what it last said: sent with every hello, so a restart or reconnect keeps it
         self._deciding = []   # when each call of its request gate still running began (time.monotonic())
@@ -1105,7 +1105,7 @@ def forget(addon):
     addon._handlers, addon._formats, addon._lyrics, addon._finish, addon._effects, addon._presets = {}, [], [], [], [], {}
     addon._steps = {}
     addon._makers, addon._cards, addon._looks, addon._guest, addon._request, addon._colours, addon._queue = [], [], [], None, [], [], None
-    addon._styles, addon._lists, addon._pages, addon._told = [], [], {}, {}
+    addon._styles, addon._lists, addon._pages, addon._told, addon._language = [], [], {}, {}, None
     addon._host_button, addon._host_card, addon._now, addon._song_button, addon._gate = None, None, None, None, None
     addon._switch, addon._now_on, addon._song_effect = None, None, None
     addon._drivers, addon._listeners, addon._outputs = [], [], []
@@ -1137,7 +1137,42 @@ def pack(addon, about):
         if not isinstance(card, dict) or "match" not in card or set(card) - {"match", "inputs", "outputs", "latency", "blocksize", "rate"}:
             raise Problem('A sound card needs a "match", and nothing but "inputs", "outputs", "latency", "blocksize" and "rate" besides')
         addon.sound_card(**card)
+    if "language" in about:
+        addon._language = language(about["language"])
     return addon
+
+
+LANGUAGE = re.compile(r"[a-zA-Z0-9]{2,8}(-[a-zA-Z0-9]{1,8}){0,3}")  # src/index.js, isLanguage
+
+
+def language(x):
+    """A language pack's texts, by their keys in public/i18n/en.json (docs/translating.md). The pages read each as words
+    only, and show the English for one that is missing or broken."""
+    if not isinstance(x, dict) or not isinstance(x.get("code"), str) or not LANGUAGE.fullmatch(x["code"]) or x["code"].lower() in ("en", "en-xa"):
+        raise Problem('A language needs a "code", like it or pt-BR. English is OpenSing\'s own')
+    texts = {k: w.get("text") if isinstance(w, dict) else w for k, w in x["texts"].items()} if isinstance(x.get("texts"), dict) else {}
+    if not str(x.get("name") or "").strip() or not texts:
+        raise Problem('A language needs a "name", as its speakers write it, and "texts"')
+    if len(texts) > 3000 or not all(isinstance(w, str) and 0 < js_len(w) <= 2000 for w in texts.values()):
+        raise Problem("A language can have 3,000 texts, each of 1 to 2,000 characters")
+    sent = json.dumps([x["name"], texts], ensure_ascii=False)
+    if js_len(sent) > 500_000:
+        raise Problem("Its texts are too long: 500,000 characters is the most")
+    try:
+        sent.encode()
+    except UnicodeEncodeError:  # half an emoji: it couldn't be sent
+        raise Problem("Its texts have a character that isn't whole") from None
+    return {"code": x["code"], "name": str(x["name"]).strip()[:40], "texts": texts}
+
+
+def language_messages():
+    """The language packs' texts for the party, a message each, then which languages there are. The first pack with a
+    language has it."""
+    found = {}
+    for a in list(loaded.values()):
+        if a._language:
+            found.setdefault(a._language["code"], a._language)
+    return [{"type": "language", **x} for x in list(found.values())[:20]] + [{"type": "languages", "codes": list(found)[:20]}]
 
 
 PACK_ROOM = 28_000  # characters of the message with packs' song lists, inside the server's 32,000
@@ -1857,6 +1892,7 @@ def adds(a):
         + ([f"the preset{'s' if len(a._presets) > 1 else ''} {', '.join(a._presets)} (in the Sound tab's preset list)" if len(a._presets) <= 3
             else f"{len(a._presets)} presets (in the Sound tab's preset list)"] if a._presets else []) \
         + ([f"{len(a._lists)} song list{'s' if len(a._lists) > 1 else ''} (under Songs)"] if a._lists else []) \
+        + ([f"the language {a._language['name']}, for the guests' phones"] if a._language else []) \
         + ([f"{a._left_out} song list{'s' if a._left_out > 1 else ''} {LEFT_OUT}"] if a._left_out else [])
 
 
@@ -3031,6 +3067,16 @@ def check():
         assert try_out(fruit)[1], "a pack's addon.py is never run"
         (fruit / "addon.json").write_text('{"name": "fruit", "api": 1, "pack": true, "lists": [{"name": "Empty"}]}')
         assert 'needs a "name"' in try_out(fruit)[0][0]
+        # A language pack: words only, for the party to give to the pages. English is OpenSing's own, and can't be replaced.
+        speech = lambda **x: (fruit / "addon.json").write_text(json.dumps({"name": "fruit", "api": 1, "pack": True, "language": {"code": "it", "name": "Italiano", "texts": {"a.b": {"text": "Ciao", "by": "ai"}, "a.c": "Sì"}, **x}}))
+        speech()
+        lines, ok = try_out(fruit)
+        assert ok and "the language Italiano" in lines[0], lines
+        assert language_messages() == [{"type": "language", "code": "it", "name": "Italiano", "texts": {"a.b": "Ciao", "a.c": "Sì"}}, {"type": "languages", "codes": ["it"]}]
+        for bad in ({"code": "en"}, {"code": "EN"}, {"code": "../it"}, {"code": 7}, {"name": " "}, {"texts": {}}, {"texts": ["x"]}, {"texts": {"a": 1}}, {"texts": {"a": ""}}, {"texts": {"a": "x" * 2001}}, {"texts": {"a": "\ud83c"}},
+                    {"name": "\ud83c"}, {"texts": {"a" * 500_000: "x"}}):
+            speech(**bad)
+            assert try_out(fruit)[0][0].startswith("It didn't load") and language_messages() == [{"type": "languages", "codes": []}], bad
         # A pack's sound cards: the same layout as opensing.sound_card's, twenty at most, and one that isn't right isn't loaded.
         (fruit / "addon.json").write_text(json.dumps({"name": "fruit", "api": 1, "pack": True, "sound_cards": [
             {"match": "BIG Desk", "inputs": [9, 10, 11, 12, 13], "outputs": [3, 4], "blocksize": 64}] * 25}))

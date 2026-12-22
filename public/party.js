@@ -174,7 +174,7 @@ export function status(q) {
 // Stays connected, and says hello again after every reconnect.
 export function connect(hello, onMessage, onLink) {
   let ws, closed = false, timer = null;
-  let wait = 500, lost = null;
+  let wait = 500, lost = null, state = '';
   const open = () => {
     clearTimeout(timer);
     timer = null;
@@ -187,7 +187,10 @@ export function connect(hello, onMessage, onLink) {
     };
     // OpenSing's own messages come as { code, ... }: said here, so a page only sees words. What an add-on and its own
     // page tell each other ('pageData', 'pageAnswer') is theirs, and stays as it is.
-    ws.onmessage = (e) => onMessage(e.data.startsWith('{"type":"page') ? JSON.parse(e.data) : JSON.parse(e.data, (_, v) => said(v)));
+    ws.onmessage = ({ data }) => {
+      if (data.startsWith('{"type":"state"')) state = data;
+      onMessage(data.startsWith('{"type":"page') ? JSON.parse(data) : JSON.parse(data, (_, v) => said(v)));
+    };
     ws.onclose = (e) => {
       // Wrong host key, another page took over, a guest not let in, or a new session started: this connection is
       // finished, so waking the phone or getting back online mustn't open it again either.
@@ -227,6 +230,7 @@ export function connect(hello, onMessage, onLink) {
       return true;
     },
     reconnect,
+    again() { if (state) onMessage(JSON.parse(state, (_, v) => said(v))); }, // the last state once more: the page's language changed
     close() {
       end();
       ws.close();

@@ -1,7 +1,7 @@
 # Translating OpenSing
 
-Every word of the pages is in `public/i18n/en.json`, once. Each other language is a file beside it. The pages ask for a
-text by its key. This is being built (0.2.8): the pages still have most of their text in them, and no language is ready yet.
+Every word of the pages is in `public/i18n/en.json`, once. Every other language is a
+[language pack](addons.md#a-language), an add-on with no code. The pages ask for a text by its key. This is being built (0.2.8): the pages still have most of their text in them, and no language is ready yet.
 
 ## The files
 
@@ -11,10 +11,12 @@ text by its key. This is being built (0.2.8): the pages still have most of their
 "guest.queue.count": { "text": "{n, plural, one {# song} other {# songs}}", "note": "Above the queue on a phone. Short." }
 ```
 
-`it.json` has the same keys. A key that isn't there is shown in English.
+A pack's `addon.json` has the same keys, under `language`. A key that isn't there is shown in English.
 
 ```json
+"language": { "code": "it", "name": "Italiano", "texts": {
 "guest.queue.count": { "text": "{n, plural, one {# canzone} many {# di canzoni} other {# canzoni}}", "of": "1a2b3c4d", "by": "ai" }
+} }
 ```
 
 - `text` is an [ICU message](https://unicode-org.github.io/icu/userguide/format_parse/messages/). Keep each `{value}`
@@ -23,11 +25,15 @@ text by its key. This is being built (0.2.8): the pages still have most of their
   translated again. The old one is shown until then.
 - `by` is `"ai"` or `"person"`. A person's translation is never written over.
 
-`languages.json` lists the languages, by code: `it`, `fil`, `zh-Hans`, `zh-Hant`, `pt-BR`. `name` is how the language calls itself.
+`code` is like `it`, `fil`, `zh-Hans`, `zh-Hant` or `pt-BR`. `name` is how the language calls itself.
+
+A pack changes sentences and nothing else: OpenSing's name, logo, colours and layout aren't texts, and a sentence with
+"OpenSing" in it is shown in English if the translation leaves the name out.
 
 ## Who sees which language
 
-A guest's phone uses its own. The TV and admin use the host's choice, or else the language of the computer OpenSing runs on.
+A guest's phone uses its own language if the host has its pack, or the one chosen where they enter their name. The TV and admin are
+still in English. They will use the host's choice, or else the language of the computer OpenSing runs on.
 
 ## In a page
 

@@ -803,6 +803,8 @@ class Helper:
                     for told in addons.page_news():
                         await ws.send(json.dumps(told))
                     await ws.send(json.dumps(addons.pack_lists()))  # packs' song lists, apart: the hello has no room for them
+                    for words in addons.language_messages():
+                        await ws.send(json.dumps(words, ensure_ascii=False))
                     print("Connected to the party", flush=True)
                     if not self.rechecking:
                         self.rechecking = True

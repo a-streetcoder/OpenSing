@@ -108,7 +108,7 @@ try {
     assert.deepEqual(await ask('addons-market-add', B, true), { ok: true });
     assert.deepEqual((await ask('addons-list')).markets.find((m) => m.source === B).addons.map((a) => a.category), ['other'], 'a list without categories: everything under Other');
     const official = JSON.parse(readFileSync(path.join(root, 'addons.json'), 'utf8')).addons;
-    assert.deepEqual(official.filter((a) => !['core', 'examples'].includes(a.category)).map((a) => a.name), [], 'the official list has a category for each');
+    assert.deepEqual(official.filter((a) => !['core', 'languages', 'examples'].includes(a.category)).map((a) => a.name), [], 'the official list has a category for each');
     assert.deepEqual(await ask('addons-install', B, 'constructor'), { ok: true });
     assert.equal(asked.length, 2, 'asked again for code from another marketplace');
     flipped = true; // the Add-ons tab still lists it as a pack

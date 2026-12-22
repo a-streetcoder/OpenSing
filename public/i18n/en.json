@@ -19,6 +19,7 @@
   "guest.song.info": {"text": "{kind, select, saved {{duration}, saved} store {{duration}, from {store}} storeSaved {{duration}, from {store}, saved} noLyrics {{duration}, no lyrics} other {{duration}}}", "note": "Small, under a song's name in a list. duration: 3:25. store: the name of a music store."},
   "guest.browse.page": {"text": "{name}, page {n}", "note": "Above a page of songs from a music folder or store."},
   "guest.addonPage.from": {"text": "From the {name} add-on", "note": "Under the title of an add-on's own page."},
+  "guest.language": {"text": "Language", "note": "Label of the menu to choose the page's language, where a guest enters their name. One word."},
   "song.savedTooBig": {"text": "Its saved {file} is too big", "note": "Why a song couldn't be made. In the queue, on its row. No full stop. file: a file's name."},
   "song.badId": {"text": "That isn’t a valid song ID", "note": "Why a song couldn't be made. In the queue, on its row. No full stop."},
   "song.noStore": {"text": "No store has it", "note": "Why a song couldn't be made. In the queue, on its row. No full stop. A store is an add-on that keeps songs."},

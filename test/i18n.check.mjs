@@ -10,7 +10,7 @@ import { parse as parseJs } from 'acorn';
 import { fullAncestor, simple } from 'acorn-walk';
 import { parse as parseHtml } from 'parse5';
 import { IntlMessageFormat } from '../public/intl-messageformat.js';
-import { PLACES, said, speak, suits, t } from '../public/i18n.js';
+import { PLACES, languages, said, speak, suits, t } from '../public/i18n.js';
 
 const PUBLIC = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public');
 const PAGES = ['index.html', 'tv.html', 'cast.html', 'admin.html', 'party.js', 'player.js', 'frames.js'];
@@ -49,6 +49,7 @@ export function checkLanguage(code, words, english) {
     if (typeof w.text !== 'string' || !w.text) { say('no text'); continue; }
     if (!['ai', 'person'].includes(w.by)) say('"by" says who translated it: "ai" or "person"');
     if (!/^[0-9a-f]{8}$/.test(w.of)) say('"of" is the fingerprint of its English');
+    if (english[key].text.includes('OpenSing') && !w.text.includes('OpenSing')) say('OpenSing keeps its name');
     try {
       const mine = needs(w.text, code), theirs = needs(english[key].text, 'en');
       for (const x of mine.wrong) say(x);
@@ -180,14 +181,14 @@ const why = up ? 'Up next' : 'plain-id'; const STEPS = { a: 'Getting the audio' 
 
 // The pages' side (public/i18n.js), with files of its own: which language, falling back, and the pretend one.
 {
-  const files = { languages: { en: {}, it: {}, 'pt-BR': {}, 'zh-Hans': {}, 'zh-Hant': {}, fil: {}, th: {} },
-    en: { hi: { text: "It's {name}" }, n: { text: '{n, plural, =0 {none} one {# song} other {# songs}}' }, only: { text: 'Only <b> English' }, off: { text: 'Fine {x}' } },
-    it: { hi: { text: 'Ecco {name}' }, n: { text: '{n, plural, =0 {niente} one {# canzone} many {# di canzoni} other {# canzoni}}' }, off: { text: 'Male {y}' } } };
+  const files = { languages: { it: { name: 'Italiano', stamp: 1 }, 'pt-BR': {}, 'zh-Hans': {}, 'zh-Hant': {}, fil: {}, th: {} },
+    en: { hi: { text: "It's {name}" }, n: { text: '{n, plural, =0 {none} one {# song} other {# songs}}' }, only: { text: 'Only <b> English' }, off: { text: 'Fine {x}' }, brand: { text: 'OpenSing sings' } },
+    it: { hi: 'Ecco {name}', n: '{n, plural, =0 {niente} one {# canzone} many {# di canzoni} other {# canzoni}}', off: 'Male {y}', brand: '{x, select, no {OpenSing} other {BananaSing}}' } };
   globalThis.fetch = async (url) => { const f = files[path.basename(url.pathname, '.json')]; return { ok: !!f, status: 404, json: async () => f }; };
   globalThis.document = { documentElement: {}, querySelectorAll: () => [] };
   const warned = [], warn = console.warn;
   console.warn = (m, ...more) => warned.push([m, ...more].join(' '));
-  const have = Object.keys(files.languages);
+  const have = ['en', ...Object.keys(files.languages)];
   for (const [wanted, code] of Object.entries({ 'it-CH': 'it', 'pt-PT': 'pt-BR', 'zh-TW': 'zh-Hant', 'zh-HK': 'zh-Hant', 'zh-CN': 'zh-Hans', zh: 'zh-Hans', tl: 'fil', 'xx-!': 'en', 'de-DE': 'en' })) assert.equal(suits([wanted], have), code, wanted);
   assert.equal(suits(['de', 'it'], have), 'it', 'the next one they know');
   const all = fetch, timer = setTimeout;
@@ -205,6 +206,8 @@ const why = up ? 'Up next' : 'plain-id'; const STEPS = { a: 'Getting the audio' 
   assert.equal(t('n', { n: 2 }), '2 canzoni');
   assert.equal(t('only'), 'Only <b> English', 'not translated yet');
   assert.equal(t('off', { x: 1 }), 'Fine 1', 'a broken translation is shown in English');
+  assert.equal(t('brand', { x: 1 }), 'OpenSing sings', 'OpenSing keeps its name');
+  assert.equal(languages.it.name, 'Italiano');
   assert.equal(t('nothing'), 'nothing');
   assert.equal(await speak(['en-XA']), 'en-XA');
   assert.match(t('n', { n: 5 }), /^\[5 šöñgš ~{3}\]$/);
@@ -213,7 +216,7 @@ const why = up ? 'Up next' : 'plain-id'; const STEPS = { a: 'Getting the audio' 
   assert.equal(warned.length, 2, warned.join('\n'));
   // A slow language chosen before a quick one doesn't come out on top.
   const quick = fetch;
-  globalThis.fetch = async (url) => { if (/it\.json/.test(url.pathname)) await new Promise((r) => { setTimeout(r, 50); }); return quick(url); };
+  globalThis.fetch = async (url) => { if (/languages\/it$/.test(url.pathname)) await new Promise((r) => { setTimeout(r, 50); }); return quick(url); };
   const slow = speak(['it']);
   await speak(['pt-BR']).catch(() => {});
   await speak(['en']);
@@ -232,15 +235,15 @@ for (const [key, { text }] of Object.entries(english)) {
   if (!/^[a-z][a-zA-Z0-9]*(\.[a-zA-Z0-9]+)+$/.test(key)) wrong.push(`en ${key}: a key is like guest.queue.empty`);
   try { wrong.push(...needs(text, 'en').wrong.map((x) => `en ${key}: ${x}`)); } catch (e) { wrong.push(`en ${key}: ${e.message}`); }
 }
-const languages = read('languages.json');
-for (const f of readdirSync(path.join(PUBLIC, 'i18n'))) if (!['languages.json', 'en.json'].includes(f) && !languages[path.basename(f, '.json')]) wrong.push(`${f} isn't in languages.json`);
-for (const code of Object.keys(languages)) {
-  if (Intl.getCanonicalLocales(code)[0] !== code) wrong.push(`${code}: written as ${Intl.getCanonicalLocales(code)[0]}`);
-  if (code === 'en') continue;
-  if (!existsSync(path.join(PUBLIC, 'i18n', `${code}.json`))) { wrong.push(`${code}: no file`); continue; }
-  const its = checkLanguage(code, read(`${code}.json`), english);
-  wrong.push(...its.wrong);
-  if (its.stale.length) console.log(`${code}: ${its.stale.length} to translate`);
+for (const f of readdirSync(path.join(PUBLIC, 'i18n'))) if (f !== 'en.json') wrong.push(`public/i18n/${f}: only English is built in. A language is a pack, in addons/`);
+const ADDONS = path.join(PUBLIC, '../addons');
+for (const name of readdirSync(ADDONS).filter((n) => existsSync(path.join(ADDONS, n, 'addon.json')))) {
+  const { language } = JSON.parse(readFileSync(path.join(ADDONS, name, 'addon.json'), 'utf8'));
+  if (!language) continue;
+  if (Intl.getCanonicalLocales(language.code)[0] !== language.code) wrong.push(`${name}: ${language.code} is written ${Intl.getCanonicalLocales(language.code)[0]}`);
+  const its = checkLanguage(language.code, language.texts, english);
+  wrong.push(...its.wrong.map((x) => `${name}: ${x}`));
+  if (its.stale.length) console.log(`${name}: ${its.stale.length} to translate`);
 }
 const left = [], sources = [];
 for (const f of PAGES) {

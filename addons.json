@@ -99,6 +99,18 @@
       }
     },
     {
+      "name": "banana-language",
+      "title": "Banana language",
+      "description": "The guests' phones in banana-speak. Guests choose it where they enter their name. No code, only words: copy it to add a language of your own.",
+      "version": "1.0.0",
+      "category": "languages",
+      "pack": true,
+      "path": "addons/banana-language",
+      "files": {
+        "addon.json": "0379b22a61e1e2e6cca254e78cdc45dc421a5d9298b604b07ce0e34331a64e23"
+      }
+    },
+    {
       "name": "banana-limiter",
       "title": "Banana limiter",
       "description": "Needs OpenSing 0.2.6. A limiter for everyone: when the whole bunch sings at once, the loudest moments are held under a ceiling, so the speakers don't crackle.",
