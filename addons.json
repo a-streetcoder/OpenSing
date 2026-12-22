@@ -314,7 +314,7 @@
         "addon.json": "5c60455f0af0d291adf6daef16d1c73353e13787506a44a7381597ce25ebd618",
         "addon.py": "6e1ca594d322b6567a9490bcfd38709164b9be0b863522242208ee63c66c1705",
         "i18n/en.json": "30aa4bc354f38b641d44b705df815e235cf30fb4b8d10cec41f2d01292b6348f",
-        "i18n/it.json": "60a720f07ea107480dd6ee2e966d00eb21e6f7c5dfb2de4a3cd9ea0d6447207f",
+        "i18n/it.json": "9c5cc06f0a29efddd5950f3b7f46b67ea0c74eb86922d2d21531a2e67f6668a7",
         "i18n/ja.json": "05308250c803c4e0447b6f85e71e7696296a43d9daf9e77ac384bdda040cc463"
       }
     },
@@ -406,7 +406,7 @@
       "language": "it",
       "path": "addons/language-italian",
       "files": {
-        "addon.json": "ac4dd6304a17423a06c5d6ce88e66ef4bed2d96ee95eae2914802e70ffe90c87"
+        "addon.json": "5643b822c4b017fd916d2905df71ba5de84f969c7caae31c7d8108e1cc00457f"
       }
     },
     {
@@ -419,7 +419,7 @@
       "language": "ja",
       "path": "addons/language-japanese",
       "files": {
-        "addon.json": "6f5e503640215705adb216bec873e9e36abea9cbb9ed4e885407f2387c973b10"
+        "addon.json": "69595a27becc01d640e732f6b942943a508598a8b7001990d38f99627c25ec0c"
       }
     },
     {
