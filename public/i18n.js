@@ -60,18 +60,19 @@ export async function speak(wanted) {
   return code;
 }
 
-// For a page in the host's language (the TV, casting): call what this returns with every state. It speaks again when the
-// host's language or the packs change, and then calls redraw. A pack that couldn't be had is asked for again.
+// For a page in the host's language (admin, the TV, casting): call what this returns with every state. It speaks again
+// when the host's language or its pack changes, and then calls redraw: not for another language's pack. A pack that
+// couldn't be had is asked for again.
 export function hostSpeaks(redraw) {
   let state, asked, retry;
   const keepUp = async () => {
-    const there = JSON.stringify(state.languages ?? {}), want = `${state.language} ${there}`;
+    const packs = state.languages ?? {}, theirs = suits([state.language], ['en', ...Object.keys(packs)]), want = `${state.language} ${theirs} ${packs[theirs]?.stamp}`;
     if (want === asked) return;
     asked = want;
     clearTimeout(retry);
     await speak([state.language]);
     if (want !== asked) return; // another was asked for meanwhile
-    if (JSON.stringify(languages) !== there) retry = setTimeout(() => { asked = ''; keepUp(); }, 3000);
+    if (languages[theirs]?.stamp !== packs[theirs]?.stamp) retry = setTimeout(() => { asked = ''; keepUp(); }, 3000);
     redraw();
   };
   return (now) => { state = now; keepUp(); };

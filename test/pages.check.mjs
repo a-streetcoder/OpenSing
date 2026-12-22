@@ -206,7 +206,7 @@ try {
   const cardTops = () => admin.js(`[...document.querySelectorAll('#settingsPanel .card:not([hidden])')].map((c) => { const r = c.getBoundingClientRect(); return [Math.round(r.left), Math.round(r.top), Math.round(r.height)]; })`);
   assert.equal(await admin.js(`document.getElementById('secretHide').hidden`), true, 'the secret is hidden');
   const rowText = await admin.js(`document.querySelector('#addonList details.addon').textContent`);
-  for (const part of ['Hello', '1.0.0', 'An example.', 'It adds: the effect Tremolo, XYZ files (.xyz).', 'It says: <b>Hello</b>']) assert.ok(rowText.includes(part), `the add-on the helper loaded has a row in the Add-ons tab, drawn from what it says, as text: ${part}`);
+  for (const part of ['Hello', '1.0.0', 'An example.', 'It adds: the effect Tremolo; XYZ files (.xyz).', 'It says: <b>Hello</b>']) assert.ok(rowText.includes(part), `the add-on the helper loaded has a row in the Add-ons tab, drawn from what it says, as text: ${part}`);
   await admin.js(`for (let i = 0; i < 16; i++) document.getElementById('version').click(); 1`);
   await admin.until(`!document.getElementById('secretHide').hidden`);
   assert.equal(await admin.text('tickle'), 'Fine, fine! Look in Add-ons.');
@@ -1717,6 +1717,22 @@ try {
   swiss.send(JSON.stringify({ type: 'language', code: 'th', name: 'ไทย', texts: { 'tv.join': 'เข้าร่วม', 'tv.upNext': 'คนต่อไป', 'tv.whoFirst': 'ใครจะร้องเพลงเป็นคนแรกของค่ำคืนนี้กันนะ', 'tv.scan': 'สแกนรหัสนี้ด้วยโทรศัพท์เพื่อเพิ่มเพลงที่คุณอยากร้อง', 'tv.singIn': 'ร้องในอีก {n}', 'tv.warmUp': 'เตรียมเสียงให้พร้อม', 'tv.paused': 'หยุดชั่วคราว' } }));
   const screen = await page(`${BASE}/tv#key=${KEY}&join=127.0.0.1:8798`, 1920, 1080), casting = await page(`${BASE}/cast#key=${KEY}&join=127.0.0.1:8798`, 900, 700);
   const tooLong = [];
+  // Admin too (#154). What a page of it says, tab by tab: its text, menus, tips and what screen readers hear.
+  const PARTS = [['tab-live', '#livePanel'], ['tab-songs', '#songsPanel'], ['tab-voice', '#voicePanel'], ['tab-addons', '#addonsPanel'], ['gear', '#settingsPanel']];
+  const inAdmin = async (p, each) => {
+    const out = {};
+    for (const [open, panel] of PARTS) {
+      await p.js(`(() => { if (document.getElementById('settingsPanel').hidden || '${open}' !== 'gear') document.getElementById('${open}').click(); })()`);
+      await p.until(`!document.querySelector('${panel}').hidden`);
+      await sleep(400);
+      out[open] = await p.js(`[...document.querySelectorAll('header, header *, ${panel} *')].filter((n) => n.checkVisibility() || n.tagName === 'OPTION').flatMap((n) => [
+        ...[...n.childNodes].filter((c) => c.nodeType === 3).map((c) => c.data.trim()), ...['data-tip', 'title', 'aria-label', 'placeholder'].map((a) => n.getAttribute(a))]).filter(Boolean)`);
+      await each?.(open, panel);
+    }
+    await p.js(`document.getElementById('settingsDone').click(); document.getElementById('tab-live').click()`);
+    return out;
+  };
+  const asComputer = await inAdmin(admin); // in Italian by now, as the computer is
   for (const [language, join, castTo] of [['', 'Partecipa', 'Trasmetti su una TV'], ['ja', '参加', 'テレビにキャスト'], ['th', 'เข้าร่วม', 'Cast to a TV'], ['en-XA', '[Jöîñ ~~]', '[Çášt tö á TV ~~~~~]']]) {
     if (language) asHost.send(JSON.stringify({ type: 'set', language }));
     await screen.cdp('Page.bringToFront');
@@ -1724,6 +1740,15 @@ try {
     await casting.until(`document.querySelector('h1').textContent === ${JSON.stringify(castTo)}`);
     const name = language || 'it';
     if (await casting.overflow()) tooLong.push(`${name}: casting`);
+    await inApp.cdp('Page.bringToFront');
+    await inApp.until(`document.documentElement.lang === '${name === 'en-XA' ? 'en' : name}' && document.getElementById('tab-live').textContent.includes('Live') === ${name === 'th'}`);
+    await inApp.js(`document.getElementById('addonToastNo').click()`);
+    await inAdmin(inApp, async (open, panel) => {
+      if (await inApp.overflow()) tooLong.push(`${name}: admin ${open} is too wide`);
+      const cut = await inApp.js(`[...document.querySelectorAll('header button, ${panel} button, ${panel} label, ${panel} summary')].filter((b) => b.checkVisibility() && !b.dataset.tip && b.scrollWidth > b.clientWidth + 1 && getComputedStyle(b).display !== 'inline').map((b) => b.textContent.trim().slice(0, 40))`);
+      if (cut.length) tooLong.push(`${name}: admin ${open}, cut off: ${cut.join(' | ')}`);
+      await inApp.shot(`admin-${name}-${open}`);
+    });
     // Every text of OpenSing's own on the stage, with the countdown's longest put in its box.
     tooLong.push(...await screen.js(`import('/i18n.js').then(({ t }) => {
       const out = [], stage = document.getElementById('stage').className, now = document.getElementById('now').textContent, after = document.getElementById('after').textContent;
@@ -1747,6 +1772,38 @@ try {
     await casting.shot(`cast-${name}`);
   }
   assert.deepEqual(tooLong, []);
+  // Changed while it is open, it reads as when it is opened in that language: nothing is left from the one before.
+  asHost.send(JSON.stringify({ type: 'set', language: 'ja' }));
+  await admin.cdp('Page.bringToFront');
+  await admin.until(`document.documentElement.lang === 'ja'`);
+  await admin.cdp('Page.reload');
+  await sleep(500);
+  await admin.until(`document.documentElement.lang === 'ja' && document.getElementById('code')?.textContent`);
+  await sleep(1500);
+  await admin.js(`if (document.getElementById('session').open) document.getElementById('carryOn').click()`);
+  const asOpened = await inAdmin(admin);
+  assert.equal(await admin.js(`localStorage.adminLanguage`), 'ja', 'the next time it opens in it from the start');
+  // What the host has begun stays: words typed in an add-on's card. Half a list's deletion doesn't: its warning is gone.
+  await admin.js(`(() => { document.querySelector('#hostCards input').value = 'half a sentence'; [...document.querySelectorAll('#chips button')].find((b) => b.textContent === 'Italy').click(); document.getElementById('listDelete').click(); })()`);
+  const listsBefore = await admin.js(`document.querySelectorAll('#chips button').length`);
+  for (const language of ['it', 'ja']) {
+    asHost.send(JSON.stringify({ type: 'set', language }));
+    await admin.until(`document.documentElement.lang === '${language}'`);
+    await sleep(500);
+  }
+  assert.equal(await admin.js(`document.querySelector('#hostCards input').value`), 'half a sentence');
+  await admin.js(`document.getElementById('listDelete').click()`);
+  await sleep(500);
+  assert.equal(await admin.js(`document.querySelectorAll('#chips button').length`), listsBefore, 'one press deletes no list');
+  assert.equal(await admin.text('listDelete'), 'もう一度押すと削除');
+  await sleep(4100); // the warning's time
+  await admin.js(`document.querySelector('#hostCards input').value = ''; document.querySelector('#chips button').click()`);
+  assert.deepEqual(await inAdmin(admin), asOpened);
+  assert.notDeepEqual(asComputer, asOpened);
+  assert.deepEqual(await admin.js(`[...document.getElementById('language').options].map((o) => o.text)`), ['このパソコンの言語', 'English', 'Italiano', '日本語', 'ไทย']);
+  await admin.js(`(() => { const l = document.getElementById('language'); l.value = 'it'; l.dispatchEvent(new Event('change')); })()`);
+  await admin.until(`document.documentElement.lang === 'it' && document.getElementById('settingsTitle').textContent === 'Impostazioni'`);
+  await screen.until(`document.documentElement.lang === 'it'`);
   // What the party said before the language changed is said again: a song being made, one without lyrics, and the reason
   // in Chrome's words while casting. With states of our own, so no other comes to put it right.
   const pretend = await page(null, 1920, 1080);
