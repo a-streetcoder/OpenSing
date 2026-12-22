@@ -797,7 +797,7 @@ class Helper:
                     wait = 1
                     await ws.send(json.dumps({"type": "looks", "looks": addons.worn()}))  # what the TV's looks are made of
                     for page in addons.page_messages():  # and add-ons' own pages
-                        await ws.send(json.dumps(page))
+                        await ws.send(json.dumps(page, ensure_ascii=page["type"] != "page"))  # a page as it is: escaped, it could be too long
                     await ws.send(json.dumps(addons.pack_lists()))  # packs' song lists, apart: the hello has no room for them
                     print("Connected to the party", flush=True)
                     if not self.rechecking:
@@ -811,7 +811,11 @@ class Helper:
                     elif self.busy and self.step:
                         await self.send({"type": "progress", "id": self.busy, "step": self.step})
                     async for raw in ws:
-                        m = json.loads(raw)
+                        try:
+                            m = json.loads(raw)
+                        except (ValueError, RecursionError) as e:  # one message that can't be read isn't worth the connection
+                            logging.warning("A message from the party couldn't be read: %s", type(e).__name__)
+                            continue
                         if m["type"] == "search":
                             self.spawn(self.answer(self.search(m)))
                         elif m["type"] == "files":

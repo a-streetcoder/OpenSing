@@ -555,7 +555,7 @@ window, a Chromecast, and the preview in admin. If the add-on wants to offer a c
 does that with fields on its own card and builds its CSS from them. With several add-ons that bring a look, the
 first is worn, and the others' rows say so.
 
-Nothing in a look can come from elsewhere: since 0.2.8 the TV loads no picture or font from another address for it.
+A look brings its own pictures and fonts: since 0.2.8 the TV loads none from other addresses for it, but for Google's fonts, which it uses itself.
 The admin page and the guests' page can't be restyled: those keep OpenSing's own look. To use a picture from the add-on's folder, put `opensing.image("logo.png")` into the CSS:
 `f'#logo {{ background: url("{opensing.image("logo.png")}") }}'`.
 
@@ -598,6 +598,7 @@ opensing.page("guests", html("phone.html"), title="Banana catch", run=played, he
 opensing.page("host", html("host.html"), title="Banana catch", run=new_round)               # for the host, on the Live tab
 opensing.page("tv", html("tv.html"))         # over the whole TV, under the words and the join code; it only listens
 opensing.page_send({"top": scores})          # to all of them, any time: any JSON, 4,000 characters at most
+opensing.page_send({"votes": votes}, "host")  # to the host's alone
 ```
 
 In the page, `opensing` is there from the start:
@@ -621,10 +622,14 @@ and nothing else. So:
 - Everything it uses is in the page: styles and scripts in the HTML, pictures and sounds as `data:` addresses
   (`opensing.image("banana.png")` makes one). 300,000 characters at most.
 - With `internet` in the add-on's [permissions](#permissions) it can reach `https:` and `wss:` addresses for data,
-  pictures, sounds and fonts, but never load code from there. Without it, nothing.
+  pictures, sounds and fonts. Without it, nothing. A `<script src>` doesn't load either way: keep the code in the page,
+  where the host's copy is the one that was checked. Calls between browsers (WebRTC) aren't covered by the browser's
+  own rules, so OpenSing takes them out of the page, which is a weaker lock than the rest.
+- **Any guest can read what `page_send` sends to `"guests"`, or to all.** Send the host's things to `"host"`.
 - `alert`, `localStorage`, cookies and forms that go somewhere don't work in it. Keep things in the helper.
 - A page can send twice a second, 4,000 characters at a time. **Anyone can send anything from a phone**, so check what
   arrives in `run`: `addons/banana-catch` refuses a score higher than its game can give.
+- What the pages were last told is forgotten when a new party begins: clear your own scores on `party_started`.
 
 **OpenSing's look stays.** On the phones and in admin, OpenSing draws the title and the add-on's name above the frame,
 and `height` (120 to 600) is the room it gets. The page can look as it likes inside. On the TV it is see-through where
@@ -939,8 +944,8 @@ shown to that guest alone. Raise `opensing.Problem` to refuse.
 
 The guests' page and the admin page keep OpenSing's own look: an add-on describes what it wants there and OpenSing
 draws it. That is the hook for adding features to those two pages. On the guests' page it is this card; on the admin
-page it is [the add-on's own card](#a-card), with its fields, buttons and status. Neither page can be restyled, and no
-code of an add-on runs on them.
+page it is [the add-on's own card](#a-card), with its fields, buttons and status. Neither page can be restyled. An add-on's own
+code runs there only in [a page of its own](#a-page-of-your-own), sealed in a frame.
 
 Guests are whoever has the party's code: treat what they type as you would anything from a stranger, and keep `run`
 quick, because many can press at once.

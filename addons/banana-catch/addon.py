@@ -9,7 +9,7 @@ Try it without the app:
 """
 import threading
 
-MOST = 60  # bananas one game can drop: a page can send anything, so a score above it isn't one
+MOST = 30  # bananas one game drops (DROPS in phone.html): a page can send anything, so a score above it isn't one
 
 
 def setup(opensing):
@@ -41,3 +41,4 @@ def setup(opensing):
     opensing.page("tv", read("tv.html"))
     opensing.page("host", read("host.html"), title="Banana catch", run=new_round, height=220)
     opensing.on("ready", tell)
+    opensing.on("party_started", lambda: new_round(None, None))

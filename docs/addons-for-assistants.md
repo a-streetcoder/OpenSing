@@ -438,7 +438,7 @@ the css from them in `setup`. Only the TV page can be restyled: never the admin 
 - **Never hide, cover, fade, filter, clip or shrink `#qr` or `#join`.** The TV checks: if the QR code stops being
   clearly visible, or gets a third smaller than without the look, the look is removed and the host is told. The QR
   code's own squares can't be styled.
-- No scripts: only CSS. Nothing in it can come from the internet (fonts, pictures): the TV loads none (since 0.2.8).
+- No scripts: only CSS. The TV loads no pictures for it from the internet, and no fonts but Google's (since 0.2.8).
   Embed pictures with `opensing.image`.
 - `try <folder> look` checks the css is there; how it looks can only be seen on the TV page, with the add-on added
   in OpenSing. A problem with the join code shows on the add-on's row in the Add-ons tab.
@@ -456,9 +456,11 @@ they can't do: a game, a chart, an animation. Example: `addons/banana-catch`.
   `Error` with the words of an `opensing.Problem`. Twice a second at most, 4,000 characters of JSON.
 - `run(data, guest)`: in the helper. `guest` is `{"name", "id"}`, or `None` for the host. Returns JSON. **Check `data`: a
   guest can send anything.** Not for `"tv"`: a TV page only listens, and `run` there raises `opensing.Problem`.
-- `opensing.page_send(data)`: any JSON, 4,000 characters, to all of this add-on's pages; the latest is kept for pages opened later.
+- `opensing.page_send(data, where=None)`: any JSON, 4,000 characters, to this add-on's page there, or to all of them; the latest
+  is kept for pages opened later, until a new party begins (clear your own state on `party_started`). **Guests can read
+  what goes to `"guests"` or to all:** send the host's things with `where="host"`.
 - The frame is sealed: no access to the page around it, `localStorage`, cookies, `alert`, pop-ups, navigation or form
-  targets. Internet only with the `internet` permission, `https:`/`wss:` only, never scripts.
+  targets. Internet only with the `internet` permission, `https:`/`wss:` only; `<script src>` never loads.
 - Phones and admin: OpenSing draws the title and the add-on's name; `height` is 120 to 600 pixels. Text is pale on dark by default.
 - TV: no clicks or keys reach it. Keep it still while `playing` is true, so the words can be read.
 - `try <folder> page guests '{"score": 3}' as=Ann` calls `run`; how it looks can only be seen in OpenSing.

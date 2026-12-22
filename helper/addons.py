@@ -288,7 +288,7 @@ class Addon:
         self._host_button, self._host_card, self._now, self._song_button, self._gate = None, None, None, None, None
         self._switch, self._now_on = None, None   # what it last said: sent with every hello, so a restart or reconnect keeps it
         self._deciding = []   # when each call of its request gate still running began (time.monotonic())
-        self._pages = {}   # page(): its own pages, by where they are shown
+        self._pages, self._told = {}, {}   # page(): its own pages, by where they are shown; page_send(): what each was last told
         self._song_effect = None   # song_effect(): its label, choices and render
         self._music = None   # the digest of the music it last put on the server (break_music), so the same file isn't sent again
         self._pressing = __import__("threading").Lock()   # one switch press at a time, so its side matches what ran
@@ -598,7 +598,7 @@ class Addon:
                "guests": on the guests' phones, under More; "host": in admin, on the Live tab.
         html: the page, 300,000 characters at most, with its styles and scripts in it. It runs in a sealed frame: it
         can't read or change the page around it, OpenSing's keys, or another add-on's page, and it reaches the internet
-        (secure addresses, no scripts) only if "permissions" in addon.json has "internet". On the phones and in admin
+        (secure addresses, for data and pictures) only if "permissions" in addon.json has "internet". On the phones and in admin
         OpenSing draws the title above it, and height (120 to 600) is how tall it is.
         In the page: opensing.on("party", f) is told {now, playing, next, waiting, me}, at once and on every change;
         opensing.on("data", f) what page_send last sent; await opensing.send(data) calls run here and gives its answer.
@@ -607,20 +607,31 @@ class Addon:
         anyone can send anything. One page in each place; a second call replaces it."""
         if where not in ("tv", "guests", "host"):
             raise Problem('page() goes on "tv", "guests" or "host"')
-        if not isinstance(html, str) or len(html) > 300_000:
+        if not isinstance(html, str) or js_len(html) > 300_000:
             raise Problem("A page must be text, 300,000 characters at most")
+        try:
+            html.encode()
+        except UnicodeEncodeError:
+            raise Problem("A page must be text that can be written as UTF-8") from None
         if where == "tv" and run:
             raise Problem("A page on the TV only listens, so it takes no run")
         self._pages[where] = {"html": html, "title": str(title or self.title)[:40], "run": run, "height": int(height)}
 
-    def page_send(self, data):
+    def page_send(self, data, where=None):
         """Something for this add-on's own pages, wherever they are open: scores, a new round. Any JSON, 4,000
-        characters at most. The latest is kept, so a page opened later gets it too. From anywhere in the helper, once
-        it is ready; a few times a second at most."""
-        if len(json.dumps(data, ensure_ascii=False)) > 4000:
-            raise Problem("page_send takes 4,000 characters at most")
+        characters at most, not nested deeper than 20. where: only its page there ("tv", "guests", "host"); without it,
+        all of them. **What goes to "guests" or to all can be read by any guest**: send the host's things to "host".
+        The latest for each page is kept until a new party begins, so one opened later gets it too. From anywhere in the
+        helper, once it is ready; a few times a second at most."""
+        if where not in (None, "tv", "guests", "host"):
+            raise Problem('page_send() goes to "tv", "guests" or "host", or to all of them')
+        text = json.dumps(data, ensure_ascii=False, allow_nan=False)
+        if js_len(text) > 4000 or nested(data) > 20:
+            raise Problem("page_send takes 4,000 characters at most, nested 20 deep at most")
+        for w in [where] if where else list(self._pages):
+            self._told[w] = json.loads(text)  # a copy, and kept: sent again when the helper connects again
         if outbox:
-            outbox({"type": "pageData", "addon": self.name, "data": data})
+            outbox({"type": "pageData", "addon": self.name, "where": where, "data": data})
 
     def break_music(self, file, loop=False):
         """Plays an audio file on the TV, wherever the sound plays, during this break between songs: a file in the
@@ -1069,7 +1080,7 @@ def forget(addon):
     addon._handlers, addon._formats, addon._lyrics, addon._finish, addon._effects, addon._presets = {}, [], [], [], [], {}
     addon._steps = {}
     addon._makers, addon._cards, addon._looks, addon._guest, addon._request, addon._colours, addon._queue = [], [], [], None, [], [], None
-    addon._styles, addon._lists, addon._pages = [], [], {}
+    addon._styles, addon._lists, addon._pages, addon._told = [], [], {}, {}
     addon._host_button, addon._host_card, addon._now, addon._song_button, addon._gate = None, None, None, None, None
     addon._switch, addon._now_on, addon._song_effect = None, None, None
     addon._drivers, addon._listeners, addon._outputs = [], [], []
@@ -1582,15 +1593,28 @@ def guest_run(name, action, values, guest):
         return False, "That didn't work."
 
 
+def js_len(text):
+    """How long the party and the pages count a text to be: an emoji is two."""
+    return len(text) + sum(ord(c) > 0xFFFF for c in text)
+
+
+def nested(value):
+    """How deep lists and dicts go in it."""
+    inside = value.values() if isinstance(value, dict) else value if isinstance(value, (list, tuple)) else None
+    return 0 if inside is None else 1 + max(map(nested, inside), default=0)
+
+
 def page_messages():
-    """Add-ons' own pages for the party: each page in a message of its own, then which are on. v changes with the
-    page, so one that is open is loaded again only then."""
+    """Add-ons' own pages for the party: each page in a message of its own, then which are on, then what each was last
+    told (sent before the helper was connected, or while it wasn't). v changes with the page, so one that is open is
+    loaded again only then."""
     pages = [{"id": name, "where": where, "title": p["title"], "from": a.title, "height": p["height"], "html": p["html"],
               "internet": a.permissions is None or "internet" in a.permissions}
              for name, a in loaded.items() for where, p in a._pages.items()]
     v = lambda p: hashlib.sha256(f"{p['internet']}{p['html']}".encode()).hexdigest()[:12]
-    return [{"type": "page", **{k: p[k] for k in ("id", "where", "html", "internet")}} for p in pages] \
-        + [{"type": "pages", "pages": [{"v": v(p), **{k: p[k] for k in ("id", "where", "title", "from", "height")}} for p in pages]}]
+    return [{"type": "page", "v": v(p), **{k: p[k] for k in ("id", "where", "html", "internet")}} for p in pages] \
+        + [{"type": "pages", "pages": [{"v": v(p), **{k: p[k] for k in ("id", "where", "title", "from", "height")}} for p in pages]}] \
+        + [{"type": "pageData", "addon": name, "where": w, "data": data} for name, a in list(loaded.items()) for w, data in list(a._told.items()) if w in a._pages]
 
 
 def page_run(name, where, data, guest):
@@ -1736,6 +1760,9 @@ def emit(event, *args):
             held.append((event, copy.deepcopy(args)))
             return
         now = [a for a in loaded.values() if not hold_back(a, event, args)]
+        if event == "party_started":
+            for a in loaded.values():
+                a._told = {}  # what its pages were told was of the last party
     for a in now:
         tell(a, event, args)
 
@@ -2362,8 +2389,13 @@ def try_out(folder, what=None, arg=None, again=False, out=None):
                 data = {"id": 1, **data, "seconds": int(more["seconds"]) if str(more.get("seconds", "")).isdigit() else 60}
         else:
             data = {**entry, "singer_id": "g-" + str(more.get("singer", entry["singer"])).lower(), **({"how": "sung"} if words[0] == "song_ended" else {}), **more}
+        import threading
+        import time
+        already, until = set(threading.enumerate()), time.monotonic() + 10
         for function in addon._handlers[words[0]]:
             function(*([] if words[0] in ("ready", "party_started") else [data]))
+        for t in set(threading.enumerate()) - already:  # slow work goes on a thread: its result is shown too, up to 10 s
+            t.join(max(0, until - time.monotonic()))
         out.append(f"{words[0]} was sent to it" + ("" if words[0] in ("ready", "party_started") else f": {json.dumps(data, ensure_ascii=False)}"))
     elif what == "guest":
         if not addon._guest:
@@ -2377,7 +2409,7 @@ def try_out(folder, what=None, arg=None, again=False, out=None):
             ok, said = guest_run(addon.name, words[0], values_from(words[1:]), who)
             out.append(("It answered: " if ok else "It refused, in its own words: ") + said)
     elif what == "page":  # page guests '{"score": 3}' [as=Name]: as if its page sent that
-        where, rest = (words[0] if words else ""), [w for w in words[1:] if not w.startswith("as=")]
+        where, rest = (words[0] if words else ""), words[1:]
         if where not in addon._pages:
             return [f"It has pages on: {', '.join(addon._pages) or 'nothing'}"], False
         if not rest:
@@ -3468,10 +3500,20 @@ def check():
         said, ok = try_out(catch, "page", ["guests", '{"caught": 9999}'])
         assert "It refused" in said[0], said
         assert loaded["banana-catch"]._pages["tv"]["run"] is None
-        sent = page_messages()
-        assert [m["type"] for m in sent] == ["page"] * 3 + ["pages"] and all(m["internet"] is False for m in sent[:3])
-        assert [p["where"] for p in sent[-1]["pages"]] == ["guests", "tv", "host"] and "html" not in sent[-1]["pages"][0]
-        for bad in (lambda a: a.page("side", ""), lambda a: a.page("tv", "", run=print), lambda a: a.page("tv", "x" * 300_001), lambda a: a.page_send("x" * 4000)):
+        assert page_run("banana-catch", "guests", {"caught": 5}, {"name": "Ann", "id": "g1"}) == (True, {"best": 5, "place": 1, "record": True})
+        sent = page_messages()  # and what they were told, as sent before the helper is connected
+        assert [m["type"] for m in sent] == ["page"] * 3 + ["pages"] + ["pageData"] * 3 and all(m["internet"] is False for m in sent[:3])
+        assert [p["where"] for p in sent[3]["pages"]] == ["guests", "tv", "host"] and "html" not in sent[3]["pages"][0]
+        assert [p["v"] for p in sent[3]["pages"]] == [m["v"] for m in sent[:3]]
+        assert try_out(catch, "page", ["guests", '{"caught": 30}'])[1] and "It refused" in try_out(catch, "page", ["guests", '{"caught": 31}'])[0][0]
+        loaded["banana-catch"].page_send({"secret": 1}, "host")
+        assert [m["where"] for m in page_messages() if m["type"] == "pageData" and m["data"] == {"secret": 1}] == ["host"]
+        emit("party_started")
+        assert not any((m.get("data") or {}).get("top") or "secret" in (m.get("data") or {}) for m in page_messages()), "a new party starts empty"
+        deep = []
+        for _ in range(30):
+            deep = [deep]
+        for bad in (lambda a: a.page("side", ""), lambda a: a.page("tv", "", run=print), lambda a: a.page("tv", "x" * 300_001), lambda a: a.page_send("x" * 4000), lambda a: a.page_send("🍌" * 2000), lambda a: a.page_send(deep), lambda a: a.page("tv", "🍌" * 150_001)):
             try:
                 bad(loaded["banana-catch"])
                 raise AssertionError("a page that can't be was taken")
