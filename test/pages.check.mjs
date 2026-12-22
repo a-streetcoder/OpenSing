@@ -1542,6 +1542,12 @@ try {
   };
   const working = await voicePage(`(w) => ({ boot: 'first', on: true, device: 'Desk', error: w.device === 'S4' ? "S4 wouldn't start (an error). The microphones are back on Desk." : null })`);
   await working.until(`document.getElementById('micsDevice').value === 'Desk'`);
+  // A microphone's row is made in the code, and its words come with the page's own: with the number of the microphone in them.
+  assert.deepEqual(await working.js(`[...document.querySelectorAll('#micRow2 label > [data-i18n]')].map((l) => l.textContent)`), ['Mic 2', 'Reverb', 'Echo', 'Retro', 'Bass', 'Treble']);
+  assert.deepEqual(await working.js(`[...document.querySelectorAll('#preset2 option')].map((o) => o.textContent + '=' + o.value)`),
+    ['My own mix=', 'Dry=Dry', 'Karaoke=Karaoke', 'Big hall=Big hall', 'Long echo=Long echo', 'Warm voice=Warm voice', 'Retro radio=Retro radio']);
+  assert.deepEqual(await working.js(`[document.getElementById('preset2').getAttribute('aria-label'), document.querySelector('#micRow2 .meter').getAttribute('aria-label'), document.querySelector('#micRow2 .name').textContent, document.getElementById('mute2').textContent]`),
+    ['Preset for microphone 2', 'How loud input 2 is', 'Input 2 hears', 'Mute']);
   await working.js(`(() => { const d = document.getElementById('micsDevice'); d.value = 'S4'; d.dispatchEvent(new Event('change')); return 1; })()`);
   await working.until(`document.getElementById('micsNote').textContent.includes('back on Desk') && document.getElementById('micsDevice').value === 'Desk'`);
   await working.cdp('Page.close');

@@ -62,7 +62,7 @@
   #micsMix details { display: grid; gap: 8px; }
   #micsMix select { display: block; width: 100%; min-height: 36px; margin-top: 10px; padding: 4px 8px; }
   #micsMix summary { cursor: pointer; font-weight: 600; font-size: .88rem; line-height: 1.2; color: var(--muted); }
-  #micsMix summary span { color: var(--pale); }
+  #micsMix summary span[id] { color: var(--pale); }
   #micsMix details label { margin-top: 10px; }
   #micsMix details output { font-size: 1.1rem; }
   .muted :is(input, select, .meter, label) { opacity: .4; }
@@ -591,18 +591,18 @@
 <!-- Sound: where the song plays, and this computer's microphones played with it (helper/voice.py). -->
 <section role="tabpanel" id="voicePanel" aria-labelledby="tab-voice" hidden>
   <div class="card">
-    <h2 id="outTitle">The song plays on</h2>
+    <h2 id="outTitle" data-i18n="out.title"></h2>
     <div class="row" id="out" role="group" aria-labelledby="outTitle">
-      <button type="button" data-out="computer">Computer</button>
-      <button type="button" data-out="tv">TV</button>
+      <button type="button" data-out="computer" data-i18n="out.computer"></button>
+      <button type="button" data-out="tv" data-i18n="out.tv"></button>
     </div>
     <p class="note" id="voiceAdvice" aria-live="polite"></p>
   </div>
   <div class="card">
-    <h2>Microphones</h2>
-    <p class="note">Plug microphones into this computer and hear them with the song. It needs a quick sound card: an audio interface (on Windows, one with an ASIO driver). A laptop’s own microphone and Bluetooth are too slow.</p>
-    <label class="check"><input type="checkbox" class="switch" id="micsOn"> Play the microphones through this computer</label>
-    <select id="micsDevice" class="dropdown" aria-label="Microphone or sound card" hidden></select>
+    <h2 data-i18n="mics.title"></h2>
+    <p class="note" data-i18n="mics.what"></p>
+    <label class="check"><input type="checkbox" class="switch" id="micsOn"> <span data-i18n="mics.on"></span></label>
+    <select id="micsDevice" class="dropdown" data-i18n-aria="mics.device" hidden></select>
     <p class="note" id="micsNote" aria-live="polite"></p>
     <div id="micsMix" hidden></div>
   </div>
@@ -614,20 +614,20 @@
 <section role="tabpanel" id="addonsPanel" aria-labelledby="tab-addons" hidden>
   <div class="card">
     <div class="addonsHead">
-      <p class="note">Add-ons are extras that other people make: more places to find songs, somewhere to keep them, effects for the microphones, kinds of file. They come from marketplaces, which are lists that people publish, or one at a time from a folder. OpenSing’s own are listed here; add other marketplaces only if you trust who makes them.</p>
-      <button type="button" id="addonNew" class="primary app-only" aria-haspopup="menu" aria-controls="addonNewMenu">Add new</button>
+      <p class="note" data-i18n="addons.what"></p>
+      <button type="button" id="addonNew" class="primary app-only" aria-haspopup="menu" aria-controls="addonNewMenu" data-i18n="addons.new"></button>
     </div>
     <p id="addonsNote" class="note" aria-live="polite"></p>
   </div>
-  <div id="addonNewMenu" popover role="menu" aria-label="Add new">
-    <button type="button" role="menuitem" id="addonFolder">From folder<small>One add-on you were given, or are building</small></button>
-    <button type="button" role="menuitem" id="addonRepo">From repo<small>A marketplace on GitHub: a list of add-ons</small></button>
+  <div id="addonNewMenu" popover role="menu" data-i18n-aria="addons.new">
+    <button type="button" role="menuitem" id="addonFolder"><span data-i18n="addons.folder"></span><small data-i18n="addons.folder.what"></small></button>
+    <button type="button" role="menuitem" id="addonRepo"><span data-i18n="addons.repo"></span><small data-i18n="addons.repo.what"></small></button>
   </div>
   <div id="addonList"></div>
   <div class="card">
-    <h2>Marketplaces</h2>
-    <p class="note">A marketplace is a list of add-ons that someone publishes. Add one with Add new, From repo, and what it offers appears above.</p>
-    <div class="row"><button type="button" id="secretHide" hidden>Hide the secret again</button></div>
+    <h2 data-i18n="addons.markets"></h2>
+    <p class="note" data-i18n="addons.markets.what"></p>
+    <div class="row"><button type="button" id="secretHide" hidden data-i18n="addons.secretHide"></button></div>
   </div>
 </section>
 
@@ -660,14 +660,14 @@
 </section>
 
 <section id="settingsPanel" hidden aria-labelledby="settingsTitle">
-  <div class="head"><h2 id="settingsTitle">Settings</h2><span class="version" id="version"></span><span id="tickle" aria-live="polite" hidden></span><button type="button" id="settingsDone" class="primary">Done</button></div>
+  <div class="head"><h2 id="settingsTitle" data-i18n="admin.settings"></h2><span class="version" id="version"></span><span id="tickle" aria-live="polite" hidden></span><button type="button" id="settingsDone" class="primary" data-i18n="set.done"></button></div>
   <div class="cards">
 
   <div class="card">
-    <h2>Making songs</h2>
-    <div class="row" id="makerRow" data-tip="Where new songs are separated and timed (this computer or an add-on)">
-      <span>Make new songs using</span>
-      <div class="row" id="maker" role="group" aria-label="Where new songs are made"></div>
+    <h2 data-i18n="set.making"></h2>
+    <div class="row" id="makerRow" data-i18n-tip="set.maker.tip">
+      <span data-i18n="set.maker"></span>
+      <div class="row" id="maker" role="group" data-i18n-aria="set.maker.read"></div>
     </div>
     <p id="makerText" class="note"></p>
     <div class="row" data-i18n-tip="mode.title.tip">
@@ -680,24 +680,24 @@
   </div>
 
   <div class="card">
-    <h2>Music folders</h2>
-    <p class="note">Where your songs come from. OpenSing makes songs from the audio, CD+G, and video files in these folders, on the helper’s computer.</p>
+    <h2 data-i18n="set.folders"></h2>
+    <p class="note" data-i18n="set.folders.what"></p>
     <p id="folderText"></p>
     <ul id="folderList"></ul>
-    <div class="row app-only"><button type="button" id="folderChoose" data-tip="Pick a folder of audio, CD+G, or video files on this computer">Add a folder</button><button type="button" id="folderClear" data-tip="Remove all music folders from the list">Clear all</button></div>
+    <div class="row app-only"><button type="button" id="folderChoose" data-i18n-tip="set.folders.add.tip" data-i18n="set.folders.add"></button><button type="button" id="folderClear" data-i18n-tip="set.folders.clear.tip" data-i18n="set.folders.clear"></button></div>
   </div>
 
   <!-- The host's phone: the live controls only, with a password the host chooses. Off until they turn it on. -->
   <div class="card" id="remoteCard">
-    <h2>Admin on another device</h2>
-    <p class="note">Run the party from your phone: the queue, the next song, the volume and requests. Settings and the sound stay on this computer. Anyone on your Wi-Fi with the password can do the same.</p>
-    <form id="remoteForm" class="newList" data-tip="Password required to open admin from a phone or tablet on your Wi-Fi">
-      <input id="remotePass" type="password" minlength="6" maxlength="100" required autocomplete="new-password" placeholder="New password" aria-label="Password for admin on another device">
-      <button id="remoteSave">Save</button>
+    <h2 data-i18n="set.remote"></h2>
+    <p class="note" data-i18n="set.remote.what"></p>
+    <form id="remoteForm" class="newList" data-i18n-tip="set.remote.pass.tip">
+      <input id="remotePass" type="password" minlength="6" maxlength="100" required autocomplete="new-password" data-i18n-placeholder="set.remote.pass" data-i18n-aria="set.remote.pass.read">
+      <button id="remoteSave" data-i18n="set.remote.save"></button>
     </form>
-    <label class="check" data-tip="Allow opening the live admin controls from another device on your Wi-Fi"><input type="checkbox" class="switch" id="remoteOn"> Open admin from your phone</label>
+    <label class="check" data-i18n-tip="set.remote.on.tip"><input type="checkbox" class="switch" id="remoteOn"> <span data-i18n="set.remote.on"></span></label>
     <p id="remoteText"></p>
-    <div id="remoteQr" role="img" aria-label="QR code for the admin address" hidden></div>
+    <div id="remoteQr" role="img" data-i18n-aria="set.remote.qr" hidden></div>
   </div>
 
   </div>
@@ -708,7 +708,7 @@
 <aside id="addonToast" class="toast" hidden aria-labelledby="addonToastTitle" aria-live="polite">
   <h2 id="addonToastTitle"></h2>
   <p id="addonToastText" class="note"></p>
-  <div class="row"><button type="button" class="primary" id="addonToastYes"></button><button type="button" id="addonToastNo">Later</button></div>
+  <div class="row"><button type="button" class="primary" id="addonToastYes"></button><button type="button" id="addonToastNo" data-i18n="addons.later"></button></div>
 </aside>
 <aside id="fastToast" class="toast" hidden aria-labelledby="fastToastTitle" aria-live="polite">
   <h2 id="fastToastTitle" data-i18n="mode.news"></h2>
@@ -719,13 +719,13 @@
   <h2 id="setupToastTitle"></h2>
   <p id="setupToastText" class="note" role="status"></p>
   <div class="bar" id="setupBar" aria-hidden="true"><i></i></div>
-  <div class="row"><button type="button" class="primary" id="setupRetry" hidden>Try again</button><button type="button" id="setupHide">Hide</button></div>
+  <div class="row"><button type="button" class="primary" id="setupRetry" hidden data-i18n="live.play.retry"></button><button type="button" id="setupHide"></button></div>
 </aside>
 <aside id="updateToast" class="toast" hidden aria-labelledby="updateToastTitle">
   <h2 id="updateToastTitle"></h2>
   <p id="updateToastText" class="note" role="status"></p>
   <div class="bar" id="updateBar" aria-hidden="true"><i></i></div>
-  <div class="row" id="updateToastRow" hidden><button type="button" class="primary" id="updateToastOk">OK</button></div>
+  <div class="row" id="updateToastRow" hidden><button type="button" class="primary" id="updateToastOk" data-i18n="update.ok"></button></div>
 </aside>
 </div>
 <aside id="making" hidden aria-labelledby="makingTitle">
@@ -807,11 +807,11 @@
 </dialog>
 <dialog id="repoDlg" aria-labelledby="repoTitle" closedby="any">
   <form id="repoForm">
-    <h2 id="repoTitle">Add a marketplace</h2>
-    <p class="note">Its address on GitHub, as owner/repo. OpenSing reads its list of add-ons first, and adds it only if it can use them.</p>
-    <input id="marketAt" spellcheck="false" autocomplete="off" placeholder="owner/repo on GitHub" aria-label="The marketplace’s address" required>
+    <h2 id="repoTitle" data-i18n="addons.market.add"></h2>
+    <p class="note" data-i18n="addons.market.add.what"></p>
+    <input id="marketAt" spellcheck="false" autocomplete="off" data-i18n-placeholder="addons.market.at" data-i18n-aria="addons.market.at.read" required>
     <p id="repoNote" class="note" aria-live="polite"></p>
-    <div class="row"><button type="button" class="cancel" id="repoCancel">Cancel</button><button class="primary" id="marketAdd">Add it</button></div>
+    <div class="row"><button type="button" class="cancel" id="repoCancel" data-i18n="guest.cancel"></button><button class="primary" id="marketAdd" data-i18n="addons.market.add.go"></button></div>
   </form>
 </dialog>
 <dialog id="pick" aria-labelledby="pickTitle" closedby="any">
@@ -1097,7 +1097,7 @@ function queueRow(q, n, list) {
     // (an effect no list offers now, its add-on gone or the helper off, can still be taken off)
     acts: [...fixes(q), ...(state.effects ?? []).map((e) => fxPick(e, q, about)),
       ...(q.fx && !(state.effects ?? []).some((e) => e.id === q.fx.addon && e.choices.some((c) => c.value === q.fx.choice)) ? [button(t('fx.off', { effect: fxLabel(q.fx) }), () => send({ type: 'fx', qid: q.qid, choice: null }), named(t('fx.off.what', { effect: fxLabel(q.fx) }), about))] : []), ...(state.hostButtons ?? []).map((b) => button(b.label, () => send({ type: 'hostPress', addon: b.id, qid: q.qid }), `${b.label}: ${about}`)),
-      top, button(t('guest.queue.remove'), () => send({ type: 'remove', qid: q.qid }), named(t('guest.queue.remove'), about))],
+      top, button(t('admin.remove'), () => send({ type: 'remove', qid: q.qid }), named(t('admin.remove'), about))],
   });
   li.dataset.qid = q.qid;
   li.tabIndex = 0;
@@ -1421,7 +1421,7 @@ const songRow = (s, more = true) => {
         : []),
       gone);
   }
-  if (l && !$('filter').value.trim()) acts.push(button(t('guest.queue.remove'), () => edit('remove', l.id, { song: s.id }), named(t('admin.lists.takeOut', { list: l.name }), full(s))));
+  if (l && !$('filter').value.trim()) acts.push(button(t('admin.remove'), () => edit('remove', l.id, { song: s.id }), named(t('admin.lists.takeOut', { list: l.name }), full(s))));
   const li = line({ title: s.title, detail: about(s), bad: s.lyrics === 'check' || s.lyrics === 'none', acts: more ? [icons, ...acts.reverse()] : acts, note: s.old ? t('admin.song.old') : '' });
   if (more) li.classList.add('song');
   return li;
@@ -1743,7 +1743,7 @@ function makingDetail(x) {
 }
 function makingRow(x) {
   const acts = fixes(x);
-  if (!x.qid && x.job.stage !== 'working') acts.push(button(t('guest.queue.remove'), () => send({ type: 'unmake', id: x.song }), t('build.not', { title: x.title })));
+  if (!x.qid && x.job.stage !== 'working') acts.push(button(t('admin.remove'), () => send({ type: 'unmake', id: x.song }), t('build.not', { title: x.title })));
   return line({ title: full(x), detail: makingDetail(x), bad: x.job.stage === 'failed', acts });
 }
 function showMaking() {
@@ -1823,7 +1823,6 @@ function showTime() {
 }
 
 // Where songs are made: this computer, or somewhere an add-on makes them.
-const MAKERS = { computer: 'This computer' };
 // Settings that change files or programs on this computer run in the app (preload.cjs), never through the server.
 // When one works, the helper looks again and tells admin what it has now.
 async function appTask(note, buttons, waiting, run, say) {
@@ -1832,7 +1831,7 @@ async function appTask(note, buttons, waiting, run, say) {
   $(note).className = 'note busy';
   try {
     const r = await run();
-    $(note).textContent = r?.ok ? (say && r.text) || 'Done.' : r?.text || 'That didn’t work. The app’s log has the details.';
+    $(note).textContent = r?.ok ? (say && r.text) || t('addons.done') : r?.text || t('addons.failed');
     if (r?.ok) { send({ type: 'reloadHelper' }); helperGrace(); } // the restart it asks for isn't "Helper off", however many in a row
     return r?.ok;
   } finally {
@@ -1842,10 +1841,10 @@ async function appTask(note, buttons, waiting, run, say) {
 }
 function showSettings() {
   const folderList = foldersOf(state.set.folder);
-  $('folderText').textContent = folderList.length ? '' : inApp ? 'No folder chosen yet. Add the folder with your music.' : 'No folder chosen yet. Choose it in the OpenSing app.';
-  fill('folderList', folderList, (f) => line({ title: f, acts: inApp ? [button('Remove', () => send({ type: 'set', folder: folderList.filter((x) => x !== f).join('\n') }), `Remove ${f}`)] : [] }), '');
+  $('folderText').textContent = folderList.length ? '' : t(inApp ? 'set.folders.none' : 'set.folders.noneHere');
+  fill('folderList', folderList, (f) => line({ title: f, acts: inApp ? [button(t('admin.remove'), () => send({ type: 'set', folder: folderList.filter((x) => x !== f).join('\n') }), t('addons.remove', { name: f }))] : [] }), '');
   $('folderClear').hidden = folderList.length < 2; // one folder has its own Remove
-  $('folderChoose').textContent = folderList.length ? 'Add another folder' : 'Add a folder';
+  $('folderChoose').textContent = t(folderList.length ? 'set.folders.more' : 'set.folders.add');
   for (const el of document.querySelectorAll('.app-only')) el.hidden = !inApp;
   showAddons();
   $('bananaState').hidden = !state.set.banana;
@@ -1859,8 +1858,8 @@ function showSettings() {
     $('remoteQr').innerHTML = renderSVG(adminAt, { border: 4 }); // scanners need the empty border
   }
   $('remoteOn').disabled = !state.remote.set;
-  $('remoteSave').textContent = state.remote.set ? 'Change the password' : 'Save the password';
-  $('remoteText').textContent = !state.remote.set ? 'Set a password first.' : state.remote.on ? `On: scan this with your phone, on the same Wi-Fi, or open http://${joinAt}/admin. Then type the password.` : 'Off: only this computer can open admin.';
+  $('remoteSave').textContent = t(state.remote.set ? 'set.remote.change' : 'set.remote.save');
+  $('remoteText').textContent = !state.remote.set ? t('set.remote.first') : state.remote.on ? t('set.remote.isOn', { address: adminAt }) : t('set.remote.isOff');
   $('searchMore').hidden = !state.external; // the secret, unlocked, with an add-on that searches
   // A folder chosen, or the helper back, while Add song is open: search the folder again.
   const reach = `${state.set.folder}|${state.helper}`;
@@ -1906,7 +1905,7 @@ function showAddons() {
     .filter((a) => secret || a.source !== SECRET_MARKET);
   const markets = addonList.markets.filter((m) => secret || m.source !== SECRET_MARKET);
   $('secretHide').hidden = !secret;
-  if (!inApp) $('addonsNote').textContent = 'Add and change add-ons in the OpenSing app.';
+  if (!inApp) $('addonsNote').textContent = t('addons.inApp');
   // Signed out, out of date: an add-on that needs the host says so once each time OpenSing opens, at the bottom right.
   const needy = inApp && !addonAsked && !fastFirst() && here.find((a) => !a.off && live[a.name]?.status?.attention?.text);
   if (needy) {
@@ -1916,7 +1915,7 @@ function showAddons() {
     $('addonToastText').textContent = l.status.attention.text;
     $('addonToastYes').hidden = !action;
     $('addonToastYes').textContent = action ? l.status.labels?.[action.name] ?? action.label : '';
-    $('addonToastYes').onclick = () => { $('addonToast').hidden = true; addonTask(needy.name, [], 'Working on it…', () => window.opensing.addons.run(needy.name, action.name, l.status.values ?? {}), true); };
+    $('addonToastYes').onclick = () => { $('addonToast').hidden = true; addonTask(needy.name, [], t('addons.working'), () => window.opensing.addons.run(needy.name, action.name, l.status.values ?? {}), true); };
     $('addonToast').hidden = false;
   }
   // A marketplace has a newer version of something installed: said once each time OpenSing opens. Nothing is
@@ -1924,10 +1923,10 @@ function showAddons() {
   const newer = here.filter((x) => x.source && markets.find((m) => m.source === x.source)?.addons.some((y) => y.name === x.name && y.version && y.version !== x.version));
   if (inApp && !updatesTold && newer.length && $('addonToast').hidden && !fastFirst()) {
     updatesTold = true;
-    $('addonToastTitle').textContent = newer.length === 1 ? 'An add-on has an update' : `${newer.length} add-ons have updates`;
-    $('addonToastText').textContent = `${newer.map((x) => x.title).join(', ')}. Nothing changes until you update ${newer.length === 1 ? 'it' : 'them'} in the Add-ons tab.`;
+    $('addonToastTitle').textContent = t('addons.newer', { n: newer.length });
+    $('addonToastText').textContent = t('addons.newer.what', { names: newer.map((x) => x.title).join(', '), n: newer.length });
     $('addonToastYes').hidden = false;
-    $('addonToastYes').textContent = 'Show me';
+    $('addonToastYes').textContent = t('addons.newer.show');
     $('addonToastYes').onclick = () => { $('addonToast').hidden = true; tab('addons'); };
     $('addonToast').hidden = false;
   }
@@ -1938,15 +1937,15 @@ function showAddons() {
   if (inApp && pack && !store.get(`languageOffered.${pack.language}`) && $('addonToast').hidden && !fastFirst()) {
     store.set(`languageOffered.${pack.language}`, 'yes');
     offered = pack.name;
-    $('addonToastTitle').textContent = `A language pack: ${pack.title}`;
-    $('addonToastText').textContent = 'It matches this computer’s language. Add it, and the TV and the phones of guests who use that language show it. This page stays in English for now. You can also add it later, in the Add-ons tab.';
+    $('addonToastTitle').textContent = t('addons.pack', { name: pack.title });
+    $('addonToastText').textContent = t('addons.pack.what');
     $('addonToastYes').hidden = false;
-    $('addonToastYes').textContent = 'Add it';
+    $('addonToastYes').textContent = t('addons.pack.add');
     $('addonToastYes').onclick = () => {
       offered = '';
       $('addonToast').hidden = true;
       tab('addons');
-      appTask('addonsNote', [], 'Adding it…', () => window.opensing.addons.install(addonList.official, pack.name)).finally(loadAddons);
+      appTask('addonsNote', [], t('addons.adding'), () => window.opensing.addons.install(addonList.official, pack.name)).finally(loadAddons);
     };
     $('addonToast').hidden = false;
   }
@@ -1965,7 +1964,7 @@ function showAddons() {
       const key = `${a.name}.${f.name}`, was = Object.hasOwn(cardDrafts, key) ? cardDrafts[key] : status.values?.[f.name];
       let box;
       if (f.kind === 'list' && l.tooLong?.includes(f.name)) { // too long to send here: shown as such, and not sent back
-        const field = part('div', { className: 'list' }, part('strong', { textContent: f.label ?? f.name }), part('p', { className: 'note', textContent: 'This list is too long to show here.' }));
+        const field = part('div', { className: 'list' }, part('strong', { textContent: f.label ?? f.name }), part('p', { className: 'note', textContent: t('addons.tooLong') }));
         field.dataset.advanced = f.advanced ? '1' : '';
         return field;
       }
@@ -1977,18 +1976,18 @@ function showAddons() {
         let items = listOf(was);
         const typing = `${key} typing`;
         const ul = part('ul'), add = part('input', { type: 'text', maxLength: 100, spellcheck: false, autocomplete: 'off', placeholder: f.placeholder ?? '', value: cardDrafts[typing] ?? '' });
-        const plus = part('button', { type: 'button', textContent: 'Add' });
+        const plus = part('button', { type: 'button', textContent: t('addons.item.add') });
         const show = () => {
           box.value = JSON.stringify(items);
-          ul.replaceChildren(...items.map((t, i) => line({ title: t, acts: [button('Remove', () => { items = items.filter((_, j) => j !== i); cardDrafts[key] = items; show(); }, `Remove ${t}`)] })));
+          ul.replaceChildren(...items.map((x, i) => line({ title: x, acts: [button(t('admin.remove'), () => { items = items.filter((_, j) => j !== i); cardDrafts[key] = items; show(); }, t('addons.remove', { name: x }))] })));
         };
         const say = (text) => { addonNotes[a.name] = text; const n = $(`addonNote-${a.name}`); if (n) n.textContent = text; };
         add.oninput = () => { cardDrafts[typing] = add.value; };
         plus.onclick = () => {
-          const t = add.value.trim();
-          if (!t) return add.focus();
-          if (items.length >= 100) { say(`${f.label ?? f.name} can have at most 100 items. Remove one first.`); return add.focus(); } // what was typed stays
-          items = [...items, t];
+          const typed = add.value.trim();
+          if (!typed) return add.focus();
+          if (items.length >= 100) { say(t('addons.item.full', { name: f.label ?? f.name })); return add.focus(); } // what was typed stays
+          items = [...items, typed];
           cardDrafts[key] = items;
           show();
           add.value = cardDrafts[typing] = '';
@@ -2012,7 +2011,7 @@ function showAddons() {
       const shown = f.kind === 'slider' ? part('output', { textContent: box.value }) : '';
       if (shown) box.oninput = () => { shown.textContent = box.value; };
       // A folder is its path: typed, or picked in the app the way the music folder is.
-      const pick = f.kind === 'folder' && window.opensing?.chooseFolder ? part('button', { type: 'button', textContent: 'Choose…' }) : null;
+      const pick = f.kind === 'folder' && window.opensing?.chooseFolder ? part('button', { type: 'button', textContent: t('addons.choose') }) : null;
       if (pick) pick.onclick = async () => {
         const got = await window.opensing.chooseFolder(`${a.title}: ${f.label ?? f.name}`);
         if (!got) return;
@@ -2030,50 +2029,51 @@ function showAddons() {
     const buttons = (l?.actions ?? []).filter((x) => !hide.includes(x.name)).map((x) => { const b = part('button', { type: 'button', className: x.primary ? 'primary' : '', textContent: status.labels?.[x.name] ?? x.label ?? x.name }); b.dataset.advanced = x.advanced ? '1' : ''; return b; });
     (l?.actions ?? []).filter((x) => !hide.includes(x.name)).forEach((x, i) => {
       // While it runs nothing on the card can change, as what was sent becomes the add-on's own values when it works.
-      buttons[i].onclick = () => addonTask(a.name, [...form.querySelectorAll('input, select, button')], 'Working on it…', () => window.opensing.addons.run(a.name, x.name, values()), true)
+      buttons[i].onclick = () => addonTask(a.name, [...form.querySelectorAll('input, select, button')], t('addons.working'), () => window.opensing.addons.run(a.name, x.name, values()), true)
         .then((ok) => { if (ok) forgetDrafts(a.name); });
     });
-    const says = a.off ? 'Switched off.' : !state.machine ? (helperOff() ? 'The helper is off, so this can’t be checked.' : 'The helper is starting…') : !l ? 'It starts the next time the helper does.'
-      : l.error ? `It didn’t start: ${l.error}` : l.refused || (status.text ?? '');
+    const says = a.off ? t('addons.off') : !state.machine ? t(helperOff() ? 'addons.helperOff' : 'addons.helperStarting') : !l ? t('addons.next')
+      : l.error ? t('addons.broken', { why: l.error }) : l.refused || (status.text ?? '');
     const update = markets.find((m) => m.source === a.source)?.addons.find((x) => x.name === a.name && x.version && x.version !== a.version);
     const on = part('input', { type: 'checkbox', className: 'switch', checked: !a.off });
     on.setAttribute('aria-label', a.title); // the checkbox itself says on or off (#208)
-    on.onchange = () => addonTask(a.name, [on], on.checked ? 'Switching it on…' : 'Switching it off…', () => window.opensing.addons.turn(a.name, on.checked));
+    on.onchange = () => addonTask(a.name, [on], t(on.checked ? 'addons.turningOn' : 'addons.turningOff'), () => window.opensing.addons.turn(a.name, on.checked));
     // One with an update is in the Updates group only (#212), its Update to on its closed row, where it's seen at once.
-    const fresh = update && inApp && part('button', { type: 'button', className: 'primary', textContent: `Update to ${update.version}` });
-    if (fresh) fresh.onclick = (e) => { e.preventDefault(); addonTask(a.name, [fresh], 'Updating…', () => window.opensing.addons.install(a.source, a.name)); }; // not opening the row
+    const fresh = update && inApp && part('button', { type: 'button', className: 'primary', textContent: t('addons.update', { version: update.version }) });
+    if (fresh) fresh.onclick = (e) => { e.preventDefault(); addonTask(a.name, [fresh], t('addons.updating'), () => window.opensing.addons.install(a.source, a.name)); }; // not opening the row
     if (fresh) updating.push(a);
-    const gone = part('button', { type: 'button', textContent: a.folder ? 'Forget it' : 'Remove' });
-    gone.onclick = () => addonTask(a.name, [gone], 'Removing…', () => window.opensing.addons.remove(a.name)).then((ok) => { if (ok) forgetDrafts(a.name); });
+    const gone = part('button', { type: 'button', textContent: a.folder ? t('addons.forget') : t('admin.remove') });
+    gone.onclick = () => addonTask(a.name, [gone], t('addons.removing'), () => window.opensing.addons.remove(a.name)).then((ok) => { if (ok) forgetDrafts(a.name); });
     // What the add-on marked advanced (the manual way, the rarely needed) waits under a heading of its own, closed
     // until the host opens it, with the add-on's instructions as a link. OpenSing draws it, as it does the rest.
     const plain = (x) => !x.dataset.advanced, deep = (x) => !!x.dataset.advanced;
-    const guide = /^https:\/\//.test(l?.guide ?? '') ? part('a', { href: l.guide, target: '_blank', rel: 'noreferrer', textContent: 'Instructions' }) : null;
+    const guide = /^https:\/\//.test(l?.guide ?? '') ? part('a', { href: l.guide, target: '_blank', rel: 'noreferrer', textContent: t('addons.guide') }) : null;
     // One being built (loaded from a folder): how long each of its parts last took, and its own recent log lines. As text.
     const took = Object.entries(l?.took ?? {}).map(([name, s]) => `${name} ${s} s`).join(', ');
-    const trace = Array.isArray(l?.log) ? [part('p', { className: 'note', textContent: took ? `Last took: ${took}.` : 'None of its parts has run yet.' }),
-      part('pre', { className: 'log', textContent: l.log.join('\n') ||'Nothing in its log yet.' })] : [];
-    const more = inputs.some(deep) || buttons.some(deep) || trace.length ? part('details', { className: 'more', open: openMore.has(a.name) }, part('summary', { textContent: 'Advanced' }),
+    const trace = Array.isArray(l?.log) ? [part('p', { className: 'note', textContent: took ? t('addons.took', { times: took }) : t('addons.took.none') }),
+      part('pre', { className: 'log', textContent: l.log.join('\n') || t('addons.log.none') })] : [];
+    const more = inputs.some(deep) || buttons.some(deep) || trace.length ? part('details', { className: 'more', open: openMore.has(a.name) }, part('summary', { textContent: t('addons.advanced') }),
       ...(guide ? [part('p', { className: 'note' }, guide)] : []), ...inputs.filter(deep), part('div', { className: 'row' }, ...buttons.filter(deep)), ...trace) : null;
     if (more) more.dataset.more = a.name;
     // How to set it up, in the add-on's own steps: a numbered list, closed until the host wants it.
-    const steps = l?.steps?.length ? part('details', { className: 'more', open: openMore.has(`${a.name} steps`) }, part('summary', { textContent: 'How to set it up' }),
+    const steps = l?.steps?.length ? part('details', { className: 'more', open: openMore.has(`${a.name} steps`) }, part('summary', { textContent: t('addons.steps') }),
       part('ol', {}, ...l.steps.map((text) => part('li', { textContent: text })))) : null;
     if (steps) steps.dataset.more = `${a.name} steps`;
     const form = part('form', { hidden: !inApp || (!inputs.length && !buttons.length && !trace.length) }, ...inputs.filter(plain), part('div', { className: 'row' }, ...buttons.filter(plain)),
       ...(more ? [more] : guide ? [part('p', { className: 'note' }, guide)] : []));
     form.oninput = (e) => { const b = e.target; if (b.dataset.key) cardDrafts[b.dataset.key] = b.type === 'checkbox' ? b.checked : b.value; };
     form.onsubmit = (e) => { e.preventDefault(); buttons.find((b) => b.className === 'primary')?.click(); };
+    const from = markets.find((m) => m.source === a.source)?.name;
     // One row, closed until it's clicked: its name and how it is. Open, its own settings and the ways to manage it.
     const row = rows[a.name] = part('details', { className: 'addon', open: open.has(a.name) },
-      part('summary', {}, a.title, part('small', { textContent: [a.version, markets.find((m) => m.source === a.source)?.name].filter(Boolean).join(', from ') }), part('span', { className: 'says', textContent: says }), ...(fresh ? [fresh] : [])),
+      part('summary', {}, a.title, part('small', { textContent: a.version && from ? t('addons.from', { version: a.version, name: from }) : a.version || from || '' }), part('span', { className: 'says', textContent: says }), ...(fresh ? [fresh] : [])),
       part('p', { className: 'note', textContent: l?.note || a.description }), ...(a.uses ? [part('p', { className: 'note', textContent: a.uses })] : []), ...(steps ? [steps] : []),
-      ...(l?.adds?.length ? [part('p', { className: 'note', textContent: `It adds: ${l.adds.join(', ')}.` })] : []), part('p', { textContent: says }),
+      ...(l?.adds?.length ? [part('p', { className: 'note', textContent: t('addons.adds', { what: l.adds.join(', ') }) })] : []), part('p', { textContent: says }),
       ...(state.cardWords?.[a.name] && !a.off ? [part('p', { textContent: state.cardWords[a.name] })] : []), // what it is doing now, in its own words
       // Its look for the TV: on, taken off by the TV (and why), or waiting behind another add-on's.
-      ...(l?.look && state.look ? [part('p', { textContent: state.look.id !== a.name ? `The TV is wearing the look of ${state.look.from}. Switch that add-on off to wear this one.` : state.look.problem || 'The TV is wearing its look.' })] : []), form,
+      ...(l?.look && state.look ? [part('p', { textContent: state.look.id !== a.name ? t('addons.look.other', { name: state.look.from }) : state.look.problem || t('addons.look.on') })] : []), form,
       part('p', { className: 'note', id: `addonNote-${a.name}`, textContent: addonNotes[a.name] ?? '' }),
-      part('div', { className: 'row manage', hidden: !inApp }, part('label', { className: 'check' }, on, ' On'), gone));
+      part('div', { className: 'row manage', hidden: !inApp }, part('label', { className: 'check' }, on, ` ${t('addons.on')}`), gone));
     row.dataset.name = a.name;
   }
   const group = (title, detail, extra, ...kids) => part('div', { className: 'card group' },
@@ -2082,40 +2082,40 @@ function showAddons() {
   // wherever it came from (#190). In a browser only the helper's word is known, so with the helper not there yet
   // nothing is said.
   const rest = here.filter((a) => !updating.includes(a));
-  const groups = [...(updating.length ? [group(`Updates (${updating.length})`, '', [], ...updating.map((a) => rows[a.name]))] : []),
-    ...(inApp || state.machine ? [group(`Installed (${rest.length})`, '', [], ...(rest.length ? rest.map((a) => rows[a.name])
-      : [part('p', { className: 'note', textContent: here.length ? 'Everything installed has an update, above.' : 'No add-ons are installed yet.' })]))] : [])];
+  const groups = [...(updating.length ? [group(t('addons.updates', { n: updating.length }), '', [], ...updating.map((a) => rows[a.name]))] : []),
+    ...(inApp || state.machine ? [group(t('addons.installed', { n: rest.length }), '', [], ...(rest.length ? rest.map((a) => rows[a.name])
+      : [part('p', { className: 'note', textContent: t(here.length ? 'addons.installed.above' : 'addons.installed.none') })]))] : [])];
   // Then each marketplace: what it still offers.
   for (const m of markets) {
-    const drop = part('button', { type: 'button', textContent: 'Remove', title: 'Forget this marketplace. What is installed from it stays.' });
-    drop.onclick = () => appTask('addonsNote', [drop], 'Removing…', () => window.opensing.addons.removeMarket(m.source)).finally(loadAddons);
+    const drop = part('button', { type: 'button', textContent: t('admin.remove'), title: t('addons.market.forget') });
+    drop.onclick = () => appTask('addonsNote', [drop], t('addons.removing'), () => window.opensing.addons.removeMarket(m.source)).finally(loadAddons);
     const offer = (x) => {
-      const get = part('button', { type: 'button', className: 'primary', textContent: 'Add' });
-      get.onclick = () => appTask('addonsNote', [get], 'Adding it. This can take a minute…', () => window.opensing.addons.install(m.source, x.name)).finally(loadAddons);
+      const get = part('button', { type: 'button', className: 'primary', textContent: t('addons.get') });
+      get.onclick = () => appTask('addonsNote', [get], t('addons.adding.long'), () => window.opensing.addons.install(m.source, x.name)).finally(loadAddons);
       return part('div', { className: 'offer' }, part('span', {}, part('strong', { textContent: x.title }), part('small', { textContent: ` ${x.version}` }), part('br'), part('span', { className: 'note', textContent: x.description }),
         ...(x.uses ? [part('br'), part('span', { className: 'note', textContent: x.uses })] : [])), get);
     };
     // What else it offers: a section for each category (the app makes an unknown one "other") that opens and closes,
     // Examples closed to start, and as the host left it when the list is drawn again.
     const offers = m.addons.filter((x) => !here.some((a) => a.name === x.name));
-    const sections = [['core', 'Core'], ['languages', 'Languages'], ['examples', 'Examples'], ['other', 'Other']].map(([cat, label]) => {
+    const sections = [['core', t('addons.cat.core')], ['languages', t('addons.cat.languages')], ['examples', t('addons.cat.examples')], ['other', t('addons.cat.other')]].map(([cat, label]) => {
       const these = offers.filter((x) => x.category === cat), key = `${m.source} ${cat}`;
       if (!these.length) return null;
-      const d = part('details', { className: 'cat', open: openCat.has(key) ? openCat.get(key) : cat !== 'examples' }, part('summary', { textContent: `${label} (${these.length})` }), ...these.map(offer));
+      const d = part('details', { className: 'cat', open: openCat.has(key) ? openCat.get(key) : cat !== 'examples' }, part('summary', { textContent: t('addons.cat', { name: label, n: these.length }) }), ...these.map(offer));
       d.dataset.cat = key;
       return d;
     }).filter(Boolean);
-    groups.push(group(m.name, m.name === m.source ? 'marketplace' : m.source, [drop],
+    groups.push(group(m.name, m.name === m.source ? t('addons.market') : m.source, [drop],
       ...(m.error ? [part('p', { className: 'note', textContent: m.error })] : []),
       ...sections,
-      ...(!m.error && !offers.length ? [part('p', { className: 'note', textContent: m.addons.length ? 'Everything it offers is installed.' : 'This marketplace has no add-ons.' })] : [])));
+      ...(!m.error && !offers.length ? [part('p', { className: 'note', textContent: t(m.addons.length ? 'addons.market.all' : 'addons.market.none') })] : [])));
   }
   // OpenSing's own marketplace, once removed: one press puts it back, without the warning for other people's (#196).
   const official = addonList.official;
   if (inApp && official && !markets.some((m) => m.source === official)) {
-    const back = part('button', { type: 'button', className: 'primary', textContent: 'Add it back' });
-    back.onclick = () => appTask('addonsNote', [back], 'Adding it back…', () => window.opensing.addons.addMarket(official)).finally(loadAddons);
-    groups.push(group('OpenSing’s own add-ons', 'marketplace', [back], part('p', { className: 'note', textContent: 'OpenSing’s own marketplace was removed. Add it back to see the add-ons OpenSing makes.' })));
+    const back = part('button', { type: 'button', className: 'primary', textContent: t('addons.market.back') });
+    back.onclick = () => appTask('addonsNote', [back], t('addons.market.backing'), () => window.opensing.addons.addMarket(official)).finally(loadAddons);
+    groups.push(group(t('addons.market.own'), t('addons.market'), [back], part('p', { className: 'note', textContent: t('addons.market.own.gone') })));
   }
   $('addonList').replaceChildren(...groups);
 }
@@ -2135,7 +2135,7 @@ $('addonNew').onclick = () => {
 $('addonNewMenu').onkeydown = $('remakeMenu').onkeydown; // up and down move between them
 $('addonFolder').onclick = () => {
   $('addonNewMenu').hidePopover();
-  appTask('addonsNote', [$('addonNew')], 'Choose the add-on’s folder…', () => window.opensing.addons.folder()).finally(loadAddons);
+  appTask('addonsNote', [$('addonNew')], t('addons.folder.choosing'), () => window.opensing.addons.folder()).finally(loadAddons);
 };
 // From repo: the address in a window. The app reads the marketplace's list before adding it; what's wrong stays here.
 $('addonRepo').onclick = () => {
@@ -2147,17 +2147,14 @@ $('addonRepo').onclick = () => {
 $('repoCancel').onclick = () => $('repoDlg').close();
 $('repoForm').onsubmit = (e) => {
   e.preventDefault();
-  appTask('repoNote', [$('marketAdd'), $('marketAt')], 'Reading its list of add-ons…', () => window.opensing.addons.addMarket($('marketAt').value))
-    .then((ok) => { if (ok) { $('marketAt').value = ''; $('repoDlg').close(); $('addonsNote').textContent = 'Marketplace added. What it offers is below.'; } })
+  appTask('repoNote', [$('marketAdd'), $('marketAt')], t('addons.market.reading'), () => window.opensing.addons.addMarket($('marketAt').value))
+    .then((ok) => { if (ok) { $('marketAt').value = ''; $('repoDlg').close(); $('addonsNote').textContent = t('addons.market.added'); } })
     .finally(loadAddons);
 };
 $('addonToastNo').onclick = () => { offered = ''; $('addonToast').hidden = true; };
 $('secretHide').onclick = () => send({ type: 'set', banana: false });
 // Tickling the version: it tries very hard to keep its secret, then gives in on the 16th click.
-const TICKLES = {
-  2: 'Hey! That tickles.', 4: 'Please stop tickling me.', 6: 'I don’t want to spill it…', 8: 'I’m not allowed, you know.',
-  10: 'When you tickle me I can’t hold myself!', 12: 'Stop it, I’m going to crack…', 14: 'Hahaha, no, no, NO!', 15: 'One more and I’ll tell you everything!',
-};
+const TICKLES = { 2: 'tickle.2', 4: 'tickle.4', 6: 'tickle.6', 8: 'tickle.8', 10: 'tickle.10', 12: 'tickle.12', 14: 'tickle.14', 15: 'tickle.15' };
 let versionClicks = 0, tickleTimer;
 function tickle(text) {
   $('tickle').textContent = text;
@@ -2184,12 +2181,12 @@ function bananaRain() {
   }
 }
 $('version').onclick = () => {
-  if (state.set.banana) return tickle('You already know my secret.');
+  if (state.set.banana) return tickle(t('tickle.known'));
   versionClicks++;
-  if (versionClicks < 16) return TICKLES[versionClicks] && tickle(TICKLES[versionClicks]);
+  if (versionClicks < 16) return TICKLES[versionClicks] && tickle(t(TICKLES[versionClicks]));
   versionClicks = 0;
   send({ type: 'set', banana: true });
-  tickle('Fine, fine! Look in Add-ons.');
+  tickle(t('tickle.told'));
   bananaRain();
   loadAddons();
 };
@@ -2209,10 +2206,10 @@ function showMaker() {
     b.setAttribute('aria-pressed', b.dataset.where === state.set.maker);
     const mine = more.find((x) => x.id === b.dataset.where);
     b.disabled = !!mine && !mine.ready;
-    if (mine) b.title = mine.ready ? '' : `${mine.why}. Until then, songs are made on this computer.`;
+    if (mine) b.title = mine.ready ? '' : t('set.maker.notReady', { why: mine.why });
   }
-  $('makerText').textContent = !m ? 'The helper is off.'
-    : `This computer: ${m.gpu || 'graphics card unknown'}. A change applies from the next song.`;
+  $('makerText').textContent = !m ? t('set.helperOff')
+    : m.gpu ? t('set.maker.gpu', { name: m.gpu }) : t('set.maker.noGpu');
 }
 
 // The lights in the top bar: the sentence is the icon's tooltip and what screen readers say.
@@ -2517,11 +2514,11 @@ $('next').onclick = () => {
   show();
 };
 for (const id of ['auto', 'hold']) $(id).onchange = () => send({ type: 'set', [id]: $(id).checked });
-$('maker').append(...Object.entries(MAKERS).map(([where, text]) => {
-  const b = button(text, () => send({ type: 'set', maker: where }));
-  b.dataset.where = where;
-  return b;
-}));
+{
+  const b = button('', () => send({ type: 'set', maker: 'computer' }));
+  Object.assign(b.dataset, { where: 'computer', i18n: 'set.maker.here' });
+  $('maker').append(b);
+}
 $('modes').append(...Object.keys(MODES).map((mode) => {
   const b = button('', async () => { if (await getMode(mode)) send({ type: 'set', mode }); }); // what it can free: showModes
   b.dataset.mode = mode;
@@ -2529,41 +2526,47 @@ $('modes').append(...Object.keys(MODES).map((mode) => {
   return b;
 }));
 window.opensing?.models?.onProgress(({ text, done, total }) => {
+  if (!worded) return;
   const mb = (n) => (n >= 1e9 ? `${(n / 1e9).toFixed(1)} GB` : `${Math.round(n / 1e6)} MB`);
   $('modeStep').textContent = text;
   $('modeFill').style.width = total > 0 ? `${Math.min(100, (100 * done) / total)}%` : '0';
-  $('modeAmount').textContent = total > 0 ? `${mb(done)} of ${mb(total)}` : '';
+  $('modeAmount').textContent = total > 0 ? t('size.of', { done: mb(done), total: mb(total) }) : '';
 });
 window.opensing?.models?.status().then((here) => { modesHere = here; showModes(); });
 // The app's update (#211), from the press of Update now until OpenSing closes to install it.
-window.opensing?.onUpdate?.(({ step, done, total, text }) => {
+let updateSaid;
+function showUpdate(said) {
+  updateSaid = said;
+  if (!said || !worded) return; // told again once this page's words are here
+  const { step, done, total, text } = said;
   const failed = step === 'failed';
-  $('updateToastTitle').textContent = failed ? 'The update didn’t work' : step === 'check' ? 'Installing the update' : 'Downloading the update';
+  $('updateToastTitle').textContent = t(failed ? 'update.failed' : step === 'check' ? 'update.installing' : 'update.getting');
   $('updateToastText').textContent = failed ? text
-    : step === 'check' ? 'Checking it comes from OpenSing. Then OpenSing closes for a few minutes and opens again by itself.'
-    : `${Math.round(done / 1e6)} MB of ${Math.round(total / 1e6)} MB. The party carries on meanwhile.`;
+    : step === 'check' ? t('update.checking')
+    : t('update.sofar', { done: Math.round(done / 1e6), total: Math.round(total / 1e6) });
   $('updateBar').hidden = failed;
   $('updateBar').firstChild.style.width = step === 'check' ? '100%' : total > 0 ? `${Math.min(100, (100 * done) / total)}%` : '0';
   $('updateToastRow').hidden = !failed;
   $('updateToast').hidden = false;
-});
+}
+window.opensing?.onUpdate?.(showUpdate);
 $('updateToastOk').onclick = () => { $('updateToast').hidden = true; };
 // The first run's rest (#168): OpenSing opened with what the party needs, and gets what makes songs meanwhile. Hide
 // keeps it hidden until it's done or stops.
-let setupHidden = false, setupRunning = false;
+let setupHidden = false, setupRunning = false, setupSaid;
 function showSetup(said) {
-  if (!said) return;
+  setupSaid = said ?? setupSaid;
+  if (!said || !worded) return;
   const { ready, error, stage, text, done, total, left } = said;
   setupRunning = !ready && !error;
   if (ready || error) setupHidden = false;
-  $('setupToastTitle').textContent = ready ? 'Ready to make songs' : error ? 'Getting ready stopped' : 'Getting ready to make songs';
-  $('setupToastText').textContent = ready ? 'Songs asked for meanwhile are being made now.'
-    : error ?? [text, total > 0 && `${Math.round((100 * done) / total)}%`, left > 0 && `about ${Math.max(1, Math.round(left / 60))} min left`].filter(Boolean).join(' · ')
-      + (stage === 'models' || stage === 'packages' ? '. The party can start now: a song that has to be made waits for this, then is made.' : '');
+  $('setupToastTitle').textContent = t(ready ? 'setup.ready' : error ? 'setup.stopped' : 'setup.running');
+  const sofar = [text, total > 0 && `${Math.round((100 * done) / total)}%`, left > 0 && t('setup.left', { n: Math.max(1, Math.round(left / 60)) })].filter(Boolean).join(' · ');
+  $('setupToastText').textContent = ready ? t('setup.ready.what') : error ?? (stage === 'models' || stage === 'packages' ? t('setup.party', { what: sofar }) : sofar);
   $('setupBar').hidden = !!(ready || error);
   $('setupBar').firstChild.style.width = total > 0 ? `${Math.min(100, (100 * done) / total)}%` : '0';
   $('setupRetry').hidden = !error;
-  $('setupHide').textContent = ready || error ? 'OK' : 'Hide';
+  $('setupHide').textContent = t(ready || error ? 'update.ok' : 'setup.hide');
   $('setupToast').hidden = setupHidden;
   if (ready) window.opensing.models.status().then((here) => { modesHere = here ?? modesHere; showModes(); });
 }
@@ -2598,7 +2601,7 @@ $('remoteForm').onsubmit = (e) => {
   e.preventDefault();
   if (!send({ type: 'remote', password: $('remotePass').value })) return;
   $('remotePass').value = '';
-  say('Password saved. Devices that used the old one need the new one.');
+  say(t('set.remote.saved'));
 };
 $('castTv').onclick = async () => {
   if (state.casts) return send({ type: 'uncast' });
@@ -2708,51 +2711,51 @@ const VOICE = 'http://127.0.0.1:8791', MICS = [1, 2, 3, 4];
 const STRIP = { mic: 80, rev: 20, echo: 15, retro: 0, bass: 50, treble: 50 };
 // The effects a microphone can mix, with what each does (shown when the pointer rests on it).
 const EFFECTS = {
-  rev: ['Reverb', 'A hall around the voice. More makes the room sound bigger, and hides small mistakes.'],
-  echo: ['Echo', 'The words repeat a moment later and fade away: the classic karaoke sound.'],
-  retro: ['Retro', 'The voice through an old radio: thin and a little crunchy.'],
-  bass: ['Bass', 'The low, warm part of the voice. Turn it down for a boomy voice, up for a thin one.'],
-  treble: ['Treble', 'The bright, crisp part of the voice. Turn it down if the voice is harsh or hisses.'],
+  get rev() { return [t('mics.rev'), t('mics.rev.what')]; },
+  get echo() { return [t('mics.echo'), t('mics.echo.what')]; },
+  get retro() { return [t('mics.retro'), t('mics.retro.what')]; },
+  get bass() { return [t('mics.bass'), t('mics.bass.what')]; },
+  get treble() { return [t('mics.treble'), t('mics.treble.what')]; },
 };
 const KNOBS = [...MICS.flatMap((k) => Object.keys(STRIP).map((id) => id + k)), 'whole'], tone = (id) => /^(bass|treble)/.test(id), flat = (id) => (tone(id) ? 50 : 0);
 const mics = { on: false, device: '', whole_fx: '', whole: 50, ears: [], tv_delay: 0, outputs: [], outset: {}, ...Object.fromEntries(MICS.flatMap((k) => [...Object.entries(STRIP).map(([id, v]) => [id + k, v]), [`mute${k}`, 0]])), ...JSON.parse(store.get('mics') || '{}') };
 // Ready-made mixes of the effects, in their order above. Moving a slider afterwards makes it "My own mix".
 // An effect a preset doesn't name is flat. Add-ons bring more effects and presets (addEffects).
 const PRESETS = Object.assign(Object.create(null), { Dry: {}, Karaoke: { rev: 25, echo: 30 }, 'Big hall': { rev: 60, echo: 10 }, 'Long echo': { rev: 5, echo: 55 }, 'Warm voice': { rev: 20, echo: 10, bass: 65, treble: 45 }, 'Retro radio': { rev: 15, echo: 20, retro: 80 } }); // no prototype: an add-on's preset may have any name
-const BUILT_IN = new Set(Object.keys(PRESETS));
+// The built-in ones are remembered by their English names, and shown in the page's language.
+const BUILT_IN = new Map([['Dry', 'mics.preset.dry'], ['Karaoke', 'mics.preset.karaoke'], ['Big hall', 'mics.preset.hall'], ['Long echo', 'mics.preset.echo'], ['Warm voice', 'mics.preset.warm'], ['Retro radio', 'mics.preset.radio']]);
+const presetName = (name) => (BUILT_IN.has(name) ? t(BUILT_IN.get(name)) : name);
 const preset = (k) => Object.keys(PRESETS).find((name) => Object.keys(EFFECTS).every((id) => mics[id + k] === (PRESETS[name][id] ?? flat(id)))) || '';
 // The preset a microphone's sliders make, and the closed list saying it, or which effects this microphone has.
 function showPreset(k) {
   $(`preset${k}`).value = preset(k);
-  $(`fx${k}`).textContent = preset(k) || Object.entries(EFFECTS).filter(([id]) => mics[id + k] !== flat(id)).map(([, [name]]) => name).join(', ') || 'none';
+  $(`fx${k}`).textContent = presetName(preset(k)) || Object.entries(EFFECTS).filter(([id]) => mics[id + k] !== flat(id)).map(([, [name]]) => name).join(', ') || t('mics.effects.none');
 }
 // A row for each microphone: its volume, its effects (a list that opens, to mix any of them), and a bar showing how
 // loud its input is, which also tells the host which input a microphone is on.
-const knob = (id, k, name, tip) => `<label for="${id}${k}" title="${tip}">${name} <output id="${id}${k}Out"></output></label><input id="${id}${k}" type="range" min="0" max="100" title="${tip}">`;
+// Their words come with the page's own: data-n is the {n} in them.
+const knob = (id, k, name, tip) => `<label for="${id}${k}" data-i18n-title="${tip}"><span data-i18n="${name}" data-n="${k}"></span> <output id="${id}${k}Out"></output></label><input id="${id}${k}" type="range" min="0" max="100" data-i18n-title="${tip}">`;
 $('micsMix').innerHTML = MICS.map((k) => `<div class="mixrow" id="micRow${k}">
-  <div class="mix">${knob('mic', k, `Mic ${k}`, 'How loud this microphone is with the song.')}<button type="button" class="mini" id="mute${k}" title="Silence this microphone and keep its settings.">Mute</button></div>
-  <div class="mix"><details><summary title="Open to mix this microphone’s effects.">Effects <span id="fx${k}"></span></summary><select id="preset${k}" class="dropdown" aria-label="Preset for microphone ${k}" title="A ready-made mix of the effects below. Move any slider to make your own."><option value="">My own mix</option>${Object.keys(PRESETS).map((name) => `<option>${name}</option>`).join('')}</select>${Object.entries(EFFECTS).map(([id, [name, tip]]) => knob(id, k, name, tip)).join('')}<span id="fxMore${k}" class="mix" style="display: contents"></span></details></div>
-  <div class="mix"><span class="name" title="How loud this input is right now. Speak into a microphone to see which input it is on.">Input ${k} hears</span><div class="meter" role="img" aria-label="How loud input ${k} is"><i id="meter${k}"></i></div></div>
+  <div class="mix">${knob('mic', k, 'mics.mic', 'mics.mic.what')}<button type="button" class="mini" id="mute${k}" data-i18n-title="mics.mute.what" data-i18n="mics.mute"></button></div>
+  <div class="mix"><details><summary data-i18n-title="mics.effects.what"><span data-i18n="mics.effects"></span> <span id="fx${k}"></span></summary><select id="preset${k}" class="dropdown" data-i18n-aria="mics.preset" data-n="${k}" data-i18n-title="mics.preset.what"><option value="" data-i18n="mics.preset.own"></option>${[...BUILT_IN].map(([name, key]) => `<option value="${name}" data-i18n="${key}"></option>`).join('')}</select>${Object.keys(EFFECTS).map((id) => knob(id, k, `mics.${id}`, `mics.${id}.what`)).join('')}<span id="fxMore${k}" class="mix" style="display: contents"></span></details></div>
+  <div class="mix"><span class="name" data-i18n-title="mics.hears.what" data-i18n="mics.hears" data-n="${k}"></span><div class="meter" role="img" data-i18n-aria="mics.hears.read" data-n="${k}"><i id="meter${k}"></i></div></div>
 </div>`).join('') + `<div class="mixrow" id="wholeRow" hidden>
-  <div class="mix"><label for="wholeFx">Whole mix <small id="wholeDoing" class="doing"></small></label><select id="wholeFx" class="dropdown" title="An effect on all the voices together, after each microphone’s own effects."><option value="">Off</option></select></div>
-  <div class="mix">${knob('whole', '', 'Amount', 'How much of the whole-mix effect.')}</div>
+  <div class="mix"><label for="wholeFx"><span data-i18n="mics.whole"></span> <small id="wholeDoing" class="doing"></small></label><select id="wholeFx" class="dropdown" data-i18n-title="mics.whole.what"><option value="" data-i18n="mics.whole.off"></option></select></div>
+  <div class="mix">${knob('whole', '', 'mics.whole.amount', 'mics.whole.amount.what')}</div>
 </div><div class="mixrow" id="earsRow" hidden>
-  <div class="mix" id="earsName"><span class="name" title="Add-ons that listen to the microphones while a song plays, such as a score at the end. Three at most at once.">Listeners</span><span id="earsList" class="mix" style="display: contents"></span></div>
-  <div class="mix"><label for="tvDelay" title="How long the TV set itself takes to play the sound, through HDMI or a soundbar, so listeners hear the singers against the right moment of the song. Raise it if scores seem late.">TV sound delay <output id="tvDelayOut"></output></label><input id="tvDelay" type="range" min="0" max="1000" step="10" title="How long the TV set itself takes to play the sound, in milliseconds."></div>
+  <div class="mix" id="earsName"><span class="name" data-i18n-title="mics.ears.what" data-i18n="mics.ears"></span><span id="earsList" class="mix" style="display: contents"></span></div>
+  <div class="mix"><label for="tvDelay" data-i18n-title="mics.tvDelay.what"><span data-i18n="mics.tvDelay"></span> <output id="tvDelayOut"></output></label><input id="tvDelay" type="range" min="0" max="1000" step="10" data-i18n-title="mics.tvDelay.range"></div>
 </div><div class="mixrow" id="outsRow" hidden>
-  <div class="mix"><span class="name" title="Add-ons that play the party’s sound somewhere else, such as another room’s speakers: the song as the TV plays it, and the voices. Two at most at once.">Outputs</span></div>
+  <div class="mix"><span class="name" data-i18n-title="mics.outs.what" data-i18n="mics.outs"></span></div>
   <span id="outsList" style="display: contents"></span>
 </div>`;
 // What to expect from the way the party is set up now, and what would make it better.
 function voiceAdvice() {
   if (!state) return;
-  const tv = state.set.out === 'tv', cast = !!state.casts, delay = `TV delay on the Live tab (now ${state.set.screenDelay} ms)`;
-  const tips = [];
-  if (tv && mics.on) tips.push(`The song plays on the ${cast ? 'Chromecast' : 'TV'} and the microphones on this computer, so they come from two sets of speakers${cast ? ', and the song reaches the room a little after the voices' : ''}. For one mix, choose Computer and use the TV for the words.`);
-  else if (tv) tips.push(cast ? 'The Chromecast plays the song and shows the words together, so they stay in time by themselves.' : 'The TV page plays the song. Click it once to turn its sound on.');
-  else if (cast) tips.push(`This computer plays the song and the Chromecast shows the words, which arrive late. If the words trail the song, raise ${delay}.`);
-  else tips.push('This computer plays the song. With speakers on a cable the words are in time; with a Bluetooth speaker the song is late, so move Lyrics timing on the Live tab down until they match.');
-  $('voiceAdvice').textContent = tips.join(' ');
+  const tv = state.set.out === 'tv', cast = !!state.casts;
+  $('voiceAdvice').textContent = tv && mics.on ? t(cast ? 'out.bothCast' : 'out.both')
+    : tv ? t(cast ? 'out.cast' : 'out.tvPage')
+    : cast ? t('out.castWords', { ms: state.set.screenDelay }) : t('out.here');
 }
 // Effects and presets that add-ons bring: the voice mix names them, and each effect gets a slider on every
 // microphone, after the built-in ones. One the voice mix switched off says why.
@@ -2764,8 +2767,8 @@ function addEffects(list = [], presets, catalogue) {
   if (catalogue && mics.whole_fx && !mixes.some((e) => e.id === mics.whole_fx)) { mics.whole_fx = ''; store.set('mics', JSON.stringify(mics)); } // its add-on is gone: Off, remembered
   if ($('wholeFx').dataset.list !== JSON.stringify(mixes)) {
     $('wholeFx').dataset.list = JSON.stringify(mixes);
-    $('wholeFx').replaceChildren(new Option('Off', ''), ...mixes.map((e) => Object.assign(new Option(e.error ? `${e.label} (switched off)` : e.label, e.id),
-      { disabled: !!e.error, title: e.error ? `Switched off: ${e.error}. It comes back when OpenSing starts again.` : e.tip })));
+    $('wholeFx').replaceChildren(new Option(t('mics.whole.off'), ''), ...mixes.map((e) => Object.assign(new Option(e.error ? t('mics.off', { name: e.label }) : e.label, e.id),
+      { disabled: !!e.error, title: e.error ? t('mics.off.what', { why: e.error }) : e.tip })));
     $('wholeFx').value = mics.whole_fx;
   }
   for (const e of list) {
@@ -2789,7 +2792,7 @@ function addEffects(list = [], presets, catalogue) {
     }
     for (const k of MICS) {
       $(e.id + k).disabled = !!e.error;
-      $(e.id + k).title = e.error ? `Switched off: ${e.error}. It comes back when OpenSing starts again.` : e.tip;
+      $(e.id + k).title = e.error ? t('mics.off.what', { why: e.error }) : e.tip;
     }
   }
   // Add-ons' presets as the voice mix has them now: changed ones take their new amounts, and those gone go.
@@ -2798,7 +2801,7 @@ function addEffects(list = [], presets, catalogue) {
   for (const [name, amounts] of Object.entries(presets)) if (!BUILT_IN.has(name)) PRESETS[name] = amounts;
   for (const k of MICS) {
     const pick = $(`preset${k}`);
-    if (JSON.stringify([...pick.options].slice(1).map((o) => o.value)) !== JSON.stringify(Object.keys(PRESETS))) pick.replaceChildren(new Option('My own mix', ''), ...Object.keys(PRESETS).map((name) => new Option(name)));
+    if (JSON.stringify([...pick.options].slice(1).map((o) => o.value)) !== JSON.stringify(Object.keys(PRESETS))) pick.replaceChildren(new Option(t('mics.preset.own'), ''), ...Object.keys(PRESETS).map((name) => new Option(presetName(name), name)));
     showPreset(k); // the same names can have new amounts
   }
 }
@@ -2815,8 +2818,8 @@ function addEars(list, follows) {
       const box = Object.assign(document.createElement('input'), { type: 'checkbox' }), label = document.createElement('label');
       box.dataset.ear = e.id;
       if (!remote) box.onchange = () => { mics.ears = box.checked ? [...mics.ears, e.id] : mics.ears.filter((id) => id !== e.id); voice(); };
-      label.title = e.error ? `Switched off for this song: ${e.error}.` : e.tip;
-      label.append(box, ` ${e.label}${e.error ? ' (switched off for this song)' : ''}`);
+      label.title = e.error ? t('mics.offSong.what', { why: e.error }) : e.tip;
+      label.append(box, ` ${e.error ? t('mics.offSong', { name: e.label }) : e.label}`);
       return label;
     }));
   }
@@ -2830,9 +2833,9 @@ function addEars(list, follows) {
 // the TV it plays the song, as an output is always a little behind it (more over Bluetooth). Remembered for each. One
 // the voice mix switched off says why. Without a list (the voice mix couldn't say), they are left as they are.
 const OUT_KNOBS = {
-  song: ['Song', 0, 100, 100, 'How loud the song is on this output.'],
-  voices: ['Voices', 0, 100, 100, 'How loud the singers are on this output. Turn it down if its speakers can be heard where they sing.'],
-  timing: ['Timing', -500, 500, 150, 'How far ahead of the TV this output plays the song, in milliseconds. Raise it if the song comes late from it, lower it if early.'],
+  song: ['mics.outs.song', 0, 100, 100, 'mics.outs.song.what'],
+  voices: ['mics.outs.voices', 0, 100, 100, 'mics.outs.voices.what'],
+  timing: ['mics.outs.timing', -500, 500, 150, 'mics.outs.timing.what'],
 };
 const outSet = (id) => ({ ...Object.fromEntries(Object.entries(OUT_KNOBS).map(([k, v]) => [k, v[3]])), ...mics.outset[id] });
 const outText = (k, v) => (k === 'timing' ? `${v > 0 ? '+' : ''}${v} ms` : `${v}%`);
@@ -2848,13 +2851,13 @@ function addOuts(list) {
       const row = Object.assign(document.createElement('div'), { className: 'mix' }), box = Object.assign(document.createElement('input'), { type: 'checkbox' }), label = document.createElement('label');
       box.dataset.output = e.id;
       if (!remote) box.onchange = () => { mics.outputs = box.checked ? [...mics.outputs, { id: e.id }] : mics.outputs.filter((o) => o.id !== e.id); send(); };
-      label.title = e.error ? `Switched off: ${e.error}. Switch it off and on again to try again.` : e.tip;
-      label.append(box, ` ${e.label}${e.error ? ' (switched off)' : ''}`);
+      label.title = e.error ? t('mics.off.again', { why: e.error }) : e.tip;
+      label.append(box, ` ${e.error ? t('mics.off', { name: e.label }) : e.label}`);
       row.append(label);
       for (const [k, [name, min, max, , tip]] of Object.entries(OUT_KNOBS)) {
-        const id = `${e.id}-${k}`, range = Object.assign(document.createElement('input'), { id, type: 'range', min, max, step: k === 'timing' ? 10 : 1, title: tip });
-        const knobLabel = Object.assign(document.createElement('label'), { htmlFor: id, title: tip });
-        knobLabel.append(`${name} `, Object.assign(document.createElement('output'), { id: `${id}Out` }));
+        const id = `${e.id}-${k}`, range = Object.assign(document.createElement('input'), { id, type: 'range', min, max, step: k === 'timing' ? 10 : 1, title: t(tip) });
+        const knobLabel = Object.assign(document.createElement('label'), { htmlFor: id, title: t(tip) });
+        knobLabel.append(`${t(name)} `, Object.assign(document.createElement('output'), { id: `${id}Out` }));
         if (!remote) range.oninput = () => { mics.outset[e.id] = { ...outSet(e.id), [k]: +range.value }; $(`${id}Out`).textContent = outText(k, +range.value); send(); };
         row.append(knobLabel, range);
       }
@@ -2880,10 +2883,10 @@ const meters = (r) => {
   for (const id of FX) {
     const heard = (r.peaks?.[id.at(-1) - 1] || 0) > 0.01, did = r.doing?.[id];
     if (!mics[id] || did === undefined) $(`${id}Doing`).textContent = '';
-    else if (heard) $(`${id}Doing`).textContent = did > 0.02 ? ' working' : ' no change heard';
+    else if (heard) $(`${id}Doing`).textContent = did > 0.02 ? ` ${t('mics.working')}` : ` ${t('mics.noChange')}`;
   }
   if (!mics.whole_fx || !mics.whole || r.doing?.whole === undefined) $('wholeDoing').textContent = '';
-  else if (r.peaks?.some((p) => p > 0.01)) $('wholeDoing').textContent = r.doing.whole > 0.02 ? ' working' : ' no change heard';
+  else if (r.peaks?.some((p) => p > 0.01)) $('wholeDoing').textContent = r.doing.whole > 0.02 ? ` ${t('mics.working')}` : ` ${t('mics.noChange')}`;
 };
 let micsAgain, micsTurn = 0, polling = false, micsProblem = '', micsProblemAt = 0, micsBoot = store.get('micsBoot'); // micsTurn counts the requests, so an answer a newer one has overtaken is dropped
 // A problem told while the microphones are on goes with a later answer that has none, once it has been on screen a
@@ -2903,6 +2906,7 @@ function newBoot(r) {
 }
 async function voice(send = mics, got = null) { // got: an answer already asked for
   if (send === mics) store.set('mics', JSON.stringify(mics));
+  if (!worded) return; // asked once this page's words are here
   clearTimeout(micsAgain);
   const turn = ++micsTurn;
   let r;
@@ -2912,7 +2916,7 @@ async function voice(send = mics, got = null) { // got: an answer already asked 
   } catch { // the helper starts after admin opens
     if (turn !== micsTurn) return;
     micsAgain = setTimeout(voice, 3000, send);
-    $('micsNote').textContent = mics.on ? 'Waiting for the helper…' : '';
+    $('micsNote').textContent = mics.on ? t('mics.waiting') : '';
     return;
   }
   addEffects(r.effects, r.presets, r.mixes);
@@ -2923,7 +2927,7 @@ async function voice(send = mics, got = null) { // got: an answer already asked 
     store.set('mics', JSON.stringify(mics));
   } else if (mics.on) { mics.on = false; store.set('mics', JSON.stringify(mics)); } // stopped or wouldn't start: off until the host turns them on
   if (send === mics || (r.on && !r.error && problemRead())) micsProblem = ''; // the host acted, or all is well since: an older problem is done with
-  const line = r.error && (send.on && !r.on ? `Couldn’t turn the microphones on: ${r.error}` : r.error);
+  const line = r.error && (send.on && !r.on ? t('mics.failed', { why: r.error }) : r.error);
   if (line && !micsProblem.includes(line)) { micsProblem = micsProblem ? `${micsProblem} ${line}` : line; micsProblemAt = onScreen() ? Date.now() : 0; } // kept until the host acts, or a while on without one
   $('micsOn').checked = mics.on;
   $('micsMix').hidden = !mics.on;
@@ -2939,7 +2943,7 @@ async function voice(send = mics, got = null) { // got: an answer already asked 
     $(`micRow${k}`).hidden = k > r.mics;
     $(`micRow${k}`).classList.toggle('muted', !!mics[`mute${k}`]);
     $(`mute${k}`).setAttribute('aria-pressed', !!mics[`mute${k}`]);
-    $(`mute${k}`).textContent = mics[`mute${k}`] ? 'Muted' : 'Mute';
+    $(`mute${k}`).textContent = mics[`mute${k}`] ? t('mics.muted') : t('mics.mute');
     showPreset(k);
   }
   for (const id of KNOBS) {
@@ -2951,8 +2955,11 @@ async function voice(send = mics, got = null) { // got: an answer already asked 
   }
   meters(r);
   voiceAdvice();
-  $('micsNote').textContent = !r.on ? micsProblem : `${micsProblem ? `${micsProblem} ` : ''}${r.layout?.from ? `Inputs ${r.layout.inputs.join(', ')} of this card are the microphones and the voices go to outputs ${r.layout.outputs.join(', ')}, as the add-on ${r.layout.from} lays it out.` : r.mics === 1 ? 'This card has one input.' : `Inputs 1 to ${r.mics} of this card are one microphone each.`}${r.layout?.problem ? ` ${r.layout.problem}.` : ''} ` + (r.ms == null ? 'How late the voice comes out isn’t known.' : r.ms <= 25 ? `The voice comes out about ${r.ms} ms late, which feels instant.`
-    : `The voice comes out about ${r.ms} ms late, which sounds like an echo. ${/ASIO/.test(r.device) ? 'Choose a smaller buffer size in the sound card’s own settings.' : navigator.platform.startsWith('Win') ? 'On Windows, only a sound card with an ASIO driver is quick enough.' : 'A USB sound card with the microphone and the speakers on it is much quicker.'}`);
+  $('micsNote').textContent = !r.on ? micsProblem : [micsProblem,
+    r.layout?.from ? t('mics.layout', { inputs: r.layout.inputs.join(', '), outputs: r.layout.outputs.join(', '), name: r.layout.from }) : r.mics === 1 ? t('mics.one') : t('mics.many', { n: r.mics }),
+    r.layout?.problem && `${r.layout.problem}.`,
+    r.ms == null ? t('mics.late.unknown') : t(r.ms <= 25 ? 'mics.late.good' : 'mics.late.bad', { ms: r.ms }),
+    r.ms > 25 && t(/ASIO/.test(r.device) ? 'mics.late.asio' : navigator.platform.startsWith('Win') ? 'mics.late.windows' : 'mics.late.other')].filter(Boolean).join(' ');
 }
 if (!remote) {
   $('micsOn').onchange = () => { mics.on = $('micsOn').checked; voice(); };
@@ -2966,11 +2973,10 @@ if (!remote) {
     voice();
   };
   for (const k of MICS) $(`mute${k}`).onclick = () => { mics[`mute${k}`] = mics[`mute${k}`] ? 0 : 100; voice(); };
-  voice({}); // only asks
   // The input levels, while the tab is being looked at. The voice mix starts again whenever the helper does (an
   // add-on was added, say): then it may have new effects to show, and the microphones are turned back on.
   setInterval(() => {
-    if (polling || !mics.on || $('voicePanel').hidden || document.hidden) return; // one look at a time
+    if (!worded || polling || !mics.on || $('voicePanel').hidden || document.hidden) return; // one look at a time
     polling = true;
     const turn = micsTurn;
     ask({}).then((r) => {
@@ -3008,6 +3014,9 @@ function showRestart() {
 await speak(['en']); // the host's language with the page's own words (#154)
 worded = true;
 showModes();
+showSetup(setupSaid);
+showUpdate(updateSaid);
+if (!remote) voice({}); // only asks
 window.opensing?.whatsNew().then(showNews);
 refused = unlock($('unlock'), key, () => {
   if (!remote) startPreview(); // the TV page, like the sound, only opens on this computer

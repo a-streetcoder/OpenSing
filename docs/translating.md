@@ -55,8 +55,8 @@ the words in another order.
 ## The check
 
 `node test/i18n.check.mjs` (part of `npm run check`) looks for missing keys and values, wrong plural forms, broken
-messages, keys no page uses, and English written into a page that has been moved over. `node test/i18n.check.mjs
-index.html` lists what is still written in one.
+messages, keys no page uses, and English written straight into a page. `node test/i18n.check.mjs index.html` lists what
+one page has of that.
 
 ## What the party and the helper say
 

@@ -1,5 +1,5 @@
 // The words of the pages (public/i18n/*.json, docs/translating.md): each file is right, every key is there, and no
-// English is written straight into a page that has been moved over (MOVED). The others only get a count.
+// English is written straight into a page.
 // node test/i18n.check.mjs <page> lists what is left in one.
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
@@ -8,16 +8,15 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse as parseJs } from 'acorn';
 import { fullAncestor, simple } from 'acorn-walk';
-import { parse as parseHtml } from 'parse5';
+import { parse as parseHtml, parseFragment } from 'parse5';
 import { IntlMessageFormat } from '../public/intl-messageformat.js';
 import { PLACES, languages, said, speak, suits, t } from '../public/i18n.js';
 
 const PUBLIC = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public');
 const PAGES = ['index.html', 'tv.html', 'cast.html', 'admin.html', 'party.js', 'player.js', 'frames.js'];
-const MOVED = ['index.html', 'tv.html', 'cast.html', 'party.js', 'player.js', 'frames.js']; // pages with no text of their own any more
-const LEFT = { 'admin.html': 228 }; // admin moves over tab by tab (#154): this only goes down
 // Text that is the same in every language.
-const EXCEPT = new Set(['OpenSing', 'OpenSing TV', 'Bearer …', 'Escape', 'Enter', 'Backspace', 'Electron', 'Mac', 'Safari', 'Chrome', 'Ctrl+K']);
+const EXCEPT = new Set(['OpenSing', 'OpenSing …', 'Space', 'OpenSing TV', 'Bearer …', 'Escape', 'Enter', 'Backspace', 'Electron', 'Mac', 'Safari', 'Chrome', 'Ctrl+K', '… ms', '…… dB',
+  'Dry', 'Karaoke', 'Big hall', 'Long echo', 'Warm voice', 'Retro radio']); // the built-in presets' names in the code: shown through BUILT_IN
 
 // What a message needs: its values, and the forms of each plural.
 export function needs(text, language) {
@@ -65,7 +64,7 @@ export function checkLanguage(code, words, english) {
 }
 
 // The text in a page that someone would read or hear, and the keys it uses.
-const readable = (s) => /\p{L}{2}/u.test(s) && !s.startsWith('<svg ') && !EXCEPT.has(s.trim());
+const readable = (s) => /\p{L}{2}/u.test(s) && !s.startsWith('<svg ') && !/^[…-]+(Out|Doing|Panel)$/.test(s) && !EXCEPT.has(s.trim());
 const ATTRS = Object.values(PLACES), KEY_FOR = Object.fromEntries(Object.entries(PLACES).map(([key, a]) => [a, key]));
 const PROPS = new Set(['textContent', 'innerText', 'innerHTML', 'placeholder', 'title', 'ariaLabel', 'alt', 'tip']);
 const CALLS = { el: [1], button: [0, 2], status: [0, 1], say: [0], notice: [0, 1], alert: [0], confirm: [0] }; // the arguments people see
@@ -74,14 +73,28 @@ const PROSE = /^\P{L}*\p{Lu}\p{Ll}{2,}(?![\w-]*[-_\p{Lu}])|\p{Lu}\p{Ll}+.* |\p{L
 const UNSEEN = new Set(['querySelector', 'querySelectorAll', 'closest', 'matches', 'warn', 'error', 'log', 'debug', 't', 'Error']); // nobody reads what these are given
 export function readPage(source, html) {
   const text = [], uses = [], seen = new Set();
+  const walk = (n, from = 0) => {
+    const attrs = Object.fromEntries((n.attrs ?? []).map((a) => [a.name, a.value])), line = from + n.sourceCodeLocation?.startLine;
+    const given = Object.keys(attrs).filter((a) => /^data-[a-z]+$/.test(a)).map((a) => a.slice(5)); // data-n="2": the {n} of its texts
+    for (const [a, key] of Object.entries(attrs)) if ((a === 'data-i18n' || PLACES[a]) && !key.includes('…')) uses.push({ line, key, given, html: true });
+    for (const a of ATTRS) if (attrs[a] && readable(attrs[a]) && !attrs[KEY_FOR[a]]) text.push({ line, text: attrs[a] });
+    if (n.nodeName === 'style') return;
+    for (const c of n.childNodes ?? []) {
+      if (c.nodeName !== '#text') walk(c, from);
+      else if (n.nodeName === 'script') { if (!attrs.src) script(c.value, c.sourceCodeLocation.startLine - 1); }
+      else if (readable(c.value) && attrs['data-i18n'] === undefined) text.push({ line: from + c.sourceCodeLocation.startLine, text: c.value.trim() });
+    }
+  };
   const script = (code, from) => {
     const tree = parseJs(code, { ecmaVersion: 'latest', sourceType: 'module', locations: true, allowReturnOutsideFunction: true });
     const at = (n) => from + n.loc.start.line;
     // The strings a value can turn out to be, whichever way it goes. Not what is inside another call: t('key').
     const found = (n, looks = () => true) => {
       const words = n.type === 'TemplateLiteral' ? n.quasis.map((q) => q.value.cooked).join('…') : n.value;
-      if (typeof words !== 'string' || !readable(words) || !looks(words) || seen.has(`${from} ${n.start}`)) return;
+      const piece = typeof words === 'string' && /^<(?!svg)[a-z]/.test(words); // of a page, made in the code
+      if (typeof words !== 'string' || (!piece && (!readable(words) || !looks(words))) || seen.has(`${from} ${n.start}`)) return;
       seen.add(`${from} ${n.start}`);
+      if (piece) { walk(parseFragment(words, { sourceCodeLocationInfo: true }), at(n) - 1); return; }
       text.push({ line: at(n), text: words });
     };
     const strings = (n, take = found) => {
@@ -115,31 +128,18 @@ export function readPage(source, html) {
     });
   };
   if (!html) script(source, 0);
-  else {
-    const walk = (n) => {
-      const attrs = Object.fromEntries((n.attrs ?? []).map((a) => [a.name, a.value])), line = n.sourceCodeLocation?.startLine;
-      for (const [a, key] of Object.entries(attrs)) if (a === 'data-i18n' || PLACES[a]) uses.push({ line, key, given: [] });
-      for (const a of ATTRS) if (attrs[a] && readable(attrs[a]) && !attrs[KEY_FOR[a]]) text.push({ line, text: attrs[a] });
-      if (n.nodeName === 'style') return;
-      for (const c of n.childNodes ?? []) {
-        if (c.nodeName !== '#text') walk(c);
-        else if (n.nodeName === 'script') { if (!attrs.src) script(c.value, c.sourceCodeLocation.startLine - 1); }
-        else if (readable(c.value) && attrs['data-i18n'] === undefined) text.push({ line: c.sourceCodeLocation.startLine, text: c.value.trim() });
-      }
-    };
-    walk(parseHtml(source, { sourceCodeLocationInfo: true }));
-  }
+  else walk(parseHtml(source, { sourceCodeLocationInfo: true }));
   return { text, uses };
 }
 
 export function checkUses(where, uses, english) {
   const wrong = [];
-  for (const { line, key, given } of uses) {
+  for (const { line, key, given, html } of uses) {
     if (!english[key]) { wrong.push(`${where}:${line} "${key}" isn't in en.json`); continue; }
     if (!given) continue;
     const { values } = needs(english[key].text, 'en');
     for (const v of values.keys()) if (!given.includes(v)) wrong.push(`${where}:${line} "${key}" needs {${v}}`);
-    for (const v of given) if (!values.has(v)) wrong.push(`${where}:${line} "${key}" has no {${v}}`);
+    if (!html) for (const v of given) if (!values.has(v)) wrong.push(`${where}:${line} "${key}" has no {${v}}`);
   }
   return wrong;
 }
@@ -157,11 +157,12 @@ if (process.argv[2]) {
 const n = el('p', busy ? 'Working' : \`\${n} songs\`, 'note'); n.className = 'plain'; n.textContent = t('a.b', { n: 1 });
 b.setAttribute('aria-label', 'Next' + x); b.setAttribute('role', 'button'); row.append('or', el('b', t(way === 'up' ? 'a.d' : 'a.e'), t({ on: 'a.f' }[way])));
 console.warn('not for people'); Object.assign(b, { title: name || 'No name' }); location.hash = 'tab';
-const why = up ? 'Up next' : 'plain-id'; const STEPS = { a: 'Getting the audio' }; document.querySelector('#Big kbd one'); n.className = 'note wide'; b.type = 'ArrowDown';
+box.innerHTML = \`<p data-i18n="a.g" data-n="\${k}"></p><b>\${x} apples</b>\`; const all = [1].map((k) => \`<i data-i18n="a.h"></i>\`); const why = up ? 'Up next' : 'plain-id'; const STEPS = { a: 'Getting the audio' }; document.querySelector('#Big kbd one'); n.className = 'note wide'; b.type = 'ArrowDown';
 </script>`, true);
-  assert.deepEqual(text.map((x) => x.text).sort(), ['Hello', 'Close', 'Go', 'Working', '… songs', 'Next', 'or', 'No name', 'Up next', 'Getting the audio'].sort());
+  assert.deepEqual(text.map((x) => x.text).sort(), ['Hello', 'Close', 'Go', 'Working', '… songs', 'Next', 'or', 'No name', 'Up next', 'Getting the audio', '… apples'].sort());
   assert.deepEqual(text.find((x) => x.text === 'Next').line, 4, 'where it is in the file');
-  assert.deepEqual(uses.map((x) => x.key).sort(), ['a.b', 'a.b', 'a.c', 'a.d', 'a.e', 'a.f']);
+  assert.deepEqual(uses.map((x) => x.key).sort(), ['a.b', 'a.b', 'a.c', 'a.d', 'a.e', 'a.f', 'a.g', 'a.h']);
+  assert.deepEqual(uses.find((x) => x.key === 'a.g').given, ['n']);
   const en = { 'a.b': { text: '{n, plural, one {# song} other {# songs}} by {who}' }, 'a.c': { text: 'Search' } };
   assert.deepEqual(checkUses('p', [{ line: 1, key: 'a.b', given: ['n', 'x'] }, { line: 2, key: 'no', given: [] }, { line: 3, key: 'a.b', given: null }], en),
     ['p:1 "a.b" needs {who}', 'p:1 "a.b" has no {x}', 'p:2 "no" isn\'t in en.json']);
@@ -246,16 +247,12 @@ for (const name of readdirSync(ADDONS).filter((n) => existsSync(path.join(ADDONS
   wrong.push(...its.wrong.map((x) => `${name}: ${x}`));
   if (its.stale.length) console.log(`${name}: ${its.stale.length} to translate`);
 }
-const left = [], sources = [];
+const sources = [];
 for (const f of PAGES) {
   const source = readFileSync(path.join(PUBLIC, f), 'utf8'), { text, uses } = readPage(source, f.endsWith('.html'));
   sources.push(source);
   wrong.push(...checkUses(`public/${f}`, uses, english));
-  if (MOVED.includes(f)) wrong.push(...text.map((x) => `public/${f}:${x.line} "${x.text}" is written in the page: put it in en.json`));
-  else {
-    left.push(`${f} ${text.length}`);
-    if (text.length !== LEFT[f]) wrong.push(`public/${f} has ${text.length} texts of its own, not ${LEFT[f]}: new ones go in en.json, and moved ones off the count here (LEFT)`);
-  }
+  wrong.push(...text.map((x) => `public/${f}:${x.line} "${x.text}" is written in the page: put it in en.json`));
 }
 // What the party, the player and the helper say for people: { code: 'key', ...values } and Said("key", value=...).
 const inJs = (source) => {
@@ -285,4 +282,4 @@ const MODES = ['standard', 'fast', 'ultra'].map((m) => `song.noModel.${m}`); // 
 for (const k of MODES) if (!english[k]) wrong.push(`helper/make.py: "${k}" isn't in en.json`);
 for (const key of Object.keys(english)) if (!MODES.includes(key) && !sources.some((s) => new RegExp(`['"\`]${key.replaceAll('.', '\\.')}['"\`]`).test(s))) wrong.push(`en ${key}: nothing uses it`);
 assert.deepEqual(wrong, []);
-console.log(`i18n: ok. Text still written in the pages: ${left.join(', ')}`);
+console.log('i18n: ok');
