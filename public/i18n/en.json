@@ -959,5 +959,13 @@
   "language.fix.pick": {"text": "Pick", "note": "A button: then the reader taps the words that sound wrong. One word."},
   "language.fix.none": {"text": "Those aren’t OpenSing’s own words. Press Pick to try others.", "note": "When a name or a song was tapped."},
   "language.fix.sent": {"text": "GitHub opens in another tab: write the better words there.", "note": "GitHub: the website where OpenSing is made."},
-  "language.fix.done": {"text": "Done", "note": "A button: closes the line."}
+  "language.fix.done": {"text": "Done", "note": "A button: closes the line."},
+  "market.languageMalay": {"text": "Malay for admin, the TV and the guests' phones. Translated by an AI, not yet checked by a native speaker.", "note": "What the add-on Bahasa Melayu (Malay) does. Its own names in quotes or with capitals stay as they are."},
+  "market.languageGerman": {"text": "German for admin, the TV and the guests' phones. Translated by an AI, not yet checked by a native speaker.", "note": "What the add-on Deutsch does. Its own names in quotes or with capitals stay as they are."},
+  "market.languageFrench": {"text": "French for admin, the TV and the guests' phones. Translated by an AI, not yet checked by a native speaker.", "note": "What the add-on Français does. Its own names in quotes or with capitals stay as they are."},
+  "market.languageRussian": {"text": "Russian for admin, the TV and the guests' phones. Translated by an AI, not yet checked by a native speaker.", "note": "What the add-on Русский (Russian) does. Its own names in quotes or with capitals stay as they are."},
+  "market.languageFinnish": {"text": "Finnish for admin, the TV and the guests' phones. Translated by an AI, not yet checked by a native speaker.", "note": "What the add-on Suomi does. Its own names in quotes or with capitals stay as they are."},
+  "market.languagePolish": {"text": "Polish for admin, the TV and the guests' phones. Translated by an AI, not yet checked by a native speaker.", "note": "What the add-on Polski does. Its own names in quotes or with capitals stay as they are."},
+  "market.languageDutch": {"text": "Dutch for admin, the TV and the guests' phones. Translated by an AI, not yet checked by a native speaker.", "note": "What the add-on Nederlands does. Its own names in quotes or with capitals stay as they are."},
+  "market.languageTurkish": {"text": "Turkish for admin, the TV and the guests' phones. Translated by an AI, not yet checked by a native speaker.", "note": "What the add-on Türkçe does. Its own names in quotes or with capitals stay as they are."}
 }

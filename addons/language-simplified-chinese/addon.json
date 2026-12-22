@@ -2,7 +2,7 @@
   "name": "language-simplified-chinese",
   "title": "简体中文 (Simplified Chinese)",
   "description": "Simplified Chinese for admin, the TV and the guests' phones. Translated by an AI, not yet checked by a native speaker.",
-  "version": "0.12.0",
+  "version": "0.13.0",
   "category": "languages",
   "api": 1,
   "opensing": "0.2.8",
@@ -971,7 +971,15 @@
       "language.fix.pick": {"text": "选取", "of": "df9b44dd", "by": "ai"},
       "language.fix.none": {"text": "这不是 OpenSing 自己的文字。点“选取”再试试别的。", "of": "53e012ed", "by": "ai"},
       "language.fix.sent": {"text": "GitHub 会在另一个标签页打开，请在那里写下更好的译法。", "of": "b903eead", "by": "ai"},
-      "language.fix.done": {"text": "完成", "of": "dec214ee", "by": "ai"}
+      "language.fix.done": {"text": "完成", "of": "dec214ee", "by": "ai"},
+      "market.languageMalay": {"text": "管理页、电视和客人手机的马来语。由 AI 翻译，尚未经母语者检查。", "of": "4eb6ed11", "by": "ai"},
+      "market.languageGerman": {"text": "管理页、电视和客人手机的德语。由 AI 翻译，尚未经母语者检查。", "of": "0336cd14", "by": "ai"},
+      "market.languageFrench": {"text": "管理页、电视和客人手机的法语。由 AI 翻译，尚未经母语者检查。", "of": "0e22c85d", "by": "ai"},
+      "market.languageRussian": {"text": "管理页、电视和客人手机的俄语。由 AI 翻译，尚未经母语者检查。", "of": "1be9d8ef", "by": "ai"},
+      "market.languageFinnish": {"text": "管理页、电视和客人手机的芬兰语。由 AI 翻译，尚未经母语者检查。", "of": "bda30f4f", "by": "ai"},
+      "market.languagePolish": {"text": "管理页、电视和客人手机的波兰语。由 AI 翻译，尚未经母语者检查。", "of": "68f68181", "by": "ai"},
+      "market.languageDutch": {"text": "管理页、电视和客人手机的荷兰语。由 AI 翻译，尚未经母语者检查。", "of": "3b4e81f0", "by": "ai"},
+      "market.languageTurkish": {"text": "管理页、电视和客人手机的土耳其语。由 AI 翻译，尚未经母语者检查。", "of": "1d5496b4", "by": "ai"}
     }
   }
 }
