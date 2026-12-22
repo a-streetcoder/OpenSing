@@ -275,7 +275,7 @@ class Addon:
         self.server, self.auth = where
         self.error = ""
         self.permissions = permissions(about)  # what it says it needs, or None: it doesn't say, so it has everything
-        self.refused = ""  # the last thing it was refused for not saying so, for its card
+        self.refused, self._refusals = "", set()  # what it was last refused for not saying so, for its card; and all of it
         self.closed = False  # True once this add-on has been loaded again: a thread it started should then stop
         self._ready, self._waiting = False, []  # told "ready" yet (False, "sending", True), and events kept until then
         self._source, self._store, self._handlers, self._card = None, None, {}, None
@@ -946,8 +946,9 @@ def allow(addon, permission):
         return
     said = (f"It tried to use {PERMISSIONS[permission][0]} without saying it needs to, so OpenSing refused. "
             f'Its maker can add "{permission}" to "permissions" in addon.json.')
-    if addon.refused != said:
-        addon.refused = said
+    addon.refused = said
+    if permission not in addon._refusals:  # once for each: refresh() has OpenSing's helper connect again
+        addon._refusals.add(permission)
         logging.warning("%s: %s", addon.title, said)
         addon.refresh()  # its card says so now
     raise Problem(said)
