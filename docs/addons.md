@@ -631,7 +631,7 @@ and nothing else. So:
   arrives in `run`: `addons/banana-catch` refuses a score higher than its game can give.
 - What the pages were last told is forgotten when a new party begins: clear your own scores on `party_started`.
 - Every add-on is loaded again when the host switches any of them on or off, so what `setup` keeps in a variable is
-  gone. Keep scores in `opensing.settings`, as `addons/banana-catch` does.
+  gone. Keep scores in [`opensing.party`](#saved-values-secrets-and-problems), as `addons/banana-catch` does.
 
 **OpenSing's look stays.** On the phones and in admin, OpenSing draws the title and the add-on's name above the frame,
 and `height` (120 to 600) is the room it gets. The page can look as it likes inside. On the TV it is see-through where
@@ -1235,6 +1235,7 @@ to a short note and one main button: `addons/party-link` does.
 
 ```python
 opensing.settings.get("key", default)      opensing.settings.set("key", value)     # a JSON file of the add-on's own
+opensing.party.get("key", default)         opensing.party.set("key", value)        # the same, until a new party begins (0.2.8)
 opensing.secrets.get("key")                opensing.secrets.set("key", "value")    # the computer's keychain
 opensing.secrets.delete("key")
 raise opensing.Problem("Words for the host.")     # shown as it is; anything else is logged and shown as a failure

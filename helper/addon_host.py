@@ -28,7 +28,7 @@ import supervisor  # noqa: E402  (not addons: it loads numpy and more, which an 
 
 
 class Settings:
-    """opensing.settings or opensing.secrets: each call made in the helper."""
+    """opensing.settings, opensing.party or opensing.secrets: each call made in the helper."""
 
     def __init__(self, link, which, **values):
         self._link, self._which = link, which
@@ -45,11 +45,12 @@ class Opensing:
     Problem = supervisor.Problem
 
     def __init__(self, link, attrs):
-        self.__dict__.update({k: v for k, v in attrs.items() if k not in ("settings_file", "secrets_service", "methods", "internet")})
+        self.__dict__.update({k: v for k, v in attrs.items() if k not in ("settings_file", "party_file", "secrets_service", "methods", "internet")})
         self._methods = set(attrs["methods"])  # so hasattr(opensing, "newer_part") is False, as in the helper
         self.folder = Path(attrs["folder"])
         self._link = link
         self.settings = Settings(link, "settings", file=attrs["settings_file"])
+        self.party = Settings(link, "party", file=attrs["party_file"])
         self.secrets = Settings(link, "secrets", service=attrs["secrets_service"])
 
     helper = property(lambda self: HERE)  # as Addon.helper and Addon.door, which need nothing from the helper

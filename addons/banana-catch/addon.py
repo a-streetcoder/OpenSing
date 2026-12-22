@@ -14,9 +14,9 @@ MOST = 30  # bananas one game drops (DROPS in phone.html): a page can send anyth
 
 
 def setup(opensing):
-    # Each guest's best of this round, by their id: two guests may share a name. Saved, because this file is loaded
-    # again whenever the host switches any add-on on or off.
-    best, lock = opensing.settings.get("best", {}), threading.Lock()
+    # Each guest's best of this round, by their id: two guests may share a name. Kept until a new party begins
+    # (opensing.party), as this file is loaded again whenever the host switches any add-on on or off.
+    best, lock = opensing.party.get("best", {}), threading.Lock()
 
     def tell(caught=0):
         top = sorted(best.values(), key=lambda b: -b["score"])[:20]
@@ -29,7 +29,7 @@ def setup(opensing):
         with lock:
             was = best.get(guest["id"], {"score": 0})["score"]
             best[guest["id"]] = {"name": guest["name"], "score": max(was, score)}
-            opensing.settings.set("best", best)
+            opensing.party.set("best", best)
             place = 1 + sum(b["score"] > max(was, score) for b in best.values())
             tell(score)
         return {"best": max(was, score), "place": place, "record": score > was}
@@ -37,7 +37,7 @@ def setup(opensing):
     def new_round(data, guest):
         with lock:
             best.clear()
-            opensing.settings.set("best", best)
+            opensing.party.set("best", best)
             tell()
         return True
 

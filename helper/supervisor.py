@@ -448,7 +448,7 @@ class Program:
     def attrs(self):
         a = self.addon
         return {"name": a.name, "title": a.title, "version": a.version, "folder": a.folder, "built": a.built,
-                "audio_types": list(a.audio_types), "settings_file": a.settings.file, "secrets_service": a.secrets.service,
+                "audio_types": list(a.audio_types), "settings_file": a.settings.file, "party_file": a.party.file, "secrets_service": a.secrets.service,
                 "methods": sorted(METHODS), "internet": a.permissions is None or "internet" in a.permissions}
 
     def serve(self, do, data):
@@ -550,7 +550,7 @@ class Program:
 # What an add-on's program may call on its opensing object: every public method of addons.Addon, and these of its
 # settings and secrets. Filled in by addons.py once Addon is defined.
 METHODS = set()
-ALLOWED = {"settings": ("get", "set", "all"), "secrets": ("get", "set", "delete")}
+ALLOWED = {"settings": ("get", "set", "all"), "party": ("get", "set", "all"), "secrets": ("get", "set", "delete")}
 
 
 class Broker:
@@ -653,6 +653,7 @@ def check(tmp):
         "        if values.get('how') == 'hang':  # holds the lock every Python thread needs: its program stops answering\n"
         "            (ctypes.PyDLL('kernel32').Sleep(60000) if sys.platform == 'win32' else ctypes.PyDLL(None).sleep(60))\n"
         "        o.settings.set('said', values['how'])\n"
+        "        o.party.set('said', values['how'])\n"
         "        assert o.settings.file.name == 'sup.json' and 'sup' in o.secrets.service, 'settings.file, secrets.service'\n"
         "        assert hasattr(o, 'card') and not hasattr(o, 'a_part_from_the_future')\n"
         "        return f\"{values['how']} {o.settings.get('said')} {o.helper.name} {o.server is None}\"\n"
@@ -670,7 +671,7 @@ def check(tmp):
             a = addons.load_folder(folder)
         assert not a.error and a._program.started_ms and a._card, a.error
         assert addons.run_action(a, "say", {"how": "hi"}, lambda *x: said.append(x)) == "hi hi helper True"
-        assert said == [("half", 50)] and a.settings.get("said") == "hi", "a progress line and a setting, both ways"
+        assert said == [("half", 50)] and a.settings.get("said") == a.party.get("said") == "hi", "a progress line and a setting, both ways"
         try:
             addons.run_action(a, "say", {"how": "refuse"})
             raise AssertionError("a Problem crosses as a Problem")

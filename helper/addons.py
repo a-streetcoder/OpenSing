@@ -55,6 +55,7 @@ add-on as it starts and calls its setup(opensing) once. There the add-on says wh
 
 One add-on may offer any number of these: they are parts to build with, not kinds of add-on.
     opensing.settings, opensing.secrets          its own saved values, and the computer's keychain
+    opensing.party                               saved values that go when a new party begins
     opensing.server, opensing.auth               OpenSing on this computer, once "ready"
     opensing.Problem("words for the host")       raise it when something goes wrong
     opensing.log("for the helper's log")         and, while it is being built, its card
@@ -118,8 +119,8 @@ class Settings:
 
     turn = __import__("threading").RLock()  # in this program, one reader or writer of settings at a time
 
-    def __init__(self, name):
-        self.file = make.DATA / "addon-settings" / f"{name}.json"
+    def __init__(self, name, folder="addon-settings"):
+        self.file = make.DATA / folder / f"{name}.json"
 
     def all(self, sure=False):
         # On Windows a file being swapped in by a writer can't be read for an instant. That must never look like
@@ -274,6 +275,9 @@ class Addon:
         self._log, self._took = kept.setdefault(self.name, (deque(maxlen=20), {})) if built else (None, None)
         self.title, self.version = str(about.get("title") or self.name)[:60], str(about.get("version") or "")[:20]
         self.settings, self.secrets = Settings(self.name), Secrets(self)
+        # As settings, but only until a new party begins: scores, votes. Not among the settings the voice mix watches
+        # (signature), as it makes every effect again when one changes.
+        self.party = Settings(self.name, "addon-party")
         self.server, self.auth = where
         self.error = ""
         self.permissions = permissions(about)  # what it says it needs, or None: it doesn't say, so it has everything
@@ -1768,6 +1772,9 @@ def emit(event, *args):
         if event == "party_started":
             for a in loaded.values():
                 a._told = {}  # what its pages were told was of the last party
+            with Settings.turn:  # and what it kept for it, also of an add-on that is switched off now
+                for f in (make.DATA / "addon-party").glob("*.json"):
+                    f.unlink(missing_ok=True)
     for a in now:
         tell(a, event, args)
 
@@ -3516,7 +3523,12 @@ def check():
         assert [b["score"] for b in loaded["banana-catch"]._told["host"]["top"]] == [30, 7, 5], "scores are kept when it is loaded again"
         loaded["banana-catch"].page_send({"secret": 1}, "host")
         assert [m["where"] for m in page_news() if m["data"] == {"secret": 1}] == ["host"]
+        (tmp / "addon-party" / "switched-off.json").write_text("{}")
+        unwatched = signature(settings=True)
+        page_run("banana-catch", "guests", {"caught": 8}, {"name": "Bob", "id": "bob"})
+        assert signature(settings=True) == unwatched, "keeping a score doesn't make the voice mix load again"
         emit("party_started")
+        assert not (tmp / "addon-party" / "switched-off.json").exists() and not loaded["banana-catch"].party.get("best"), "gone with the party"
         assert not any((m.get("data") or {}).get("top") or "secret" in (m.get("data") or {}) for m in page_news()), "a new party starts empty"
         deep = []
         for _ in range(30):

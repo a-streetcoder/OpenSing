@@ -458,7 +458,7 @@ they can't do: a game, a chart, an animation. Example: `addons/banana-catch`.
   guest can send anything.** Not for `"tv"`: a TV page only listens, and `run` there raises `opensing.Problem`.
 - `opensing.page_send(data, where=None)`: any JSON, 4,000 characters and 20 levels deep at most, to this add-on's page there, or to all of them; the latest
   is kept for pages opened later, until a new party begins (clear your own state on `party_started`). Variables in `setup`
-  are lost whenever the host switches any add-on on or off: keep scores in `opensing.settings`. **Guests can read
+  are lost whenever the host switches any add-on on or off: keep scores in `opensing.party`. **Guests can read
   what goes to `"guests"` or to all:** send the host's things with `where="host"`.
 - The frame is sealed: no access to the page around it, `localStorage`, cookies, `alert`, pop-ups, navigation or form
   targets. Internet only with the `internet` permission, `https:`/`wss:` only; `<script src>` never loads.
@@ -783,6 +783,7 @@ def status():       # -> {"text", "values", "hide", "labels", "attention"}, ever
 
 ```python
 opensing.settings.get("key", default)     opensing.settings.set("key", value)    # JSON values, in a file of the add-on's own (see below)
+opensing.party.get("key", default)        opensing.party.set("key", value)       # the same, wiped when a new party begins: scores, votes (since 0.2.8)
 opensing.secrets.get("key")               opensing.secrets.set("key", "text")    opensing.secrets.delete("key")   # the keychain
 opensing.server      # e.g. "http://127.0.0.1:8787"; None until "ready"
 opensing.auth        # headers for requests to opensing.server; None until "ready"
