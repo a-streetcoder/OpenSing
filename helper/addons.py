@@ -114,9 +114,10 @@ kept = {}  # for each add-on being built, by name: its recent log lines and how 
            # is loaded again, so its card still shows what happened before the change
 
 
-def choices_of(given, most, long, tidy=lambda text, n: str(text)[:n]):
+def choices_of(given, most, long):
     """Choices for people: each a text, or {"value", "label"}: what the add-on is told, and the words shown, which may be
-    in any language. Returns the second kind, each value once."""
+    in any language. Returns the second kind, each value once, cleaned as the party does (src/index.js cleanPoints)."""
+    tidy = lambda text, n: " ".join(str(text).split())[:n]
     found = {}
     for c in list(given)[:most]:
         value = tidy(c.get("value", ""), max(long, 30)) if isinstance(c, dict) else tidy(c, long)
@@ -710,7 +711,7 @@ class Addon:
         if not callable(render):
             raise Problem("song_effect needs a render function")
         tidy = lambda text, n: " ".join(str(text).split())[:n]  # as the party cleans them (src/index.js clean)
-        picked = choices_of(choices, 6, 8, tidy)
+        picked = choices_of(choices, 6, 8)
         if not picked:
             raise Problem('song_effect needs 1 to 6 choices: short labels such as "+1"')
         self._song_effect = {"label": tidy(label, 20) or self.title[:20], "choices": picked, "render": self._timed("song effect", render)}
@@ -3650,8 +3651,8 @@ def check():
         assert quiz._song_effect["label"] == "A label far too long" and [c["value"] for c in quiz._song_effect["choices"]] == ["+1", "-1", "12345678", "a"], quiz._song_effect
         # Cut by code point, as the party cuts them (src/index.js cleanPoints): labels past the BMP stay apart.
         # A choice's words may be in any language: its add-on is told the value. A text is both, and each value counts once.
-        both = choices_of(["1", {"value": "boo", "label": "Buuu!"}, {"value": "1", "label": "again"}, {"label": "none"}, 5], 12, 12)
-        assert both == [{"value": "1", "label": "1"}, {"value": "boo", "label": "Buuu!"}, {"value": "5", "label": "5"}], both
+        both = choices_of(["1", {"value": "boo", "label": "Buuu!"}, {"value": "1", "label": "again"}, {"label": "none"}, 5, " very  good "], 12, 12)
+        assert both == [{"value": "1", "label": "1"}, {"value": "boo", "label": "Buuu!"}, {"value": "5", "label": "5"}, {"value": "very good", "label": "very good"}], both
         smile, emoji = "😀", Addon(tmp, {"name": "emoji"})
         emoji.song_effect(smile * 21, repr, [smile * 7 + "a", smile * 7 + "b", smile * 9])
         assert emoji._song_effect == {**emoji._song_effect, "label": smile * 20, "choices": choices_of([smile * 7 + "a", smile * 7 + "b", smile * 8], 6, 8)}, emoji._song_effect

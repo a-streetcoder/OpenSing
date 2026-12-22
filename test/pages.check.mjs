@@ -823,7 +823,16 @@ try {
   await phone.click(`document.querySelector('#askForm [aria-label="Green"]')`);
   assert.ok((await sheet()).startsWith('true,Luca,3'));
   await phone.shot('phone-friend');
-  await phone.click(`document.getElementById('askGo')`);
+  // The connection is gone when they press Add song: the page says the song waits, connects again at once and sends it.
+  assert.equal(await phone.js(`(() => {
+    const own = Object.getOwnPropertyDescriptor(WebSocket.prototype, 'readyState');
+    let gone;
+    Object.defineProperty(WebSocket.prototype, 'readyState', { configurable: true, get() { gone ??= this; return this === gone ? WebSocket.CLOSED : own.get.call(this); } });
+    document.getElementById('askGo').click();
+    gone.onclose = gone.onmessage = null;
+    gone.close();
+    return document.getElementById('status').textContent;
+  })()`), 'Reconnecting… your song will be added automatically.');
   await phone.until(`!document.getElementById('ask').open && document.getElementById('status').textContent.endsWith('is in the queue for Luca.')`);
   await phone.until(`[...document.querySelectorAll('#queue li.mine')].some((l) => l.textContent.includes('Luca') && l.querySelector('button') && l.style.getPropertyValue('--c') === '#7bcb5b')`);
   assert.equal(await look(), '#ff8463', 'their own colour stays');

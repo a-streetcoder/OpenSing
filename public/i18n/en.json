@@ -15,5 +15,8 @@
   "guest.turn.add": {"text": "Add a song to take a turn.", "note": "Under the headline, with no song in the queue."},
   "guest.tab.queue": {"text": "{n, plural, =0 {Queue} one {Queue (#)} other {Queue (#)}}", "note": "The tab at the bottom. Short. n: songs waiting."},
   "guest.songs.none": {"text": "{then, select, search {No saved songs yet. Search externally to make the first one.} folder {No saved songs yet. Try the host’s music folder below.} other {No saved songs yet.}}", "note": "In the list of songs, when there are none. Search externally is the name of a button below."},
-  "guest.songs.noMatch": {"text": "{then, select, search {No saved songs match. Search externally to make a new one.} folder {No saved songs match. Try the host’s music folder below.} other {No saved songs match.}}", "note": "In the list of songs, when none fits what they typed. Search externally is the name of a button below."}
+  "guest.songs.noMatch": {"text": "{then, select, search {No saved songs match. Search externally to make a new one.} folder {No saved songs match. Try the host’s music folder below.} other {No saved songs match.}}", "note": "In the list of songs, when none fits what they typed. Search externally is the name of a button below."},
+  "guest.song.info": {"text": "{kind, select, saved {{duration}, saved} store {{duration}, from {store}} storeSaved {{duration}, from {store}, saved} noLyrics {{duration}, no lyrics} other {{duration}}}", "note": "Small, under a song's name in a list. duration: 3:25. store: the name of a music store."},
+  "guest.browse.page": {"text": "{name}, page {n}", "note": "Above a page of songs from a music folder or store."},
+  "guest.addonPage.from": {"text": "From the {name} add-on", "note": "Under the title of an add-on's own page."}
 }

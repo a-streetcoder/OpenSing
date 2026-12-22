@@ -1226,7 +1226,7 @@ $('askName').addEventListener('keydown', (e) => {
     showSingers(true);
   } else if (e.key === 'Enter' && shown && singerAt >= 0) {
     e.preventDefault(); // takes the name; Enter again adds the song
-    takeSinger(options[singerAt].textContent);
+    options[singerAt].click();
   } else if (e.key === 'Escape' && shown) {
     e.preventDefault(); // closes the list, not the box
     showSingers(false);
@@ -1267,7 +1267,7 @@ async function getMode(mode) {
 }
 // Settings offers to delete the models only a mode other than the chosen one uses, with their size (#133), whenever
 // they're on this computer (#184): asked again when the mode changes, Settings opens, or a Free is done.
-let spare = null, spareFor = null, freeing = false, freeSaid = null; // { old, now, bytes, modes: the modes losing their model }; the mode it was asked for; Free running; Free's last refusal
+let spare = null, spareFor = null, freeing = false; // { old, now, bytes, modes: the modes losing their model }; the mode it was asked for; Free running
 const names = (modes) => modes.map((m) => MODES[m][0]).join(' and '); // Standard and Fast share theirs
 async function offerFree(now) {
   spareFor = now;
@@ -1279,7 +1279,7 @@ async function offerFree(now) {
   }
   if (spareFor !== now) return; // the mode changed meanwhile: its own ask answers
   spare = found;
-  if (freeSaid && modeSays === 'free') sayMode(''); // was about the offer before
+  if (modeSays === 'free') sayMode(''); // was about the offer before
   showModes();
 }
 $('freeOld').onclick = async () => {
@@ -1289,8 +1289,8 @@ $('freeOld').onclick = async () => {
   const r = await window.opensing.models.free(old, now);
   modesHere = (await window.opensing.models.status()) ?? modesHere;
   freeing = false;
-  freeSaid = r?.ok ? null : r?.error ?? 'The models couldn’t be removed.';
-  sayMode(freeSaid ? 'free' : 'freed', freeSaid ?? `Freed ${(r.bytes / 1e9).toFixed(1)} GB. Choosing ${names(modes)} again downloads its model.`);
+  if (r?.ok) sayMode('freed', `Freed ${(r.bytes / 1e9).toFixed(1)} GB. Choosing ${names(modes)} again downloads its model.`);
+  else sayMode('free', r?.error ?? 'The models couldn’t be removed.'); // goes with the offer
   if (r?.ok) { spare = null; spareFor = null; } // asked again (showModes): another mode may have models to free
   showModes();
 };

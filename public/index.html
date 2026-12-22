@@ -367,7 +367,7 @@ function ask(song) {
     sendAdd();
     if (pendingAdd.sent) return;
     $('askGo').textContent = t('guest.reconnecting');
-    say(waiting, true);
+    say(t('guest.reconnecting.song'), true, true);
     party?.reconnect?.();
   };
   $('ask').showModal();
@@ -384,10 +384,11 @@ function row(song, detail, label, saved) {
   return li;
 }
 
+const songInfo = (s, kind) => t('guest.song.info', { kind, duration: mins(s.duration), store: s.store ?? '' });
 const saved = songList({
   input: $('q'), chips: $('chips'), list: $('songs'), failed: (text) => say(text, true),
   auth: () => ({ 'X-Session-Code': store.get('code') || '' }),
-  row: (s) => row(s, `${mins(s.duration)}${s.lyrics === 'none' ? ', no lyrics' : ''}`, 'Add', true),
+  row: (s) => row(s, songInfo(s, s.lyrics === 'none' ? 'noLyrics' : 'plain'), 'Add', true),
   // The same rules as type() uses to show the button and the music folder (#188).
   none: (text, first) => t(first ? 'guest.songs.none' : 'guest.songs.noMatch', { then: text.length < 2 ? 'nothing' : state?.external ? 'search' : state?.folder ? 'folder' : 'nothing' }),
 });
@@ -444,7 +445,7 @@ function askAgain() {
 document.addEventListener('visibilitychange', askAgain);
 function fileRow(s) {
   const have = saved.songs.some((x) => x.id === s.id);
-  return row(s, `${mins(s.duration)}${s.store ? `, from ${s.store}` : ''}${have ? ', saved' : ''}`, have ? 'Add' : 'Make it');
+  return row(s, songInfo(s, s.store ? (have ? 'storeSaved' : 'store') : have ? 'saved' : 'plain'), have ? 'Add' : 'Make it');
 }
 $('q').addEventListener('input', type);
 
@@ -470,7 +471,7 @@ function showBrowse(m) {
   prev.disabled = !page;
   next.disabled = !got?.more;
   const text = el('div'), pager = el('div', null, 'pager');
-  text.append(el('b', `${store.title}, page ${page + 1}`), el('small', got ? got.error || (got.reading ? `${got.reading}…` : '') || (got.items.length ? '' : 'No songs on this page.') : 'Loading…'));
+  text.append(el('b', t('guest.browse.page', { name: store.title, n: page + 1 })), el('small', got ? got.error || (got.reading ? `${got.reading}…` : '') || (got.items.length ? '' : 'No songs on this page.') : 'Loading…'));
   pager.append(prev, next, button('Close', () => { browsing = null; showBrowse(null); }));
   top.append(text, pager);
   $('files').replaceChildren(top, ...(got?.items ?? []).map(fileRow));
@@ -545,7 +546,7 @@ function receive(m) {
     const have = new Set(saved.songs.map((s) => s.id)), { title, none, items } = versions(saved.songs, asked, m.items);
     $('found').hidden = !items.length;
     $('foundTitle').textContent = title;
-    $('results').replaceChildren(...items.map((s) => row(s, have.has(s.id) ? `${mins(s.duration)}, saved` : mins(s.duration), have.has(s.id) ? 'Add' : 'Make it')));
+    $('results').replaceChildren(...items.map((s) => row(s, songInfo(s, have.has(s.id) ? 'saved' : 'plain'), have.has(s.id) ? 'Add' : 'Make it')));
     say(m.error || (items.length ? '' : none));
     if (items.length) $('found').scrollIntoView();
   }
@@ -590,7 +591,7 @@ function show() {
 const pages = addonPages({ box: $('pages'), where: 'guests', send: (m) => party.send(m), wrap: (page, frame) => {
   const section = document.createElement('section');
   section.className = 'addonPage';
-  section.append(el('h2', page.title), el('p', `From the ${page.from} add-on`), frame);
+  section.append(el('h2', page.title), el('p', t('guest.addonPage.from', { name: page.from })), frame);
   return section;
 } });
 let extrasDrawn = '';

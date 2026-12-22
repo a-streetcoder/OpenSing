@@ -722,7 +722,8 @@ def rate(entry, guest, choice):
 
 While someone sings, every guest's page shows these buttons with the singer's name: a rating, a cheer or a boo.
 With `song_started` and `song_ended`, that is everything a "rate the performance" add-on needs.
-`opensing.now_buttons_on(False)` hides them, for a host's off switch.
+`opensing.now_buttons_on(False)` hides them, for a host's off switch. A guest sees the buttons of three add-ons at most at
+once, so hide yours when they have nothing to ask.
 
 ### Choices in another language
 

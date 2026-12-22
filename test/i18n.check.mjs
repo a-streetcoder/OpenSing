@@ -190,7 +190,12 @@ const why = up ? 'Up next' : 'plain-id'; const STEPS = { a: 'Getting the audio' 
   const have = Object.keys(files.languages);
   for (const [wanted, code] of Object.entries({ 'it-CH': 'it', 'pt-PT': 'pt-BR', 'zh-TW': 'zh-Hant', 'zh-HK': 'zh-Hant', 'zh-CN': 'zh-Hans', zh: 'zh-Hans', tl: 'fil', 'xx-!': 'en', 'de-DE': 'en' })) assert.equal(suits([wanted], have), code, wanted);
   assert.equal(suits(['de', 'it'], have), 'it', 'the next one they know');
-  assert.equal(await speak(['en-GB']), 'en');
+  const all = fetch, timer = setTimeout;
+  let refused = 0;
+  globalThis.fetch = async (url) => (refused++ < 2 ? { ok: false, status: 503 } : all(url));
+  globalThis.setTimeout = (f) => timer(f, 1);
+  assert.equal(await speak(['en-GB']), 'en', 'the English is asked for until it comes');
+  [globalThis.fetch, globalThis.setTimeout] = [all, timer];
   assert.equal(t('hi', { name: '{Al} <b>' }), "It's {Al} <b>");
   assert.deepEqual([0, 1, 1200].map((n) => t('n', { n })), ['none', '1 song', '1,200 songs']);
   assert.equal(await speak(['it-IT']), 'it');

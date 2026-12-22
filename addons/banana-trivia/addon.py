@@ -32,13 +32,12 @@ def about(artist):
 
 
 def setup(opensing):
-    now = {"break": None}  # the break on now, so a slow answer doesn't land on the song after it
+    # The break on now, so a slow answer doesn't land on the song after it; and the request the trivia is about.
+    now = {"break": None, "about": None}
     knew = {}  # what each guest said about this one, by their id: one answer each
 
     def started(brk):
-        now["break"] = brk["id"]
-        knew.clear()
-        opensing.now_buttons_on(False)
+        now["break"], now["about"] = brk["id"], None
         # On a thread of its own: the other add-ons hear of the break after this returns, and Wikipedia may be slow.
         threading.Thread(target=look_up, args=(brk,), daemon=True).start()
 
@@ -51,11 +50,20 @@ def setup(opensing):
             return opensing.log(f"Wikipedia couldn't be asked: {e}")
         if said and now["break"] == brk["id"]:
             opensing.show("tv", "\n".join(textwrap.wrap("🍌 " + said, 40)[:4]))
-            opensing.now_buttons_on(True)
+            now["about"] = brk["next"]["qid"]
 
     def ended(_):
         now["break"] = None
         opensing.show("tv", "")
+
+    def singing(entry):  # the song may be another than the one it was about: the host skipped that one
+        knew.clear()
+        opensing.now_buttons_on(entry["qid"] == now["about"])
+
+    def over(*_):
+        now["about"] = None
+        knew.clear()
+        opensing.now_buttons_on(False)
 
     def answered(entry, guest, choice):
         knew[guest["id"]] = choice
@@ -64,5 +72,8 @@ def setup(opensing):
 
     opensing.now_buttons([{"value": "knew", "label": "🍌 Knew it"}, {"value": "new", "label": "News to me"}], answered, title="The trivia")
     opensing.now_buttons_on(False)  # until there is some
+    opensing.on("song_started", singing)
+    opensing.on("song_ended", over)
+    opensing.on("party_started", over)
     opensing.on("break_started", started)
     opensing.on("break_ended", ended)

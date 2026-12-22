@@ -271,7 +271,7 @@ export default {
 
     // opensing.song_effect(): the helper puts in a song's tracks with an add-on's effect on them (<add-on>/<version>/<revision>/<choice>,
     // as the party named them), and the page playing the sound gets them as it gets a song's audio.
-    const fx = url.pathname.match(/^\/api\/fx\/([\w-]{11})\/([a-z0-9][a-z0-9-]{0,39}\/[A-Za-z0-9~]{1,240}\/\d{1,9}\/[A-Za-z0-9~]{1,96})\/([\w.]+)$/);
+    const fx = url.pathname.match(/^\/api\/fx\/([\w-]{11})\/([a-z0-9][a-z0-9-]{0,39}\/[A-Za-z0-9~]{1,240}\/\d{1,9}\/[A-Za-z0-9~]{1,360})\/([\w.]+)$/);
     if (fx) {
       if (!Object.hasOwn(FX_FILES, fx[3])) return new Response('Not found', { status: 404 });
       if (!fromHere(request)) return new Response('Only from the host’s computer', { status: 403 });
@@ -493,7 +493,7 @@ export class Party extends DurableObject {
         msg.colour = singers[gid].colour;
         msg.sessionStarted = this.s.session.started; // a phone that missed the new session (offline) can tell its old request apart
         msg.extras = ((helper && this.who(this.helper()).machine?.guest) || []).map((c) => ({ ...c, shown: this.s.shown?.more?.[c.id] ?? '' })); // more to do, from the helper's add-ons, with the words each is showing
-        msg.nowButtons = ((helper && this.who(this.helper()).machine?.now) || []).filter((b) => !this.s.nowOff?.[b.id]);
+        msg.nowButtons = ((helper && this.who(this.helper()).machine?.now) || []).filter((b) => !this.s.nowOff?.[b.id]).slice(0, 3); // what is hidden takes no place
         msg.queueButtons = (helper && this.who(this.helper()).machine?.queue) || []; // a button on each song in the queue
         msg.songButtons = ((helper && this.who(this.helper()).machine?.songButtons) || []).filter((b) => b.guests); // and on each saved song, where the add-on lets guests
         msg.news = Object.values(this.s.shown?.guests ?? {}); // a line from each add-on that has something to tell everyone
@@ -689,8 +689,8 @@ export class Party extends DurableObject {
         browse: (Array.isArray(m.browse) ? m.browse : []).slice(0, 10).filter((b) => /^[a-z0-9][a-z0-9-]{0,39}$/.test(b?.id)).map((b) => ({ id: b.id, title: clean(b.title, 60) || b.id })),
         guest: guestCards(m.guest),
         // Buttons on the song being sung, on the guests' phones: a few choices from an add-on, such as a rating.
-        now: (Array.isArray(m.now) ? m.now : []).slice(0, 2).filter((b) => /^[a-z0-9][a-z0-9-]{0,39}$/.test(b?.id)).map((b) => ({ id: b.id, title: clean(b.title, 40),
-          labels: choices(b.labels, 12, 12) })),
+        now: (Array.isArray(m.now) ? m.now : []).slice(0, 10).filter((b) => /^[a-z0-9][a-z0-9-]{0,39}$/.test(b?.id)).map((b) => ({ id: b.id, title: clean(b.title, 40),
+          labels: choices(b.labels, 12, 12, cleanPoints) })),
         // For the host: a card from each add-on on the Live tab, and a button on each song in the queue.
         host: guestCards(m.host),
         hostButtons: (Array.isArray(m.hostButtons) ? m.hostButtons : []).slice(0, 3).filter((b) => /^[a-z0-9][a-z0-9-]{0,39}$/.test(b?.id)).map((b) => ({ id: b.id, label: clean(b.label, 20) || b.id })),
