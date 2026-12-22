@@ -107,6 +107,13 @@ export function t(key, values) {
   try { return String(inEnglish(key).format(values)); } catch (e) { console.warn(`${key}: ${e.message}`); return key; }
 }
 
+// What comes with OpenSing as English and is known by it: the first song lists (list.*) and what its add-ons do
+// (market.*). Anything else, such as a list with a name of the host's, stays as it is.
+export const builtIn = (kind, text) => {
+  const key = english && Object.keys(english).find((k) => k.startsWith(`${kind}.`) && english[k].text === text);
+  return key ? t(key) : text;
+};
+
 // This language's texts for the app itself, as they are written (app/words.mjs).
 export const appWords = () => Object.fromEntries(Object.entries(words).filter(([key]) => key.startsWith('app.')));
 

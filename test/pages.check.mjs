@@ -143,7 +143,7 @@ try {
         { name: 'old', label: 'Old list', kind: 'list' }], tooLong: ['old'],
       guide: 'https://example.com/guide', steps: ['First this.', 'Then that.'], actions: [{ name: 'save', label: 'Save', primary: true }, { name: 'manual', label: 'Do it by hand', advanced: true }], status: { text: 'It says: <b>Hello</b>', values: { mode: 'two', speed: 5, words: ['ripe'] } } },
       // One being built, loaded from a folder: the helper sends its own log lines and how long each part last took.
-      'banana-welcome': { title: 'Banana welcome', version: '1.0.0', error: '', adds: [], log: ['20:01:02 Peeled <b>one</b>', '20:01:03 queue_changed failed: TypeError()'],
+      'banana-welcome': { title: 'Banana welcome', version: '1.0.0', error: '', note: 'Its own note.', adds: [], log: ['20:01:02 Peeled <b>one</b>', '20:01:03 queue_changed failed: TypeError()'],
         took: { singer_joined: 0.002, queue_changed: 0.013 } } } };
   helper.send(JSON.stringify(helperHello));
   // Its answers, on whichever connection asked: a helper that starts again has a new one.
@@ -1297,7 +1297,7 @@ try {
         list: async () => ({
           here: [{ name: 'hello', title: 'Hello', description: 'An example.', version: '1.0.0', source: 'someone/addons', off: false },
             { name: 'sleepy', title: 'Sleepy', description: 'One that is switched off.', version: '0.1.0', folder: 'C:/sleepy', off: true },
-            { name: 'banana-welcome', title: 'Banana welcome', description: 'A banana for every new singer.', version: '1.0.0', folder: 'C:/banana-welcome', off: false }],
+            { name: 'banana-welcome', title: 'Banana welcome', description: 'A banana on the TV for every new singer, and a count of the songs waiting in the bunch.', version: '1.0.0', folder: 'C:/banana-welcome', off: false }],
           markets: [{ source: 'someone/addons', name: 'Someone’s add-ons', addons: [{ name: 'hello', title: 'Hello', description: 'An example.', version: '1.1.0' },
             { name: 'other', title: 'Other', description: 'Another one.', version: '2.0.0', category: 'core', uses: { listed: ['internet', 'songs', 'party'], installs: ['xxhash 3.6.0', 'modal 1'], bytes: 31542 } },
             { name: 'peel', title: 'Peel', description: 'An example banana.', version: '1.0.0', category: 'examples' },
@@ -1765,6 +1765,10 @@ try {
     await inApp.cdp('Page.bringToFront');
     await inApp.until(`document.documentElement.lang === '${name === 'en-XA' ? 'en' : name}' && document.getElementById('tab-live').textContent.includes('Live') === ${name === 'th'}`);
     await inApp.js(`document.getElementById('addonToastNo').click()`);
+    if (name === 'ja') { // one of OpenSing's own, as it runs: what it does in the host's language, not its own English note
+      const does = await inApp.js(`document.querySelector('#addonList details.addon[data-name=banana-welcome]').textContent`);
+      assert.ok(does.includes('新しく歌う人が来るたびに') && !does.includes('Its own note.'), does);
+    }
     await inAdmin(inApp, async (open, panel) => {
       if (await inApp.overflow()) tooLong.push(`${name}: admin ${open} is too wide`);
       const cut = await inApp.js(`[...document.querySelectorAll('header button, ${panel} button, ${panel} label, ${panel} summary')].filter((b) => b.checkVisibility() && !b.dataset.tip && b.scrollWidth > b.clientWidth + 1 && getComputedStyle(b).display !== 'inline').map((b) => b.textContent.trim().slice(0, 40))`);
@@ -1806,7 +1810,7 @@ try {
   const asOpened = await inAdmin(admin);
   assert.equal(await admin.js(`localStorage.adminLanguage`), 'ja', 'the next time it opens in it from the start');
   // What the host has begun stays: words typed in an add-on's card. Half a list's deletion doesn't: its warning is gone.
-  await admin.js(`(() => { document.querySelector('#hostCards input').value = 'half a sentence'; [...document.querySelectorAll('#chips button')].find((b) => b.textContent === 'Italy').click(); document.getElementById('listDelete').click(); })()`);
+  await admin.js(`(() => { document.querySelector('#hostCards input').value = 'half a sentence'; [...document.querySelectorAll('#chips button')].find((b) => b.textContent === 'イタリア').click(); document.getElementById('listDelete').click(); })()`);
   const listsBefore = await admin.js(`document.querySelectorAll('#chips button').length`);
   for (const language of ['it', 'ja']) {
     asHost.send(JSON.stringify({ type: 'set', language }));
@@ -1814,6 +1818,8 @@ try {
     await sleep(500);
   }
   assert.equal(await admin.js(`document.querySelector('#hostCards input').value`), 'half a sentence');
+  assert.equal(await admin.js(`document.getElementById('listName').value`), 'イタリア', 'the first lists too');
+  await admin.js(`(() => { const n = document.getElementById('listName'); n.value += ' '; n.onchange(); })()`);
   await admin.js(`document.getElementById('listDelete').click()`);
   await sleep(500);
   assert.equal(await admin.js(`document.querySelectorAll('#chips button').length`), listsBefore, 'one press deletes no list');
@@ -1856,6 +1862,7 @@ try {
   await pretend.cdp('Page.close');
   asHost.send(JSON.stringify({ type: 'set', language: 'en' }));
   await screen.until(`document.querySelector('#join strong').textContent === 'Join' && document.documentElement.lang === 'en'`);
+  await admin.until(`[...document.querySelectorAll('#chips button')].some((b) => b.textContent === 'Italy')`); // a space typed after its translation didn't save that as its name
   await screen.cdp('Page.close');
   await casting.cdp('Page.close');
   asHost.close();

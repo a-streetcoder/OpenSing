@@ -23,6 +23,7 @@ public/extra.js
 helper/addons/
 helper/addons.json
 helper/seen-version.txt
+helper/app-words.json
 helper/addon-settings/
 helper/addon-libs/
 addons/*/wheels/
