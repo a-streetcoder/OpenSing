@@ -581,7 +581,8 @@ class Helper:
 
     async def send(self, msg):
         try:
-            await self.ws.send(json.dumps(msg))
+            page = str(msg.get("type")).startswith("page")  # what an add-on tells its own page is theirs, as it is
+            await self.ws.send(json.dumps(msg if page else make.words(msg)))
             return True
         except (AttributeError, websockets.ConnectionClosed):
             return False

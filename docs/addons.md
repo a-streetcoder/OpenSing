@@ -53,7 +53,7 @@ Each of these is a complete add-on:
 | `addons/banana-lounge` | Music between songs: `break_started` and `break_music` |
 | `addons/banana-key` | An effect on one song in the queue: `song_effect` |
 | `addons/banana-bouncer` | A party rule for requests: `request_gate` |
-| `addons/banana-votes` | A vote button on waiting songs that moves the winner up: `queue_button`, `move_queue`, `move_answered` |
+| `addons/banana-votes` | A vote button on waiting songs that moves the winner up: `queue_button`, `move_queue`, `move_answered`. In English, Italian and Japanese: [your words in other languages](#your-words-in-other-languages) |
 | `addons/banana-twins` | [Libraries of its own](#libraries-of-its-own): finds songs saved twice with `xxhash`, which OpenSing doesn't have |
 | `addons/banana-trivia` | [Permissions](#permissions): something about the next song's artist on the TV, looked up on Wikipedia. Guests say if they knew: [choices](#choices-in-another-language) with a value and a label |
 | `addons/banana-catch` | [Pages of its own](#a-page-of-your-own): a game on the phones, its scores on the TV and for the host |
@@ -262,8 +262,8 @@ layouts are used like a code add-on's.
 
 The keys are the ones in `public/i18n/en.json`, and [Translating OpenSing](translating.md) says how to write the texts.
 Phones in that language use it by themselves, and any guest can choose it where they enter their name. A text that is
-missing or broken is shown in English. At most 3,000 texts of 2,000 characters, 500,000 in all. It changes the
-guests' phones, the TV and the casting page; admin follows in 0.2.8.
+missing or broken is shown in English. At most 3,000 texts of 2,000 characters, 500,000 in all. It changes admin, the
+guests' phones, the TV and the casting page.
 
 A pack can only fill in those texts, as plain words. OpenSing's name, logo, colours and layout stay as they are.
 
@@ -747,6 +747,40 @@ While someone sings, every guest's page shows these buttons with the singer's na
 With `song_started` and `song_ended`, that is everything a "rate the performance" add-on needs.
 `opensing.now_buttons_on(False)` hides them, for a host's off switch. A guest sees the buttons of three add-ons at most at
 once, so hide yours when they have nothing to ask.
+
+### Your words in other languages
+
+*New in 0.2.8: say `"opensing": "0.2.8"`.* What you write in `addon.py` is shown as it is, to everyone. To have it said
+in each reader's language, put your words in a folder called `i18n`, beside `addon.py`: `en.json`, and a file for each
+language you have, named after its code (`it.json`, `pt-BR.json`).
+
+```json
+{
+  "button": {"text": "Ripe!", "note": "The button on each waiting song. 20 characters at most"},
+  "label.votes": {"text": "{n, plural, one {# vote} other {# votes}}"}
+}
+```
+
+```python
+opensing.queue_button(opensing.text("button"), vote)
+opensing.label(entry["qid"], opensing.text("label.votes", n=3))   # "3 votes", "3 voti", "3票"
+```
+
+One party can have an Italian TV and an English phone, so your code never knows the language: it hands over the text and
+each page says it. A text that is missing in a language is said in English, and so is all of it where the host hasn't
+added that [language pack](#a-language).
+
+- **Where it works:** wherever people read your words: titles, notes, labels, choices and buttons, the line a button
+  answers with, `label`, `show`, `scene`, the card with its `status`, a party rule's reason, a maker's name, and
+  `raise opensing.Problem(opensing.text("..."))`. Voice effects, listeners, outputs, colours, `burst` and `join_address`
+  show the English, and a page of your own has its own words.
+- **Whole sentences.** In your code a text is its English, so one put together (`text("a") + "!"`) stays English. Put the
+  names and numbers in as values, five at most: text or numbers, not called `code`, `en` or `most`.
+- **Choices:** give `{"value": "boo", "label": opensing.text("boo")}`, so what your function gets never changes.
+- **The format** is OpenSing's own ([Translating OpenSing](translating.md)): a text, or `{"text", "note"}`, with ICU's
+  plurals. Keys are letters, digits, `_` and dots, up to 60. At most 200 texts of 500 characters.
+- `python helper/addons.py try <folder>` says how much of each language is there. A file that isn't right stops the
+  add-on from loading, with the reason.
 
 ### Choices in another language
 

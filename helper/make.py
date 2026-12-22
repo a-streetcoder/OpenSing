@@ -93,6 +93,42 @@ class Said(str):
         return str, (str(self),)
 
 
+class Theirs(Said):
+    """A text of an add-on's own i18n/ folder (addons.py, Addon.text): sent with its English, so a page always has words
+    for it. given: the key and values, for the add-on's own program (supervisor.py)."""
+
+    def __new__(cls, addon, key, en, **values):
+        self = str.__new__(cls, plain(en, values))
+        self.wire = {"code": f"addon.{addon}.{key}", "en": en, **values}
+        self.given = [key, values]
+        return self
+
+
+def plain(text, values):
+    """An English text with its values, for the log: names and simple plurals ({n, plural, one {# vote} other {# votes}})."""
+    def form(m):
+        n = values.get(m[1])
+        forms = dict(re.findall(r"(=\d+|\w+)\s*\{((?:[^{}]|\{\w+\})*)\}", m[2]))
+        return forms.get(f"={n}", forms.get("one" if n == 1 else "other", forms.get("other", ""))).replace("#", f"{n:,}" if isinstance(n, (int, float)) else str(n))
+    text = re.sub(r"\{(\w+),\s*plural,((?:\s*(?:=\d+|\w+)\s*\{(?:[^{}]|\{\w+\})*\})+)\s*\}", form, text)
+    fill = lambda m: m[0] if m[1] not in values else f"{values[m[1]]:,}" if isinstance(values[m[1]], (int, float)) else str(values[m[1]])
+    return re.sub(r"\{(\w+)\}", fill, text).replace("''", "'")
+
+
+def sent(text):
+    """An add-on's answer printed for the app: a text of its i18n/ folder as its key, English and values (app/words.mjs)."""
+    return FAR + json.dumps(text.wire) if isinstance(text, Theirs) else text
+
+
+def words(x):
+    """A message for the party, with each text of an add-on's i18n/ folder in it as its key, English and values."""
+    if isinstance(x, Theirs):
+        return x.wire
+    if isinstance(x, dict):
+        return {k: words(v) for k, v in x.items()}
+    return [words(v) for v in x] if isinstance(x, (list, tuple)) else x
+
+
 def wire(text):
     """What the party is sent for words: a key with its values, or an add-on's text as it is. An error's are its own."""
     if isinstance(text, Exception):

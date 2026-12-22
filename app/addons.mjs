@@ -14,9 +14,9 @@ import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { newer } from './changes.mjs';
-import { known, Stopped } from './words.mjs';
+import { itsWords, known, own, Stopped } from './words.mjs';
 
-const NAME = /^[a-z0-9][a-z0-9-]{0,39}$/, FILE = /^\w[\w.-]{0,59}$/, SHA = /^[0-9a-f]{64}$/;
+const NAME = /^[a-z0-9][a-z0-9-]{0,39}$/, FILE = /^(i18n\/[\w-]{2,30}\.json|\w[\w.-]{0,59})$/, SHA = /^[0-9a-f]{64}$/;
 const REPO = /^[\w.-]{1,60}\/[\w.-]{1,100}$/;
 // What pip may be asked for: a package, with extras and a version, and nothing that could be an option.
 const NEED = /^[A-Za-z0-9][\w.-]{0,60}(\[[\w,.-]{1,60}\])?((==|>=|<=|~=)[\w.*]{1,30})?$/;
@@ -129,6 +129,7 @@ export function addons({ data, root, ipcMain, mine, confirm, runPython, chooseFo
         if (!r?.ok) throw new Stopped({ code: 'addons.err.download' });
         const bytes = Buffer.from(await r.arrayBuffer());
         if (bytes.length > 5_000_000 || createHash('sha256').update(bytes).digest('hex') !== sha) throw new Stopped({ code: 'addons.err.mismatch' });
+        mkdirSync(path.dirname(path.join(fresh, f)), { recursive: true }); // i18n/
         writeFileSync(path.join(fresh, f), bytes);
       }
       const made = about(fresh);
@@ -249,8 +250,8 @@ export function addons({ data, root, ipcMain, mine, confirm, runPython, chooseFo
   ipcMain.handle('addons-run', (e, name, action, values) => (mine(e) && NAME.test(name) && /^[a-z0-9-]{1,30}$/.test(action)
     ? runPython([path.join(root, 'helper/addons.py'), 'run', name, action], `${JSON.stringify(values ?? {})}\n`, (line) => {
       // What it says on the way, for work that takes minutes: shown under the add-on's card as it comes.
-      try { const said = JSON.parse(line); if (typeof said?.progress === 'string') progress?.(name, said); } catch { /* its answer, or other output */ }
-    }).then((r) => ({ ...r, text: known(r.text, ['addon.done']) })) : { ok: false }));
+      try { const said = JSON.parse(line); if (typeof said?.progress === 'string' || own(said?.progress)) progress?.(name, said); } catch { /* its answer, or other output */ }
+    }).then((r) => ({ ...r, text: itsWords(r.text) ?? known(r.text, ['addon.done']) })) : { ok: false }));
 
   // Before add-ons were folders, one could be added as a single file (helper/addon/banana.py). Whoever has that gets
   // its marketplace and the add-on as it is now, once, and the old file goes.

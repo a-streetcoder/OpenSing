@@ -1,0 +1,20 @@
+{
+  "button": {"text": "Matura!", "of": "4420df08", "by": "ai"},
+  "ripe.own": {"text": "Non sbucciare la tua banana! Tocca agli altri dire che è matura.", "of": "78fb3716", "by": "ai"},
+  "ripe.twice": {"text": "Hai già detto che è matura. Una banana a testa!", "of": "78a2d737", "by": "ai"},
+  "ripe.first": {"text": "Matura! È già la prossima.", "of": "b725667f", "by": "ai"},
+  "ripe.more": {"text": "{n, plural, one {Matura! Ancora # voto e sale nel casco.} many {Matura! Ancora # di voti e sale nel casco.} other {Matura! Ancora # voti e sale nel casco.}}", "of": "d3c921a4", "by": "ai"},
+  "ripe.asked": {"text": "Matura! Chi ospita deciderà se farla salire nel casco.", "of": "3045ad7b", "by": "ai"},
+  "ripe.moved": {"text": "Matura! È salita nel casco.", "of": "1c043118", "by": "ai"},
+  "label.votes": {"text": "🍌 voti: {n}", "of": "0ffe5a96", "by": "ai"},
+  "label.no": {"text": "🍌 ancora acerba, dice chi ospita", "of": "728409a1", "by": "ai"},
+  "card.note": {"text": "Gli ospiti dicono che una canzone in coda è matura, e con abbastanza voti sale di un posto nel casco.", "of": "80f96b10", "by": "ai"},
+  "card.votes": {"text": "Voti per far salire una canzone", "of": "6a06dd1e", "by": "ai"},
+  "card.ask": {"text": "Prima chiedi a chi ospita", "of": "ad6ed725", "by": "ai"},
+  "card.save": {"text": "Salva", "of": "d7843f90", "by": "ai"},
+  "votes.range": {"text": "Voti: da 1 a 20", "of": "59cc292b", "by": "ai"},
+  "status.ask": {"text": "{n, plural, one {# voto fa salire una canzone, quando accetti.} many {# di voti fanno salire una canzone, quando accetti.} other {# voti fanno salire una canzone, quando accetti.}}", "of": "4f2a9a21", "by": "ai"},
+  "status.now": {"text": "{n, plural, one {# voto fa salire una canzone, subito.} many {# di voti fanno salire una canzone, subito.} other {# voti fanno salire una canzone, subito.}}", "of": "d9c88af4", "by": "ai"},
+  "saved.ask": {"text": "{n, plural, one {Salvato. # voto fa salire una canzone, quando accetti.} many {Salvato. # di voti fanno salire una canzone, quando accetti.} other {Salvato. # voti fanno salire una canzone, quando accetti.}}", "of": "eabb74d9", "by": "ai"},
+  "saved.now": {"text": "{n, plural, one {Salvato. # voto fa salire una canzone, subito.} many {Salvato. # di voti fanno salire una canzone, subito.} other {Salvato. # voti fanno salire una canzone, subito.}}", "of": "5afe99d3", "by": "ai"}
+}

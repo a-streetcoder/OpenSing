@@ -2168,8 +2168,8 @@ function showAddons() {
 }
 // A button's work that takes minutes says how far it has got, under that add-on's card.
 window.opensing?.addons?.onProgress?.(({ name, text, done, total }) => {
-  const said = $(`addonNote-${name}`);
-  if (said) said.textContent = total > 0 ? `${text} (${Math.round((100 * done) / total)}%)` : text;
+  const box = $(`addonNote-${name}`);
+  if (box) box.textContent = total > 0 ? `${said(text)} (${Math.round((100 * done) / total)}%)` : said(text);
 });
 // Add new (#212): a menu of From folder and From repo, under the button. In a browser there is no Add new (app-only).
 $('addonNew').onclick = () => {

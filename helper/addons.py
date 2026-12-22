@@ -115,15 +115,27 @@ kept = {}  # for each add-on being built, by name: its recent log lines and how 
            # is loaded again, so its card still shows what happened before the change
 
 
+def cut(text, n=None):
+    """An add-on's words for people, n characters at most. A text of its i18n/ folder stays whole, as its key: the party
+    and the pages cut it. An error's words are what it was given."""
+    if isinstance(text, Exception):
+        text = text.args[0] if text.args and isinstance(text.args[0], make.Theirs) else str(text)
+    return text if isinstance(text, make.Theirs) else str(text)[:n]
+
+
+def tidy(text, n):
+    """cut, on one line, as the party cleans them (src/index.js clean)."""
+    return text if isinstance(text, make.Theirs) else " ".join(str(text).split())[:n].rstrip()
+
+
 def choices_of(given, most, long):
     """Choices for people: each a text, or {"value", "label"}: what the add-on is told, and the words shown, which may be
     in any language. Returns the second kind, each value once, cleaned as the party does (src/index.js cleanPoints)."""
-    tidy = lambda text, n: " ".join(str(text).split())[:n].rstrip()
     found = {}
     for c in list(given)[:most]:
-        value = tidy(c.get("value", ""), max(long, 30)) if isinstance(c, dict) else tidy(c, long)
+        value = str(tidy(c.get("value", ""), max(long, 30)) if isinstance(c, dict) else tidy(c, long))
         if value and value not in found:
-            found[value] = {"value": value, "label": tidy(c.get("label") or value, long) if isinstance(c, dict) else value}
+            found[value] = {"value": value, "label": tidy(c.get("label") or value, long) if isinstance(c, dict) else tidy(c, long)}
     return list(found.values())
 
 
@@ -312,6 +324,7 @@ class Addon:
         self._steps = {}   # steps of making a song it does instead of OpenSing (step())
         self._makers, self._cards, self._looks, self._guest, self._request, self._colours, self._queue = [], [], [], None, [], [], None
         self._styles, self._timers, self._lists, self._left_out, self._language = [], {}, [], 0, None
+        self._texts = {}  # its i18n/ folder: {language: {key: text}}
         self._host_button, self._host_card, self._now, self._song_button, self._gate = None, None, None, None, None
         self._switch, self._now_on = None, None   # what it last said: sent with every hello, so a restart or reconnect keeps it
         self._deciding = []   # when each call of its request gate still running began (time.monotonic())
@@ -377,7 +390,7 @@ class Addon:
         first"). While it can't, the choice is greyed out with that line, and songs are made on this computer."""
         if not NAME.fullmatch(str(name)) or name == "computer":
             raise Problem("A maker's name must be lower-case letters, digits and hyphens, and not computer")
-        self._makers.append({"id": name, "label": str(label)[:30], "make": self._timed("make", make), "ready": ready})
+        self._makers.append({"id": name, "label": cut(label, 30), "make": self._timed("make", make), "ready": ready})
 
     def step(self, name, function):
         """A step of making a song on this computer that this add-on does instead of OpenSing. Steps are named
@@ -438,21 +451,21 @@ class Addon:
         run(values, guest) is called in the helper when a guest presses the button, with the fields as a dict and
         guest = {"name": the name they joined with}. It returns a line to show that guest, or raises
         opensing.Problem. Guests can press often: be quick, and don't trust what they type."""
-        self._guest = {"title": str(title)[:40], "note": str(note)[:300], "fields": list(fields)[:6], "actions": list(actions)[:4]}
+        self._guest = {"title": cut(title, 40), "note": cut(note, 300), "fields": list(fields)[:6], "actions": list(actions)[:4]}
 
     def queue_button(self, label, run):
         """A button on each song waiting in the queue, on the guests' phones: a vote, a cheer, "me too".
         run(entry, guest) is called in the helper when a guest presses it, with
         entry = {"qid", "song", "title", "artist", "singer"} and guest = {"name"}. It returns a line to show that
         guest, or raises opensing.Problem. qid is that place in the queue: use it with opensing.label."""
-        self._queue = {"label": str(label)[:20], "run": run}
+        self._queue = {"label": cut(label, 20), "run": run}
 
     def label(self, qid, text):
         """A few words on a song in the queue ("3 votes"), shown to the host in admin and to the guests in the
         queue. "" takes it off. The host decides what to do about it: the queue's order stays theirs.
         Only from the helper (an event, a guest's press): a card's own actions run elsewhere and can't."""
         if outbox:
-            outbox({"type": "label", "addon": self.name, "qid": qid, "text": str(text)[:30]})
+            outbox({"type": "label", "addon": self.name, "qid": qid, "text": cut(text, 30)})
 
     def move_queue(self, qid, to, ask=False):
         """Moves a song waiting in the queue to place to: 0 is next up, in the order the guests see (queue_changed's).
@@ -496,20 +509,20 @@ class Addon:
         run(entry, guest, choice) is called in the helper when a guest presses one, with entry =
         {"qid", "song", "title", "artist", "singer"}, guest = {"name", "id"}, and choice its value (or its text). It
         returns a line to show that guest, or raises opensing.Problem."""
-        self._now = {"labels": choices_of(labels, 12, 12), "title": str(title)[:40], "run": run}
+        self._now = {"labels": choices_of(labels, 12, 12), "title": cut(title, 40), "run": run}
 
     def host_button(self, label, run):
         """A button for the host on each song in the queue, in admin (on their phone too). run(entry) is called in
         the helper with entry = {"qid", "song", "title", "artist", "singer"} and returns a line to show the host,
         or raises opensing.Problem."""
-        self._host_button = {"label": str(label)[:20], "run": run}
+        self._host_button = {"label": cut(label, 20), "run": run}
 
     def song_button(self, label, run, guests=False):
         """A button on each saved song, in admin: under Songs and in Played and removed. guests=True puts
         it on the songs guests can pick on their phones too. run(song, guest) is called in the helper with
         song = {"id", "title", "artist"} and guest = {"name", "id"}, or None when the host pressed it. It returns a line
         to show whoever pressed, or raises opensing.Problem. opensing.update_song can change the song's names."""
-        self._song_button = {"label": str(label)[:20], "run": run, "guests": bool(guests)}
+        self._song_button = {"label": cut(label, 20), "run": run, "guests": bool(guests)}
 
     def update_song(self, id, title, artist=""):
         """Changes a saved song's title and artist. OpenSing cleans them as it does a made song's, and the pages and the
@@ -537,7 +550,7 @@ class Addon:
         switch; with words of their own, a choice of the two. After a press of either that
         works, its side shows as on; the add-on can also say so itself, with opensing.show("switch", "on" or "off"),
         for example at "ready". Until something says, the side marked "active": True (else "on") shows."""
-        self._host_card = {"title": str(title)[:40], "note": str(note)[:300], "fields": list(fields)[:6], "actions": list(actions)[:4]}
+        self._host_card = {"title": cut(title, 40), "note": cut(note, 300), "fields": list(fields)[:6], "actions": list(actions)[:4]}
 
     def show(self, where, text, seconds=None):
         """Words for everybody, drawn by OpenSing, until changed. "" takes them away.
@@ -558,7 +571,7 @@ class Addon:
         if old := self._timers.pop(where, None):
             old.cancel()
         if outbox:
-            outbox({"type": "show", "addon": self.name, "where": where, "text": str(text)[:1000]})
+            outbox({"type": "show", "addon": self.name, "where": where, "text": cut(text, 1000)})
             if seconds and text and not TRY:
                 import threading
                 self._timers[where] = t = threading.Timer(float(seconds), lambda: self._timers.get(where) is t and self.show(where, ""))
@@ -604,7 +617,7 @@ class Addon:
         if not NAME.fullmatch(str(name)):
             raise Problem("A scene's name is lower-case letters, digits and hyphens")
         if outbox:
-            outbox({"type": "scene", "addon": self.name, "name": name, "seconds": max(1, min(30, float(seconds))), "text": str(text)[:60], "solid": bool(solid)})
+            outbox({"type": "scene", "addon": self.name, "name": name, "seconds": max(1, min(30, float(seconds))), "text": cut(text, 60), "solid": bool(solid)})
 
     def burst(self, text, by=None, where="right", phones=False):
         """Something that floats up the TV and fades away in a few seconds, like a reaction in a video call: an
@@ -642,7 +655,7 @@ class Addon:
             raise Problem("A page must be text that can be written as UTF-8") from None
         if where == "tv" and run:
             raise Problem("A page on the TV only listens, so it takes no run")
-        self._pages[where] = {"html": html, "title": str(title or self.title)[:40], "run": run, "height": int(height)}
+        self._pages[where] = {"html": html, "title": cut(title or self.title, 40), "run": run, "height": int(height)}
 
     def page_send(self, data, where=None):
         """Something for this add-on's own pages, wherever they are open: scores, a new round. Any JSON, 4,000
@@ -710,7 +723,6 @@ class Addon:
             raise Problem("One song effect per add-on")
         if not callable(render):
             raise Problem("song_effect needs a render function")
-        tidy = lambda text, n: " ".join(str(text).split())[:n]  # as the party cleans them (src/index.js clean)
         picked = choices_of(choices, 6, 8)
         if not picked:
             raise Problem('song_effect needs 1 to 6 choices: short labels such as "+1"')
@@ -759,6 +771,18 @@ class Addon:
         lists_now = [{"name": str(x.get("name", ""))[:40], "songs": list(x.get("songs", [])), "hidden": bool(x.get("hidden"))} for x in lists]
         if outbox:
             outbox({"type": "setLists", "lists": lists_now})
+
+    def text(self, key, /, **values):
+        """One of the texts in the add-on's own i18n/en.json, with up to five values: text("votes", n=3). Give it wherever
+        people read your words, and each page says it in its reader's language, if i18n/ has that one, or in English.
+        In your own code it is the English, so joined to other text it stays English."""
+        en = self._texts.get("en", {}).get(key)
+        if en is None:
+            raise Problem(f'i18n/en.json has no text "{key}"'[:200])
+        if len(values) > 5 or {"code", "en", "most"} & set(values):
+            raise Problem("A text can have five values, and none of them called code, en or most")
+        number = lambda v: isinstance(v, (int, float)) and not isinstance(v, bool) and abs(v) < 1e15
+        return make.Theirs(self.name, key, en, **{k: v if number(v) else str(v)[:150] for k, v in values.items()})
 
     def refresh(self):
         """Asks OpenSing to look at this add-on again now: its card's status() and its makers' ready() are asked
@@ -933,7 +957,7 @@ class Addon:
         for f in fields:  # its values are checked by name, so a folder or a list without one is the add-on's mistake
             if isinstance(f, dict) and f.get("kind") in ("folder", "list") and not (isinstance(f.get("name"), str) and f["name"]):
                 raise Problem(f'A "{f["kind"]}" field needs a "name"')
-        self._card = {"note": str(note), "fields": fields, "actions": list(actions), "status": status, "guide": str(guide or ""), "steps": [str(x) for x in steps]}
+        self._card = {"note": cut(note), "fields": fields, "actions": list(actions), "status": status, "guide": str(guide or ""), "steps": [cut(x) for x in steps]}
 
     def log(self, text):
         logging.warning("%s: %s", self.title, text)
@@ -1075,6 +1099,7 @@ def load_folder(folder, off=(), only=None):
             return pack(addon, about)
         if not (folder / "addon.py").is_file():
             raise Problem('It needs an addon.py, or "pack": true in addon.json')
+        addon._texts = texts_of(folder)
         if about.get("libraries") and not libraries.folder(name):  # helper/libraries.py install
             raise Problem(Said("addons.noLibraries"))
         module_name = f"opensing_addon_{name.replace('-', '_')}"
@@ -1163,6 +1188,28 @@ def language(x):
     return {"code": x["code"], "name": str(x["name"]).strip()[:40], "texts": texts, **({"beta": True} if unchecked(x["texts"]) else {})}
 
 
+def texts_of(folder):
+    """An add-on's own texts, {language: {key: text}}, from i18n/en.json and i18n/<language>.json, written as OpenSing's
+    are (docs/addons.md, Your words in other languages). A text can be {"text", "note", ...} or only the text."""
+    found = {}
+    for f in sorted((folder / "i18n").glob("*.json"))[:40]:
+        if f.stem != "en" and (not LANGUAGE.fullmatch(f.stem) or f.stem.lower() in ("en", "en-xa")):
+            raise Problem(f"i18n/{f.name[:40]}: name it after its language, like it.json or pt-BR.json")
+        try:
+            all = json.loads(f.read_text(encoding="utf-8"))
+            texts = {k: w.get("text") if isinstance(w, dict) else w for k, w in all.items()}
+            json.dumps(texts, ensure_ascii=False).encode()  # half an emoji couldn't be sent
+        except (OSError, ValueError, AttributeError) as e:
+            raise Problem(f"i18n/{f.name}: {e}"[:200]) from None
+        bad = [k for k, w in texts.items() if not re.fullmatch(r"\w+(\.\w+)*", k, re.ASCII) or len(k) > 60 or not isinstance(w, str) or not 0 < js_len(w) <= 500]
+        if bad or len(texts) > 200:
+            raise Problem(f"i18n/{f.name}: " + (f"{bad[0][:60]!r} needs a key like votes.saved, and a text of 1 to 500 characters" if bad else "200 texts at most"))
+        found[f.stem] = texts
+    if found and "en" not in found:
+        raise Problem("i18n needs an en.json: the English is what everyone else sees")
+    return {code: {k: w for k, w in texts.items() if k in found["en"]} for code, texts in found.items()}
+
+
 def unchecked(texts):
     """Whether a language is Beta (#156): an AI wrote some of it, and over a tenth of what OpenSing says hasn't been
     checked by a person, isn't there, or was made from English that has changed since (addons/translate.mjs)."""
@@ -1181,6 +1228,14 @@ def language_messages():
     for a in list(loaded.values()):
         if a._language:
             found.setdefault(a._language["code"], a._language)
+    for code, x in found.items():  # with the add-ons' own texts in that language, as addon.<name>.<key>
+        texts = dict(x["texts"])
+        for a in list(loaded.values()):
+            own = a._texts.get(code) or a._texts.get(code.split("-")[0]) or {}
+            more = {**texts, **{f"addon.{a.name}.{k}": w for k, w in own.items()}}
+            if len(more) <= 3000 and js_len(json.dumps(more, ensure_ascii=False)) <= 500_000:  # else that add-on stays in English
+                texts = more
+        found[code] = {**x, "texts": texts}
     return [{"type": "language", **x} for x in list(found.values())[:20]] + [{"type": "languages", "codes": list(found)[:20]}]
 
 
@@ -1233,7 +1288,7 @@ def signature(settings=False):
     """Changes whenever a file of any add-on does (and, if asked, any add-on's saved settings): the helper and the
     voice mix look at it every second, and load the add-ons again when it has changed."""
     found, off = folders()
-    files = [p for folder in found for p in folder.iterdir() if p.is_file()]
+    files = [p for folder in found for p in [*folder.iterdir(), *(folder / "i18n").glob("*.json")] if p.is_file()]
     if settings:
         files += list((make.DATA / "addon-settings").glob("*.json"))
     seen = []
@@ -1466,9 +1521,9 @@ def host_run(name, action, values, entry):
     if not todo:
         return False, Said("addon.gone")
     try:
-        return True, str(todo() or "")[:300] or Said("addon.done")
+        return True, cut(todo() or "", 300) or Said("addon.done")
     except Problem as e:
-        return False, str(e)[:300]
+        return False, cut(e, 300)
     except Exception as e:
         logging.warning("%s: the host's press failed: %s", addon.title, e)
         if TRY:
@@ -1489,9 +1544,9 @@ def now_run(name, entry, guest, choice):
             faulted.append(f"it has no choice {choice!r}")
         return False, Said("addon.gone")
     try:
-        return True, str(addon._now["run"](entry, guest, choice) or "")[:300] or Said("addon.done")
+        return True, cut(addon._now["run"](entry, guest, choice) or "", 300) or Said("addon.done")
     except Problem as e:
-        return False, str(e)[:300]
+        return False, cut(e, 300)
     except Exception as e:
         logging.warning("%s: a guest's choice on the song failed: %s", addon.title, e)
         if TRY:
@@ -1509,9 +1564,9 @@ def song_run(name, song, guest):
     if not addon or not addon._song_button or (guest is not None and not addon._song_button["guests"]):
         return False, Said("addon.gone")
     try:
-        return True, str(addon._song_button["run"](song, guest) or "")[:300] or Said("addon.done")
+        return True, cut(addon._song_button["run"](song, guest) or "", 300) or Said("addon.done")
     except Problem as e:
-        return False, str(e)[:300]
+        return False, cut(e, 300)
     except Exception as e:
         logging.warning("%s: a press on a saved song failed: %s", addon.title, e)
         if TRY:
@@ -1541,9 +1596,9 @@ def queue_run(name, entry, guest):
     if not addon or not addon._queue:
         return False, Said("addon.gone")
     try:
-        return True, str(addon._queue["run"](entry, guest) or "")[:300] or Said("addon.done")
+        return True, cut(addon._queue["run"](entry, guest) or "", 300) or Said("addon.done")
     except Problem as e:
-        return False, str(e)[:300]
+        return False, cut(e, 300)
     except Exception as e:
         logging.warning("%s: a guest's press on the queue failed: %s", addon.title, e)
         if TRY:
@@ -1622,7 +1677,7 @@ def gate_answer(request, party, seconds=GATE_SECONDS):
             host = host or got == "host"
             why += [Said("gate.asked", names=a.title)] if got == "host" else []
             continue
-        reason = " ".join(got[1].split())[:200] if isinstance(got, (tuple, list)) and len(got) == 2 and got[0] == "no" and isinstance(got[1], str) else ""
+        reason = tidy(got[1], 200) if isinstance(got, (tuple, list)) and len(got) == 2 and got[0] == "no" and isinstance(got[1], str) else ""
         if reason:
             no = no or reason
             continue
@@ -1652,9 +1707,9 @@ def guest_run(name, action, values, guest):
     if not todo:
         return False, Said("addon.gone")
     try:
-        return True, str(todo(values, guest) or "")[:300] or Said("addon.done")
+        return True, cut(todo(values, guest) or "", 300) or Said("addon.done")
     except Problem as e:
-        return False, str(e)[:300]
+        return False, cut(e, 300)
     except Exception as e:
         logging.warning("%s: a guest's %s failed: %s", addon.title, action, e)
         if TRY:
@@ -1703,7 +1758,7 @@ def page_run(name, where, data, guest):
             raise ValueError("its answer is too long")
         return True, said
     except Problem as e:
-        return False, str(e)[:300]
+        return False, cut(e, 300)
     except Exception as e:
         logging.warning("%s: its page's message failed: %s", addon.title, e)
         if TRY:
@@ -1885,7 +1940,9 @@ def why(e, wrapped):
 
 def adds(a):
     """What an add-on brings, in a few words each, so its card can say. Admin says them in the host's language."""
-    listed = lambda all: ", ".join(str(x) for x in all)
+    def listed(all):
+        all = list(all)
+        return all[0] if len(all) == 1 else ", ".join(str(x) for x in all)  # one alone can be said in the host's language
     labels = lambda all: listed(c["label"] for c in all)
     out = []
     if a._source:
@@ -1968,6 +2025,7 @@ def hello_parts():
     said = {"search": "on" if sources() else "", "stores": stores(), "browse": browsable(), "makers": maker_list(), "now": now_buttons(),
             "guest": guest_cards(), "queue": queue_buttons(), "hostButtons": host_buttons(), "songButtons": song_buttons(), "host": host_cards(), "effects": song_effects(),
             "request": request_fields(), "gates": gates(), "colours": colours(), "addons": report()}
+    said = make.words(said)
     cards, fits = said["addons"], lambda: len(json.dumps(said)) <= HELLO_ROOM
     # ponytail: measures the whole hello once per card changed; fine for the hundreds of add-ons the check tries
     for card in sorted(cards.values(), key=lambda c: -len(json.dumps(c.get("adds", [])))):
@@ -2025,19 +2083,19 @@ def report():
             says["refused"] = ours(a.refused)
         if a._card:
             c = a._card
-            says["note"] = c["note"][:1000]
+            says["note"] = cut(c["note"], 1000)
             says["fields"] = [{k: f[k] for k in ("name", "label", "placeholder", "secret", "kind", "options", "min", "max", "step", "advanced") if k in f}
                               for f in c["fields"][:12]]
             says["actions"] = [{k: x[k] for k in ("name", "label", "primary", "advanced") if k in x} for x in c["actions"][:6]]
             if c.get("steps"):
-                says["steps"] = [x[:300] for x in c["steps"][:10]]
+                says["steps"] = [cut(x, 300) for x in c["steps"][:10]]
             if c.get("guide", "").startswith("https://"):
                 says["guide"] = c["guide"][:300]
             try:
                 status = (answered(c["status"]) if c["status"] else None) or {}
                 says["status"] = {**status} if isinstance(status, dict) else {"text": status}
                 if "text" in says["status"]:
-                    says["status"]["text"] = str(says["status"]["text"] or "")  # only OpenSing's own come as a key
+                    says["status"]["text"] = cut(says["status"]["text"] or "")  # only OpenSing's own come as a key
             except Exception as e:
                 says["status"] = {"text": ours(why(e, "addons.status.failed"))}
             # A list too long for the hello (saved before the limit, or set by the add-on itself) isn't sent: the card
@@ -2110,7 +2168,7 @@ def run(name, action, values):
         raise Problem(addon.error if addon else "That add-on isn't installed or is switched off")
 
     def progress(text, done=None, total=None):
-        print(json.dumps({"progress": str(text)[:200], "done": done, "total": total}), flush=True)
+        print(json.dumps({"progress": make.words(cut(text, 200)), "done": done, "total": total}), flush=True)
     return run_action(addon, action, values, progress)
 
 
@@ -2361,6 +2419,8 @@ def try_out(folder, what=None, arg=None, again=False, out=None):
         out.append(f"{addon.title} {addon.version} loaded. It offers: " + (", ".join(
             [k for k, v in (("a source", addon._source), ("a store", addon._store), ("a card", addon._card)) if v]
             + adds(addon)[bool(addon._source) + bool(addon._store):] + [f"a handler for {e}" for e in addon._handlers]) or "nothing yet"))
+        if addon._texts:
+            out.append("Its words: English" + "".join(f", {code} ({len(x)} of {len(addon._texts['en'])})" for code, x in addon._texts.items() if code != "en"))
         for m in maker_list():  # whether each maker can be used now, as admin would be told
             out.append(f"The maker {m['label']} says it is ready." if m["ready"] else f"The maker {m['label']} says it isn't ready: {in_english(m['why'])}")
         out.append("Try: " + ", ".join((["search <text>", "get <id>"] if addon._source else []) + (["find <text>", "fetch <id>"] if addon._store else []) + (["browse [page]"] if addon._store and addon._store.get("browse") else [])
@@ -3891,6 +3951,47 @@ def check():
                 sys.modules["requests"] = real
             else:
                 del sys.modules["requests"]
+        # An add-on's own words (i18n/): each goes to the party as its key, English and values, with its translations
+        # in the language packs' texts. Everything else sees the English.
+        loaded.clear()
+        worded = tmp / "addons" / "worded"
+        (worded / "i18n").mkdir(parents=True)
+        (worded / "addon.json").write_text('{"name": "worded", "api": 1}')
+        (worded / "addon.py").write_text(
+            "def setup(o):\n"
+            "    o.queue_button(o.text('go'), lambda entry, guest: o.text('n', n=1, who='x' * 200))\n"
+            "    o.now_buttons([{'value': 'boo', 'label': o.text('boo')}, 'Yay', o.text('go')], lambda *a: None, title=o.text('go'))\n"
+            "    o.request_gate(lambda r, p: ('no', o.text('boo')))\n")
+        files = {"en": {"go": {"text": "Go", "note": "x"}, "boo": "Boo", "n": "{n, plural, =0 {none} one {# for {who}} other {# {who}s}}"}, "it": {"go": {"text": "Vai", "by": "ai"}, "old": "x"}, "pt": {"go": "Vá"}}
+        for code, texts in files.items():
+            (worded / "i18n" / f"{code}.json").write_text(json.dumps(texts))
+        a = load_folder(worded)
+        assert not a.error and a._texts["it"] == {"go": "Vai"}, a.error
+        go, boo = {"code": "addon.worded.go", "en": "Go"}, {"code": "addon.worded.boo", "en": "Boo"}
+        said = hello_parts()
+        assert said["queue"] == [{"id": "worded", "label": go}] and said["now"][0]["title"] == go
+        assert said["now"][0]["labels"] == [{"value": "boo", "label": boo}, {"value": "Yay", "label": "Yay"}, {"value": "Go", "label": go}], said["now"]
+        assert {"code": "adds.queueButton", "name": go} in said["addons"]["worded"]["adds"], said["addons"]
+        assert [str(a.text("n", n=n, who="{n}")) for n in (0, 1, 1200)] == ["none", "1 for {n}", "1,200 {n}s"]
+        assert make.words({"a": [queue_run("worded", {}, {})[1]]})["a"][0]["who"] == "x" * 150
+        assert make.words(gate_answer({"title": "New", "notes": {}}, {"queue": []})[1]) == boo
+        for wrong in (lambda: a.text("gone"), lambda: a.text("go", en=1), lambda: a.text("n", a=1, b=2, c=3, d=4, e=5, f=6)):
+            try:
+                wrong()
+                raise AssertionError("a text that can't be said")
+            except Problem:
+                pass
+        for code, name in (("it", "Italiano"), ("pt-BR", "Português"), ("de", "Deutsch")):
+            loaded[code] = Addon(tmp, {"name": code})
+            loaded[code]._language = {"code": code, "name": name, "texts": {"a.b": "x"}}
+        assert [m["texts"].get("addon.worded.go") for m in language_messages()[:3]] == ["Vai", "Vá", None] and loaded["it"]._language["texts"] == {"a.b": "x"}
+        for name, texts in (("it", "{"), ("it", '["x"]'), ("it", '{"a b": "x"}'), ("it", '{"go": ""}'), ("it", '{"go": 3}'), ("a_b", "{}")):
+            (worded / "i18n" / f"{name}.json").write_text(texts)
+            loaded.clear()
+            assert load_folder(worded).error.startswith("i18n/"), (name, texts)
+            (worded / "i18n" / f"{name}.json").unlink()
+        shutil.rmtree(worded)
+        loaded.clear()
         # Request gates: every one is asked at once, each with only its own notes; any "no" wins with the first reason,
         # then any "host"; a bad answer, a failure or a slow one sends it to the host, saying why (party.check has the rest).
         loaded.clear()
@@ -3946,7 +4047,7 @@ def check():
         assert try_out(bouncer, "save", ["minutes=0"])[0][0] == "Saved. Only songs waiting are turned away."
         assert try_out(bouncer, "gate", ["title=Hello", "singer=Ann", "sung=Hello:Bob"])[0][0] == "Let in.", "0 minutes: a song sung may come back"
         # banana-votes: one Ripe! each, not on your own song; enough move it up one place, asking the host first or not.
-        votes = Path(__file__).resolve().parent.parent / "addons" / "banana-votes"
+        votes, VERSION = Path(__file__).resolve().parent.parent / "addons" / "banana-votes", "0.2.8"  # it needs 0.2.8
         steps = [("event", ["queue_changed", "songs=3"]), ("queue", ["qid=3", "as=Bob"]), ("queue", ["qid=3", "as=Bob"]), ("queue", ["qid=3", "as=Ann"]),
                  ("queue", ["qid=3", "as=Cat"]), ("queue", ["qid=3", "as=Dan"]), ("save", ["votes=1", "ask=no"]), ("queue", ["qid=2", "as=Bob"]), ("queue", ["qid=1", "as=Bob"])]
         said = [try_out(votes, what, words, again=n > 0)[0][:-1] for n, (what, words) in enumerate(steps)]
@@ -4338,6 +4439,7 @@ if __name__ == "__main__":
         raise SystemExit(0 if right else 1)
     try:
         SUPERVISED = True
-        print(run(sys.argv[2], sys.argv[3], json.loads(sys.stdin.readline() or "{}")) or "Done.")
+        said = run(sys.argv[2], sys.argv[3], json.loads(sys.stdin.readline() or "{}")) or "Done."
+        print(make.sent(said))
     except Problem as e:
-        raise SystemExit(f"{e}")
+        raise SystemExit(make.sent(cut(e)))

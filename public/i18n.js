@@ -91,8 +91,23 @@ function message(key) {
   return m;
 }
 
+// A text of an add-on's own i18n/ folder (opensing.text): { code, en, ...values }, with its English for a language without
+// it. most: how many characters there is room for.
+const itsWords = ({ code: key, en, most, ...values }) => {
+  for (const [text, lang] of [[words[key], code], [en, 'en']]) {
+    if (typeof text !== 'string') continue;
+    const id = `${lang} ${text}`;
+    try {
+      if (!made.has(id)) made.set(id, new IntlMessageFormat(text, lang, undefined, { ignoreTag: true }));
+      const m = code === PRETEND ? new IntlMessageFormat(longer(made.get(id).getAst()), 'en') : made.get(id);
+      return Array.from(String(m.format(values))).slice(0, most).join('');
+    } catch (e) { console.warn(`${lang} ${key}: ${e.message}`); }
+  }
+  return en;
+};
+
 // What came from the party, with a message of OpenSing's own ({ code, ...values }) said in words. The rest is as it was.
-export const said = (v) => (typeof v?.code === 'string' && english && Object.hasOwn(english, v.code)
+export const said = (v) => (typeof v?.en === 'string' && /^addon\./.test(v.code) ? itsWords(v) : typeof v?.code === 'string' && english && Object.hasOwn(english, v.code)
   ? t(v.code, Object.fromEntries(Object.entries(v).map(([k, x]) => [k, k === 'code' ? x : said(x)]))) : v);
 
 // The text for a key, with its values filled in. In English if the language hasn't got it, or its message is broken.
