@@ -6,7 +6,7 @@
 <meta name="referrer" content="no-referrer">
 <!-- An add-on's frame (frames.js) can't take itself to another site either. -->
 <meta http-equiv="Content-Security-Policy" content="frame-src 'self'">
-<title>OpenSing admin</title>
+<title data-i18n="admin.page"></title>
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anybody:wdth,wght@75..125,400..900&family=Instrument+Sans:wght@400..700&display=swap">
 <!-- The buttons, switches, sliders and the rest (controls.html shows them all). -->
@@ -457,32 +457,32 @@
   <div class="topline">
     <div class="brand">
       <h1><span class="box">OpenSing</span></h1>
-      <button type="button" id="gear" aria-expanded="false" aria-controls="settingsPanel" aria-label="Settings" data-tip="Settings">
+      <button type="button" id="gear" aria-expanded="false" aria-controls="settingsPanel" data-i18n-aria="admin.settings" data-i18n-tip="admin.settings">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
       </button>
-      <button type="button" id="newSession" class="icon" aria-label="New session" data-tip="New session"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+      <button type="button" id="newSession" class="icon" data-i18n-aria="session.new" data-i18n-tip="session.new"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
     </div>
     <!-- Planned: the party link goes here (PLAN.md step 11). -->
-    <span id="party">Join at <b id="joinAt"></b> code <b id="code"></b></span>
+    <span id="party"><span data-i18n="admin.join"></span> <b id="joinAt"></b> <span data-i18n="admin.join.code"></span> <b id="code"></b></span>
     <div class="lights">
-      <span id="bananaState" class="state" role="img" hidden data-tip="External search is unlocked" aria-label="External search is unlocked"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5.5 3.5c.4 7.4 5 12.4 13 13 .9.1 1.3 1 .7 1.7-2.6 2.8-7.5 3-11.2.3C4.5 16 3.3 10.5 3.8 4.5c.1-.8.7-1.2 1.7-1z"/></svg></span>
+      <span id="bananaState" class="state" role="img" hidden data-i18n-tip="admin.unlocked" data-i18n-aria="admin.unlocked"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5.5 3.5c.4 7.4 5 12.4 13 13 .9.1 1.3 1 .7 1.7-2.6 2.8-7.5 3-11.2.3C4.5 16 3.3 10.5 3.8 4.5c.1-.8.7-1.2 1.7-1z"/></svg></span>
       <span id="soundState" class="state" role="img"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16.5 8.5a5 5 0 0 1 0 7M19.3 5.7a9 9 0 0 1 0 12.6"/></svg></span>
       <span id="tvState" class="state" role="img"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="4.5" width="19" height="13"/><path d="M8 21h8M12 17.5V21"/></svg></span>
-      <span id="castState" class="state" role="img" hidden data-tip="Casting to a TV" aria-label="Casting to a TV"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 9V4.5h19v15h-7"/><path d="M2.5 13a8 8 0 0 1 8 8M2.5 17a4 4 0 0 1 4 4"/><path d="M2.5 21h.01"/></svg></span>
+      <span id="castState" class="state" role="img" hidden data-i18n-tip="admin.casting" data-i18n-aria="admin.casting"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 9V4.5h19v15h-7"/><path d="M2.5 13a8 8 0 0 1 8 8M2.5 17a4 4 0 0 1 4 4"/><path d="M2.5 21h.01"/></svg></span>
       <span id="helperState" class="state" role="img"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6.5" y="6.5" width="11" height="11"/><path d="M9.5 2.5v4M14.5 2.5v4M9.5 17.5v4M14.5 17.5v4M2.5 9.5h4M2.5 14.5h4M17.5 9.5h4M17.5 14.5h4"/></svg></span>
-      <button type="button" id="controlsBtn" class="mini" popovertarget="controlsMenu" aria-haspopup="menu">Controls<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="square" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
+      <button type="button" id="controlsBtn" class="mini" popovertarget="controlsMenu" aria-haspopup="menu"><span data-i18n="admin.controls"></span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="square" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
       <!-- In the app only: starts the server and helper again. The queue and songs stay. -->
-      <button type="button" id="restartApp" class="mini" hidden>Restart OpenSing</button>
+      <button type="button" id="restartApp" class="mini" hidden data-i18n="admin.restart"></button>
     </div>
   </div>
 </header>
 
 <div class="tabsbar">
-  <nav role="tablist" aria-label="Admin sections">
-    <button type="button" role="tab" id="tab-live" aria-controls="livePanel">Live <span class="count" id="liveCount"></span></button>
+  <nav role="tablist" data-i18n-aria="admin.sections">
+    <button type="button" role="tab" id="tab-live" aria-controls="livePanel"><span data-i18n="admin.live"></span> <span class="count" id="liveCount"></span></button>
     <button type="button" role="tab" id="tab-songs" aria-controls="songsPanel" data-i18n="admin.songs"></button>
-    <button type="button" role="tab" id="tab-voice" aria-controls="voicePanel">Sound</button>
-    <button type="button" role="tab" id="tab-addons" aria-controls="addonsPanel">Add-ons</button>
+    <button type="button" role="tab" id="tab-voice" aria-controls="voicePanel" data-i18n="admin.sound"></button>
+    <button type="button" role="tab" id="tab-addons" aria-controls="addonsPanel" data-i18n="admin.addons"></button>
   </nav>
   <div class="acts">
     <button type="button" id="soundHere" hidden></button>
@@ -495,94 +495,94 @@
 <section id="whatsNew" class="card" hidden aria-labelledby="whatsNewTitle">
   <h2 id="whatsNewTitle"></h2>
   <div id="whatsNewList"></div>
-  <div class="row"><button type="button" class="primary" id="whatsNewOk">Got it</button></div>
+  <div class="row"><button type="button" class="primary" id="whatsNewOk" data-i18n="news.ok"></button></div>
 </section>
 
 <div id="remakeMenu" popover role="menu" data-i18n-aria="admin.song.again"></div>
 
 <!-- Controls: the windows the host can open. -->
 <div id="controlsMenu" popover>
-  <button type="button" id="castTv" hidden>Cast to a TV</button>
-  <button type="button" id="openTv" hidden>Open the TV window</button>
-  <button type="button" id="openChrome" hidden>Open admin in Chrome</button>
+  <button type="button" id="castTv" hidden data-i18n="cast.title"></button>
+  <button type="button" id="openTv" hidden data-i18n="admin.openTv"></button>
+  <button type="button" id="openChrome" hidden data-i18n="admin.openChrome"></button>
 </div>
 
 <section role="tabpanel" id="livePanel" aria-labelledby="tab-live">
   <div id="stage">
     <figure>
       <div id="screen"></div>
-      <figcaption><span>TV preview, silent</span><button type="button" id="zoom" aria-pressed="false">Expand</button></figcaption>
+      <figcaption><span data-i18n="live.preview"></span><button type="button" id="zoom" aria-pressed="false" data-i18n="live.preview.open"></button></figcaption>
     </figure>
     <div id="controls">
       <div id="now"><b id="singer"></b><span id="song"></span><span id="fxNow" hidden></span></div>
       <div>
-        <div id="bar" class="bar" role="slider" tabindex="0" aria-label="Seek song" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i></i></div>
+        <div id="bar" class="bar" role="slider" tabindex="0" data-i18n-aria="live.seek" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i></i></div>
         <div id="time"><span id="phase" role="status"></span><span id="clock"></span></div>
       </div>
       <div class="play">
         <button type="button" class="primary" id="play"></button>
-        <button type="button" id="moreTime" hidden>+30s</button>
-        <button type="button" id="restart">Start again</button>
-        <button type="button" id="next">Next singer</button>
+        <button type="button" id="moreTime" hidden data-i18n="live.longer"></button>
+        <button type="button" id="restart" data-i18n="live.again"></button>
+        <button type="button" id="next" data-i18n="live.next"></button>
       </div>
       <div id="autoBox">
-        <label class="check"><input type="checkbox" class="switch" id="auto"> Start songs automatically</label>
-        <div class="gap" role="group" aria-label="Break between songs">
-          <button type="button" id="gapDown" aria-label="Shorter break">−</button>
+        <label class="check"><input type="checkbox" class="switch" id="auto"> <span data-i18n="live.auto"></span></label>
+        <div class="gap" role="group" data-i18n-aria="live.gap">
+          <button type="button" id="gapDown" data-i18n-aria="live.gap.less">−</button>
           <output id="gapOut" aria-live="polite"></output>
-          <button type="button" id="gapUp" aria-label="Longer break">+</button>
-          <span>between songs</span>
+          <button type="button" id="gapUp" data-i18n-aria="live.gap.more">+</button>
+          <span data-i18n="live.gap.after"></span>
         </div>
         <p id="upNext" class="note"></p>
-        <p id="musicNow" class="note" hidden><span id="musicFrom"></span><button type="button" id="musicStop" class="mini">Stop the music</button></p>
+        <p id="musicNow" class="note" hidden><span id="musicFrom"></span><button type="button" id="musicStop" class="mini" data-i18n="live.music.stop"></button></p>
       </div>
       <div id="mix">
         <div class="mixrow">
-        <div class="mix"><label for="volume">Volume <output id="volumeOut"></output></label><input id="volume" type="range" min="0" max="100"></div>
-        <div class="mix"><span class="name">Lyrics timing</span>
-          <div class="gap step" role="group" aria-label="Lyrics timing"><button type="button" data-step="sync" data-by="-1" aria-label="Lyrics timing down">−</button><output id="syncOut" aria-live="polite"></output><button type="button" data-step="sync" data-by="1" aria-label="Lyrics timing up">+</button></div>
+        <div class="mix"><label for="volume"><span data-i18n="live.volume"></span> <output id="volumeOut"></output></label><input id="volume" type="range" min="0" max="100"></div>
+        <div class="mix"><span class="name" data-i18n="live.sync"></span>
+          <div class="gap step" role="group" data-i18n-aria="live.sync"><button type="button" data-step="sync" data-by="-1" data-i18n-aria="live.sync.less">−</button><output id="syncOut" aria-live="polite"></output><button type="button" data-step="sync" data-by="1" data-i18n-aria="live.sync.more">+</button></div>
           <input id="sync" type="range" min="-500" max="500" step="25" hidden></div>
-        <div class="mix" title="For a TV that shows the picture late, like a Chromecast. The words on TVs move earlier by this much."><span class="name">TV delay</span>
-          <div class="gap step" role="group" aria-label="TV delay"><button type="button" data-step="screenDelay" data-by="-1" aria-label="TV delay down">−</button><output id="screenDelayOut" aria-live="polite"></output><button type="button" data-step="screenDelay" data-by="1" aria-label="TV delay up">+</button></div>
+        <div class="mix" data-i18n-title="live.delay.what"><span class="name" data-i18n="live.delay"></span>
+          <div class="gap step" role="group" data-i18n-aria="live.delay"><button type="button" data-step="screenDelay" data-by="-1" data-i18n-aria="live.delay.less">−</button><output id="screenDelayOut" aria-live="polite"></output><button type="button" data-step="screenDelay" data-by="1" data-i18n-aria="live.delay.more">+</button></div>
           <input id="screenDelay" type="range" min="0" max="3000" step="50" hidden></div>
         </div>
         <div class="mixrow" id="songMix" hidden>
-        <div class="mix" id="solo"><label for="lead">Lead vocal <output id="leadOut"></output></label><input id="lead" type="range" min="0" max="100"></div>
+        <div class="mix" id="solo"><label for="lead"><span data-i18n="live.lead"></span> <output id="leadOut"></output></label><input id="lead" type="range" min="0" max="100"></div>
         <div id="duet" hidden>
-          <button type="button" id="editDuetLines">Who sings each line</button>
-          <div class="mix"><label for="lead1"><span><i></i>First voice</span> <output id="lead1Out"></output></label><input id="lead1" type="range" min="0" max="100"></div>
-          <div class="mix"><label for="lead2"><span><i></i>Second voice</span> <output id="lead2Out"></output></label><input id="lead2" type="range" min="0" max="100"></div>
+          <button type="button" id="editDuetLines" data-i18n="admin.song.lines"></button>
+          <div class="mix"><label for="lead1"><span><i></i><span data-i18n="live.lead.one"></span></span> <output id="lead1Out"></output></label><input id="lead1" type="range" min="0" max="100"></div>
+          <div class="mix"><label for="lead2"><span><i></i><span data-i18n="live.lead.two"></span></span> <output id="lead2Out"></output></label><input id="lead2" type="range" min="0" max="100"></div>
         </div>
-        <div class="mix" id="bvoxBox" hidden title="Harmonies and choruses behind the lead. Older songs have them in the music."><label for="bvox">Backing vocals <output id="bvoxOut"></output></label><input id="bvox" type="range" min="0" max="100"></div>
+        <div class="mix" id="bvoxBox" hidden data-i18n-title="live.backing.what"><label for="bvox"><span data-i18n="live.backing"></span> <output id="bvoxOut"></output></label><input id="bvox" type="range" min="0" max="100"></div>
         </div>
       </div>
     </div>
   </div>
   <div class="group">
     <div class="head" id="requestsHead">
-      <h2>Requests</h2>
-      <div class="row" id="requests" role="group" aria-label="When a guest asks for a song"></div>
+      <h2 data-i18n="requests.title"></h2>
+      <div class="row" id="requests" role="group" data-i18n-aria="requests.when"></div>
       <p id="requestsText" class="note"></p>
       <p id="phones" class="note"></p>
     </div>
     <ul id="pending"></ul>
   </div>
   <div class="group">
-    <h2 id="queueTitle">Queue</h2>
+    <h2 id="queueTitle" data-i18n="queue.title"></h2>
     <ul id="queue"></ul>
   </div>
   <!-- Cards from the host's add-ons, to use during the party (helper/addons.py: opensing.host_card). Here, and so in
        admin on a phone too. -->
   <div class="group" id="hostGroup" hidden>
     <details id="hostDetails" open>
-      <summary><h2 id="hostTitle">Add-ons</h2></summary>
+      <summary><h2 id="hostTitle" data-i18n="admin.addons"></h2></summary>
       <div id="hostCards"></div>
       <div id="hostPages" hidden></div><!-- and their own pages, each in a frame (frames.js) -->
     </details>
   </div>
   <div class="group">
     <details id="historyDetails">
-      <summary><h2 id="historyTitle">Played and removed</h2></summary>
+      <summary><h2 id="historyTitle" data-i18n="history.title"></h2></summary>
       <ul id="history"></ul>
     </details>
   </div>
@@ -781,20 +781,20 @@
     <h2 id="sessionTitle"></h2>
     <div id="carry">
       <p id="carryText" class="note"></p>
-      <button type="button" class="primary" id="carryOn" autofocus>Carry on</button>
+      <button type="button" class="primary" id="carryOn" autofocus data-i18n="session.carryOn"></button>
     </div>
-    <label for="newCode">Code for a new session</label>
-    <input id="newCode" maxlength="16" autocomplete="off" spellcheck="false" required pattern="\s*([A-Za-z0-9]\s*){4,12}" title="4 to 12 letters or numbers">
-    <p class="note">Guests type it, or scan the QR code on the TV. A new session clears the queue, singers, requests and played list, disconnects guests’ phones, and opens requests if they’re closed. Your songs, lists and settings stay.</p>
-    <div class="row"><button type="button" id="sessionCancel" class="cancel">Cancel</button><button class="primary">Start a new session</button></div>
+    <label for="newCode" data-i18n="session.code"></label>
+    <input id="newCode" maxlength="16" autocomplete="off" spellcheck="false" required pattern="\s*([A-Za-z0-9]\s*){4,12}" data-i18n-title="guest.code.rule">
+    <p class="note" data-i18n="session.what"></p>
+    <div class="row"><button type="button" id="sessionCancel" class="cancel" data-i18n="guest.cancel"></button><button class="primary" data-i18n="session.start"></button></div>
   </form>
 </dialog>
 <!-- In the app: closing the window during a song asks here first. -->
 <dialog id="quit" aria-labelledby="quitTitle" aria-describedby="quitText">
   <form method="dialog">
-    <h2 id="quitTitle">A song is playing</h2>
-    <p id="quitText" class="note">Closing OpenSing stops the party. Your songs and queue stay.</p>
-    <div class="row"><button type="button" id="quitYes">Close OpenSing</button><button class="primary" autofocus>Keep playing</button></div>
+    <h2 id="quitTitle" data-i18n="quit.title"></h2>
+    <p id="quitText" class="note" data-i18n="quit.what"></p>
+    <div class="row"><button type="button" id="quitYes" data-i18n="quit.yes"></button><button class="primary" autofocus data-i18n="quit.no"></button></div>
   </form>
 </dialog>
 <!-- In the app: questions from the app itself (an update is out, the secret setting's warning). -->
@@ -825,10 +825,10 @@
 </dialog>
 <p id="status" role="status"></p>
 <form id="unlock" hidden>
-  <label for="key"><b id="keyTitle">Host key</b></label>
-  <p id="keyText">Admin opens from the OpenSing app, which has the key. To run the party from a phone, turn on <b>Admin on another device</b> in the app’s Settings.</p>
+  <label for="key"><b id="keyTitle" data-i18n="tv.key"></b></label>
+  <p id="keyText" data-i18n="key.where"></p>
   <input id="key" type="password" autocomplete="off" required>
-  <button class="primary">Open admin</button>
+  <button class="primary" data-i18n="key.open"></button>
 </form>
 
 <script type="module">
@@ -843,8 +843,8 @@ const { key, joinAt, fresh } = hostLink();
 const remote = !['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
 if (remote) {
   document.documentElement.classList.add('limited');
-  $('keyTitle').textContent = 'Admin password';
-  $('keyText').textContent = 'Type the password the host set in OpenSing, under Settings, Admin on another device.';
+  $('keyTitle').dataset.i18n = 'key.password'; // filled in with the page's other words
+  $('keyText').dataset.i18n = 'key.password.what';
 }
 let sessionAsked = !fresh; // the app has just opened: ask once whether to carry on the last session
 let party, refused, state, heard = 0, searching, sayTimer;
@@ -878,8 +878,14 @@ function say(text, keep) {
 }
 function send(msg) {
   const sent = party.send(msg);
-  if (!sent) say('Offline. Try again when reconnected.', true);
+  if (!sent) say(t('admin.away'), true);
   return sent;
+}
+
+// Other words for something the page itself says.
+function swap(id, key) {
+  $(id).dataset.i18n = key;
+  $(id).textContent = t(key);
 }
 
 /* ---- tabs: arrow keys move between them, and the last one is remembered ---- */
@@ -993,13 +999,13 @@ function setSwitch(c, flip = document.querySelector(`[data-switch="${c.id}"]`)) 
 const pages = addonPages({ box: $('hostPages'), where: 'host', send: (m) => send(m), wrap: (page, frame) => {
   const section = document.createElement('section');
   section.className = 'addonPage';
-  section.append(el('h2', page.title), el('p', `From the ${page.from} add-on`), frame);
+  section.append(el('h2', page.title), el('p', t('admin.addons.from', { name: page.from })), frame);
   return section;
 } });
 function showHostCards() {
   const cards = state.hostCards ?? [], own = pages.show(state);
   $('hostGroup').hidden = !cards.length && !own;
-  $('hostTitle').textContent = cards.length + own ? `Add-ons (${cards.length + own})` : 'Add-ons';
+  $('hostTitle').textContent = cards.length + own ? t('admin.addons.count', { n: cards.length + own }) : t('admin.addons');
   for (const c of cards) for (const said of document.querySelectorAll(`[data-said="${c.id}"]`)) said.textContent = c.shown; // its words change often
   for (const c of cards) setSwitch(c); // and so may its switch: both without drawing the cards again
   const drawn = JSON.stringify(cards.map(({ shown, on, ...card }) => card));
@@ -1051,7 +1057,7 @@ function showHostCards() {
       if (!hostOpen.delete(c.id)) hostOpen.add(c.id);
       group.classList.toggle('open', hostOpen.has(c.id));
       info.setAttribute('aria-expanded', String(hostOpen.has(c.id)));
-    }, `About ${c.title}`);
+    }, t('admin.about', { name: c.title }));
     info.className = 'info';
     info.setAttribute('aria-expanded', String(hostOpen.has(c.id)));
     const more = el('div', null, 'more');
@@ -1069,11 +1075,12 @@ const fxLabel = (fx) => {
   const e = (state.effects ?? []).find((x) => x.id === fx.addon);
   return `${e?.label ?? fx.addon} ${e?.choices.find((c) => c.value === fx.choice)?.label ?? fx.choice}`;
 };
-const fxText = (fx) => fx && `${fxLabel(fx)}: ${{ making: 'getting ready', ready: 'ready' }[fx.state] ?? `failed${fx.error ? ` (${fx.error})` : ''}`}`;
+const fxText = (fx) => fx && (fx.state !== 'making' && fx.state !== 'ready' && fx.error ? t('fx.failedWhy', { effect: fxLabel(fx), why: fx.error })
+  : t({ making: 'fx.making', ready: 'fx.ready' }[fx.state] ?? 'fx.failed', { effect: fxLabel(fx) }));
 // A list on each song waiting for each add-on's effect: Off, or one of its choices. One effect per song: a choice replaces any other.
 function fxPick(e, q, about) {
   const pick = Object.assign(document.createElement('select'), { className: 'dropdown' });
-  pick.append(new Option(`${e.label}: Off`, ''), ...e.choices.map((c) => new Option(`${e.label} ${c.label}`, c.value)));
+  pick.append(new Option(t('fx.off', { effect: e.label }), ''), ...e.choices.map((c) => new Option(`${e.label} ${c.label}`, c.value)));
   pick.value = q.fx?.addon === e.id ? q.fx.choice : '';
   pick.setAttribute('aria-label', `${e.label}: ${about}`);
   pick.onchange = () => send({ type: 'fx', qid: q.qid, addon: e.id, choice: pick.value || null });
@@ -1082,20 +1089,20 @@ function fxPick(e, q, about) {
 
 function queueRow(q, n, list) {
   const about = `${q.singer}, ${q.title}`;
-  const top = button('Top', () => send({ type: 'move', qid: q.qid, to: 0 }), `Move to the top: ${about}`);
+  const top = button(t('row.top'), () => send({ type: 'move', qid: q.qid, to: 0 }), named(t('row.top.what'), about));
   top.disabled = n === 0;
   const li = line({
     name: q.singer, colour: q.colour, title: full(q), detail: withNotes(q, [status(q), q.moved, fxText(q.fx)].filter(Boolean).join(' · ')), bad: q.job?.stage === 'failed', // moved: which add-on moved it
     // then each add-on's effect and button for the host, and the host's own
     // (an effect no list offers now, its add-on gone or the helper off, can still be taken off)
     acts: [...fixes(q), ...(state.effects ?? []).map((e) => fxPick(e, q, about)),
-      ...(q.fx && !(state.effects ?? []).some((e) => e.id === q.fx.addon && e.choices.some((c) => c.value === q.fx.choice)) ? [button(`${fxLabel(q.fx)}: Off`, () => send({ type: 'fx', qid: q.qid, choice: null }), `${fxLabel(q.fx)} off: ${about}`)] : []), ...(state.hostButtons ?? []).map((b) => button(b.label, () => send({ type: 'hostPress', addon: b.id, qid: q.qid }), `${b.label}: ${about}`)),
-      top, button('Remove', () => send({ type: 'remove', qid: q.qid }), `Remove: ${about}`)],
+      ...(q.fx && !(state.effects ?? []).some((e) => e.id === q.fx.addon && e.choices.some((c) => c.value === q.fx.choice)) ? [button(t('fx.off', { effect: fxLabel(q.fx) }), () => send({ type: 'fx', qid: q.qid, choice: null }), named(t('fx.off.what', { effect: fxLabel(q.fx) }), about))] : []), ...(state.hostButtons ?? []).map((b) => button(b.label, () => send({ type: 'hostPress', addon: b.id, qid: q.qid }), `${b.label}: ${about}`)),
+      top, button(t('guest.queue.remove'), () => send({ type: 'remove', qid: q.qid }), named(t('guest.queue.remove'), about))],
   });
   li.dataset.qid = q.qid;
   li.tabIndex = 0;
-  li.title = 'Drag to move. Or press Alt+Up or Alt+Down.';
-  li.setAttribute('aria-label', `${n + 1}. ${about}. Alt+Up or Alt+Down moves it.`);
+  li.title = t('row.drag');
+  li.setAttribute('aria-label', t('row.read', { n: n + 1, song: about }));
   li.onkeydown = (e) => {
     const to = n + ({ ArrowUp: -1, ArrowDown: 1 }[e.key] ?? 0);
     if (!e.altKey || e.target !== li || to === n) return;
@@ -1136,32 +1143,32 @@ function drag(e, li, from) {
 // A button from each add-on that has one on saved songs. Its add-on answers, and the answer is said.
 const songButtons = (s, id = s.id) => (state?.songButtons ?? []).map((b) => button(b.label, () => send({ type: 'songPress', addon: b.id, id }), `${b.label}: ${full(s)}`));
 
-const HOW = { sung: 'Sung', skipped: 'Skipped', removed: 'Removed' };
+const HOW = { sung: 'history.sung', skipped: 'history.skipped', removed: 'history.removed' };
 function historyRow(h) {
   const time = new Date(h.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
   return line({
-    name: h.singer, colour: h.colour, title: full(h), detail: `${HOW[h.how]} at ${time}`,
-    acts: [...songButtons(h, h.song), button('Put back', () => send({ type: 'again', hid: h.hid }), `Put back in the queue: ${h.singer}, ${h.title}`)],
+    name: h.singer, colour: h.colour, title: full(h), detail: t(HOW[h.how], { time }),
+    acts: [...songButtons(h, h.song), button(t('history.back'), () => send({ type: 'again', hid: h.hid }), named(t('history.back.what'), `${h.singer}, ${h.title}`))],
   });
 }
 
 function pendingRow(q) {
-  const yes = button('Accept', () => send({ type: 'approve', qid: q.qid }), `Accept: ${q.singer}, ${q.title}`);
+  const yes = button(t('requests.accept'), () => send({ type: 'approve', qid: q.qid }), named(t('requests.accept'), `${q.singer}, ${q.title}`));
   yes.className = 'primary';
   return line({
-    name: q.singer, colour: q.colour, title: full(q), detail: withNotes(q, ['Wants to sing this', [q.why ?? []].flat().join('; ')].filter(Boolean).join(' · ')), // why: an add-on's request gate sent it here
-    acts: [yes, button('Decline', () => send({ type: 'decline', qid: q.qid }), `Decline: ${q.singer}, ${q.title}`)],
+    name: q.singer, colour: q.colour, title: full(q), detail: withNotes(q, [t('requests.wants'), [q.why ?? []].flat().join('; ')].filter(Boolean).join(' · ')), // why: an add-on's request gate sent it here
+    acts: [yes, button(t('requests.decline'), () => send({ type: 'decline', qid: q.qid }), named(t('requests.decline'), `${q.singer}, ${q.title}`))],
   });
 }
 
 // A move an add-on asks for (opensing.move_queue with ask): nothing changes unless the host accepts it.
 function proposalRow(p) {
-  const what = `${state.machine?.addons?.[p.addon]?.title ?? p.addon} asks to ${p.swap ? 'swap' : 'move'} ${p.words}`;
-  const yes = button('Accept', () => send({ type: 'answerMove', pid: p.pid, yes: true }), `Accept: ${what}`);
+  const what = t(p.swap ? 'propose.swap' : 'propose.move', { name: state.machine?.addons?.[p.addon]?.title ?? p.addon, what: p.words });
+  const yes = button(t('requests.accept'), () => send({ type: 'answerMove', pid: p.pid, yes: true }), named(t('requests.accept'), what));
   yes.className = 'primary';
   return line({
     name: p.singer, colour: p.colour, title: full(p), detail: what,
-    acts: [yes, button('Turn down', () => send({ type: 'answerMove', pid: p.pid, yes: false }), `Turn down: ${what}`)],
+    acts: [yes, button(t('propose.no'), () => send({ type: 'answerMove', pid: p.pid, yes: false }), named(t('propose.no'), what))],
   });
 }
 
@@ -1776,7 +1783,8 @@ $('makingMore').onclick = () => { makingOpen = !makingOpen; showMaking(); };
 function startPreview() {
   const frame = el('iframe');
   frame.src = '/tv?preview';
-  frame.title = 'TV preview';
+  frame.dataset.i18nTitle = 'live.preview.title';
+  frame.title = t('live.preview.title');
   frame.inert = true;
   frame.tabIndex = -1;
   $('screen').append(frame);
@@ -1785,7 +1793,7 @@ function startPreview() {
 function zoom(on) {
   document.body.classList.toggle('zoom', on);
   $('zoom').setAttribute('aria-pressed', on);
-  $('zoom').textContent = on ? 'Close preview' : 'Expand';
+  swap('zoom', on ? 'live.preview.close' : 'live.preview.open');
 }
 $('zoom').onclick = () => zoom(!document.body.classList.contains('zoom'));
 $('screen').onclick = () => zoom(!document.body.classList.contains('zoom'));
@@ -1799,7 +1807,7 @@ function showTime() {
   tickMaking();
   if (state?.rest) {
     const left = state.rest.left === null ? null : Math.max(0, Math.ceil(state.rest.left - (performance.now() - heard) / 1000));
-    $('clock').textContent = left === null ? '' : `Starts in ${mins(left)}`;
+    $('clock').textContent = left === null ? '' : t('tv.startsIn', { time: mins(left) });
     $('bar').firstElementChild.style.transform = 'scaleX(0)';
     $('bar').setAttribute('aria-valuenow', 0);
     $('bar').setAttribute('aria-valuetext', $('clock').textContent);
@@ -1807,7 +1815,7 @@ function showTime() {
   }
   const dur = p?.dur || 0;
   const pos = Math.min(dur, (p?.pos || 0) + (p?.phase === 'playing' ? (performance.now() - heard) / 1000 : 0));
-  $('clock').textContent = dur ? `${mins(pos)} of ${mins(dur)}` : '';
+  $('clock').textContent = dur ? t('live.clock', { at: mins(pos), length: mins(dur) }) : '';
   $('bar').firstElementChild.style.transform = `scaleX(${dur ? pos / dur : 0})`;
   // A screen reader hears where the song is, as the bar shows it.
   $('bar').setAttribute('aria-valuenow', dur ? Math.round(pos / dur * 100) : 0);
@@ -2213,11 +2221,7 @@ function light(id, text) {
   $(id).setAttribute('aria-label', text);
 }
 
-const REQUESTS = {
-  open: ['Open', 'Songs go straight into the queue.'],
-  ask: ['Ask me first', 'You accept or decline each song. New songs are only made after you accept.'],
-  closed: ['Closed', 'No one new can join, and guests can’t add songs. You still can.'],
-};
+const REQUESTS = { open: ['requests.open', 'requests.open.what'], ask: ['requests.ask', 'requests.ask.what'], closed: ['requests.closed', 'requests.closed.what'] };
 
 function show() {
   showHostCards();
@@ -2227,28 +2231,28 @@ function show() {
   const { current: cur, queue, pending, set, playing, rest } = state;
   const p = player(), ready = queue.find((q) => !q.job), gel = cur && GELS[cur.colour];
   $('now').style.background = gel?.c ?? '';
-  $('singer').textContent = cur?.singer ?? 'Nobody is singing';
-  $('song').textContent = cur ? full(cur) : ready ? 'Ready to start' : queue.length ? 'The first song is still being made' : 'The queue is empty';
+  $('singer').textContent = cur?.singer ?? t('live.nobody');
+  $('song').textContent = cur ? full(cur) : t(ready ? 'live.ready' : queue.length ? 'live.firstMaking' : 'live.empty');
   const failed = cur && p?.phase === 'error', onTv = set.out === 'tv';
-  $('phase').textContent = !cur ? '' : failed ? p.error : !state.player ? (onTv ? (state.screens ? 'Waiting for a click on the TV' : 'Open a TV to hear the sound') : sound.phase === 'moved' ? 'The sound is playing in another admin window' : 'The sound is off. Click anywhere on this page')
-    : rest ? (rest.left === null ? 'Up next. Start when they’re ready' : 'Up next')
-    : { loading: 'Getting ready', playing: 'Playing', paused: 'Paused' }[p?.phase] ?? (playing ? 'Starting' : 'Ready to play');
+  $('phase').textContent = !cur ? '' : failed ? p.error : t(!state.player ? (onTv ? (state.screens ? 'live.phase.tvClick' : 'live.phase.noTv') : sound.phase === 'moved' ? 'live.phase.moved' : 'live.phase.off')
+    : rest ? (rest.left === null ? 'live.phase.nextReady' : 'live.phase.next')
+    : { loading: 'live.phase.loading', playing: 'live.phase.playing', paused: 'live.phase.paused' }[p?.phase] ?? (playing ? 'live.phase.starting' : 'live.phase.ready'));
   $('phase').className = failed ? 'bad' : '';
-  $('play').textContent = !cur ? 'Start the next song' : rest ? 'Start now' : failed ? 'Try again' : playing ? 'Pause' : 'Play';
+  $('play').textContent = t(!cur ? 'live.play.first' : rest ? 'live.play.now' : failed ? 'live.play.retry' : playing ? 'live.play.pause' : 'live.play.play');
   $('play').disabled = !cur && !ready;
   $('restart').disabled = !cur || !!rest;
   // While a song is up, this fades it out. If the TV hasn't done that after 6 seconds, it can be ended without the TV.
   if (ending && (ending.take !== state.take || rest || !cur)) ending = null;
   $('next').disabled = !cur || (!!ending && !ending.late);
-  $('next').textContent = cur && !rest ? (!ending ? 'End song early' : ending.late ? 'End song now' : 'Fading out')
-    : cur && !ready ? 'Skip song' : 'Next singer';
-  $('upNext').textContent = ready ? `Next: ${ready.singer}, ${ready.title}` : 'Nobody is ready to sing next.';
+  $('next').textContent = t(cur && !rest ? (!ending ? 'live.end' : ending.late ? 'live.end.now' : 'live.end.fading')
+    : cur && !ready ? 'live.skip' : 'live.next');
+  $('upNext').textContent = ready ? t('live.upNext', { name: ready.singer, title: ready.title }) : t('live.upNext.none');
   // An add-on's music between songs (opensing.break_music): which add-on, and a stop.
   $('musicNow').hidden = !state.music;
-  $('musicFrom').textContent = state.music ? `Music between songs from ${state.machine?.addons?.[state.music.addon]?.title ?? state.music.addon}` : '';
+  $('musicFrom').textContent = state.music ? t('live.music.from', { name: state.machine?.addons?.[state.music.addon]?.title ?? state.music.addon }) : '';
   // The add-on's effect the host chose for the song up: it plays with it, or as it is if it wasn't ready in time.
   $('fxNow').hidden = !cur?.fx && !cur?.missed;
-  $('fxNow').textContent = cur?.fx ? `With ${fxLabel(cur.fx)}` : cur?.missed ? `${fxLabel(cur.missed)} ${cur.missed.failed ? 'failed' : 'wasn’t ready in time'}, so it plays as it is` : '';
+  $('fxNow').textContent = cur?.fx ? t('live.fx', { effect: fxLabel(cur.fx) }) : cur?.missed ? t(cur.missed.failed ? 'live.fx.failed' : 'live.fx.late', { effect: fxLabel(cur.missed) }) : '';
   showTime();
   // Known once the song has loaded on the TV.
   const curSong = cur && saved.songs.find((s) => s.id === cur.song);
@@ -2268,25 +2272,25 @@ function show() {
   // The sound plays from this page. TVs only show the words.
   const here = remote ? !!state.player : !['off', 'moved', 'waiting'].includes(sound.phase); // on a phone, the host's computer plays it
   for (const b of $('out').children) b.setAttribute('aria-pressed', b.dataset.out === state.set.out);
-  light('soundState', onTv ? (state.player ? 'The TV is playing it' : state.screens ? 'Click the TV to turn it on' : 'Sound on the TV, but no TV is open')
-    : here ? (remote ? 'Sound on, from the host’s computer' : 'Sound on, from this computer') : sound.phase === 'moved' ? 'Sound is in another admin window' : 'Sound off');
+  light('soundState', t(onTv ? (state.player ? 'light.tvPlays' : state.screens ? 'light.tvClick' : 'light.tvNone')
+    : here ? (remote ? 'light.there' : 'light.here') : sound.phase === 'moved' ? 'light.moved' : 'light.off'));
   $('soundState').classList.toggle('bad', onTv ? !state.player : !here);
   $('soundHere').hidden = here || onTv;
-  $('soundHere').textContent = sound.phase === 'moved' ? 'Play the sound here' : 'Turn on the sound';
+  $('soundHere').textContent = t(sound.phase === 'moved' ? 'light.playHere' : 'tv.sound');
   $('soundHere').className = here ? '' : 'primary';
-  light('tvState', !state.screens ? 'No TV open' : state.screens === 1 ? 'TV open' : `${state.screens} TVs open`);
+  light('tvState', t('light.tvs', { n: state.screens || 0 }));
   $('tvState').classList.toggle('bad', !state.screens);
   $('openTv').hidden = !!state.screens;
   $('castTv').hidden = inApp ? !window.opensing.chrome : !('PresentationRequest' in window); // the app casts through Chrome
   $('openChrome').hidden = !inApp || !window.opensing.chrome;
-  $('castTv').textContent = state.casts ? 'Stop casting' : 'Cast to a TV';
+  swap('castTv', state.casts ? 'admin.castStop' : 'cast.title');
   voiceAdvice();
   $('castState').hidden = !state.casts;
-  light('helperState', helperOff() ? 'Helper off: saved songs still play, new ones wait' : 'Helper on');
+  light('helperState', t(helperOff() ? 'light.helperOff' : 'light.helper'));
   $('helperState').classList.toggle('bad', helperOff());
   showRestart();
   $('code').textContent = state.session.code;
-  $('phones').textContent = `${state.phones || 'No'} phone${state.phones === 1 ? '' : 's'} connected`;
+  $('phones').textContent = t('requests.phones', { n: state.phones || 0 });
   // The app asks before closing during a song.
   if ((!!cur && playing) !== appPlaying) window.opensing?.playing(appPlaying = !!cur && playing);
 
@@ -2298,22 +2302,22 @@ function show() {
   for (const b of $('requests').children) b.setAttribute('aria-pressed', b.dataset.mode === set.requests);
   // Add-ons with a request gate (opensing.request_gate) may send a guest's song to the host even when requests are open.
   const gates = set.requests === 'open' ? (state.machine?.gates ?? []).map((id) => state.machine.addons?.[id]?.title ?? id) : [];
-  $('requestsText').textContent = REQUESTS[set.requests][1] + (gates.length ? ` ${gates.join(', ')} may send some to you first.` : '');
+  $('requestsText').textContent = t(REQUESTS[set.requests][1]) + (gates.length ? ` ${t('requests.gates', { names: gates.join(', ') })}` : '');
   showMaker();
   showSettings();
 
   const asks = [...(state.proposals ?? []), ...pending]; // moves add-ons ask for, then guests' requests: all for the host to answer
   fill('pending', asks, (x) => (x.pid ? proposalRow(x) : pendingRow(x)));
-  if (!dragging) fill('queue', queue, queueRow, `The queue is empty. Add a song with ${KEYS}, or ask guests to join.`, [state.effects, state.hostButtons]); // add-ons' parts on each row
-  $('queueTitle').textContent = queue.length ? `Queue (${queue.length})` : 'Queue';
+  if (!dragging) fill('queue', queue, queueRow, t('queue.none', { keys: KEYS }), [state.effects, state.hostButtons]); // add-ons' parts on each row
+  $('queueTitle').textContent = queue.length ? t('queue.count', { n: queue.length }) : t('queue.title');
   const buttons = JSON.stringify(state.songButtons ?? []); // add-ons' buttons on saved songs came or went: draw the songs again
   if (buttons !== $('songs').dataset.buttons) { $('songs').dataset.buttons = buttons; $('history').dataset.sig = ''; saved.show(); }
-  fill('history', state.history, historyRow, 'Songs that are sung, skipped or removed show here, so you can put one back.');
-  $('historyTitle').textContent = state.history.length ? `Played and removed (${state.history.length})` : 'Played and removed';
+  fill('history', state.history, historyRow, t('history.none'));
+  $('historyTitle').textContent = state.history.length ? t('history.count', { n: state.history.length }) : t('history.title');
   // Requests waiting for an answer show in warm red on the tab, so they're seen from the Songs tab too.
   $('liveCount').textContent = asks.length || queue.length || '';
   $('liveCount').classList.toggle('hot', !!asks.length);
-  $('liveCount').title = asks.length ? `${asks.length} to answer` : '';
+  $('liveCount').title = asks.length ? t('requests.toAnswer', { n: asks.length }) : '';
   $('askSingers').dataset.all = state.singers.join('|'); // who has sung so far, for the Who's singing box
   if ($('ask').open) showSingers();
   saved.setLists(withOld());
@@ -2348,7 +2352,7 @@ for (const b of document.querySelectorAll('[data-step]')) {
   };
 }
 // The break between songs, in 30 second steps up to 10 minutes.
-const breakText = (g) => (!g ? 'No wait' : g < 60 ? `${g} sec` : `${Math.floor(g / 60)}${g % 60 ? '½' : ''} min`);
+const breakText = (g) => (!g ? t('live.gap.none') : g < 60 ? t('live.gap.sec', { n: g }) : t('live.gap.min', { n: `${Math.floor(g / 60)}${g % 60 ? '½' : ''}` }));
 const setGap = (by) => send({ type: 'set', gap: Math.max(0, Math.min(600, state.set.gap + by)) });
 $('moreTime').onclick = () => send({ type: 'moreTime', take: state.take });
 $('gapDown').onclick = () => setGap(-30);
@@ -2439,7 +2443,7 @@ for (const id of Object.keys(UNITS)) {
 function receive(m) {
   if (m.type === 'note') return say(m.text);
   if (m.type === 'denied') {
-    if (remote) $('keyText').textContent = 'That password isn’t right, or the host has turned off admin on another device. After 5 wrong tries, this phone waits 10 minutes.';
+    if (remote) swap('keyText', 'key.denied');
     return refused();
   }
   if (m.type === 'state') {
@@ -2567,9 +2571,10 @@ window.opensing?.setup?.onProgress(showSetup);
 window.opensing?.setup?.status().then(showSetup);
 $('setupHide').onclick = () => { setupHidden = true; $('setupToast').hidden = true; };
 $('setupRetry').onclick = () => { $('setupRetry').hidden = true; window.opensing.setup.retry(); };
-$('requests').append(...Object.entries(REQUESTS).map(([mode, [text]]) => {
-  const b = button(text, () => send({ type: 'set', requests: mode }));
+$('requests').append(...Object.entries(REQUESTS).map(([mode, [name]]) => {
+  const b = button('', () => send({ type: 'set', requests: mode }));
   b.dataset.mode = mode;
+  b.dataset.i18n = name;
   return b;
 }));
 // Casting shows a TV page on a Chromecast. Chrome draws the page out of sight on this computer and sends its picture
@@ -2597,11 +2602,11 @@ $('remoteForm').onsubmit = (e) => {
 };
 $('castTv').onclick = async () => {
   if (state.casts) return send({ type: 'uncast' });
-  if (inApp) { open(withKey('/cast')); return say('Choose Cast to a TV in Chrome. You can close Chrome’s tab once the TV shows the party.'); }
+  if (inApp) { open(withKey('/cast')); return say(t('admin.castChrome')); }
   try {
     await new PresentationRequest([withKey('/tv')]).start();
   } catch (e) {
-    if (e.name !== 'AbortError') say('Couldn’t cast. Check the TV is on and on the same Wi-Fi, then try again.');
+    if (e.name !== 'AbortError') say(t('admin.castFailed'));
   }
 };
 $('soundHere').onclick = () => sound.start();
@@ -2610,14 +2615,14 @@ let appPlaying = false;
 
 /* ---- sessions: each has its own code. A new one starts the queue, singers and requests afresh. ---- */
 const suggest = () => [...crypto.getRandomValues(new Uint8Array(6))].map((b) => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[b % 32]).join('');
-const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 // start: the app has just opened, so carrying on is offered first.
 function openSession(start) {
   const { code, started } = state.session, songs = state.queue.length + (state.current ? 1 : 0), people = state.singers.length;
   const when = new Date(started).toLocaleString([], { weekday: 'long', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
-  $('sessionTitle').textContent = start ? 'Carry on, or start a new session?' : 'Start a new session?';
+  $('sessionTitle').textContent = t(start ? 'session.askFirst' : 'session.ask');
   $('carry').hidden = !start;
-  $('carryText').textContent = `The last session has code ${code} and started ${when}. ${songs || people ? `It has ${[songs && plural(songs, 'song'), people && plural(people, 'singer')].filter(Boolean).join(' and ')}.` : 'Nothing has happened in it yet.'}`;
+  const what = [songs && t('session.songs', { n: songs }), people && t('session.singers', { n: people })].filter(Boolean);
+  $('carryText').textContent = `${t('session.last', { code, when })} ${what.length ? t('session.has', { what: new Intl.ListFormat(document.documentElement.lang).format(what) }) : t('session.nothing')}`;
   $('sessionCancel').hidden = start;
   $('newCode').value = suggest();
   $('session').showModal();
@@ -2630,19 +2635,19 @@ $('sessionForm').onsubmit = (e) => {
   if (send({ type: 'newSession', code: $('newCode').value.toUpperCase().replace(/[^A-Z0-9]/g, '') })) $('session').close();
 };
 // What's new since the last Got it, after an update. Only the app knows; admin elsewhere shows nothing.
-window.opensing?.whatsNew().then((w) => {
+function showNews(w) {
   if (!w) return;
-  $('whatsNewTitle').textContent = `New in OpenSing ${w.notes[0].version}`; // the newest notes, even if this version has none
+  $('whatsNewTitle').textContent = t('news.title', { version: w.notes[0].version }); // the newest notes, even if this version has none
   // Each version's own heading only when there's more than one (an update that skipped some).
   $('whatsNewList').replaceChildren(...w.notes.flatMap((n) => {
     const list = el('ul');
     list.append(...n.lines.map((line) => el('li', line)));
     // Thanks to the release's contributors, under its notes (public/changes.json "thanks").
-    const thanks = n.thanks?.length ? [el('h3', w.notes.length > 1 ? `Thanks, ${n.version}` : 'Thanks'), ...n.thanks.map((t) => el('p', t))] : [];
+    const thanks = n.thanks?.length ? [el('h3', w.notes.length > 1 ? t('news.thanksFor', { version: n.version }) : t('news.thanks')), ...n.thanks.map((t) => el('p', t))] : [];
     return [...(w.notes.length > 1 ? [el('h3', n.version)] : []), list, ...thanks];
   }));
   $('whatsNew').hidden = false;
-});
+}
 $('whatsNewOk').onclick = () => { $('whatsNew').hidden = true; window.opensing.dismissWhatsNew(); };
 window.opensing?.onClose(() => { if (!$('quit').open) $('quit').showModal(); });
 // The safe answer is the highlighted one, as in the close question. With no second answer, it's a message with one button.
@@ -2663,7 +2668,7 @@ window.opensing?.onConfirm?.(({ title, text, yes, no, lead }) => new Promise((do
 $('quitYes').onclick = () => window.opensing.close();
 for (const b of $('out').children) b.onclick = () => send({ type: 'set', out: b.dataset.out });
 // The browser remembers the key, so it isn't in the new window's address.
-$('openTv').onclick = () => { if (inApp) return open(withKey('/tv')); if (!open('/tv', 'opensing-tv', 'popup,width=1280,height=720')) say('Chrome blocked the TV window. Allow pop-ups for this page, then try again.'); };
+$('openTv').onclick = () => { if (inApp) return open(withKey('/tv')); if (!open('/tv', 'opensing-tv', 'popup,width=1280,height=720')) say(t('admin.openTv.blocked')); };
 $('openFind').onclick = openFind;
 $('searchMore').onclick = () => openFind($('filter').value.trim());
 $('closeFind').onclick = () => $('find').close();
@@ -3003,10 +3008,11 @@ function showRestart() {
 await speak(['en']); // the host's language with the page's own words (#154)
 worded = true;
 showModes();
+window.opensing?.whatsNew().then(showNews);
 refused = unlock($('unlock'), key, () => {
   if (!remote) startPreview(); // the TV page, like the sound, only opens on this computer
   party = connect(() => ({ role: 'admin', key }), receive, (up) => {
-    say(up ? '' : 'Reconnecting…', true);
+    say(up ? '' : t('guest.reconnecting'), true);
     if (up) { loadSongs(); loadAddons(); helperGrace(); }
     else {
       endSearch();

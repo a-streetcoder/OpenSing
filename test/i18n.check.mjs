@@ -15,9 +15,9 @@ import { PLACES, languages, said, speak, suits, t } from '../public/i18n.js';
 const PUBLIC = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public');
 const PAGES = ['index.html', 'tv.html', 'cast.html', 'admin.html', 'party.js', 'player.js', 'frames.js'];
 const MOVED = ['index.html', 'tv.html', 'cast.html', 'party.js', 'player.js', 'frames.js']; // pages with no text of their own any more
-const LEFT = { 'admin.html': 410 }; // admin moves over tab by tab (#154): this only goes down
+const LEFT = { 'admin.html': 228 }; // admin moves over tab by tab (#154): this only goes down
 // Text that is the same in every language.
-const EXCEPT = new Set(['OpenSing', 'OpenSing TV', 'Bearer …', 'Escape', 'Enter', 'Backspace', 'Electron', 'Mac', 'Safari', 'Chrome']);
+const EXCEPT = new Set(['OpenSing', 'OpenSing TV', 'Bearer …', 'Escape', 'Enter', 'Backspace', 'Electron', 'Mac', 'Safari', 'Chrome', 'Ctrl+K']);
 
 // What a message needs: its values, and the forms of each plural.
 export function needs(text, language) {
