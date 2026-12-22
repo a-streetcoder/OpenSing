@@ -572,6 +572,10 @@ try {
   const left = await tv.js(`(() => { const now = document.getElementById('now'), after = document.getElementById('after'), was = [now.textContent, after.textContent], r = (q) => document.querySelector(q).getBoundingClientRect(), gap = () => r('#label').top - r('#logo').bottom; const o = { left: r('#logo').left, short: gap() }; now.textContent = 'W'.repeat(24); after.textContent = 'A song title that is really quite long (Remastered 2011), An Artist With A Long Name'; o.long = gap(); o.bottom = r('#warm').top - r('#clock').bottom; [now.textContent, after.textContent] = was; return o; })()`);
   assert.ok(left.left > 0 && left.left < 80 && left.short > 10 && left.long > 10 && left.bottom > 0, `OpenSing at the top left: ${JSON.stringify(left)}`);
   console.log('logo and text:', JSON.stringify(left));
+  // Khmer, Burmese and Hindi have taller lines: two lines of each still take no more room than in English, so none is cut.
+  const tall = await tv.js(`(() => { const ids = ['label', 'now', 'after', 'clock'].map((id) => document.getElementById(id)), was = ids.map((n) => n.textContent), html = document.documentElement, lang = html.lang; ['Up next', 'W'.repeat(24), 'A song title that is really quite long (Remastered 2011), An Artist With A Long Name', '0:42'].forEach((text, i) => { ids[i].textContent = text; }); const o = {}; for (const l of ['en', 'km', 'my', 'hi']) { html.lang = l; o[l] = Math.round(ids[3].getBoundingClientRect().bottom - ids[0].getBoundingClientRect().top); o[l + 'Cut'] = ids[2].scrollHeight - ids[2].clientHeight; } html.lang = lang; ids.forEach((n, i) => { n.textContent = was[i]; }); return o; })()`);
+  console.log('taller lines:', JSON.stringify(tall));
+  for (const l of ['km', 'my', 'hi']) assert.ok(tall[l] <= tall.en * 1.05 && tall[l + 'Cut'] <= tall.enCut + 2, `the TV's text in ${l}: ${JSON.stringify(tall)}`);
   await admin.shot('admin-break');
   // An add-on's effect on one song: a list on each song waiting. Chosen, it is got ready while the song waits, and the
   // song plays from its render, as admin's line for the song up says.
@@ -1415,6 +1419,11 @@ try {
   // installed, wherever it came from, then each marketplace with what it still offers (#190). A row is closed until
   // it's clicked: its name and how it is.
   has(await words(`document.querySelectorAll('#addonList .group')[0]`), ['Updates (1)', 'Hello', '1.0.0, from Someone’s add-ons', 'It says: <b>Hello</b>', 'Update to 1.1.0'], 'an update, at the top');
+  // On a phone the button goes under the name instead of past the edge.
+  await inApp.cdp('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
+  const past = await inApp.js(`(() => { const row = document.querySelector('#addonList details.addon[data-name=hello] > summary'), b = row.querySelector('button'), was = b.textContent; b.textContent = 'Actualizar ahora a la versión 1.1.0'; const o = { button: b.getBoundingClientRect().right, row: row.getBoundingClientRect().right }; b.textContent = was; return o; })()`);
+  await inApp.cdp('Emulation.setDeviceMetricsOverride', { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false });
+  assert.ok(past.button <= past.row + 1, `Update to at 390 px: ${JSON.stringify(past)}`);
   has(await words(`document.querySelectorAll('#addonList .group')[1]`), ['Installed (2)', 'Sleepy', '0.1.0', 'Switched off.'], 'everything else installed, closed');
   assert.ok(!(await inApp.js(`!!document.querySelectorAll('#addonList .group')[1].querySelector('details.addon[data-name=hello]')`)), 'one with an update isn’t under Installed too');
   has(await words(`document.querySelectorAll('#addonList .group')[2]`), ['Someone’s add-ons', 'someone/addons', 'Remove', 'Other', '2.0.0', 'Another one.', 'It uses the internet, your saved songs and the party’s controls. It installs xxhash 3.6.0 and modal 1 (under 1 MB to download).', 'Add'], 'a marketplace: what it offers');

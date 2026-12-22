@@ -48,6 +48,9 @@
   #after { font-size: min(3vw, 6vh); line-height: 1.25; opacity: .82; }
   #label, #clock { font-size: min(3vw, 6vh); line-height: 1.2; font-weight: 650; font-stretch: 88%; color: var(--gel); font-variant-numeric: tabular-nums; }
   #label:empty, #clock:empty { display: none; }
+  /* These scripts get taller lines (controls.css): letters a fifth smaller, so two lines of each take the room they do in English. */
+  :is(:lang(km), :lang(my), :lang(hi)) > body #now { font-size: min(4.48vw, 8.8vh); }
+  :is(:lang(km), :lang(my), :lang(hi)) > body :is(#after, #label, #clock) { font-size: min(2.4vw, 4.8vh); }
   /* Four fixed places. A line never moves while it's on screen: movement made the word highlight look out of time. */
   #stage.singing { grid-template-rows: minmax(0, 1fr); align-content: stretch; padding-block: 1vh; }
   #lyrics { display: none; font-size: min(4vw, 6.4vh); line-height: 1.2; font-weight: 750; font-stretch: 88%; }
