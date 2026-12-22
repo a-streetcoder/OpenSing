@@ -2,7 +2,7 @@
   "name": "language-italian",
   "title": "Italiano",
   "description": "Italian for admin, the TV and the guests' phones. Translated by an AI, not yet checked by a person.",
-  "version": "1.7.0",
+  "version": "1.8.0",
   "category": "languages",
   "api": 1,
   "opensing": "0.2.8",
@@ -956,7 +956,13 @@
       "market.tremolo": {"text": "Un effetto per la voce: il volume della voce ondeggia. Aggiunge un cursore a ogni microfono, un preset e un’impostazione per la velocità.", "of": "337346f7", "by": "ai"},
       "language.beta": {"text": "{name} (beta)", "of": "45768e0a", "by": "ai"},
       "language.auto": {"text": "Questa traduzione è automatica, quindi qualche parola potrebbe non essere giusta.", "of": "dcbf5750", "by": "ai"},
-      "language.help": {"text": "Aiuta a migliorarla", "of": "6c603ebb", "by": "ai"}
+      "language.help": {"text": "Aiuta a migliorarla", "of": "6c603ebb", "by": "ai"},
+      "language.fix": {"text": "Suggerisci una correzione", "of": "26b60782", "by": "ai"},
+      "language.fix.how": {"text": "Vai alle parole che suonano male, premi Scegli e poi toccale.", "of": "0d44a45d", "by": "ai"},
+      "language.fix.pick": {"text": "Scegli", "of": "df9b44dd", "by": "ai"},
+      "language.fix.none": {"text": "Quelle non sono parole di OpenSing. Premi Scegli per provarne altre.", "of": "53e012ed", "by": "ai"},
+      "language.fix.sent": {"text": "GitHub si apre in un’altra scheda: lì puoi scrivere come diresti tu.", "of": "b903eead", "by": "ai"},
+      "language.fix.done": {"text": "Fine", "of": "dec214ee", "by": "ai"}
     }
   }
 }

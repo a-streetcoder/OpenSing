@@ -9,8 +9,10 @@ Every sentence of OpenSing is in `public/i18n/en.json`, once. Every other langua
 A language says **Beta** in the menus while a native speaker hasn't checked it: an AI translated it. You can help
 without knowing how to program.
 
-- **One sentence is off?** [Open an issue](https://github.com/a-streetcoder/OpenSing/issues/new) with the sentence as you
-  see it, the better one, and where it is.
+- **One sentence is off?** Press **Suggest a fix** under the menu of languages, press **Pick** when you are at the
+  sentence, and tap it. GitHub opens with all but the better words filled in. You need a (free) GitHub account. Names of
+  singers and songs are never sent. Without OpenSing at hand,
+  [write it here](https://github.com/a-streetcoder/OpenSing/issues/new?template=translation.yml).
 - **You'd like to check a whole language?** Open an issue and say which. You get a file with every sentence: the English, where
   it is, and the translation. Write the better one where it needs it, and leave the rest empty.
 
@@ -22,13 +24,15 @@ npm run translate -- it                writes translate-it.json: what is missing
 npm run translate -- it --all          the same with every sentence, for a check of the whole language
 npm run translate -- it translate-it.json            puts the filled-in file in the pack
 npm run translate -- it translate-it.json --person   the same, when a person wrote or checked it
+npm run translate -- it --issues       writes translate-it.json from the "Translation fix" issues, for you to read
 npm run translate -- ko --new Korean 한국어          starts a pack for a new language
 ```
 
 The file has all a translator needs, an AI or a person: the rules, the pack's own words for things that must be the same
 everywhere (`terms`), and for each sentence the English, a note and the old translation. Give the whole file to the
 translator and put back what they return. A mistake, such as a lost `{value}` or a missing plural form, is refused and
-nothing changes. No service or key is needed.
+nothing changes. No service or key is needed. Only `--issues` needs something: the
+[GitHub command](https://cli.github.com), signed in.
 
 - With `--person`, a sentence left empty was right as it was, and is marked as checked.
 - A person's translation is only ever replaced by a person's. When its English changes, it is listed again for a person

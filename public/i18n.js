@@ -114,6 +114,26 @@ export const builtIn = (kind, text) => {
   return key ? t(key) : text;
 };
 
+// One of OpenSing's sentences, as it is written, for someone to better.
+export const sentence = (key) => (english && Object.hasOwn(english, key) ? { language: code, key, english: english[key].text, now: words[key] ?? english[key].text } : null);
+// The one some words on the page are, whatever its values: the one with the most words of its own. Most of them must be
+// its own, so a song called "Bella di notte" isn't "{x} di {y}". Long words, and a pack's with endless forms, are left.
+export function whose(text) {
+  const letters = (x) => x.replace(/\P{L}/gu, '').length, ways = (parts) => parts.reduce((all, p) => {
+    const next = p.options ? Object.values(p.options).flatMap((o) => ways(o.value)) : [p.type === 0 ? { re: p.value.replace(/[\\^$.*+?()[\]{}|/]/g, '\\$&').replace(/\s+/g, '\\s+'), own: letters(p.value), holes: 0 } : { re: '.+?', own: 0, holes: 1 }];
+    if (all.length * next.length > 60) throw new Error('too many forms');
+    return all.flatMap((a) => next.map((n) => ({ re: a.re + n.re, own: a.own + n.own, holes: a.holes + n.holes })));
+  }, [{ re: '', own: 0, holes: 0 }]);
+  let best = null;
+  if (text.length > 700) return best;
+  for (const key of english ? Object.keys(english) : []) {
+    let all;
+    try { all = ways(message(key).getAst()); } catch { continue; }
+    for (const { re, own, holes } of all) if (own > (best?.own ?? 0) && holes < 5 && own * 2 >= letters(text) && new RegExp(`^\\s*${re}\\s*$`, 'su').test(text)) best = { own, key };
+  }
+  return best && sentence(best.key);
+}
+
 // This language's texts for the app itself, as they are written (app/words.mjs).
 export const appWords = () => Object.fromEntries(Object.entries(words).filter(([key]) => key.startsWith('app.')));
 

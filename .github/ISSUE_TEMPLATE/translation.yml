@@ -1,0 +1,22 @@
+name: Translation fix
+description: Some words of OpenSing sound wrong in your language
+labels: [translation]
+body:
+  - type: input
+    id: language
+    attributes: { label: Language, description: "Its code, such as it or ja. Suggest a fix in OpenSing fills in all of this but the better words." }
+    validations: { required: true }
+  - type: input
+    id: key
+    attributes: { label: Key, description: "Which sentence it is. Leave it empty if you don't know." }
+  - type: textarea
+    id: english
+    attributes: { label: English }
+  - type: textarea
+    id: now
+    attributes: { label: Words now }
+    validations: { required: true }
+  - type: textarea
+    id: better
+    attributes: { label: Better words, description: "Keep anything in {curly brackets} as it is: names and numbers go there." }
+    validations: { required: true }

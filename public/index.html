@@ -160,7 +160,7 @@
     </div>
     <div id="languageBox" hidden><label for="language" data-i18n="guest.language"></label><select id="language"></select></div>
     <button class="big" id="joinGo"></button>
-    <p class="note" id="languageAuto" hidden><span data-i18n="language.auto"></span> <a href="https://github.com/a-streetcoder/OpenSing/blob/main/docs/translating.md#helping" target="_blank" rel="noopener" data-i18n="language.help"></a></p>
+    <p class="note" id="languageAuto" hidden><span data-i18n="language.auto"></span> <a href="https://github.com/a-streetcoder/OpenSing/blob/main/docs/translating.md#helping" target="_blank" rel="noopener" data-i18n="language.help"></a> <button type="button" class="link" id="suggestFix" data-i18n="language.fix"></button></p>
     <button type="button" class="plain cancel" id="joinCancel" hidden data-i18n="guest.cancel"></button>
   </form>
 
@@ -212,6 +212,7 @@
 <script type="module">
 import { $, el, button, connect, status, store, mins, songList, versions, GELS, moreGels } from '/party.js';
 import { addonPages } from '/frames.js';
+import { suggestFixes } from '/suggest.js';
 import { speak, languages, ENGLISH, t } from '/i18n.js';
 
 // This phone's own language, or the one chosen here, if the host has its pack.
@@ -223,6 +224,7 @@ const speakMine = async () => {
   $('languageBox').hidden = !Object.keys(languages).length;
 };
 await speakMine();
+$('suggestFix').onclick = suggestFixes;
 // The host added, changed or removed a language: this phone's may be another now. Tried again until it is as the party says.
 let speaking = false;
 const keepUp = async () => {

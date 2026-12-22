@@ -1691,6 +1691,27 @@ try {
     await fits('join');
     assert.ok(await abroad.js(`document.getElementById('languageAuto').checkVisibility() && /[(（]/.test(document.getElementById('language').selectedOptions[0].text)`), 'nobody has checked it: Beta, and a way to help');
     assert.ok(await abroad.js(`document.getElementById('languageAuto').getBoundingClientRect().top >= document.getElementById('joinGo').getBoundingClientRect().bottom`), 'under Join, which stays in sight');
+    // Suggest a fix: a tap on Join picks its words, and doesn't join.
+    await abroad.js(`window.open = (url) => { window.opened = url; }; 1`);
+    await abroad.click(`document.getElementById('suggestFix')`);
+    await abroad.shot(`${pack}-suggest`);
+    assert.ok(await abroad.js(`(() => { const [a, b] = [...document.querySelectorAll('#suggesting button')].map((x) => x.getBoundingClientRect().top); return Math.abs(a - b) < 2; })()`), 'its buttons side by side');
+    await abroad.click(`document.querySelector('#suggesting .primary')`);
+    await abroad.js(`document.getElementById('name').value = 'Gina'; document.getElementById('code').value = 'WRONG1'; 1`); // it would be sent
+    await abroad.click(`document.getElementById('joinGo')`);
+    const fix = new URL(await abroad.js(`window.opened`)).searchParams;
+    assert.deepEqual([fix.get('template'), fix.get('language'), fix.get('now')], ['translation.yml', language.code, await abroad.js(`document.getElementById('joinGo').textContent`)]);
+    assert.equal(language.texts[fix.get('key')].text, fix.get('now'));
+    await abroad.click(`document.querySelector('#suggesting .primary')`);
+    await abroad.click(`document.querySelector('label[for=language]')`);
+    assert.equal(new URL(await abroad.js(`window.opened`)).searchParams.get('key'), 'guest.language', 'the page’s own key');
+    await sleep(300);
+    assert.equal(await abroad.js(`document.querySelector('#join #status')?.textContent ?? ''`), '', 'nothing was sent');
+    await abroad.js(`document.getElementById('name').value = document.getElementById('code').value = ''; 1`);
+    assert.ok(await abroad.js(`!document.getElementById('join').hidden && !document.documentElement.classList.contains('picking')`));
+    if (await abroad.overflow()) amiss.push(`${pack}: Suggest a fix is too wide`);
+    await abroad.click(`document.querySelector('#suggesting button:last-child')`);
+    assert.ok(await abroad.js(`!document.getElementById('suggesting').matches(':popover-open')`));
     // A wrong code: the reason is above Join, not over it, and in sight on a short phone.
     await abroad.type('#name', 'Gina');
     await abroad.type('#code', 'WRONG1');

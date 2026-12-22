@@ -2,7 +2,7 @@
   "name": "language-japanese",
   "title": "日本語 (Japanese)",
   "description": "Japanese for admin, the TV and the guests' phones. Translated by an AI, not yet checked by a native speaker.",
-  "version": "1.7.0",
+  "version": "1.8.0",
   "category": "languages",
   "api": 1,
   "opensing": "0.2.8",
@@ -956,7 +956,13 @@
       "market.tremolo": {"text": "声のエフェクト：声の大きさが波のようにゆれます。各マイクのスライダー、プリセット1つ、速さの設定が加わります。", "of": "337346f7", "by": "ai"},
       "language.beta": {"text": "{name}（ベータ版）", "of": "45768e0a", "by": "ai"},
       "language.auto": {"text": "この翻訳は自動で作られたため、不自然な言葉があるかもしれません。", "of": "dcbf5750", "by": "ai"},
-      "language.help": {"text": "改善に協力する", "of": "6c603ebb", "by": "ai"}
+      "language.help": {"text": "改善に協力する", "of": "6c603ebb", "by": "ai"},
+      "language.fix": {"text": "翻訳を直す", "of": "26b60782", "by": "ai"},
+      "language.fix.how": {"text": "おかしいと思う言葉のところへ行き、「選ぶ」を押してから、その言葉をタップしてください。", "of": "0d44a45d", "by": "ai"},
+      "language.fix.pick": {"text": "選ぶ", "of": "df9b44dd", "by": "ai"},
+      "language.fix.none": {"text": "それはOpenSingの言葉ではありません。「選ぶ」を押して、ほかの言葉を試してください。", "of": "53e012ed", "by": "ai"},
+      "language.fix.sent": {"text": "GitHubが別のタブで開きます。そこに、より良い言葉を書いてください。", "of": "b903eead", "by": "ai"},
+      "language.fix.done": {"text": "完了", "of": "dec214ee", "by": "ai"}
     }
   }
 }
