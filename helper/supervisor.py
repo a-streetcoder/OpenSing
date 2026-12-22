@@ -430,10 +430,10 @@ class Program:
                                  timeout=SETUP_SECONDS)
         except TimeoutError:
             self.kill()
-            raise self.addons.Problem(f"Its setup took over {SETUP_SECONDS} s, so it was stopped")
+            raise self.addons.Problem(self.addons.Said("addons.setupSlow", n=SETUP_SECONDS))
         except Gone:
             self.kill()
-            raise RuntimeError("Its program stopped while it was being set up")
+            raise RuntimeError(self.addons.Said("addons.setupStopped"))
         except Exception:  # what setup raised, for its card
             self.kill()
             raise
@@ -508,8 +508,7 @@ class Program:
         self.stops = [t for t in self.stops if now - t < WINDOW] + [now]
         self.addons.forget(self.addon)
         if len(self.stops) >= RESTARTS:
-            self.addon.error = (f"Switched off: it stopped {RESTARTS} times in {WINDOW // 60} minutes (last: {reason}). "
-                                "It starts again when OpenSing does, or when its files change.")[:200]
+            self.addon.error = self.addons.Said("addons.keepsStopping", n=RESTARTS, minutes=WINDOW // 60, why=reason[:100])
             warn("The %s add-on: %s", self.addon.title, self.addon.error)
             return self._gone()
         warn("The %s add-on: %s; starting it again", self.addon.title, reason)
@@ -522,7 +521,7 @@ class Program:
                 self.addons.tell(self.addon, "ready", ())
         except Exception as e:
             self.addons.forget(self.addon)
-            self.addon.error = str(e)[:200] or type(e).__name__
+            self.addon.error = e.args[0] if e.args and isinstance(e.args[0], self.addons.Said) else str(e)[:200] or type(e).__name__
             warn("The %s add-on didn't start again: %s", self.addon.title, e)
             self._gone()
 

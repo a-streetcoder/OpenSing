@@ -26,7 +26,7 @@ from make import Said, in_english, wire
 # Songs come from the host's own files. An add-on (addons.py) may bring another place to search.
 NO_SEARCH = Said("search.nowhere")
 
-GETTING_READY = "Not known yet: OpenSing is getting ready"
+GETTING_READY = Said("card.gettingReady")
 
 
 def graphics_card():
@@ -37,12 +37,12 @@ def graphics_card():
     if torch.cuda.is_available():
         if not torch.version.hip and not make.has_kernels(torch.cuda.get_device_capability(), torch.cuda.get_arch_list()):
             # The card is there, but this PyTorch can't run it (a GTX 900 series card, #89): make.gpu uses the processor
-            return f"{torch.cuda.get_device_name(0)}, which OpenSing can't use: songs take hours"
+            return Said("card.unusable", name=torch.cuda.get_device_name(0))
         return torch.cuda.get_device_name(0)
     if torch.backends.mps.is_available():  # a Mac with Apple silicon: its chip's own GPU
         chip = subprocess.run(["sysctl", "-n", "machdep.cpu.brand_string"], capture_output=True, text=True).stdout.strip()
         return f"{chip or 'Apple'} GPU"
-    return "No NVIDIA graphics card"
+    return Said("card.none")
 
 SERVER = os.environ.get("OPENSING_URL", "http://127.0.0.1:8787").rstrip("/")
 PARTS = ("backing.m4a", "lead.m4a", "lyrics.json")
@@ -794,7 +794,7 @@ class Helper:
                 # disconnect the helper on every reconnect.
                 async with websockets.connect(url, max_size=None) as ws:
                     await ws.send(json.dumps({"type": "hello", "role": "helper", "key": KEY, "busy": self.busy,
-                                              "gpu": GPU, "maker": make.MAKER, "language": os.environ.get("OPENSING_LANGUAGE", ""), **await asyncio.to_thread(addons.hello_parts)}))
+                                              "gpu": make.wire(GPU), "maker": make.MAKER, "language": os.environ.get("OPENSING_LANGUAGE", ""), **await asyncio.to_thread(addons.hello_parts)}))
                     self.ws = ws
                     wait = 1
                     await ws.send(json.dumps({"type": "looks", "looks": addons.worn()}))  # what the TV's looks are made of
@@ -1056,10 +1056,10 @@ def check():
     if importlib.util.find_spec("torch") and __import__("torch").cuda.is_available():
         real_kernels, make.has_kernels = make.has_kernels, lambda capability, archs: False
         try:
-            assert graphics_card().endswith(", which OpenSing can't use: songs take hours"), graphics_card()
+            assert make.wire(graphics_card())["code"] == "card.unusable", graphics_card()
         finally:
             make.has_kernels = real_kernels
-        assert "can't use" not in graphics_card()
+        assert isinstance(make.wire(graphics_card()), str)
     print("helper: ok")
 
 

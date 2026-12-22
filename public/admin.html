@@ -2063,7 +2063,7 @@ function showAddons() {
         .then((ok) => { if (ok) forgetDrafts(a.name); });
     });
     const says = a.off ? t('addons.off') : !state.machine ? t(helperOff() ? 'addons.helperOff' : 'addons.helperStarting') : !l ? t('addons.next')
-      : l.error ? t('addons.broken', { why: l.error }) : l.refused || (status.text ?? '');
+      : [l.error && t('addons.broken', { why: l.error }), l.refused, l.partsLeftOut && t('addons.partsLeftOut'), l.noPass && t('addons.noPass'), status.text].filter(Boolean).join(' ');
     const update = markets.find((m) => m.source === a.source)?.addons.find((x) => x.name === a.name && x.version && x.version !== a.version);
     const on = part('input', { type: 'checkbox', className: 'switch', checked: !a.off });
     on.setAttribute('aria-label', a.title); // the checkbox itself says on or off (#208)

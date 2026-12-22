@@ -88,7 +88,7 @@ from pathlib import Path
 import library
 import libraries
 import make
-from make import Said
+from make import Said, in_english
 
 API = 1  # goes up when an add-on written for this file would no longer work
 VERSION = json.loads((Path(__file__).resolve().parent.parent / "package.json").read_text(encoding="utf-8"))["version"]
@@ -193,7 +193,6 @@ class Secrets:
     # OPENSING_SESSION) in a file for each entry, as a card's button runs in a process of its own; without a session,
     # or when its file can't be written, in memory.
     refused = set()
-    REFUSED = "OpenSing wasn't allowed to read its saved pass. Allow it when the computer asks at the next start, or save the pass again."
     reading, readers = threading.Lock(), {}  # one read at a time for each entry, so one question answers every caller
 
     def _file(self, change=None):
@@ -1072,13 +1071,13 @@ def load_folder(folder, off=(), only=None):
         if bad_permissions(about):
             raise Problem(bad_permissions(about))
         if about.get("api") != API:
-            raise Problem(f"It was made for another version of OpenSing (add-on API {about.get('api')}, this is {API})")
+            raise Problem(Said("addons.otherApi", theirs=str(about.get("api"))[:20], ours=API))
         if about.get("pack") is True:
             return pack(addon, about)
         if not (folder / "addon.py").is_file():
             raise Problem('It needs an addon.py, or "pack": true in addon.json')
         if about.get("libraries") and not libraries.folder(name):  # helper/libraries.py install
-            raise Problem("Its libraries aren't installed. Remove it and add it again, from the Add-ons tab.")
+            raise Problem(Said("addons.noLibraries"))
         module_name = f"opensing_addon_{name.replace('-', '_')}"
         if SUPERVISED:  # in a program of its own (#164): its setup runs there, and registers here
             import supervisor
@@ -1093,7 +1092,7 @@ def load_folder(folder, off=(), only=None):
         spec.loader.exec_module(module)
         module.setup(addon)
     except Exception as e:
-        addon.error = str(e)[:200] or type(e).__name__
+        addon.error = e.args[0] if e.args and isinstance(e.args[0], Said) else str(e)[:200] or type(e).__name__
         forget(addon)
         logging.warning("The %s add-on didn't load: %s", name, e)
     return addon
@@ -1120,7 +1119,7 @@ def needs_newer(about):
     if not isinstance(v, str) or not __import__("re").fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", v):
         return 'Its "opensing" must be a version like 0.2.6.'
     number = lambda x: tuple(int(n) for n in x.split("."))
-    return f"It needs OpenSing {v} or newer. Update OpenSing to use it." if number(v) > number(VERSION) else ""
+    return Said("addons.needsNewer", version=v) if number(v) > number(VERSION) else ""
 
 
 def pack(addon, about):
@@ -1389,7 +1388,7 @@ def answered(ask, seconds=8):
     t.join(seconds)
     if t.is_alive():
         threading.Thread(target=lambda: (t.join(), outbox and outbox({"type": "refresh"})), daemon=True).start()
-        raise TimeoutError("it hasn't answered yet. If this computer is asking to use its keychain, answer that")
+        raise TimeoutError(Said("addons.waiting"))
     if "error" in got:
         raise got["error"]
     return got["value"]
@@ -1402,8 +1401,8 @@ def maker_list():
         try:
             said = answered(m["ready"]) if m["ready"] else True
         except Exception as e:
-            said = f"It couldn't say whether it is ready: {e}"
-        found.append({"id": name, "label": m["label"], "ready": said is True, "why": "" if said is True else str(said or "It isn't ready")[:120]})
+            said = why(e, "addons.maker.unknown")
+        found.append({"id": name, "label": m["label"], "ready": said is True, "why": "" if said is True else ours(said if isinstance(said, Said) else str(said or "")[:120] or Said("addons.maker.notReady"))})
     return found
 
 
@@ -1864,36 +1863,76 @@ def ready(server, auth):
     make_ready(fresh)
 
 
+def ours(text):
+    """For the party: OpenSing's own sentence as its key and values. An add-on's text stays text, whatever it says."""
+    return text.wire if isinstance(text, Said) else text
+
+
+def why(e, wrapped):
+    """What went wrong, for the host: OpenSing's own sentence if it is one, else wrapped, with the error's words in it."""
+    return e.args[0] if e.args and isinstance(e.args[0], Said) else Said(wrapped, why=str(e)[:150])
+
+
 def adds(a):
-    """What an add-on brings, in a few words each, so its card can say."""
-    return ([("somewhere to find songs")] if a._source else []) + (["somewhere to keep songs"] if a._store else []) \
-        + [f"{f['name']} files ({', '.join(f['extensions'])})" for f in a._formats] + (["a place to find lyrics"] if a._lyrics else []) \
-        + (["a last step when a song is made"] if a._finish else []) \
-        + (["credits tidied before a song is made"] if a._steps.get("credits") else []) \
-        + (["a way to separate the voices when a song is made"] if a._steps.get("separate") else []) \
-        + (["a touch on the separated tracks before they are kept"] if a._steps.get("tracks") else []) \
-        + [f"{m['label']}, a place to make songs (choose it under Making songs, in Settings)" for m in a._makers] \
-        + [f"the layout of sound cards named {c['match']}" for c in a._cards] \
-        + [f"{d['name']}, a sound device for the voice mix (choose it in the Sound tab)" for d in a._drivers] \
-        + ["a look for the TV, worn while this add-on is on" for x in a._looks] + ["styles for the TV" for x in a._styles] \
-        + ([f"{a._guest['title']}, on the guests' phones (under More)"] if a._guest else []) \
-        + ([f"{', '.join(str(f.get('label') or f['name']) for f in a._request)}, to fill in when asking for a song"] if a._request else []) \
-        + (["a rule for each song guests ask for"] if a._gate else []) \
-        + ([f"the colours {', '.join(c['name'] for c in a._colours)}"] if a._colours else []) \
-        + ([f"a {a._queue['label']} button on each song in the queue, on the guests' phones"] if a._queue else []) \
-        + ([f"a {a._host_button['label']} button for you on each song in the queue"] if a._host_button else []) \
-        + ([f"a {a._song_button['label']} button on each saved song" + (", for you and the guests" if a._song_button["guests"] else ", for you")] if a._song_button else []) \
-        + ([f"{a._now['title'] or 'buttons'} on the song being sung, on the guests' phones ({', '.join(c['label'] for c in a._now['labels'])})"] if a._now else []) \
-        + ([f"{a._song_effect['label']} ({', '.join(c['label'] for c in a._song_effect['choices'])}), a choice for you on each song in the queue"] if a._song_effect else []) \
-        + ([f"{a._host_card['title']}, a card for you on the Live tab"] if a._host_card else []) \
-        + [f"{p['title']}, a page of its own " + {"tv": "on the TV", "guests": "on the guests' phones (under More)", "host": "for you on the Live tab"}[w] for w, p in a._pages.items()] + [f"the effect {e['label']} (in the Sound tab, " + ("under Whole mix)" if e["mix"] else "under each microphone's Effects)") for e in a._effects] \
-        + [f"the listener {e['label']} (switch it on in the Sound tab)" for e in a._listeners] \
-        + [f"the output {e['label']} (switch it on in the Sound tab)" for e in a._outputs] \
-        + ([f"the preset{'s' if len(a._presets) > 1 else ''} {', '.join(a._presets)} (in the Sound tab's preset list)" if len(a._presets) <= 3
-            else f"{len(a._presets)} presets (in the Sound tab's preset list)"] if a._presets else []) \
-        + ([f"{len(a._lists)} song list{'s' if len(a._lists) > 1 else ''} (under Songs)"] if a._lists else []) \
-        + ([f"the language {a._language['name']}, for the guests' phones"] if a._language else []) \
-        + ([f"{a._left_out} song list{'s' if a._left_out > 1 else ''} {LEFT_OUT}"] if a._left_out else [])
+    """What an add-on brings, in a few words each, so its card can say. Admin says them in the host's language."""
+    listed = lambda all: ", ".join(str(x) for x in all)
+    labels = lambda all: listed(c["label"] for c in all)
+    out = []
+    if a._source:
+        out.append(Said("adds.find"))
+    if a._store:
+        out.append(Said("adds.keep"))
+    out += [Said("adds.files", name=f["name"], types=listed(f["extensions"])) for f in a._formats]
+    if a._lyrics:
+        out.append(Said("adds.lyrics"))
+    if a._finish:
+        out.append(Said("adds.finish"))
+    if a._steps.get("credits"):
+        out.append(Said("adds.credits"))
+    if a._steps.get("separate"):
+        out.append(Said("adds.separate"))
+    if a._steps.get("tracks"):
+        out.append(Said("adds.tracks"))
+    out += [Said("adds.maker", name=m["label"]) for m in a._makers]
+    out += [Said("adds.card", name=c["match"]) for c in a._cards]
+    out += [Said("adds.device", name=d["name"]) for d in a._drivers]
+    out += [Said("adds.look") for x in a._looks] + [Said("adds.styles") for x in a._styles]
+    if a._guest:
+        out.append(Said("adds.guestCard", name=a._guest["title"]))
+    if a._request:
+        out.append(Said("adds.fields", names=listed(f.get("label") or f["name"] for f in a._request)))
+    if a._gate:
+        out.append(Said("adds.gate"))
+    if a._colours:
+        out.append(Said("adds.colours", names=listed(c["name"] for c in a._colours)))
+    if a._queue:
+        out.append(Said("adds.queueButton", name=a._queue["label"]))
+    if a._host_button:
+        out.append(Said("adds.hostButton", name=a._host_button["label"]))
+    if a._song_button:
+        name = a._song_button["label"]
+        out.append(Said("adds.songButton.guests", name=name) if a._song_button["guests"] else Said("adds.songButton", name=name))
+    if a._now:
+        names = labels(a._now["labels"])
+        out.append(Said("adds.now", name=a._now["title"], names=names) if a._now["title"] else Said("adds.now.buttons", names=names))
+    if a._song_effect:
+        out.append(Said("adds.songEffect", name=a._song_effect["label"], names=labels(a._song_effect["choices"])))
+    if a._host_card:
+        out.append(Said("adds.hostCard", name=a._host_card["title"]))
+    for where, p in a._pages.items():
+        name = p["title"]
+        out.append({"tv": Said("adds.page.tv", name=name), "guests": Said("adds.page.guests", name=name), "host": Said("adds.page.host", name=name)}[where])
+    out += [Said("adds.effect.mix", name=e["label"]) if e["mix"] else Said("adds.effect", name=e["label"]) for e in a._effects]
+    out += [Said("adds.listener", name=e["label"]) for e in a._listeners] + [Said("adds.output", name=e["label"]) for e in a._outputs]
+    if a._presets:
+        out.append(Said("adds.presets", what=listed(a._presets) if len(a._presets) <= 3 else len(a._presets)))
+    if a._lists:
+        out.append(Said("adds.lists", n=len(a._lists)))
+    if a._language:
+        out.append(Said("adds.language", name=a._language["name"]))
+    if a._left_out:
+        out.append(Said("adds.leftOut", n=a._left_out))
+    return out
 
 
 def newest(items, limit):
@@ -1907,9 +1946,7 @@ def newest(items, limit):
 
 
 HELLO_ROOM = 31_000  # characters of the helper's hello for its add-ons, leaving room for its own few inside 32,000
-LEFT_OUT = "left out: too long to send"  # on a pack's card, kept however short the hello must be
 EXTRAS = ("browse", "makers", "now", "guest", "queue", "hostButtons", "songButtons", "host", "effects", "request", "gates", "colours")  # by add-on
-EXTRAS_LEFT_OUT = "Its cards and buttons for the party are left out: too much to send."
 
 
 def hello_parts():
@@ -1926,7 +1963,7 @@ def hello_parts():
     for card in sorted(cards.values(), key=lambda c: -len(json.dumps(c.get("adds", [])))):
         if fits():
             break
-        card["adds"] = [x for x in card.get("adds", []) if x.endswith(LEFT_OUT)]
+        card["adds"] = [x for x in card.get("adds", []) if x["code"] == "adds.leftOut"]  # kept however short the hello must be
     if not fits():
         for card in cards.values():
             card.update({k: card[k][:n] for k, n in (("title", 40), ("note", 80), ("error", 80)) if isinstance(card.get(k), str)})
@@ -1955,7 +1992,7 @@ def hello_parts():
                 said[key], owners[key] = [x for x, _ in kept], [who for _, who in kept]
             logging.warning("%s: what it puts before guests and the host is left out of the party: too much to send (%d characters)", name, sizes[name])
             if name in cards:
-                cards[name]["error"] = f"{cards[name].get('error') or ''} {EXTRAS_LEFT_OUT}".strip()
+                cards[name]["partsLeftOut"] = True
         else:
             del cards[name]
             left_out += 1
@@ -1972,7 +2009,7 @@ def report():
     # With so many that a share is too small to say anything, none of them shows a log.
     each = 12_000 // max(1, sum(a.built for a in loaded.values()))
     for name, a in loaded.items():
-        says = {"title": a.title, "version": a.version, "error": a.error, "adds": adds(a), "look": bool(a._looks or a._styles)}
+        says = {"title": a.title, "version": a.version, "error": ours(a.error), "adds": [ours(x) for x in adds(a)], "look": bool(a._looks or a._styles)}
         if a.refused and a.refused != a.error:
             says["refused"] = a.refused
         if a._card:
@@ -1986,9 +2023,12 @@ def report():
             if c.get("guide", "").startswith("https://"):
                 says["guide"] = c["guide"][:300]
             try:
-                says["status"] = (answered(c["status"]) if c["status"] else None) or {}
+                status = (answered(c["status"]) if c["status"] else None) or {}
+                says["status"] = {**status} if isinstance(status, dict) else {"text": status}
+                if "text" in says["status"]:
+                    says["status"]["text"] = str(says["status"]["text"] or "")  # only OpenSing's own come as a key
             except Exception as e:
-                says["status"] = {"text": f"It couldn't say how it is: {e}"[:200]}
+                says["status"] = {"text": ours(why(e, "addons.status.failed"))}
             # A list too long for the hello (saved before the limit, or set by the add-on itself) isn't sent: the card
             # says so and keeps that field read-only, so a Save can't replace the list with an empty one.
             shown = says["status"].get("values") if isinstance(says["status"], dict) else None
@@ -1998,12 +2038,7 @@ def report():
                 says["status"] = {**says["status"], "values": {k: v for k, v in shown.items() if k not in big}}
                 says["tooLong"] = big
         if any(service == a.secrets.service for service, _ in Secrets.refusals()):  # after its status, which may have read one
-            try:  # whatever its status is, the card still says so, and the other cards are sent
-                status = says.get("status")
-                status = status if isinstance(status, dict) else {"text": str(status)} if status else {}
-                says["status"] = {**status, "text": Secrets.REFUSED + (f" {status['text']}" if status.get("text") else "")}
-            except Exception:
-                says["status"] = {"text": Secrets.REFUSED}
+            says["noPass"] = True  # admin says so before its status
         if a.built and each >= 150:  # for its card's Advanced section, while it is being built
             took = newest([(str(k)[:40], v) for k, v in list(a._took.items())[-20:]], each // 4)
             says["took"], says["log"] = dict(took), newest(list(a._log), each - len(json.dumps(took)))
@@ -2316,7 +2351,7 @@ def try_out(folder, what=None, arg=None, again=False, out=None):
             [k for k, v in (("a source", addon._source), ("a store", addon._store), ("a card", addon._card)) if v]
             + adds(addon)[bool(addon._source) + bool(addon._store):] + [f"a handler for {e}" for e in addon._handlers]) or "nothing yet"))
         for m in maker_list():  # whether each maker can be used now, as admin would be told
-            out.append(f"The maker {m['label']} says it is ready." if m["ready"] else f"The maker {m['label']} says it isn't ready: {m['why']}")
+            out.append(f"The maker {m['label']} says it is ready." if m["ready"] else f"The maker {m['label']} says it isn't ready: {in_english(m['why'])}")
         out.append("Try: " + ", ".join((["search <text>", "get <id>"] if addon._source else []) + (["find <text>", "fetch <id>"] if addon._store else []) + (["browse [page]"] if addon._store and addon._store.get("browse") else [])
                                         + (["guest", "guest <action> field=value [as=Name]"] if addon._guest else []) + (["host", "host <action> field=value"] if addon._host_card else []) + ([f"page {w}" + (" <json>" if p["run"] else "") for w, p in addon._pages.items()]) \
             + (["now <choice> [singer=Name] [qid=2] [as=Name]"] if addon._now else []) + (["queue [singer=Name] [qid=2] [as=Name]"] if addon._queue else []) \
@@ -2767,7 +2802,8 @@ def try_out(folder, what=None, arg=None, again=False, out=None):
     elif what == "card":
         said = report()[addon.name]
         show(said)
-        if str(said.get("status", {}).get("text", "")).startswith("It couldn't say how it is"):
+        status = said.get("status", {})
+        if isinstance(status, dict) and isinstance(status.get("text"), dict):  # OpenSing's own sentence: addons.status.failed
             faults.append("its status() failed, so its card would show that error to the host")
     elif what in actions:
         try:
@@ -2914,17 +2950,26 @@ def check():
             os.environ["OPENSING_SESSION"] = "two"
             assert hello.secrets.get("token") == "" and asked == ["token.0"] * 2, "OpenSing started again: asked again"
             os.environ["OPENSING_SESSION"] = "one"
-            said = report()["hello"]["status"]
-            assert said["text"].startswith(Secrets.REFUSED + " It says: Ciao") and said["values"] == {"greeting": "Ciao"}, said
+            said = report()["hello"]
+            assert said["noPass"] and said["status"]["text"].startswith("It says: Ciao") and said["status"]["values"] == {"greeting": "Ciao"}, said
+            # An add-on's text is never taken for one of OpenSing's own sentences.
+            fake = make.FAR + json.dumps({"code": "addons.noPass"})
+            sly = loaded["sly"] = Addon(tmp, {"name": "sly"})
+            sly.card(status=lambda: {"text": {"code": "addons.noPass"}})
+            sly.maker("sly", "Sly", print, ready=lambda: fake)
+            sly.error = fake
+            assert report()["sly"]["error"] == fake and isinstance(report()["sly"]["status"]["text"], str)
+            assert [m["why"] for m in maker_list() if m["id"] == "sly"] == [fake], maker_list()
+            del loaded["sly"]
             # A card whose status is only words, with a refused pass, next to a healthy one: both are sent.
             odd = loaded["odd"] = Addon(tmp, {"name": "odd"})
             odd.card(status=lambda: "only words")
             Secrets.refusals(add=(odd.secrets.service, "token"))
             cards = report()
             del loaded["odd"]
-            assert cards["odd"]["status"] == {"text": f"{Secrets.REFUSED} only words"} and cards["hello"]["status"]["values"] == {"greeting": "Ciao"}, cards["odd"]
+            assert cards["odd"]["noPass"] and cards["odd"]["status"] == {"text": "only words"} and cards["hello"]["status"]["values"] == {"greeting": "Ciao"}, cards["odd"]
             hello.secrets.set("token", "new")
-            assert kept == {"token.0": "new"} and len(asked) == 2 and report()["hello"]["status"]["text"].startswith("It says: Ciao")
+            assert kept == {"token.0": "new"} and len(asked) == 2 and "noPass" not in report()["hello"]
             assert hello.secrets.get("token") == "new" and len(asked) == 4, "saved again: read again"
             # Two asking at once while the question is on the screen: one read, and the Deny answers both.
             gate.clear()
@@ -3011,7 +3056,7 @@ def check():
         # The second example: an effect, a preset that uses it, and a slider on its card.
         tremolo = example.parent.parent.parent / "addons" / "tremolo"
         lines, ok = try_out(tremolo)
-        assert ok and "the effect Tremolo (in the Sound tab" in lines[0] and "the preset Wobbly" in lines[0], lines
+        assert ok and "the effect Tremolo (in the Sound tab" in lines[0] and "presets (Wobbly)" in lines[0], lines
         assert try_out(tremolo, "save", ["speed=8"])[0][0].startswith("Saved.")
         assert loaded["tremolo"].settings.get("speed") == 8.0 and report()["tremolo"]["fields"][0]["kind"] == "slider"
         assert effects()[0]["id"] == "fx-tremolo" and presets() == {"Wobbly": {"rev": 20, "fx-tremolo": 60}}
@@ -3061,7 +3106,7 @@ def check():
         (fruit / "addon.json").write_text(json.dumps({"name": "fruit", "api": 1, "pack": True, "presets": {"Ripe": {"rev": 30}},
                                                       "lists": [{"name": "Bananas", "songs": [{"title": "Day-O", "artist": "Harry Belafonte"}, {"title": " "}]}]}))
         lines, ok = try_out(fruit)
-        assert ok and "the preset Ripe" in lines[0] and "1 song list (under Songs)" in lines[0], lines
+        assert ok and "presets (Ripe" in lines[0] and "song lists (1), under Songs" in lines[0], lines
         assert presets() == {"Ripe": {"rev": 30}} and pack_lists() == {"type": "packLists", "lists": [{"pack": "fruit", "name": "Bananas", "songs": [{"title": "Day-O", "artist": "Harry Belafonte"}]}]}
         (fruit / "addon.py").write_text("def setup(o):\n    raise RuntimeError('a pack ran code')\n")
         assert try_out(fruit)[1], "a pack's addon.py is never run"
@@ -3458,8 +3503,8 @@ def check():
         sent, said = json.dumps(pack_lists()), sent_hello()
         assert len(sent) <= PACK_ROOM and len(said) < 32_000, (len(sent), len(said))
         assert [x["pack"] for x in json.loads(sent)["lists"]] == ["small"] and all(a._left_out == 20 for a in bigs) and not small._left_out
-        assert json.loads(said)["addons"]["small"]["adds"] == ["1 song list (under Songs)"]
-        assert "20 song lists left out: too long to send" in json.loads(said)["addons"]["big-0"]["adds"] and "20 presets (in the Sound tab's preset list)" in report()["big-0"]["adds"]
+        assert json.loads(said)["addons"]["small"]["adds"] == [{"code": "adds.lists", "n": 1}]
+        assert {"code": "adds.leftOut", "n": 20} in json.loads(said)["addons"]["big-0"]["adds"] and {"code": "adds.presets", "what": 20} in report()["big-0"]["adds"]
         # Lists that fill the room to the last character: as many fit as can, counted as json.dumps writes them.
         tight = Addon(tmp, {"name": "tight"})
         tight._lists = [{"pack": "tight", "name": f"{n:03}", "songs": [{"title": "Day-O", "artist": ""}]} for n in range(1000)]
@@ -3487,7 +3532,7 @@ def check():
             assert len(json.dumps(parts)) <= HELLO_ROOM and len(sent_hello()) <= 32_000, (count, len(json.dumps(parts)))
             told = json.loads(sent_hello())["addons"]
             if count == 45:
-                assert all(c["adds"] == [f"1 song list {LEFT_OUT}"] and len(c["title"]) == 40 for c in told.values()), told["wide-0"]
+                assert all(c["adds"] == [{"code": "adds.leftOut", "n": 1}] and len(c["title"]) == 40 for c in told.values()), told["wide-0"]
             else:
                 assert "-left-out" in told and told["-left-out"]["title"] == f"{count - len(told) + 1} more add-ons" and len(told) > 10, len(told)
         # A code add-on whose guest card and request fields are too much to send on their own: only its party parts go,
@@ -3500,7 +3545,7 @@ def check():
         loaded.update(huge=huge, kind=kind)
         told = json.loads(sent_hello())
         assert len(sent_hello()) <= 32_000 and [c["id"] for k in ("guest", "hostButtons") for c in told[k]] == ["kind", "kind"] and told["request"] == [], told["request"]
-        assert told["addons"]["huge"]["error"] == EXTRAS_LEFT_OUT and not told["addons"]["kind"]["error"], told["addons"]
+        assert told["addons"]["huge"]["partsLeftOut"] and "partsLeftOut" not in told["addons"]["kind"], told["addons"]
         # Twenty makers with long banana names and readiness lines are too much on their own: they go, not another's
         # button. One card too big on its own goes too (after its parts), and the other add-on keeps its button.
         loaded.clear()
@@ -3515,7 +3560,7 @@ def check():
             told = json.loads(sent_hello())
             assert len(sent_hello()) <= 32_000 and told["hostButtons"] == [{"id": "kind", "label": "Cheer"}] and told["guest"][0]["id"] == "kind", (says, told["hostButtons"])
             if says == "makers":
-                assert told["makers"] == [] and told["colours"] == [] and told["addons"]["factory"]["error"] == EXTRAS_LEFT_OUT
+                assert told["makers"] == [] and told["colours"] == [] and told["addons"]["factory"]["partsLeftOut"]
             else:
                 assert "wordy" not in told["addons"] and told["addons"]["-left-out"]["title"] == "1 more add-ons" and "kind" in told["addons"]
         # However many add-ons have too much, the hello fits: each one's makers go.
@@ -3564,7 +3609,7 @@ def check():
             "        if not values.get('for'): raise o.Problem('Say who for.')\n"
             "        return f\"{guest['name']} cheers for {values['for']}\"\n"
             "    o.guest_card('Cheer', 'Cheer for a singer.', [{'name': 'for', 'label': 'Who'}], [{'name': 'cheer', 'label': 'Cheer', 'run': cheer, 'primary': True}])\n")
-        assert "Cheer, on the guests' phones" in try_out(tmp / "addons" / "vote")[0][0]
+        assert "Cheer, on the guests’ phones" in try_out(tmp / "addons" / "vote")[0][0]
         assert guest_cards() == [{"id": "vote", "title": "Cheer", "note": "Cheer for a singer.", "fields": [{"name": "for", "label": "Who"}],
                                   "actions": [{"name": "cheer", "label": "Cheer", "primary": True}]}]
         assert guest_run("vote", "cheer", {"for": "Nonna"}, {"name": "Ale"}) == (True, "Ale cheers for Nonna")
