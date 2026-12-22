@@ -827,16 +827,20 @@ try {
   assert.ok((await sheet()).startsWith('true,Luca,3'));
   await phone.shot('phone-friend');
   // The connection is gone when they press Add song: the page says the song waits, connects again at once and sends it.
-  assert.equal(await phone.js(`(() => {
+  // On a short phone too the message is above the buttons, never over them, and all three are in view (#255).
+  await phone.cdp('Emulation.setDeviceMetricsOverride', { width: 360, height: 640, deviceScaleFactor: 1, mobile: true });
+  assert.deepEqual(await phone.js(`(() => {
     const own = Object.getOwnPropertyDescriptor(WebSocket.prototype, 'readyState');
     let gone;
     Object.defineProperty(WebSocket.prototype, 'readyState', { configurable: true, get() { gone ??= this; return this === gone ? WebSocket.CLOSED : own.get.call(this); } });
     document.getElementById('askGo').click();
     gone.onclose = gone.onmessage = null;
     gone.close();
-    return document.getElementById('status').textContent;
-  })()`), 'Reconnecting… your song will be added automatically.');
+    const [said, no, yes] = ['status', 'askCancel', 'askGo'].map((id) => document.getElementById(id).getBoundingClientRect());
+    return [document.getElementById('status').textContent, said.bottom <= Math.min(no.top, yes.top), said.top >= 0 && Math.max(no.bottom, yes.bottom) <= innerHeight];
+  })()`), ['Reconnecting… your song will be added automatically.', true, true]);
   await phone.until(`!document.getElementById('ask').open && document.getElementById('status').textContent.endsWith('is in the queue for Luca.')`);
+  await phone.cdp('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
   await phone.until(`[...document.querySelectorAll('#queue li.mine')].some((l) => l.textContent.includes('Luca') && l.querySelector('button') && l.style.getPropertyValue('--c') === '#7bcb5b')`);
   assert.equal(await look(), '#ff8463', 'their own colour stays');
   await admin.until(`document.getElementById('queue').innerHTML.includes('#7bcb5b')`);
@@ -1877,6 +1881,13 @@ try {
   await pretend.until(`document.getElementById('now').textContent === 'Sto preparando la canzone di Marco'`);
   assert.notEqual(await pretend.text('after'), inEnglish);
   assert.match(await pretend.text('after'), /testo/, 'its step too');
+  // Its only song failed: the TV says so, not that it is being made. One still being made comes first (#252).
+  const lost = { ...making[0], qid: 'c', singer: 'Ann', title: 'Hello', job: { stage: 'failed', error: 'No audio' } };
+  await says('en', { queue: [lost] });
+  await pretend.until(`document.getElementById('now').textContent === 'Couldn’t make this song'`);
+  assert.deepEqual([await pretend.text('label'), await pretend.text('after')], ['Ann', 'Hello']);
+  await says('en', { queue: [lost, ...making] });
+  await pretend.until(`document.getElementById('now').textContent === 'Making Marco’s song'`);
   const alone = { current: { qid: 'b', song: 'none', singer: 'Marco', title: 'Respect', artist: '', colour: 1 }, player: { take: 1, phase: 'playing', pos: 5, dur: 100 } };
   await says('it', alone);
   await pretend.until(`document.getElementById('now').textContent === 'Testo non trovato'`);
@@ -1886,6 +1897,18 @@ try {
   await says('it', alone);
   await says('en', alone);
   await pretend.until(`document.getElementById('now').textContent === 'No lyrics found'`, 1500);
+  // Full screen, shown while the mouse moves, covers nothing: not the singer, the song, the words, the countdown or the code (#257).
+  for (const [width, height] of [[1920, 1080], [1280, 720]]) {
+    await pretend.cdp('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
+    for (const singing of [true, false]) {
+      assert.deepEqual(await pretend.js(`(() => {
+        document.getElementById('stage').classList.toggle('singing', ${singing}); document.body.classList.remove('idle');
+        document.getElementById('singer').textContent = 'A singer with quite a long name'; document.getElementById('count').hidden = false; document.getElementById('countText').textContent = 'Sing in 88';
+        const box = (id) => document.getElementById(id).getBoundingClientRect(), f = box('full');
+        return ['singer', 'song', 'lyrics', 'now', 'count', 'join', 'logo'].filter((id) => { const r = box(id); return r.width && f.left < r.right && r.left < f.right && f.top < r.bottom && r.top < f.bottom; });
+      })()`), [], `${width}, singing: ${singing}`);
+    }
+  }
   await pretend.cdp('Page.close');
   asHost.send(JSON.stringify({ type: 'set', language: 'en' }));
   await screen.until(`document.querySelector('#join strong').textContent === 'Join' && document.documentElement.lang === 'en'`);

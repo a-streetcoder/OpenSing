@@ -485,7 +485,8 @@ def recheck(song):
 
 
 class Helper:
-    def __init__(self):
+    def __init__(self, seen=None):
+        self.seen = seen  # the add-ons' files (addons.signature) as they were when they were loaded
         self.card = asyncio.Lock()  # one song at a time on the graphics card. Whoever asks first goes first
         self.rechecking = False
         self.ws = None
@@ -762,12 +763,13 @@ class Helper:
             await self.ws.close()
 
     def watch(self, loop):
-        seen = addons.signature()
+        if self.seen is None:
+            self.seen = addons.signature()
         while True:
             time.sleep(1)
             now = addons.signature()
-            if now != seen:
-                seen = now
+            if now != self.seen:
+                self.seen = now
                 asyncio.run_coroutine_threadsafe(self.refresh(), loop)
 
     async def run(self):
@@ -829,7 +831,7 @@ class Helper:
                             self.spawn(self.answer(self.search(m)))
                         elif m["type"] == "files":
                             self.spawn(self.answer(self.files(m)))
-                        elif m["type"] == "event" and m.get("name") in ("singer_joined", "queue_changed", "party_started", "song_started", "song_ended", "break_started", "break_ended"):
+                        elif m["type"] == "event" and m.get("name") in ("singer_joined", "queue_changed", "party_started", "song_started", "song_ended", "break_started", "break_changed", "break_ended"):
                             # From the party, one after another, in the order they came: the newest queue is the one
                             # heard last, a new party can't overtake someone joining it, and a song can't start
                             # before the break before it has ended.
@@ -989,6 +991,18 @@ def check():
         h.reconnect(True)  # an add-on switched off by its own crashes: too soon, so later, but not dropped
         await asyncio.sleep(3.4)
         assert order == ["guestDone", "close", "close"], order
+        # An add-on added while the others were loading, before anyone watched, is loaded too (#270).
+        late, again = Helper([]), asyncio.Event()
+
+        async def refresh():
+            again.set()
+        late.refresh = refresh
+        there, addons.signature = addons.signature, lambda: [("new", 1, 1)]  # none at first: that is a state too
+        threading.Thread(target=late.watch, args=(loop,), daemon=True).start()
+        try:
+            await asyncio.wait_for(again.wait(), 10)
+        finally:
+            addons.signature = there
 
     try:
         asyncio.run(run())
@@ -1085,11 +1099,12 @@ if __name__ == "__main__":
     except (OSError, ValueError):
         pass
     addons.SUPERVISED = True  # each code add-on in a program of its own (supervisor.py); the voice mix keeps its own
+    seen = addons.signature()  # before they load, which takes seconds: one added meanwhile is a change too (#270)
     addons.load()  # optional extras (addons.py); OpenSing ships none
     make.OWN_LYRICS, library.FORMATS = addons.lyrics, addons.formats()
     addons.ready(SERVER, AUTH)
     print(f"Add-ons: {', '.join(addons.loaded) or 'none'}", flush=True)
     try:
-        asyncio.run(Helper().run())
+        asyncio.run(Helper(seen).run())
     except KeyboardInterrupt:
         pass
