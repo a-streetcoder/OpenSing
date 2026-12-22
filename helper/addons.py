@@ -1160,7 +1160,18 @@ def language(x):
         sent.encode()
     except UnicodeEncodeError:  # half an emoji: it couldn't be sent
         raise Problem("Its texts have a character that isn't whole") from None
-    return {"code": x["code"], "name": str(x["name"]).strip()[:40], "texts": texts}
+    return {"code": x["code"], "name": str(x["name"]).strip()[:40], "texts": texts, **({"beta": True} if unchecked(x["texts"]) else {})}
+
+
+def unchecked(texts):
+    """Whether a language is Beta (#156): an AI wrote some of it, and over a tenth of what OpenSing says hasn't been
+    checked by a person, isn't there, or was made from English that has changed since (addons/translate.mjs)."""
+    if not any(isinstance(w, dict) and w.get("by") == "ai" for w in texts.values()):
+        return False
+    print_of = lambda e: hashlib.sha256(f"{e['text']}\n{e.get('note', '')}".encode()).hexdigest()[:8]
+    fine = lambda w, e: isinstance(w, dict) and w.get("by") != "ai" and w.get("of", "") in ("", print_of(e))
+    english = make.english() or {}
+    return 10 * sum(not fine(texts.get(k), e) for k, e in english.items()) > len(english)
 
 
 def language_messages():
@@ -3117,7 +3128,11 @@ def check():
         speech()
         lines, ok = try_out(fruit)
         assert ok and "the language Italiano" in lines[0], lines
-        assert language_messages() == [{"type": "language", "code": "it", "name": "Italiano", "texts": {"a.b": "Ciao", "a.c": "Sì"}}, {"type": "languages", "codes": ["it"]}]
+        assert language_messages() == [{"type": "language", "code": "it", "name": "Italiano", "texts": {"a.b": "Ciao", "a.c": "Sì"}, "beta": True}, {"type": "languages", "codes": ["it"]}]
+        said = {k: {"text": "x", "by": "person", "of": hashlib.sha256(f"{e['text']}\n{e.get('note', '')}".encode()).hexdigest()[:8]} for k, e in make.english().items()}
+        some = lambda n, **w: {**said, **{k: {**said[k], **w} for k in list(said)[:n]}}
+        assert [unchecked(some(n, by="ai")) for n in (0, 1, len(said) // 10, len(said) // 10 + 1)] == [False, False, False, True], "a tenth may wait for its check"
+        assert unchecked({**some(len(said) // 5, of="00000000"), "a.b": {"text": "x", "by": "ai"}}) and not unchecked(some(len(said), of="00000000")), "out of date counts, once an AI wrote some"
         for bad in ({"code": "en"}, {"code": "EN"}, {"code": "../it"}, {"code": 7}, {"name": " "}, {"texts": {}}, {"texts": ["x"]}, {"texts": {"a": 1}}, {"texts": {"a": ""}}, {"texts": {"a": "x" * 2001}}, {"texts": {"a": "\ud83c"}},
                     {"name": "\ud83c"}, {"texts": {"a" * 500_000: "x"}}):
             speech(**bad)

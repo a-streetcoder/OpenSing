@@ -160,6 +160,7 @@
     </div>
     <div id="languageBox" hidden><label for="language" data-i18n="guest.language"></label><select id="language"></select></div>
     <button class="big" id="joinGo"></button>
+    <p class="note" id="languageAuto" hidden><span data-i18n="language.auto"></span> <a href="https://github.com/a-streetcoder/OpenSing/blob/main/docs/translating.md#helping" target="_blank" rel="noopener" data-i18n="language.help"></a></p>
     <button type="button" class="plain cancel" id="joinCancel" hidden data-i18n="guest.cancel"></button>
   </form>
 
@@ -216,7 +217,8 @@ import { speak, languages, ENGLISH, t } from '/i18n.js';
 // This phone's own language, or the one chosen here, if the host has its pack.
 const speakMine = async () => {
   const now = await speak([...(store.get('language') ? [store.get('language')] : []), ...navigator.languages]);
-  $('language').replaceChildren(new Option(ENGLISH, 'en'), ...Object.entries(languages).map(([code, { name }]) => new Option(name, code)));
+  $('language').replaceChildren(new Option(ENGLISH, 'en'), ...Object.entries(languages).map(([code, { name, beta }]) => new Option(beta ? t('language.beta', { name }) : name, code)));
+  $('languageAuto').hidden = !languages[now]?.beta;
   $('language').value = now;
   $('languageBox').hidden = !Object.keys(languages).length;
 };

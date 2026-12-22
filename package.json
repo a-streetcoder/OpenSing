@@ -8,6 +8,7 @@
     "check": "node addons/market.mjs --check && node --test test/turns.test.js test/watch.test.js && node test/party.check.mjs && node test/addons.check.mjs && node test/changes.check.mjs && node test/tidy.check.mjs && node test/i18n.check.mjs",
     "pages": "node test/pages.check.mjs",
     "market": "node test/market.check.mjs",
+    "translate": "node addons/translate.mjs",
     "start": "node start.mjs",
     "app": "electron .",
     "shortcut": "electron . --make-shortcut",

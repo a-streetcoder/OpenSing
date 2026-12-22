@@ -1670,7 +1670,7 @@ try {
   const amiss = []; // all of it at once
   for (const [pack, wants, title, english] of [['italian', 'it-IT', 'Pronte da cantare', /\b(song|songs|host|queue|add|more|your|ready|search)\b/i], ['japanese', 'ja-JP', 'すぐに歌える曲', /\b[a-z]{3,} [a-z]{2,}/]]) {
     const { language } = JSON.parse(readFileSync(new URL(`../addons/language-${pack}/addon.json`, import.meta.url), 'utf8'));
-    back.send(JSON.stringify({ type: 'language', code: language.code, name: language.name, texts: Object.fromEntries(Object.entries(language.texts).map(([k, w]) => [k, w.text])) }));
+    back.send(JSON.stringify({ type: 'language', code: language.code, name: language.name, beta: true, texts: Object.fromEntries(Object.entries(language.texts).map(([k, w]) => [k, w.text])) }));
     for (let i = 0; i < 50 && !(await (await fetch(`${BASE}/api/languages`)).json())[language.code]; i++) await sleep(100);
     const abroad = await page(null, 360, 740, true);
     await abroad.cdp('Emulation.setUserAgentOverride', { userAgent: 'Mozilla/5.0 Chrome/140 Mobile', acceptLanguage: wants });
@@ -1689,6 +1689,8 @@ try {
       await abroad.shot(`${pack}-${where}`);
     };
     await fits('join');
+    assert.ok(await abroad.js(`document.getElementById('languageAuto').checkVisibility() && /[(（]/.test(document.getElementById('language').selectedOptions[0].text)`), 'nobody has checked it: Beta, and a way to help');
+    assert.ok(await abroad.js(`document.getElementById('languageAuto').getBoundingClientRect().top >= document.getElementById('joinGo').getBoundingClientRect().bottom`), 'under Join, which stays in sight');
     // A wrong code: the reason is above Join, not over it, and in sight on a short phone.
     await abroad.type('#name', 'Gina');
     await abroad.type('#code', 'WRONG1');
@@ -1828,7 +1830,8 @@ try {
   await admin.js(`document.querySelector('#hostCards input').value = ''; document.querySelector('#chips button').click()`);
   assert.deepEqual(await inAdmin(admin), asOpened);
   assert.notDeepEqual(asComputer, asOpened);
-  assert.deepEqual(await admin.js(`[...document.getElementById('language').options].map((o) => o.text)`), ['このパソコンの言語', 'English', 'Italiano', '日本語', 'ไทย']);
+  assert.deepEqual(await admin.js(`[...document.getElementById('language').options].map((o) => o.text)`), ['このパソコンの言語', 'English', 'Italiano（ベータ版）', '日本語（ベータ版）', 'ไทย']);
+  assert.ok(await admin.js(`!document.getElementById('languageAuto').hidden && document.getElementById('languageAuto').textContent.includes('自動で作られた')`));
   await admin.js(`(() => { const l = document.getElementById('language'); l.value = 'it'; l.dispatchEvent(new Event('change')); })()`);
   await admin.until(`document.documentElement.lang === 'it' && document.getElementById('settingsTitle').textContent === 'Impostazioni'`);
   await screen.until(`document.documentElement.lang === 'it'`);

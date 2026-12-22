@@ -1488,6 +1488,10 @@ try {
   packed.send({ type: 'languages', codes: ['it'] });
   await until(async () => !Object.hasOwn(await tongue(), 'toString'), 'one pack gone');
   assert.deepEqual([await tongue(), await tongue('/toString')], [{ it: spoken.it }, 404], 'the same texts again change nothing');
+  packed.send({ type: 'language', code: 'it', name: 'Italiano', beta: true, texts: { 'a.b': 'Ciao' } });
+  await until(async () => (await tongue()).it.beta === true, 'only Beta changed');
+  packed.send({ type: 'language', code: 'it', name: 'Italiano', texts: { 'a.b': 'Ciao' } });
+  await until(async () => (await tongue()).it.beta === undefined, 'checked by a person');
   packed.send({ type: 'languages', codes: [] });
   await until(async () => !Object.keys(await tongue()).length, 'all gone');
   const fruit = { pack: 'fruit', name: 'Bananas', songs: [{ title: 'two', artist: 'y' }, { title: 'Three' }, { title: 'Ripe', artist: 'Q' }, { title: 'Two!', artist: 'Nobody' }] };
