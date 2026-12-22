@@ -727,10 +727,13 @@ $('join').onsubmit = (e) => {
 };
 $('me').onclick = profile;
 // Another language: the page starts again with it, as much of what it shows came as words. Not while joining, when
-// what was typed would be lost.
-$('language').onchange = () => { store.set('language', $('language').value); if (party) location.reload(); else speakMine().then(() => { labels(); say(''); }); };
+// what was typed would be lost. It opens on the same tab.
+$('language').onchange = () => { store.set('language', $('language').value); if (party) { sessionStorage.setItem('tab', ['tabQueue', 'tabMore'].find((id) => $(id).getAttribute('aria-pressed') === 'true') ?? ''); location.reload(); } else speakMine().then(() => { labels(); say(''); }); };
 $('joinCancel').onclick = enter;
 if (name && store.get('code')) enter(); else profile();
+const was = sessionStorage.getItem('tab');
+sessionStorage.removeItem('tab');
+if (was) $(was).click();
 </script>
 </body>
 </html>
