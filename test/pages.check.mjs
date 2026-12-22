@@ -1690,6 +1690,7 @@ try {
     };
     await fits('join');
     assert.ok(await abroad.js(`document.getElementById('languageAuto').checkVisibility() && /[(（]/.test(document.getElementById('language').selectedOptions[0].text)`), 'nobody has checked it: Beta, and a way to help');
+    assert.ok(await abroad.js(`document.getElementById('languageAuto').getBoundingClientRect().top >= document.getElementById('joinGo').getBoundingClientRect().bottom`), 'under Join, which stays in sight');
     // A wrong code: the reason is above Join, not over it, and in sight on a short phone.
     await abroad.type('#name', 'Gina');
     await abroad.type('#code', 'WRONG1');
