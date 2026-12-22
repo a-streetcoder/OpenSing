@@ -68,20 +68,22 @@ const RULES = ['Fill in "text" with the translation of "en". "note" says where i
 export function todo(language, english, all) {
   const { stale } = checkLanguage(language.code, language.texts, english);
   return { code: language.code, name: language.name, rules: RULES,
-    terms: Object.fromEntries(TERMS.filter((k) => language.texts[k] && !stale.includes(k)).map((k) => [english[k].text, language.texts[k].text])),
+    terms: Object.fromEntries(TERMS.filter((k) => english[k] && language.texts[k] && !stale.includes(k)).map((k) => [english[k].text, language.texts[k].text])),
     texts: Object.fromEntries((all ? Object.keys(english) : stale).map((k) => [k, { en: english[k].text, ...(english[k].note && { note: english[k].note }), ...(language.texts[k] && { was: language.texts[k].text }), of: fingerprint(english[k]), text: '' }])) };
 }
 
 // The pack with the filled-in texts, or what is wrong with them. One left empty stays as it was; with person, that says
-// it was right. A person's text isn't written over by an AI's, unless its English has changed.
+// it was right. A person's text is never written over by an AI's: when its English changes, a person looks again.
 export function fillIn(language, done, english, person) {
   const texts = { ...language.texts }, wrong = [], kept = [];
   if (done.code !== language.code) return { wrong: [`this is for ${done.code}, not ${language.code}`] };
-  for (const [key, { text, of, was }] of Object.entries(done.texts)) {
-    const mine = texts[key], said = text?.trim() || (person ? was : '');
+  for (const [key, x] of Object.entries(done.texts ?? {})) {
+    if (typeof x?.text !== 'string') { wrong.push(`${key}: it has no "text"`); continue; }
+    const { of, was } = x, mine = texts[key], said = x.text.trim() || (person ? was : '');
     if (!said) continue;
     if (!english[key] || fingerprint(english[key]) !== of) { wrong.push(`${key}: its English changed after the file was written`); continue; }
-    if (mine?.by === 'person' && mine.of === of && !person) { kept.push(key); continue; }
+    if (mine?.by === 'person' && !person) { kept.push(key); continue; }
+    if (mine?.text !== was) { wrong.push(`${key}: its translation changed after the file was written`); continue; }
     texts[key] = { text: said, of, by: person ? 'person' : 'ai' };
   }
   for (const key of Object.keys(texts)) if (!english[key]) delete texts[key]; // nothing says it any more
@@ -98,6 +100,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const stop = (why) => { console.error(why); process.exit(1); };
   const write = (pack) => {
     const out = todo(pack.about.language, english, flags.includes('--all')), file = `translate-${pack.about.language.code}.json`;
+    if (existsSync(file)) stop(`${file} is already here, maybe with work in it. Put it in the pack, or move it away first.`);
     writeFileSync(file, `${JSON.stringify(out, null, 2)}\n`);
     console.log(`${file}: ${Object.keys(out.texts).length} texts. Fill in each "text", then: npm run translate -- ${pack.about.language.code} ${file}`);
   };

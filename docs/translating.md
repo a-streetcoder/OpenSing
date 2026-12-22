@@ -31,9 +31,10 @@ translator and put back what they return. A mistake, such as a lost `{value}` or
 nothing changes. No service or key is needed.
 
 - With `--person`, a sentence left empty was right as it was, and is marked as checked.
-- A person's translation is only replaced by another person's, or when its English has changed.
-- After putting a file in, run `node addons/market.mjs`. A new pack's description also goes in `en.json`, as
-  `market.<its name>`: the check says so.
+- A person's translation is only ever replaced by a person's. When its English changes, it is listed again for a person
+  to look at, and shown until then.
+- After putting a file in, run `node addons/market.mjs`. It needs the helper's Python (`helper/.venv`). A new
+  pack's description also goes in `en.json`, as `market.languageKorean`: the check says so.
 
 A language loses **Beta** when no more than a tenth of its sentences are waiting for a person's check, missing, or out of
 date. It gets it back when more than that are.
