@@ -157,6 +157,17 @@ class Settings:
                     time.sleep(0.05)
             fresh.replace(self.file)
 
+    def wipe(self):
+        import time
+        for _ in range(20):
+            try:
+                with Settings.turn:
+                    return self.file.unlink(missing_ok=True)
+            except OSError as e:  # another program (a card's button) is reading it this instant
+                why = e
+                time.sleep(0.05)
+        logging.warning("%s couldn't be deleted: %s", self.file.name, why)
+
 
 class Secrets:
     """Passwords and passes, kept by the operating system (Windows Credential Manager, the Mac's Keychain)."""
@@ -1772,9 +1783,8 @@ def emit(event, *args):
         if event == "party_started":
             for a in loaded.values():
                 a._told = {}  # what its pages were told was of the last party
-            with Settings.turn:  # and what it kept for it, also of an add-on that is switched off now
-                for f in (make.DATA / "addon-party").glob("*.json"):
-                    f.unlink(missing_ok=True)
+            for f in (make.DATA / "addon-party").glob("*.json"):  # and what it kept for it, also of one switched off now
+                Settings(f.stem, "addon-party").wipe()
     for a in now:
         tell(a, event, args)
 
@@ -3527,7 +3537,20 @@ def check():
         unwatched = signature(settings=True)
         page_run("banana-catch", "guests", {"caught": 8}, {"name": "Bob", "id": "bob"})
         assert signature(settings=True) == unwatched, "keeping a score doesn't make the voice mix load again"
-        emit("party_started")
+        was, stuck = Path.unlink, [3]
+
+        def unlink(path, *a, **kw):  # in use by another program at first, and one that stays so
+            if path.name == "stuck.json" or (path.name == "banana-catch.json" and stuck[0]):
+                stuck[0] -= path.name != "stuck.json"
+                raise PermissionError("in use")
+            return was(path, *a, **kw)
+        (tmp / "addon-party" / "stuck.json").write_text("{}")
+        Path.unlink = unlink
+        try:
+            emit("party_started")
+        finally:
+            Path.unlink = was
+        assert stuck == [0]
         assert not (tmp / "addon-party" / "switched-off.json").exists() and not loaded["banana-catch"].party.get("best"), "gone with the party"
         assert not any((m.get("data") or {}).get("top") or "secret" in (m.get("data") or {}) for m in page_news()), "a new party starts empty"
         deep = []
