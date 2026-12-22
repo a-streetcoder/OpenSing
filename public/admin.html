@@ -1012,7 +1012,7 @@ const pages = addonPages({ box: $('hostPages'), where: 'host', send: (m) => send
   section.className = 'addonPage';
   const from = el('p', t('admin.addons.from', { name: page.from }));
   Object.assign(from.dataset, { i18n: 'admin.addons.from', name: page.from }); // a page stays when the language changes
-  section.append(el('h2', page.title), from, frame);
+  section.append(el('h2', page.title, 'pageTitle'), from, frame);
   return section;
 } });
 function showHostCards() {
@@ -1024,6 +1024,7 @@ function showHostCards() {
   const drawn = JSON.stringify(cards.map(({ shown, on, ...card }) => card));
   if (drawn === hostDrawn) return;
   hostDrawn = drawn;
+  const typed = new Map([...$('hostCards').querySelectorAll('[data-field]')].map((x) => [x.dataset.field, x.value])); // kept when only its words changed
   $('hostCards').replaceChildren(...cards.map((c) => {
     const form = document.createElement('form');
     form.className = 'row';
@@ -1034,6 +1035,9 @@ function showHostCards() {
       const box = f.kind === 'choice' ? part('select', { className: 'dropdown' }) : Object.assign(document.createElement('input'), { maxLength: 300, placeholder: f.placeholder || f.label, autocomplete: 'off' });
       if (f.kind === 'choice') box.append(...f.options.map((o) => new Option(o.label, o.value)));
       box.name = f.name;
+      box.dataset.field = `${c.id}.${f.name}`;
+      const had = typed.get(box.dataset.field);
+      if (had && (f.kind !== 'choice' || f.options.some((o) => o.value === had))) box.value = had;
       box.setAttribute('aria-label', f.label);
       return box;
     }), ...c.actions.filter((a) => !paired.includes(a)).map((a) => {
@@ -1841,7 +1845,7 @@ function showTime() {
 // Settings that change files or programs on this computer run in the app (preload.cjs), never through the server.
 // When one works, the helper looks again and tells admin what it has now.
 // What an add-on does: its own words as it runs, or what it said to be listed. OpenSing's own have a translation of that.
-const does = (note, description) => { const here = builtIn('market', description); return here !== description ? here : note || description; };
+const does = (note, description, speaks) => { const lang = document.documentElement.lang; if (note && speaks?.some((c) => c === lang || c === lang.split('-')[0])) return note; const here = builtIn('market', description); return here !== description ? here : note || description; };
 // What an add-on uses and installs (app/addons.mjs, uses). tell: t, or original for the English.
 const PERMISSIONS = { internet: 'addons.perm.internet', songs: 'addons.perm.songs', party: 'addons.perm.party', microphones: 'addons.perm.microphones', keychain: 'addons.perm.keychain' };
 function usesText({ listed, installs, bytes }, tell = t) {
@@ -2114,7 +2118,7 @@ function showAddons() {
     // One row, closed until it's clicked: its name and how it is. Open, its own settings and the ways to manage it.
     const row = rows[a.name] = part('details', { className: 'addon', open: open.has(a.name) },
       part('summary', {}, a.title, part('small', { textContent: a.version && from ? t('addons.from', { version: a.version, name: from }) : a.version || from || '' }), part('span', { className: 'says', textContent: says }), ...(fresh ? [fresh] : [])),
-      part('p', { className: 'note', textContent: does(l?.note, a.description) }), ...(a.uses ? [part('p', { className: 'note', textContent: usesText(a.uses) })] : []), ...(steps ? [steps] : []),
+      part('p', { className: 'note', textContent: does(l?.note, a.description, l?.speaks) }), ...(a.uses ? [part('p', { className: 'note', textContent: usesText(a.uses) })] : []), ...(steps ? [steps] : []),
       ...(l?.adds?.length ? [part('p', { className: 'note', textContent: t('addons.adds', { what: l.adds.join('; ') }) })] : []), part('p', { textContent: says }),
       ...(state.cardWords?.[a.name] && !a.off ? [part('p', { textContent: state.cardWords[a.name] })] : []), // what it is doing now, in its own words
       // Its look for the TV: on, taken off by the TV (and why), or waiting behind another add-on's.
@@ -2168,8 +2172,8 @@ function showAddons() {
 }
 // A button's work that takes minutes says how far it has got, under that add-on's card.
 window.opensing?.addons?.onProgress?.(({ name, text, done, total }) => {
-  const said = $(`addonNote-${name}`);
-  if (said) said.textContent = total > 0 ? `${text} (${Math.round((100 * done) / total)}%)` : text;
+  const box = $(`addonNote-${name}`);
+  if (box) box.textContent = total > 0 ? `${said(text)} (${Math.round((100 * done) / total)}%)` : said(text);
 });
 // Add new (#212): a menu of From folder and From repo, under the button. In a browser there is no Add new (app-only).
 $('addonNew').onclick = () => {
@@ -2244,7 +2248,8 @@ function showMaker() {
   const more = m?.makers ?? [];
   for (const b of [...$('maker').children]) if (b.dataset.addon && !more.some((x) => x.id === b.dataset.where)) b.remove();
   for (const x of more) {
-    if ([...$('maker').children].some((b) => b.dataset.where === x.id)) continue;
+    const here = [...$('maker').children].find((b) => b.dataset.where === x.id);
+    if (here) { if (here.textContent !== x.label) here.textContent = x.label; continue; }
     const b = button(x.label, () => send({ type: 'set', maker: x.id }));
     Object.assign(b.dataset, { where: x.id, addon: '1' });
     $('maker').append(b);
@@ -2498,7 +2503,7 @@ const inHostsWords = hostSpeaks(() => {
   toastWords();
   // What the party says, in the new language. Not the whole state again: its times are old by now.
   party.again((m) => {
-    for (const k of ['queue', 'current', 'pending', 'proposals', 'history', 'machine', 'wishes', 'look', 'cardWords']) state[k] = m[k];
+    for (const k of ['queue', 'current', 'pending', 'proposals', 'history', 'machine', 'wishes', 'look', 'cardWords', 'hostCards', 'hostButtons', 'songButtons', 'effects', 'pages']) state[k] = m[k];
     if (state.player && m.player) state.player.error = m.player.error;
   });
   show();

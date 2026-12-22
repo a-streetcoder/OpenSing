@@ -1,0 +1,20 @@
+{
+  "button": {"text": "Ripe!", "note": "The button on each waiting song. 20 characters at most"},
+  "ripe.own": {"text": "No peeling your own banana! The others have to call it ripe.", "note": "Said to a guest who votes for their own song"},
+  "ripe.twice": {"text": "You called it ripe already. One banana each!", "note": "A second vote for the same song"},
+  "ripe.first": {"text": "Ripe! It's next up already.", "note": "The song is the first one waiting"},
+  "ripe.more": {"text": "{n, plural, one {Ripe! # more and it moves up the bunch.} other {Ripe! # more and it moves up the bunch.}}", "note": "n: votes still needed. The bunch is the queue"},
+  "ripe.asked": {"text": "Ripe! The host is asked to move it up the bunch.", "note": "Enough votes, and the host decides"},
+  "ripe.moved": {"text": "Ripe! It moved up the bunch.", "note": "Enough votes: it went up one place"},
+  "label.votes": {"text": "🍌 {n} ripe", "note": "On a waiting song: how many said it is ripe. 30 characters at most"},
+  "label.no": {"text": "🍌 not ripe yet, says the host", "note": "The host turned the move down. 30 characters at most"},
+  "card.note": {"text": "Guests call a waiting song ripe, and enough votes move it up one place in the bunch.", "note": "The add-on's card, for the host"},
+  "card.votes": {"text": "Votes to move a song up", "note": "A slider's name"},
+  "card.ask": {"text": "Ask the host first", "note": "A switch"},
+  "card.save": {"text": "Save", "note": "A button"},
+  "votes.range": {"text": "Votes: from 1 to 20", "note": "The number isn't right"},
+  "status.ask": {"text": "{n, plural, one {1 vote moves a song up, once you accept.} other {# votes move a song up, once you accept.}}", "note": "The host accepts each move"},
+  "status.now": {"text": "{n, plural, one {1 vote moves a song up, straight away.} other {# votes move a song up, straight away.}}", "note": "Nobody is asked"},
+  "saved.ask": {"text": "{n, plural, one {Saved. 1 vote moves a song up, once you accept.} other {Saved. # votes move a song up, once you accept.}}", "note": "The host accepts each move"},
+  "saved.now": {"text": "{n, plural, one {Saved. 1 vote moves a song up, straight away.} other {Saved. # votes move a song up, straight away.}}", "note": "Nobody is asked"}
+}

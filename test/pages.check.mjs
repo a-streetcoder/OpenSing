@@ -1103,8 +1103,11 @@ try {
   helper.send(JSON.stringify({ type: 'languages', codes: ['en-x-banana'] }));
   await phone.until(`[...document.getElementById('language').options].some((o) => o.value === 'en-x-banana')`);
   assert.equal(await phone.js(`document.getElementById('language').value`), 'en', 'an English phone stays in English');
+  await phone.js(`document.getElementById('tabQueue').click()`);
   await phone.js(`(() => { document.getElementById('me').click(); const l = document.getElementById('language'); l.value = 'en-x-banana'; l.dispatchEvent(new Event('change')); })()`);
   await phone.until(`document.documentElement.lang === 'en-x-banana' && document.getElementById('tabQueue').textContent.startsWith('<img')`);
+  assert.equal(await phone.js(`document.getElementById('viewQueue').hidden`), false, 'another language, the same tab');
+  await phone.js(`document.getElementById('tabAdd').click()`);
   assert.equal(await phone.js(`document.querySelectorAll('img').length`), 0, 'a text is only words');
   assert.ok(await phone.js(`document.querySelector('nav').offsetHeight < 120 && document.querySelector('nav').scrollWidth <= innerWidth && document.getElementById('tabAdd').offsetWidth > 40`), 'a long one doesn’t cover the page');
   await phone.js(`document.getElementById('me').click()`);

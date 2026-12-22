@@ -1,0 +1,20 @@
+{
+  "button": {"text": "熟れてる！", "of": "4420df08", "by": "ai"},
+  "ripe.own": {"text": "自分のバナナはむけません！熟れたかどうかは、ほかの人が決めます。", "of": "78fb3716", "by": "ai"},
+  "ripe.twice": {"text": "もう投票しました。バナナは1人1本まで！", "of": "78a2d737", "by": "ai"},
+  "ripe.first": {"text": "熟れてる！もう次の曲です。", "of": "b725667f", "by": "ai"},
+  "ripe.more": {"text": "熟れてる！あと{n}票で、房の上に上がります。", "of": "d3c921a4", "by": "ai"},
+  "ripe.asked": {"text": "熟れてる！房の上に上げてもいいか、ホストに聞いています。", "of": "3045ad7b", "by": "ai"},
+  "ripe.moved": {"text": "熟れてる！房の上に上がりました。", "of": "1c043118", "by": "ai"},
+  "label.votes": {"text": "🍌 {n}票", "of": "0ffe5a96", "by": "ai"},
+  "label.no": {"text": "🍌 ホスト「まだ青い」", "of": "728409a1", "by": "ai"},
+  "card.note": {"text": "ゲストが順番待ちの曲に「熟れてる！」と投票し、票が集まると房の中で1つ上に上がります。", "of": "80f96b10", "by": "ai"},
+  "card.votes": {"text": "曲を上げるのに必要な票数", "of": "6a06dd1e", "by": "ai"},
+  "card.ask": {"text": "先にホストに確認する", "of": "ad6ed725", "by": "ai"},
+  "card.save": {"text": "保存", "of": "d7843f90", "by": "ai"},
+  "votes.range": {"text": "票数は1から20までです", "of": "59cc292b", "by": "ai"},
+  "status.ask": {"text": "{n}票で、あなたが承認すると曲が1つ上がります。", "of": "4f2a9a21", "by": "ai"},
+  "status.now": {"text": "{n}票で、すぐに曲が1つ上がります。", "of": "d9c88af4", "by": "ai"},
+  "saved.ask": {"text": "保存しました。{n}票で、あなたが承認すると曲が1つ上がります。", "of": "eabb74d9", "by": "ai"},
+  "saved.now": {"text": "保存しました。{n}票で、すぐに曲が1つ上がります。", "of": "5afe99d3", "by": "ai"}
+}

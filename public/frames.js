@@ -63,7 +63,13 @@ export function addonPages({ box, where, send, wrap = (page, frame) => frame }) 
         for (const [n, a] of asked) if (a.p === p) { clearTimeout(a.timer); asked.delete(n); }
       }
       for (const page of pages ?? []) {
-        if (all.has(page.id)) continue;
+        const here = all.get(page.id);
+        if (here) { // its title may be said in another language now
+          here.frame.title = page.title;
+          const title = here.node.querySelector?.('.pageTitle');
+          if (title) title.textContent = page.title;
+          continue;
+        }
         const frame = document.createElement('iframe');
         frame.setAttribute('sandbox', 'allow-scripts');
         frame.title = page.title;

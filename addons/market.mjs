@@ -32,7 +32,8 @@ if (!process.argv.includes('--check')) {
   }
 }
 const list = readdirSync(here).filter((name) => statSync(path.join(here, name)).isDirectory()).map((name) => {
-  const files = Object.fromEntries(readdirSync(path.join(here, name)).filter((f) => statSync(path.join(here, name, f)).isFile() && f !== 'README.md')
+  const i18n = path.join(here, name, 'i18n'); // its own words, in other languages
+  const files = Object.fromEntries([...readdirSync(path.join(here, name)), ...(existsSync(i18n) ? readdirSync(i18n).map((f) => `i18n/${f}`) : [])].filter((f) => statSync(path.join(here, name, f)).isFile() && f !== 'README.md')
     .map((f) => [f, createHash('sha256').update(readFileSync(path.join(here, name, f), 'utf8').replaceAll('\r\n', '\n')).digest('hex')]));
   const about = JSON.parse(readFileSync(path.join(here, name, 'addon.json'), 'utf8'));
   if (about.pack === true && readdirSync(path.join(here, name)).join() !== 'addon.json') throw new Error(`${name} is a pack, so addon.json must be its only file`);

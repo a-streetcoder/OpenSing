@@ -492,8 +492,7 @@ function receive(m) {
   if (m.type !== 'state') return;
   moreGels(m.gels);
   state = m;
-  $('extra').replaceChildren(...(m.tvBox ?? []).slice(0, 3).map((text) => el('div', text))); // three add-ons at most have room
-  $('extra').hidden = !$('extra').children.length;
+  showExtra(m.tvBox);
   // An add-on's look was put on, changed or taken off: ask for it.
   if ((m.lookStamp ?? 0) !== look.stamp) {
     look.stamp = m.lookStamp ?? 0;
@@ -511,9 +510,13 @@ function receive(m) {
   show();
   inHostsWords(m);
 }
+function showExtra(boxes = []) { // add-ons' words: three at most have room
+  $('extra').replaceChildren(...boxes.slice(0, 3).map((text) => el('div', text)));
+  $('extra').hidden = !boxes.length;
+}
 const inHostsWords = hostSpeaks(() => {
   // What the party says of each song, in the new language. Not the whole state again: its times are old by now.
-  party.again((m) => { state.queue = m.queue; state.current = m.current; });
+  party.again((m) => { state.queue = m.queue; state.current = m.current; showExtra(m.tvBox); pages.show(m); });
   if (noLyrics) $('now').textContent = t('tv.noLyrics');
   shownCode = '';
   showJoin(state.session, state.set.requests === 'closed');

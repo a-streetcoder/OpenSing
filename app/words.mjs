@@ -31,6 +31,13 @@ export class Stopped extends Error {
   constructor(said) { super(inEnglish(said)); this.said = said; }
 }
 
+// A text of an add-on's own i18n/ folder, printed by its card's button (helper/make.py, sent): { code, en, ...values }.
+export const own = (v) => typeof v?.en === 'string' && /^addon\./.test(v.code);
+export const itsWords = (text) => {
+  if (!text?.startsWith?.('opensing-said:')) return undefined;
+  try { const v = JSON.parse(text.slice(14)); return own(v) ? v : undefined; } catch { return undefined; }
+};
+
 // What a Python script of OpenSing's printed: one of these sentences if it is one, else as it is.
 export const known = (text, keys) => {
   const code = keys.find((k) => english[k].text === text);

@@ -184,7 +184,13 @@ box.innerHTML = \`<p data-i18n="a.g" data-n="\${k}"></p><b>\${x} apples</b>\`; c
   assert.deepEqual([0, 1, 1200].map((n) => t('n', { n })), ['none', '1 song', '1,200 songs']);
   // The party's messages: a key and its values are said, and all else is left as it came.
   assert.deepEqual(JSON.parse('{"text":{"code":"n","n":1},"step":"An add-on’s words","party":{"code":"BANANA"}}', (_, v) => said(v)), { text: '1 song', step: 'An add-on’s words', party: { code: 'BANANA' } });
+  // An add-on's own words bring their English, for a language that hasn't got them or has them broken.
+  files.it['addon.votes.n'] = '{n, plural, one {# voto} many {# di voti} other {# voti}}';
+  files.it['addon.votes.bad'] = '{n';
+  const its = (key, more) => said({ code: `addon.votes.${key}`, en: '{n, plural, one {# vote} other {# votes}}', n: 2, ...more });
+  assert.deepEqual([its('n'), its('n', { n: 1 }), its('n', { most: 3 }), its('n', { en: '{nn', most: 2 }), its('n', { en: 'a\nb', lines: 1 })], ['2 votes', '1 vote', '2 v', '{n', 'a']);
   assert.equal(await speak(['it-IT']), 'it');
+  assert.deepEqual([its('n'), its('bad'), its('gone')], ['2 voti', '2 votes', '2 votes']);
   assert.equal(document.documentElement.lang, 'it');
   assert.equal(t('n', { n: 2 }), '2 canzoni');
   assert.deepEqual(['Italy', 'My Italy', 'Only <b> English'].map((x) => builtIn('list', x)), ['Italia', 'My Italy', 'Only <b> English'], 'only what came with OpenSing');
@@ -200,7 +206,7 @@ box.innerHTML = \`<p data-i18n="a.g" data-n="\${k}"></p><b>\${x} apples</b>\`; c
   assert.match(t('n', { n: 5 }), /^\[5 šöñgš ~{3}\]$/);
   assert.match(t('hi', { name: 'Al' }), /^\[Ît'š Al ~+\]$/, 'names stay as they are');
   assert.equal(await speak(['th']), 'en', 'a language whose file can’t be had');
-  assert.equal(warned.length, 2, warned.join('\n'));
+  assert.equal(warned.length, 4, warned.join('\n'));
   // A slow language chosen before a quick one doesn't come out on top.
   const quick = fetch;
   globalThis.fetch = async (url) => { if (/languages\/it$/.test(url.pathname)) await new Promise((r) => { setTimeout(r, 50); }); return quick(url); };
@@ -266,6 +272,15 @@ for (const f of readdirSync(path.join(PUBLIC, 'i18n'))) if (f !== 'en.json') wro
 const ADDONS = path.join(PUBLIC, '../addons');
 for (const name of readdirSync(ADDONS).filter((n) => existsSync(path.join(ADDONS, n, 'addon.json')))) {
   const { language } = JSON.parse(readFileSync(path.join(ADDONS, name, 'addon.json'), 'utf8'));
+  const own = path.join(ADDONS, name, 'i18n'); // an add-on's own words (docs/addons.md): every one used, and right in each language
+  if (existsSync(own)) {
+    const file = (f) => JSON.parse(readFileSync(path.join(own, f), 'utf8')), its = file('en.json');
+    for (const [key, { text }] of Object.entries(its)) try { wrong.push(...needs(text, 'en').wrong.map((x) => `${name} ${key}: ${x}`)); } catch (e) { wrong.push(`${name} ${key}: ${e.message}`); }
+    for (const f of readdirSync(own).filter((x) => x !== 'en.json')) {
+      const { wrong: bad, stale } = checkLanguage(f.replace('.json', ''), file(f), its);
+      wrong.push(...bad.map((x) => `${name}: ${x}`), ...stale.map((k) => `${name} ${f}: ${k} is to translate`));
+    }
+  }
   if (!language) continue;
   if (Intl.getCanonicalLocales(language.code)[0] !== language.code) wrong.push(`${name}: ${language.code} is written ${Intl.getCanonicalLocales(language.code)[0]}`);
   const its = checkLanguage(language.code, language.texts, english);

@@ -581,7 +581,10 @@ class Helper:
 
     async def send(self, msg):
         try:
-            await self.ws.send(json.dumps(msg))
+            # The messages that are words for people: an add-on's own texts in them go as their key. Elsewhere (a song's
+            # title, what it tells its page) they are the English.
+            say = msg.get("type") in ("label", "show", "scene", "gated")
+            await self.ws.send(json.dumps(make.words(msg) if say else msg))
             return True
         except (AttributeError, websockets.ConnectionClosed):
             return False
@@ -799,7 +802,7 @@ class Helper:
                     wait = 1
                     await ws.send(json.dumps({"type": "looks", "looks": addons.worn()}))  # what the TV's looks are made of
                     for page in addons.page_messages():  # and add-ons' own pages
-                        await ws.send(json.dumps(page, ensure_ascii=page["type"] != "page"))  # a page as it is: escaped, it could be too long
+                        await ws.send(json.dumps(page if page["type"] == "page" else make.words(page), ensure_ascii=page["type"] != "page"))  # a page as it is: escaped, it could be too long
                     for told in addons.page_news():
                         await ws.send(json.dumps(told))
                     await ws.send(json.dumps(addons.pack_lists()))  # packs' song lists, apart: the hello has no room for them

@@ -16,6 +16,9 @@ without knowing how to program.
 - **You'd like to check a whole language?** Open an issue and say which. You get a file with every sentence: the English, where
   it is, and the translation. Write the better one where it needs it, and leave the rest empty.
 
+An add-on's own words come with the add-on, in its `i18n` folder:
+[Your words in other languages](addons.md#your-words-in-other-languages).
+
 ## The commands
 
 ```

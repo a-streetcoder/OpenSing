@@ -76,7 +76,7 @@ try {
   // object has, and one that turns from a pack into code; marketplace B with that code add-on too.
   const A = 'https://market.example/addons.json', B = 'https://other.example/addons.json', sha = (t) => createHash('sha256').update(t).digest('hex');
   const later = JSON.stringify({ name: 'later', version: '1.0.0', api: 1, pack: true, opensing: '99.0.0' });
-  const code = (name) => ({ 'addon.json': JSON.stringify({ name, version: '1.0.0', api: 1 }), 'addon.py': 'def setup(o):\n    pass\n' });
+  const code = (name) => ({ 'addon.json': JSON.stringify({ name, version: '1.0.0', api: 1 }), 'addon.py': 'def setup(o):\n    pass\n', 'i18n/it.json': '{}' });
   const flipPack = { 'addon.json': JSON.stringify({ name: 'flip', version: '1.0.0', api: 1, pack: true }) };
   let served = packJson, flipped = false, wants; // wants: the "permissions" of the add-on called asker, as served now
   const asker = () => ({ 'addon.json': JSON.stringify({ name: 'asker', version: '1.0.0', api: 1, ...(wants && { permissions: wants }) }), 'addon.py': 'def setup(o):\n    pass\n' });
@@ -110,6 +110,7 @@ try {
     assert.deepEqual(await ask('addons-install', A, 'constructor'), { ok: true });
     assert.deepEqual(await ask('addons-install', A, 'constructor'), { ok: true });
     assert.equal(asked.length, 1, 'asked once: a first install, and not its update');
+    assert.equal(readFileSync(path.join(data, 'helper/addons/constructor/i18n/it.json'), 'utf8'), '{}', 'its own words come with it');
     assert.deepEqual(await ask('addons-market-add', B, true), { ok: true });
     assert.deepEqual((await ask('addons-list')).markets.find((m) => m.source === B).addons.map((a) => a.category), ['other'], 'a list without categories: everything under Other');
     const official = JSON.parse(readFileSync(path.join(root, 'addons.json'), 'utf8')).addons;

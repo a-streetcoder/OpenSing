@@ -330,6 +330,20 @@ try {
   await until(() => admin.state.queue.find((q) => q.qid === wanted.qid)?.labels?.[0] === '1 vote', 'the host sees the votes on that song');
   assert.deepEqual(bob.state.queue.find((q) => q.qid === wanted.qid).labels, ['1 vote'], 'and so do the guests');
   await until(() => bob.log.some((m) => m.type === 'extra' && m.toast && m.text === 'Voted for Ann'), 'whoever voted is told');
+  // An add-on's own words come as a key with their English, and go to every page with how long they may be.
+  const ripe = { code: 'addon.banana-votes.label.votes', en: '{n} ripe', n: 3 };
+  newer.send({ type: 'label', addon: 'votes', qid: wanted.qid, text: { ...ripe, most: 9999, bad: { x: 1 } } });
+  await until(() => bob.state.queue.find((q) => q.qid === wanted.qid)?.labels?.[0]?.n === 3, 'the label, as its key');
+  assert.deepEqual(bob.state.queue.find((q) => q.qid === wanted.qid).labels, [{ ...ripe, most: 30 }]);
+  newer.send({ type: 'show', addon: 'quiz', where: 'guests', text: { ...ripe, who: { ...ripe, code: 'addon.votes.who' } } });
+  await until(() => ann.state.news[0]?.who?.most === 150, 'one inside another');
+  assert.deepEqual([ann.state.news[0].most, ann.state.news[0].lines], [300, 1]);
+  newer.send({ type: 'show', addon: 'quiz', where: 'guests', text: { code: 'addons.warning' } });
+  await until(() => ann.state.news.length === 0, 'an add-on can’t say a sentence of OpenSing’s own');
+  newer.send({ type: 'label', addon: 'votes', qid: wanted.qid, text: { ...ripe, code: 'addon.<b>.x' } });
+  await until(() => !bob.state.queue.find((q) => q.qid === wanted.qid)?.labels?.[0], 'one that isn’t right is none');
+  newer.send({ type: 'label', addon: 'votes', qid: wanted.qid, text: '1 vote' });
+  await until(() => admin.state.queue.find((q) => q.qid === wanted.qid)?.labels?.[0] === '1 vote', 'the plain one again');
   const order = admin.state.queue.map((q) => q.qid);
   admin.send({ type: 'move', qid: wanted.qid, to: 0 });
   await until(() => admin.state.queue[0].qid === wanted.qid, 'the host moves it up');

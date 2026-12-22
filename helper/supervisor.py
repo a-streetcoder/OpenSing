@@ -44,6 +44,16 @@ def warn(*args):
     logging.warning(*args)
 
 
+class Words(str):
+    """A text of the add-on's i18n/ folder in its own program: its English here, and its key and values (given) for the
+    helper, which has the folder's texts (make.Theirs)."""
+
+    def __new__(cls, text, *given):
+        self = super().__new__(cls, text)
+        self.given = list(given)
+        return self
+
+
 class Problem(Exception):
     """opensing.Problem in an add-on's program: a text to show as it is. The helper sets this to addons.Problem."""
 
@@ -75,11 +85,14 @@ class Link:
         self.local = threading.local()  # on a thread answering a question: its id (serving), and for what (method)
         self.heard = {}  # question id -> when the other side last did something while answering it
         self.limits = False  # the helper's side: calls into the add-on get QUIET limits
+        self.words = None  # the helper's side: makes a text of the add-on's i18n/ folder from its key and values
         self.stuck = None  # the helper's side: called with the reason when a call is stuck
         threading.Thread(target=self._read, daemon=True, name=f"addon-{name}-read").start()
 
     # What crosses: plain data, and handles for functions and generators.
     def encode(self, value, scope=None):
+        if isinstance(value, str) and hasattr(value, "given"):
+            return {"$s": [str(value), *value.given]}
         if value is None or isinstance(value, (bool, int, float, str)):
             return value
         if isinstance(value, Path):
@@ -113,6 +126,8 @@ class Link:
             (k, v), = value.items()
             if k == "$p":
                 return Path(v)
+            if k == "$s":
+                return self.words(v[1], **v[2]) if self.words else Words(*v)
             if k == "$b":
                 return base64.b64decode(v)
             if k == "$t":
@@ -216,7 +231,8 @@ class Link:
             self.drop(scope or ())
         answer = slot[1]
         if "err" in answer:
-            raise failure(answer["err"].get("kind", "Exception"), answer["err"].get("text", ""))
+            err = answer["err"]
+            raise failure(err.get("kind", "Exception"), self.decode(err["words"]) if err.get("words") else err.get("text", ""))
         return self.decode(answer.get("ok"))
 
     def _send(self, message):
@@ -291,7 +307,8 @@ class Link:
         except Exception as e:
             kind = getattr(e, "kind", None) or type(e).__name__
             try:
-                self._send({"re": qid, "err": {"kind": kind, "text": str(e)[:2000]}})
+                words = {"words": self.encode(e.args[0])} if e.args and hasattr(e.args[0], "given") else {}
+                self._send({"re": qid, "err": {"kind": kind, "text": str(e)[:2000], **words}})
             except Gone:
                 pass  # the other side stopped while this was answered (a reload): no one is left to tell
 
@@ -422,6 +439,7 @@ class Program:
         self.link = Link(self.proc.stdout, self.proc.stdin, self.serve, self.addon.name)
         self.link.limits = True
         self.link.stuck = self._stuck
+        self.link.words = self.addon.text
         self.link.inbox = queue.Queue()  # setup's calls are answered on this thread, which holds the add-ons' lock
         try:
             libs = self.addons.libraries.folder(self.addon.name)  # its own libraries (#165), found first there
@@ -747,6 +765,31 @@ def check(tmp):
                 assert ok, (asked, how)
             except addons.Problem as e:
                 assert not ok and "without saying" in str(e) and a.refused == str(e) and addons.report()["sup"]["refused"]["what"]["code"].startswith("addons.perm."), (asked, how, e)
+
+        # A text of its i18n/ folder crosses both ways as its key and values: a label, an answer and a Problem's.
+        (folder / "i18n").mkdir()
+        (folder / "i18n/en.json").write_text(json.dumps({"go": {"text": "Go"}, "n": "{n, plural, one {# banana} other {# bananas}} for {who}"}))
+        (folder / "addon.py").write_text(
+            "def setup(o):\n"
+            "    def go(values):\n"
+            "        said = o.text('n', n=2, who='Ann')\n"
+            "        assert said == '2 bananas for Ann', said\n"
+            "        if values.get('no'):\n"
+            "            raise o.Problem(said)\n"
+            "        return said\n"
+            "    o.card('Goes', actions=[{'name': 'go', 'label': o.text('go'), 'run': go}], status=lambda: {'text': o.text('n', n=1, who='Bo')})\n")
+        addons.loaded.pop("sup")._program.stop()
+        with addons.loading_all():
+            a = addons.load_folder(folder)
+        assert not a.error, a.error
+        bananas = {"code": "addon.sup.n", "en": "{n, plural, one {# banana} other {# bananas}} for {who}"}
+        assert addons.make.wire(addons.run_action(a, "go", {})) == {**bananas, "n": 2, "who": "Ann"}
+        try:
+            raise AssertionError(addons.run_action(a, "go", {"no": 1}))
+        except addons.Problem as e:
+            assert addons.make.wire(addons.cut(e)) == {**bananas, "n": 2, "who": "Ann"}, e
+        card = addons.hello_parts()["addons"]["sup"]
+        assert card["actions"][0]["label"] == {"code": "addon.sup.go", "en": "Go"} and card["status"]["text"] == {**bananas, "n": 1, "who": "Bo"}, card
 
         # The broker: only an add-on's key, only the two reads, with the helper's key in its place.
         heard = []
