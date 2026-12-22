@@ -63,7 +63,7 @@
   .w { position: relative; display: inline-block; padding: .02em .09em; white-space: pre; }
   .current .w { isolation: isolate; }
   .w .fill { position: absolute; z-index: -1; inset: 0; background: var(--fill, var(--gel)); transform: scaleX(0); transform-origin: left; }
-  .w .lit { position: absolute; inset: 0; padding: inherit; color: #140d09; clip-path: inset(0 100% 0 0); }
+  .w .lit { position: absolute; inset: 0; padding: inherit; color: #140d09; clip-path: inset(-.5em 100% -.5em 0); }
 
   footer { display: grid; grid-template-columns: auto minmax(0, 1fr); justify-items: end; column-gap: 3vw; row-gap: 1.1vw; padding: 0 3vw 1vw; font-size: max(16px, 1.5vw); }
   #singer, #song { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -417,7 +417,7 @@ function sing(pos) {
     if (p === a.p) continue;
     a.p = p;
     a.fill.style.transform = `scaleX(${p})`;
-    a.lit.style.clipPath = `inset(0 ${100 - p * 100}% 0 0)`;
+    a.lit.style.clipPath = `inset(-.5em ${100 - p * 100}% -.5em 0)`;
   }
   const n = lines.findIndex((l) => l.t > pos); // the next line to sing
   if (n < 0) return null;
