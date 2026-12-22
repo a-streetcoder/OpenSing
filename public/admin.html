@@ -2281,7 +2281,7 @@ function show() {
   const p = player(), ready = queue.find((q) => !q.job), gel = cur && GELS[cur.colour];
   $('now').style.background = gel?.c ?? '';
   $('singer').textContent = cur?.singer ?? t('live.nobody');
-  $('song').textContent = cur ? full(cur) : t(ready ? 'live.ready' : queue.length ? 'live.firstMaking' : 'live.empty');
+  $('song').textContent = cur ? full(cur) : t(ready ? 'live.ready' : queue.some((q) => q.job.stage !== 'failed') ? 'live.firstMaking' : queue.length ? 'job.failed' : 'live.empty');
   const failed = cur && p?.phase === 'error', onTv = set.out === 'tv';
   $('phase').textContent = !cur ? '' : failed ? p.error : t(!state.player ? (onTv ? (state.screens ? 'live.phase.tvClick' : 'live.phase.noTv') : sound.phase === 'moved' ? 'live.phase.moved' : 'live.phase.off')
     : rest ? (rest.left === null ? 'live.phase.nextReady' : 'live.phase.next')

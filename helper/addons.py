@@ -944,6 +944,8 @@ class Addon:
         when the host starts it}. Once per break: more time, or skipping the song up next, is the same break. Sent again,
         with the same id, to a helper that starts during one, unless music is playing or the host stopped it in that
         break. opensing.break_music plays music in it.
+        break_changed(break): another song is up next in the same break, as the host skipped the one before: break is as
+        break_started's, with the same id. For something shown or looked up about the next song.
         break_ended(break): the break is over: {"next": the song starting, or None when the host began a new party}.
         singer_joined(singer): someone new is at the party: {"singer", "singer_id"}. A guest joining from their phone,
         or a name the host or a guest added a song for. Not sent when a phone comes back.
@@ -2578,8 +2580,8 @@ def try_out(folder, what=None, arg=None, again=False, out=None):
         elif words[0] == "move_answered":  # the host's answer to a move it asked for: accepted=no turns it down
             no = more.get("accepted") in ("no", "false")
             data = {"qid": more.get("qid", 1), "to": int(more.get("to", 0)), "accepted": not no, "why": "turned down" if no else "accepted"}
-        elif words[0] in ("break_started", "break_ended"):  # seconds=30 left in the countdown; title= and artist= of the next song
-            between = 1 if words[0] == "break_started" else None
+        elif words[0] in ("break_started", "break_changed", "break_ended"):  # seconds=30 left in the countdown; title= and artist= of the next song
+            between = None if words[0] == "break_ended" else 1
             data = {"next": {**entry, "singer_id": "g-" + str(more.get("singer", entry["singer"])).lower(), "singer": more.get("singer", entry["singer"]),
                              **{k: more[k] for k in ("title", "artist") if k in more}}}
             if between:
@@ -2943,6 +2945,7 @@ def check():
             (tmp / "addons" / name).mkdir(parents=True)
             (tmp / "addons" / name / "addon.json").write_text(about)
             (tmp / "addons" / name / "addon.py").write_text(code)
+        tmp = tmp.resolve()  # a Mac's temporary folder is a link: an add-on in it would look like one being built
         ROOT, STATE = tmp / "addons", tmp / "addons.json"
         STATE.write_text(json.dumps({"off": ["off", "sloppy"], "local": [str(example)]}))
         make.DATA = tmp
