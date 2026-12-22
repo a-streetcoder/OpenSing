@@ -1695,10 +1695,17 @@ try {
     await abroad.js(`window.open = (url) => { window.opened = url; }; 1`);
     await abroad.click(`document.getElementById('suggestFix')`);
     await abroad.click(`document.querySelector('#suggesting .primary')`);
+    await abroad.js(`document.getElementById('name').value = 'Gina'; document.getElementById('code').value = 'WRONG1'; 1`); // it would be sent
     await abroad.click(`document.getElementById('joinGo')`);
     const fix = new URL(await abroad.js(`window.opened`)).searchParams;
     assert.deepEqual([fix.get('template'), fix.get('language'), fix.get('now')], ['translation.yml', language.code, await abroad.js(`document.getElementById('joinGo').textContent`)]);
     assert.equal(language.texts[fix.get('key')].text, fix.get('now'));
+    await abroad.click(`document.querySelector('#suggesting .primary')`);
+    await abroad.click(`document.querySelector('label[for=language]')`);
+    assert.equal(new URL(await abroad.js(`window.opened`)).searchParams.get('key'), 'guest.language', 'the page’s own key');
+    await sleep(300);
+    assert.equal(await abroad.js(`document.querySelector('#join #status')?.textContent ?? ''`), '', 'nothing was sent');
+    await abroad.js(`document.getElementById('name').value = document.getElementById('code').value = ''; 1`);
     assert.ok(await abroad.js(`!document.getElementById('join').hidden && !document.documentElement.classList.contains('picking')`));
     if (await abroad.overflow()) amiss.push(`${pack}: Suggest a fix is too wide`);
     await abroad.shot(`${pack}-suggest`);

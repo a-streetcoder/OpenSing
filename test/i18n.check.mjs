@@ -156,8 +156,8 @@ box.innerHTML = \`<p data-i18n="a.g" data-n="\${k}"></p><b>\${x} apples</b>\`; c
   assert.match(fillIn(old, { ...file, code: 'it' }, en).wrong.join(), /this is for it/);
   assert.match(fillIn(old, { code: 'ja', texts: { 'a.c': { text: 'x', of: '00000000' } } }, en).wrong.join(), /English changed/);
   const issue = (number, key, better, language = 'ja') => ({ number, body: `### Language\r\n\r\n${language}\r\n\r\n### Key\r\n\r\n${key}\r\n\r\n### Words now\r\n\r\nx\r\n\r\n### Better words\r\n\r\n${better}` });
-  const { odd, file: theirs } = fromIssues(old, en, [issue(9, 'a.c', 'さがす'), issue(4, 'a.c', '検'), issue(5, 'a.b', 'x', 'it'), issue(6, '_No response_', 'x'), { number: 7, body: null }]);
-  assert.deepEqual([odd, Object.keys(theirs.texts), theirs.texts['a.c'].text, theirs.texts['a.c'].issue], [[6], ['a.c'], 'さがす', 9]);
+  const { odd, file: theirs } = fromIssues(old, en, [issue(9, 'a.c', 'さがす'), issue(4, 'a.c', '検\n\n### Key\n\na.b'), issue(5, 'a.b', 'x', 'it'), issue(6, '_No response_', 'x'), { number: 7, body: null }]);
+  assert.deepEqual([odd, Object.keys(theirs.texts), theirs.texts['a.c'].text, theirs.texts['a.c'].issue], [[6, 7], ['a.c'], 'さがす', 9]);
   assert.equal(fillIn(old, theirs, en, true).language.texts['a.c'].text, 'さがす');
   assert.notEqual(fingerprint({ text: 'Up', note: 'your turn' }), fingerprint({ text: 'Up' }));
 }
@@ -192,6 +192,7 @@ box.innerHTML = \`<p data-i18n="a.g" data-n="\${k}"></p><b>\${x} apples</b>\`; c
   assert.equal(t('off', { x: 1 }), 'Fine 1', 'a broken translation is shown in English');
   assert.equal(t('brand', { x: 1 }), 'OpenSing sings', 'OpenSing keeps its name');
   assert.deepEqual(['Ecco Al (2)', ' 3 di\n canzoni ', '1 canzone', 'Ann', 'Italia'].map((x) => whose(x)?.key), ['hi', 'n', 'n', undefined, 'list.italy'], 'whose words these are');
+  assert.deepEqual(['Ecco Giovanni Battista', 'x'.repeat(701)].map(whose), [null, null], 'mostly someone’s own words');
   assert.deepEqual(whose('Ecco Al'), { language: 'it', key: 'hi', english: "It's {name}", now: 'Ecco {name}' }, 'without the name in them');
   assert.equal(languages.it.name, 'Italiano');
   assert.equal(t('nothing'), 'nothing');
@@ -219,7 +220,7 @@ box.innerHTML = \`<p data-i18n="a.g" data-n="\${k}"></p><b>\${x} apples</b>\`; c
     globalThis.fetch = async (url) => Response.json(/en\.json/.test(url) ? real : /languages\/./.test(url) ? texts : { [language.code]: { name: language.name, stamp: 1 } });
     const own = await import(`../public/i18n.js?${name}`);
     assert.equal(await own.speak([language.code]), language.code);
-    const found = Object.values(texts).filter((w) => /\p{L}/u.test(w.replace(/\{.*\}/s, '')) && !/plural|select/.test(w)).map((w) => [w, own.whose(w.replaceAll("''", "'"))?.now]);
+    const found = Object.values(texts).filter((w) => /\p{L}{2}/u.test(w.replace(/\{\w+\}/g, '')) && !/plural|select/.test(w)).map((w) => [w, own.whose(w.replaceAll("''", "'").replace(/\{\w+\}/g, '7'))?.now]);
     assert.deepEqual(found.filter(([, now]) => !now), [], 'found by its words');
     const others = found.filter(([w, now]) => now !== w);
     assert.ok(others.length < 12, `another sentence with the same words: ${others.join(' | ')}`);

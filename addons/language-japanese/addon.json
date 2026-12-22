@@ -960,7 +960,6 @@
       "language.fix": {"text": "翻訳を直す", "of": "26b60782", "by": "ai"},
       "language.fix.how": {"text": "おかしいと思う言葉のところへ行き、「選ぶ」を押してから、その言葉をタップしてください。", "of": "0d44a45d", "by": "ai"},
       "language.fix.pick": {"text": "選ぶ", "of": "df9b44dd", "by": "ai"},
-      "language.fix.tap": {"text": "言葉をタップしてください。", "of": "73a03237", "by": "ai"},
       "language.fix.none": {"text": "それはOpenSingの言葉ではありません。「選ぶ」を押して、ほかの言葉を試してください。", "of": "53e012ed", "by": "ai"},
       "language.fix.sent": {"text": "GitHubが別のタブで開きます。そこに、より良い言葉を書いてください。", "of": "b903eead", "by": "ai"},
       "language.fix.done": {"text": "完了", "of": "dec214ee", "by": "ai"}

@@ -99,7 +99,10 @@ dialog::backdrop { background: rgb(0 0 0 / .72); }
 
 /* Suggest a fix (suggest.js): a line over the page while its reader looks for the words, and picks them. */
 .link { display: inline; min-height: 0; padding: 0; background: none; border: 0; box-shadow: none; color: inherit; font: inherit; text-decoration: underline; cursor: pointer; }
-#suggesting { position: fixed; inset: 8px 8px auto; margin: 0 auto; width: auto; max-width: 560px; padding: 10px 14px; background: var(--ground); color: var(--pale); border: 3px solid #000; box-shadow: 5px 5px 0 var(--pale); }
+#suggesting { -webkit-app-region: no-drag; position: fixed; inset: 8px 8px auto; margin: 0 auto; width: auto; max-width: 560px; padding: 10px 14px; background: var(--ground); color: var(--pale); border: 3px solid #000; box-shadow: 5px 5px 0 var(--pale); }
 #suggesting:popover-open { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 #suggesting p { flex: 1 1 200px; margin: 0; }
-.picking body { cursor: crosshair; }
+.picking, .picking * { cursor: crosshair !important; }
+.picking::after { content: ""; position: fixed; inset: 0; z-index: 99; border: 6px solid var(--gel); pointer-events: none; }
+.picking iframe { pointer-events: none; } /* an add-on's own page: a press there would do what it does */
+.picking #status { pointer-events: auto; }

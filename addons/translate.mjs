@@ -99,10 +99,11 @@ export function fillIn(language, done, english, person) {
 export function fromIssues(language, english, issues) {
   const all = todo(language, english, true), texts = {}, odd = [];
   for (const { number, body } of [...issues].sort((a, b) => a.number - b.number)) {
-    const said = Object.fromEntries((body ?? '').replaceAll('\r', '').split(/^### /m).slice(1).map((x) => [x.slice(0, x.indexOf('\n')).trim(), x.slice(x.indexOf('\n')).trim()]));
-    if (said.Language !== language.code) continue;
-    if (!Object.hasOwn(all.texts, said.Key) || !said['Better words']) { odd.push(number); continue; }
-    texts[said.Key] = { ...all.texts[said.Key], text: said['Better words'], issue: number };
+    const said = /^### Language\n+(?<Language>.*)\n+### Key\n+(?<Key>.*)\n[^]*?\n### Better words\n(?<better>[^]*)$/.exec((body ?? '').replaceAll('\r', '').trim())?.groups;
+    if (said && said.Language.trim() !== language.code) continue;
+    const key = said?.Key.trim(), text = said?.better.trim();
+    if (!Object.hasOwn(all.texts, key) || !text || text === '_No response_') { odd.push(number); continue; }
+    texts[key] = { ...all.texts[key], text, issue: number };
   }
   return { odd, file: { ...all, texts } };
 }
@@ -118,7 +119,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     const file = `translate-${pack.about.language.code}.json`;
     if (existsSync(file)) stop(`${file} is already here, maybe with work in it. Put it in the pack, or move it away first.`);
     if (flags.includes('--issues')) {
-      const issues = JSON.parse(execFileSync('gh', ['issue', 'list', '--repo', 'a-streetcoder/OpenSing', '--label', 'translation', '--state', 'open', '--limit', '500', '--json', 'number,body'], { encoding: 'utf8' }));
+      const issues = JSON.parse(execFileSync('gh', ['issue', 'list', '--repo', 'a-streetcoder/OpenSing', '--label', 'translation', '--state', 'open', '--limit', '500', '--json', 'number,body'], { encoding: 'utf8', maxBuffer: 1e8 }));
       const { odd, file: theirs } = fromIssues(pack.about.language, english, issues);
       if (odd.length) console.log(`To look at by hand: #${odd.join(', #')}`);
       if (!Object.keys(theirs.texts).length) stop(`No suggestions for ${pack.about.language.code}.`);

@@ -31,7 +31,8 @@ npm run translate -- ko --new Korean 한국어          starts a pack for a new 
 The file has all a translator needs, an AI or a person: the rules, the pack's own words for things that must be the same
 everywhere (`terms`), and for each sentence the English, a note and the old translation. Give the whole file to the
 translator and put back what they return. A mistake, such as a lost `{value}` or a missing plural form, is refused and
-nothing changes. No service or key is needed.
+nothing changes. No service or key is needed. Only `--issues` needs something: the
+[GitHub command](https://cli.github.com), signed in.
 
 - With `--person`, a sentence left empty was right as it was, and is marked as checked.
 - A person's translation is only ever replaced by a person's. When its English changes, it is listed again for a person

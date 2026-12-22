@@ -948,7 +948,6 @@
   "language.fix": {"text": "Suggest a fix", "note": "A button: for words that sound wrong in this language."},
   "language.fix.how": {"text": "Go to the words that sound wrong, press Pick, then tap them.", "note": "Pick: the button beside it."},
   "language.fix.pick": {"text": "Pick", "note": "A button: then the reader taps the words that sound wrong. One word."},
-  "language.fix.tap": {"text": "Now tap the words.", "note": "After Pick."},
   "language.fix.none": {"text": "Those aren’t OpenSing’s own words. Press Pick to try others.", "note": "When a name or a song was tapped."},
   "language.fix.sent": {"text": "GitHub opens in another tab: write the better words there.", "note": "GitHub: the website where OpenSing is made."},
   "language.fix.done": {"text": "Done", "note": "A button: closes the line."}
