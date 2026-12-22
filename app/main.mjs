@@ -484,7 +484,7 @@ Add-ons, moving the old one: ${err.message}
     // Electron's own Node runs start.mjs (#133). ELECTRON_RUN_AS_NODE stays in the environment, so Wrangler, which
     // starts its program (process.execPath) again with its arguments, gets Node too.
     const p = server = spawn(process.execPath, [path.join(root, 'start.mjs'), '--no-open', ...(carryOn ? ['--carry-on'] : []), ...(local || process.argv.includes('--local') ? ['--local'] : [])],
-      { cwd: root, windowsHide: true, env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' } });
+      { cwd: root, windowsHide: true, env: { ...process.env, ELECTRON_RUN_AS_NODE: '1', OPENSING_LANGUAGE: app.getPreferredSystemLanguages()[0] ?? '' } });
     p.on('error', (err) => fail(`The server didn’t start: ${err.message}`));
     let output = '';
     for (const stream of [p.stdout, p.stderr]) {

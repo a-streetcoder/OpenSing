@@ -1,0 +1,227 @@
+// The words of the pages (public/i18n/*.json, docs/translating.md): each file is right, every key is there, and no
+// English is written straight into a page that has been moved over (MOVED). The others only get a count.
+// node test/i18n.check.mjs <page> lists what is left in one.
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { parse as parseJs } from 'acorn';
+import { full, fullAncestor, simple } from 'acorn-walk';
+import { parse as parseHtml } from 'parse5';
+import { IntlMessageFormat } from '../public/intl-messageformat.js';
+
+const PUBLIC = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public');
+const PAGES = ['index.html', 'tv.html', 'cast.html', 'admin.html', 'party.js', 'player.js', 'frames.js'];
+const MOVED = []; // pages with no text of their own any more
+// Text that is the same in every language.
+const EXCEPT = new Set(['OpenSing', 'Bearer …', 'Escape', 'Enter', 'Backspace', 'Electron', 'Mac', 'Safari', 'Chrome']);
+
+// What a message needs: its values, and the forms of each plural.
+export function needs(text, language) {
+  const values = new Map(), wrong = [];
+  const look = (parts) => {
+    for (const p of parts) {
+      if (p.type === 0 || p.type === 7) continue; // plain text, and # in a plural
+      values.set(p.value, p.type === 6 ? 'plural' : p.type === 5 ? `select ${Object.keys(p.options).sort()}` : 'value');
+      if (p.type === 6) {
+        const forms = new Intl.PluralRules(language, { type: p.pluralType }).resolvedOptions().pluralCategories;
+        for (const f of forms) if (!p.options[f]) wrong.push(`{${p.value}} has no form "${f}"`);
+        for (const f of Object.keys(p.options)) if (!f.startsWith('=') && !forms.includes(f)) wrong.push(`{${p.value}} has a form "${f}" that ${language} doesn't use`);
+      }
+      if (p.options) for (const o of Object.values(p.options)) look(o.value);
+    }
+  };
+  look(new IntlMessageFormat(text, language, undefined, { ignoreTag: true }).getAst());
+  return { values, wrong };
+}
+
+// The English a translation was made from: with its note, as a new note can change the right translation.
+export const fingerprint = ({ text, note = '' }) => createHash('sha256').update(`${text}\n${note}`).digest('hex').slice(0, 8);
+
+// Everything wrong with a language's file, and which of its texts are to be translated (again).
+export function checkLanguage(code, words, english) {
+  const wrong = [], stale = Object.keys(english).filter((k) => !words[k]);
+  for (const [key, w] of Object.entries(words)) {
+    const say = (text) => wrong.push(`${code} ${key}: ${text}`);
+    if (!english[key]) { say('not in en.json'); continue; }
+    if (typeof w.text !== 'string' || !w.text) { say('no text'); continue; }
+    if (!['ai', 'person'].includes(w.by)) say('"by" says who translated it: "ai" or "person"');
+    if (w.of !== fingerprint(english[key])) { stale.push(key); continue; } // the English changed: its values may have too
+    try {
+      const mine = needs(w.text, code), theirs = needs(english[key].text, 'en');
+      for (const x of mine.wrong) say(x);
+      for (const [v, kind] of theirs.values) if (!mine.values.has(v)) say(`{${v}} is missing`); else if (kind.startsWith('select') && mine.values.get(v) !== kind) say(`{${v}} has other choices than in English`);
+      for (const v of mine.values.keys()) if (!theirs.values.has(v)) say(`{${v}} isn't in the English`);
+    } catch (e) { say(e.message); }
+  }
+  return { wrong, stale };
+}
+
+// The text in a page that someone would read or hear, and the keys it uses.
+const readable = (s) => /\p{L}{2}/u.test(s) && !EXCEPT.has(s.trim());
+const ATTRS = ['placeholder', 'aria-label', 'data-tip', 'title', 'alt'];
+const PROPS = new Set(['textContent', 'innerText', 'innerHTML', 'placeholder', 'title', 'ariaLabel', 'alt', 'tip']);
+const CALLS = { el: [1], button: [0, 2], status: [0, 1], say: [0], notice: [0, 1], alert: [0], confirm: [0] }; // the arguments people see
+// Anywhere else in the code, a string that reads like a sentence or a label: "Up next", "Queue", "or add a song".
+const PROSE = /^\P{L}*\p{Lu}\p{Ll}{2,}(?![\w-]*[-_\p{Lu}])|\p{Lu}\p{Ll}+.* |\p{Ll}{2,} \p{Ll}{2,} \p{Ll}/u;
+const UNSEEN = new Set(['querySelector', 'querySelectorAll', 'closest', 'matches', 'warn', 'error', 'log', 'debug', 't', 'Error']); // nobody reads what these are given
+export function readPage(source, html) {
+  const text = [], uses = [], seen = new Set();
+  const script = (code, from) => {
+    const tree = parseJs(code, { ecmaVersion: 'latest', sourceType: 'module', locations: true, allowReturnOutsideFunction: true });
+    const at = (n) => from + n.loc.start.line;
+    // The strings a value can turn out to be, whichever way it goes. Not what is inside another call: t('key').
+    const found = (n, looks = readable) => {
+      const words = n.type === 'TemplateLiteral' ? n.quasis.map((q) => q.value.cooked).join('…') : n.value;
+      if (typeof words !== 'string' || !readable(words) || !looks(words) || seen.has(`${from} ${n.start}`)) return;
+      seen.add(`${from} ${n.start}`);
+      text.push({ line: at(n), text: words });
+    };
+    const strings = (n) => {
+      if (!n) return;
+      if (n.type === 'Literal') found(n);
+      else if (n.type === 'TemplateLiteral') { found(n); n.expressions.forEach(strings); }
+      else if (n.type === 'ConditionalExpression') { strings(n.consequent); strings(n.alternate); }
+      else if (n.type === 'LogicalExpression') { if (n.operator !== '&&') strings(n.left); strings(n.right); }
+      else if (n.type === 'BinaryExpression' && n.operator === '+') { strings(n.left); strings(n.right); }
+      else if (n.type === 'ArrayExpression') n.elements.forEach(strings);
+    };
+    const name = (n) => n.type === 'Identifier' ? n.name : n.type === 'MemberExpression' && !n.computed ? n.property.name : '';
+    simple(tree, {
+      AssignmentExpression(n) { if (PROPS.has(name(n.left))) strings(n.right); },
+      Property(n) { if (!n.computed && PROPS.has(n.key.name)) strings(n.value); },
+      CallExpression(n) {
+        const f = name(n.callee), a = n.arguments;
+        if (f === 't' && a[0]) {
+          const given = !a[1] ? [] : a[1].type === 'ObjectExpression' && a[1].properties.every((p) => p.type === 'Property' && !p.computed) ? a[1].properties.map((p) => p.key.name ?? p.key.value) : null;
+          full(a[0], (k) => { if (k.type === 'Literal' && typeof k.value === 'string') uses.push({ line: at(k), key: k.value, given }); });
+        } else if (f === 'setAttribute' && ATTRS.includes(a[0]?.value)) strings(a[1]);
+        else if (f === 'append' || f === 'replaceChildren' || f === 'prepend') a.forEach(strings);
+        else if (Object.hasOwn(CALLS, f)) for (const i of CALLS[f]) strings(a[i]);
+      },
+    });
+    fullAncestor(tree, (n, _, above) => {
+      if (n.type !== 'Literal' && n.type !== 'TemplateLiteral') return;
+      if (!above.some((a) => (a.type === 'CallExpression' || a.type === 'NewExpression') && UNSEEN.has(name(a.callee)))) found(n, (s) => PROSE.test(s));
+    });
+  };
+  if (!html) script(source, 0);
+  else {
+    const walk = (n) => {
+      const attrs = Object.fromEntries((n.attrs ?? []).map((a) => [a.name, a.value])), line = n.sourceCodeLocation?.startLine;
+      for (const [a, key] of Object.entries(attrs)) if (/^data-i18n/.test(a)) uses.push({ line, key, given: [] });
+      for (const a of ATTRS) if (attrs[a] && readable(attrs[a]) && !attrs[{ 'aria-label': 'data-i18n-aria', 'data-tip': 'data-i18n-tip' }[a] ?? `data-i18n-${a}`]) text.push({ line, text: attrs[a] });
+      if (n.nodeName === 'style') return;
+      for (const c of n.childNodes ?? []) {
+        if (c.nodeName !== '#text') walk(c);
+        else if (n.nodeName === 'script') { if (!attrs.src) script(c.value, c.sourceCodeLocation.startLine - 1); }
+        else if (readable(c.value) && attrs['data-i18n'] === undefined) text.push({ line: c.sourceCodeLocation.startLine, text: c.value.trim() });
+      }
+    };
+    walk(parseHtml(source, { sourceCodeLocationInfo: true }));
+  }
+  return { text, uses };
+}
+
+export function checkUses(where, uses, english) {
+  const wrong = [];
+  for (const { line, key, given } of uses) {
+    if (!english[key]) { wrong.push(`${where}:${line} "${key}" isn't in en.json`); continue; }
+    if (!given) continue;
+    const { values } = needs(english[key].text, 'en');
+    for (const v of values.keys()) if (!given.includes(v)) wrong.push(`${where}:${line} "${key}" needs {${v}}`);
+    for (const v of given) if (!values.has(v)) wrong.push(`${where}:${line} "${key}" has no {${v}}`);
+  }
+  return wrong;
+}
+
+if (process.argv[2]) {
+  const f = process.argv[2];
+  for (const { line, text } of readPage(readFileSync(path.join(PUBLIC, f), 'utf8'), f.endsWith('.html')).text) console.log(`public/${f}:${line}  ${text}`);
+  process.exit();
+}
+
+// The check itself, on small pages first: what it must find, and what it must leave alone.
+{
+  const { text, uses } = readPage(`<p data-i18n="a.b">Old</p><p>Hello</p><input placeholder="Search" data-i18n-placeholder="a.c"><button aria-label="Close" data-tip="Go">×</button><style>p { color: red }</style>
+<script>
+const n = el('p', busy ? 'Working' : \`\${n} songs\`, 'note'); n.className = 'plain'; n.textContent = t('a.b', { n: 1 });
+b.setAttribute('aria-label', 'Next' + x); b.setAttribute('role', 'button'); row.append('or', el('b', t(up ? 'a.d' : 'a.e')));
+console.warn('not for people'); Object.assign(b, { title: name || 'No name' }); location.hash = 'tab';
+const why = up ? 'Up next' : 'plain-id'; const STEPS = { a: 'Getting the audio' }; document.querySelector('#Big kbd one'); n.className = 'note wide'; b.type = 'ArrowDown';
+</script>`, true);
+  assert.deepEqual(text.map((x) => x.text).sort(), ['Hello', 'Close', 'Go', 'Working', '… songs', 'Next', 'or', 'No name', 'Up next', 'Getting the audio'].sort());
+  assert.deepEqual(text.find((x) => x.text === 'Next').line, 4, 'where it is in the file');
+  assert.deepEqual(uses.map((x) => x.key).sort(), ['a.b', 'a.b', 'a.c', 'a.d', 'a.e']);
+  const en = { 'a.b': { text: '{n, plural, one {# song} other {# songs}} by {who}' }, 'a.c': { text: 'Search' } };
+  assert.deepEqual(checkUses('p', [{ line: 1, key: 'a.b', given: ['n', 'x'] }, { line: 2, key: 'no', given: [] }, { line: 3, key: 'a.b', given: null }], en),
+    ['p:1 "a.b" needs {who}', 'p:1 "a.b" has no {x}', 'p:2 "no" isn\'t in en.json']);
+  const of = fingerprint(en['a.b']), say = (code, text, more) => checkLanguage(code, { 'a.b': { text, of, by: 'ai', ...more } }, en);
+  assert.deepEqual(say('it', '{n, plural, one {# canzone} many {# di canzoni} other {# canzoni}} di {who}'), { wrong: [], stale: ['a.c'] });
+  assert.deepEqual(say('ja', '{who}の{n, plural, other {#曲}}').wrong, [], 'Japanese has one form');
+  assert.match(say('it', '{n, plural, other {# canzoni}} di {who}').wrong.join(), /no form "one"/);
+  assert.match(say('ja', '{n, plural, one {#} other {#}}').wrong.join(), /form "one" that ja doesn't use.*\{who\} is missing/);
+  assert.equal(say('it', '{n, plural, one {# di {who}').wrong.length, 1, 'broken');
+  assert.deepEqual(say('it', 'vecchia', { of: '00000000', by: 'person' }), { wrong: [], stale: ['a.c', 'a.b'] }, 'a person’s translation is kept, and marked');
+  assert.notEqual(fingerprint({ text: 'Up', note: 'your turn' }), fingerprint({ text: 'Up' }));
+}
+
+// The pages' side (public/i18n.js), with files of its own: which language, falling back, and the pretend one.
+{
+  const files = { languages: { en: {}, it: {}, 'pt-BR': {}, 'zh-Hans': {}, 'zh-Hant': {}, fil: {}, th: {} },
+    en: { hi: { text: "It's {name}" }, n: { text: '{n, plural, =0 {none} one {# song} other {# songs}}' }, only: { text: 'Only <b> English' }, off: { text: 'Fine {x}' } },
+    it: { hi: { text: 'Ecco {name}' }, n: { text: '{n, plural, =0 {niente} one {# canzone} many {# di canzoni} other {# canzoni}}' }, off: { text: 'Male {y}' } } };
+  globalThis.fetch = async (url) => { const f = files[path.basename(url.pathname, '.json')]; return { ok: !!f, status: 404, json: async () => f }; };
+  globalThis.document = { documentElement: {}, querySelectorAll: () => [] };
+  const said = [], warn = console.warn;
+  console.warn = (m, ...more) => said.push([m, ...more].join(' '));
+  const { speak, suits, t } = await import(pathToFileURL(path.join(PUBLIC, 'i18n.js')));
+  const have = Object.keys(files.languages);
+  for (const [wanted, code] of Object.entries({ 'it-CH': 'it', 'pt-PT': 'pt-BR', 'zh-TW': 'zh-Hant', 'zh-HK': 'zh-Hant', 'zh-CN': 'zh-Hans', zh: 'zh-Hans', tl: 'fil', 'xx-!': 'en', 'de-DE': 'en' })) assert.equal(suits([wanted], have), code, wanted);
+  assert.equal(suits(['de', 'it'], have), 'it', 'the next one they know');
+  assert.equal(await speak(['en-GB']), 'en');
+  assert.equal(t('hi', { name: '{Al} <b>' }), "It's {Al} <b>");
+  assert.deepEqual([0, 1, 1200].map((n) => t('n', { n })), ['none', '1 song', '1,200 songs']);
+  assert.equal(await speak(['it-IT']), 'it');
+  assert.equal(document.documentElement.lang, 'it');
+  assert.equal(t('n', { n: 2 }), '2 canzoni');
+  assert.equal(t('only'), 'Only <b> English', 'not translated yet');
+  assert.equal(t('off', { x: 1 }), 'Fine 1', 'a broken translation is shown in English');
+  assert.equal(t('nothing'), 'nothing');
+  assert.equal(await speak(['en-XA']), 'en-XA');
+  assert.match(t('n', { n: 5 }), /^\[5 šöñgš ~+\]$/);
+  assert.match(t('hi', { name: 'Al' }), /^\[Ît'š Al ~+\]$/, 'names stay as they are');
+  assert.equal(await speak(['th']), 'en', 'a language whose file can’t be had');
+  assert.equal(said.length, 2, said.join('\n'));
+  console.warn = warn;
+}
+
+// The files there are, and the pages.
+const read = (f) => JSON.parse(readFileSync(path.join(PUBLIC, 'i18n', f), 'utf8'));
+const english = read('en.json'), wrong = [];
+for (const [key, { text }] of Object.entries(english)) {
+  if (!/^[a-z][a-zA-Z0-9]*(\.[a-zA-Z0-9]+)+$/.test(key)) wrong.push(`en ${key}: a key is like guest.queue.empty`);
+  try { wrong.push(...needs(text, 'en').wrong.map((x) => `en ${key}: ${x}`)); } catch (e) { wrong.push(`en ${key}: ${e.message}`); }
+}
+const languages = read('languages.json');
+for (const f of readdirSync(path.join(PUBLIC, 'i18n'))) if (!['languages.json', 'en.json'].includes(f) && !languages[path.basename(f, '.json')]) wrong.push(`${f} isn't in languages.json`);
+for (const code of Object.keys(languages)) {
+  if (Intl.getCanonicalLocales(code)[0] !== code) wrong.push(`${code}: written as ${Intl.getCanonicalLocales(code)[0]}`);
+  if (code === 'en') continue;
+  if (!existsSync(path.join(PUBLIC, 'i18n', `${code}.json`))) { wrong.push(`${code}: no file`); continue; }
+  const its = checkLanguage(code, read(`${code}.json`), english);
+  wrong.push(...its.wrong);
+  if (its.stale.length) console.log(`${code}: ${its.stale.length} to translate`);
+}
+const left = [], used = new Set();
+for (const f of PAGES) {
+  const { text, uses } = readPage(readFileSync(path.join(PUBLIC, f), 'utf8'), f.endsWith('.html'));
+  for (const u of uses) used.add(u.key);
+  wrong.push(...checkUses(`public/${f}`, uses, english));
+  if (MOVED.includes(f)) wrong.push(...text.map((x) => `public/${f}:${x.line} "${x.text}" is written in the page: put it in en.json`));
+  else left.push(`${f} ${text.length}`);
+}
+for (const key of Object.keys(english)) if (!used.has(key)) wrong.push(`en ${key}: no page uses it`);
+assert.deepEqual(wrong, []);
+console.log(`i18n: ok. Text still written in the pages: ${left.join(', ')}`);

@@ -1,0 +1,51 @@
+# Translating OpenSing
+
+Every word of the pages is in `public/i18n/en.json`, once. Each other language is a file beside it. The pages ask for a
+text by its key. This is being built (0.2.8): the pages still have most of their text in them, and no language is ready yet.
+
+## The files
+
+`en.json` is the English. `note` is for the translator: where the text is, and how long it may be.
+
+```json
+"guest.queue.count": { "text": "{n, plural, one {# song} other {# songs}}", "note": "Above the queue on a phone. Short." }
+```
+
+`it.json` has the same keys. A key that isn't there is shown in English.
+
+```json
+"guest.queue.count": { "text": "{n, plural, one {# canzone} many {# di canzoni} other {# canzoni}}", "of": "1a2b3c4d", "by": "ai" }
+```
+
+- `text` is an [ICU message](https://unicode-org.github.io/icu/userguide/format_parse/messages/). Keep each `{value}`
+  as it is, and give the plural forms your language has. An apostrophe right before a `{` is written twice.
+- `of` is a fingerprint of the English text and note it was made from. When those change, the check says it is to be
+  translated again. The old one is shown until then.
+- `by` is `"ai"` or `"person"`. A person's translation is never written over.
+
+`languages.json` lists the languages, by code: `it`, `fil`, `zh-Hans`, `zh-Hant`, `pt-BR`. `name` is how the language calls itself.
+
+## Who sees which language
+
+A guest's phone uses its own. The TV and admin use the host's choice, or else the language of the computer OpenSing runs on.
+
+## In a page
+
+```js
+import { speak, t } from '/i18n.js';
+await speak(navigator.languages);                    // or [state.language] on the TV and in admin
+box.textContent = t('guest.queue.count', { n: 3 });
+```
+
+In HTML: `data-i18n="key"` for an element's text, `data-i18n-placeholder`, `data-i18n-aria` and `data-i18n-tip` for its
+attributes. Write whole sentences with values in them, never a sentence put together from pieces: other languages put
+the words in another order.
+
+`speak(['en-XA'])` is a pretend language: accents on every letter, and 40% longer. Text without accents isn't in
+`en.json` yet, and text that doesn't fit won't fit in German either.
+
+## The check
+
+`node test/i18n.check.mjs` (part of `npm run check`) looks for missing keys and values, wrong plural forms, broken
+messages, keys no page uses, and English written into a page that has been moved over. `node test/i18n.check.mjs
+index.html` lists what is still written in one.

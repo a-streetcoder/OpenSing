@@ -191,7 +191,7 @@ try {
   assert.equal(helper.log.findLast((m) => m.type === 'job').upload, true);
 
   // A newer helper takes over from the old one.
-  const helperHello = { role: 'helper', key: KEY, busy: null, gpu: 'Test card', maker: 2,
+  const helperHello = { role: 'helper', key: KEY, busy: null, gpu: 'Test card', language: 'it-IT', maker: 2,
     addons: { hello: { title: 'Hello', status: { text: 'Hi' } }, quiz: { title: 'Quiz' } },
     hostButtons: [{ id: 'quiz', label: 'Star' }], host: [{ id: 'quiz', title: 'Announce', note: 'Tell everyone.', fields: [{ name: 'say', label: 'What' }], actions: [{ name: 'go', label: 'Announce', primary: true }] }], makers: [{ id: 'far-away', label: 'Far away' }, { id: 'Bad Id', label: 'x' }, { id: 'asleep', label: 'Asleep', ready: false, why: 'Paste your key first' }],
     now: [{ id: 'quiz', title: 'Rate', labels: ['1', '2', '3'] }],
@@ -261,6 +261,14 @@ try {
   assert.deepEqual(page[0].items[0], { id: B, title: 'Two words', artist: 'x', duration: 3 });
   assert.ok(!bob.log.some((m) => m.type === 'files'), 'nobody else gets it');
   // With a music folder chosen, it can be browsed as a store is, first; the helper is told which folder.
+  // The TV and admin speak the host's choice, or else the computer's language; a guest's phone picks its own.
+  assert.equal(admin.state.language, 'it-IT', 'the computer’s, as the helper said it');
+  admin.send({ type: 'set', language: 'zh-Hant' });
+  await until(() => admin.state.language === 'zh-Hant' && tv.state.language === 'zh-Hant', 'the host’s choice, on the TV too');
+  assert.equal(bob.state.language, undefined);
+  admin.send({ type: 'set', language: '<b>' });
+  admin.send({ type: 'set', language: '' });
+  await until(() => admin.state.language === 'it-IT', 'back to the computer’s');
   admin.send({ type: 'set', folder: 'C:\\Music' });
   await until(() => ann.state.browse.length === 2, 'the music folder joins the stores to browse');
   assert.deepEqual(ann.state.browse[0], { id: '-folder', title: 'Music folder' });
@@ -703,7 +711,7 @@ try {
   await until(() => tv.state.playing && tv.state.take === take + 1, 'restarted');
   admin.send({ type: 'set', lead: 500, lead2: -5, volume: 40, sync: 'x', requests: 'nonsense', auto: false });
   await until(() => tv.state.set.volume === 40, 'settings reach the TV');
-  assert.deepEqual(tv.state.set, { lead: 100, lead1: 15, lead2: 0, bvox: 100, volume: 40, sync: 0, gap: 60, screenDelay: 0, requests: 'open', auto: false, hold: false, out: 'computer', maker: 'computer', folder: '', banana: false, mode: 'fast' });
+  assert.deepEqual(tv.state.set, { lead: 100, lead1: 15, lead2: 0, bvox: 100, volume: 40, sync: 0, gap: 60, screenDelay: 0, requests: 'open', auto: false, hold: false, out: 'computer', maker: 'computer', folder: '', language: '', banana: false, mode: 'fast' });
 
   // Only admin controls playback, not the TV. The break between songs stays between 0 and 10 minutes.
   tv.send({ type: 'play', qid: tv.state.current.qid, on: false });

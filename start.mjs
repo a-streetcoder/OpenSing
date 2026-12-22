@@ -68,7 +68,7 @@ tidy();
 
 // windowsHide: the app runs this on OpenSing.exe, which has no console, so a console program it starts (Python,
 // taskkill) would open a window of its own.
-const base = { cwd: root, windowsHide: true, env: { ...process.env, TMP: tmp, TEMP: tmp, PYTHONUTF8: '1', OPENSING_URL: local, OPENSING_DOOR: `http://127.0.0.1:${DOOR}` } };
+const base = { cwd: root, windowsHide: true, env: { ...process.env, TMP: tmp, TEMP: tmp, PYTHONUTF8: '1', OPENSING_LANGUAGE: process.env.OPENSING_LANGUAGE || Intl.DateTimeFormat().resolvedOptions().locale, OPENSING_URL: local, OPENSING_DOOR: `http://127.0.0.1:${DOOR}` } };
 const wranglerEnv = { ...base.env, OPENSING_WRANGLER_TMP: tmp };
 execFileSync(process.execPath, [...wrangler, 'd1', 'migrations', 'apply', 'opensing', '--local', ...state], {
   ...base, stdio: ['ignore', 'ignore', 'inherit'], env: { ...wranglerEnv, CI: '1' },
