@@ -2,7 +2,7 @@
   "name": "language-vietnamese",
   "title": "Tiếng Việt",
   "description": "Vietnamese for admin, the TV and the guests' phones. Translated by an AI, not yet checked by a native speaker.",
-  "version": "0.12.0",
+  "version": "0.13.0",
   "category": "languages",
   "api": 1,
   "opensing": "0.2.8",
@@ -971,7 +971,15 @@
       "language.fix.pick": {"text": "Chọn", "of": "df9b44dd", "by": "ai"},
       "language.fix.none": {"text": "Đó không phải là chữ của OpenSing. Bấm Chọn để thử chỗ khác.", "of": "53e012ed", "by": "ai"},
       "language.fix.sent": {"text": "GitHub sẽ mở trong thẻ khác: hãy viết câu đúng hơn ở đó.", "of": "b903eead", "by": "ai"},
-      "language.fix.done": {"text": "Xong", "of": "dec214ee", "by": "ai"}
+      "language.fix.done": {"text": "Xong", "of": "dec214ee", "by": "ai"},
+      "market.languageMalay": {"text": "Tiếng Mã Lai cho trang quản lý, TV và điện thoại của khách. Do AI dịch, chưa được người bản ngữ kiểm tra.", "of": "4eb6ed11", "by": "ai"},
+      "market.languageGerman": {"text": "Tiếng Đức cho trang quản lý, TV và điện thoại của khách. Do AI dịch, chưa được người bản ngữ kiểm tra.", "of": "0336cd14", "by": "ai"},
+      "market.languageFrench": {"text": "Tiếng Pháp cho trang quản lý, TV và điện thoại của khách. Do AI dịch, chưa được người bản ngữ kiểm tra.", "of": "0e22c85d", "by": "ai"},
+      "market.languageRussian": {"text": "Tiếng Nga cho trang quản lý, TV và điện thoại của khách. Do AI dịch, chưa được người bản ngữ kiểm tra.", "of": "1be9d8ef", "by": "ai"},
+      "market.languageFinnish": {"text": "Tiếng Phần Lan cho trang quản lý, TV và điện thoại của khách. Do AI dịch, chưa được người bản ngữ kiểm tra.", "of": "bda30f4f", "by": "ai"},
+      "market.languagePolish": {"text": "Tiếng Ba Lan cho trang quản lý, TV và điện thoại của khách. Do AI dịch, chưa được người bản ngữ kiểm tra.", "of": "68f68181", "by": "ai"},
+      "market.languageDutch": {"text": "Tiếng Hà Lan cho trang quản lý, TV và điện thoại của khách. Do AI dịch, chưa được người bản ngữ kiểm tra.", "of": "3b4e81f0", "by": "ai"},
+      "market.languageTurkish": {"text": "Tiếng Thổ Nhĩ Kỳ cho trang quản lý, TV và điện thoại của khách. Do AI dịch, chưa được người bản ngữ kiểm tra.", "of": "1d5496b4", "by": "ai"}
     }
   }
 }

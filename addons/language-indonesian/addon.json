@@ -2,7 +2,7 @@
   "name": "language-indonesian",
   "title": "Bahasa Indonesia",
   "description": "Indonesian for admin, the TV and the guests' phones. Translated by an AI, not yet checked by a native speaker.",
-  "version": "0.12.0",
+  "version": "0.13.0",
   "category": "languages",
   "api": 1,
   "opensing": "0.2.8",
@@ -971,7 +971,15 @@
       "language.fix.pick": {"text": "Pilih", "of": "df9b44dd", "by": "ai"},
       "language.fix.none": {"text": "Itu bukan kata-kata OpenSing. Tekan Pilih untuk mencoba yang lain.", "of": "53e012ed", "by": "ai"},
       "language.fix.sent": {"text": "GitHub terbuka di tab lain: tulis kata yang lebih pas di sana.", "of": "b903eead", "by": "ai"},
-      "language.fix.done": {"text": "Selesai", "of": "dec214ee", "by": "ai"}
+      "language.fix.done": {"text": "Selesai", "of": "dec214ee", "by": "ai"},
+      "market.languageMalay": {"text": "Bahasa Melayu untuk admin, TV, dan HP tamu. Diterjemahkan oleh AI, belum diperiksa oleh penutur asli.", "of": "4eb6ed11", "by": "ai"},
+      "market.languageGerman": {"text": "Bahasa Jerman untuk admin, TV, dan HP tamu. Diterjemahkan oleh AI, belum diperiksa oleh penutur asli.", "of": "0336cd14", "by": "ai"},
+      "market.languageFrench": {"text": "Bahasa Prancis untuk admin, TV, dan HP tamu. Diterjemahkan oleh AI, belum diperiksa oleh penutur asli.", "of": "0e22c85d", "by": "ai"},
+      "market.languageRussian": {"text": "Bahasa Rusia untuk admin, TV, dan HP tamu. Diterjemahkan oleh AI, belum diperiksa oleh penutur asli.", "of": "1be9d8ef", "by": "ai"},
+      "market.languageFinnish": {"text": "Bahasa Finlandia untuk admin, TV, dan HP tamu. Diterjemahkan oleh AI, belum diperiksa oleh penutur asli.", "of": "bda30f4f", "by": "ai"},
+      "market.languagePolish": {"text": "Bahasa Polandia untuk admin, TV, dan HP tamu. Diterjemahkan oleh AI, belum diperiksa oleh penutur asli.", "of": "68f68181", "by": "ai"},
+      "market.languageDutch": {"text": "Bahasa Belanda untuk admin, TV, dan HP tamu. Diterjemahkan oleh AI, belum diperiksa oleh penutur asli.", "of": "3b4e81f0", "by": "ai"},
+      "market.languageTurkish": {"text": "Bahasa Turki untuk admin, TV, dan HP tamu. Diterjemahkan oleh AI, belum diperiksa oleh penutur asli.", "of": "1d5496b4", "by": "ai"}
     }
   }
 }

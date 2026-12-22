@@ -361,143 +361,247 @@
       "name": "language-brazilian-portuguese",
       "title": "Português (Brasil)",
       "description": "Brazilian Portuguese for admin, the TV and the guests' phones. Translated by an AI, not yet checked by a native speaker.",
-      "version": "0.12.0",
+      "version": "0.13.0",
       "category": "languages",
       "pack": true,
       "language": "pt-BR",
       "path": "addons/language-brazilian-portuguese",
       "files": {
-        "addon.json": "638e827b05a03c6c1e0ab745ebab54a3323e757a9e8627e1d9cd06771faea1c3"
+        "addon.json": "ff49a13a8dfc9575fe983454c00ec3ad49d653a72001349601743577864daf11"
+      }
+    },
+    {
+      "name": "language-dutch",
+      "title": "Nederlands",
+      "description": "Dutch for admin, the TV and the guests' phones. Translated by an AI, not yet checked by a native speaker.",
+      "version": "0.12.0",
+      "category": "languages",
+      "pack": true,
+      "language": "nl",
+      "path": "addons/language-dutch",
+      "files": {
+        "addon.json": "7cfa098f57fea8455e95f6dc9787379f81f1c7477c3b63d1844f79f258278999"
       }
     },
     {
       "name": "language-filipino",
       "title": "Filipino",
       "description": "Filipino for admin, the TV and the guests' phones. Translated by an AI, not yet checked by a native speaker.",
-      "version": "0.12.0",
+      "version": "0.13.0",
       "category": "languages",
       "pack": true,
       "language": "fil",
       "path": "addons/language-filipino",
       "files": {
-        "addon.json": "fd2a1641ba11e42006f3f97b7c85653dc1c6b3cfe274e9d93092addb9503996a"
+        "addon.json": "a178ab9cb0f00265ffe055c1fc67800fcd96cc3459a6dc0a79130c08c6fb8366"
+      }
+    },
+    {
+      "name": "language-finnish",
+      "title": "Suomi",
+      "description": "Finnish for admin, the TV and the guests' phones. Translated by an AI, not yet checked by a native speaker.",
+      "version": "0.11.0",
+      "category": "languages",
+      "pack": true,
+      "language": "fi",
+      "path": "addons/language-finnish",
+      "files": {
+        "addon.json": "01963ad862446860c1d6f940fc7d045cc359fdedd29beb54827e44338974f077"
+      }
+    },
+    {
+      "name": "language-french",
+      "title": "Français",
+      "description": "French for admin, the TV and the guests' phones. Translated by an AI, not yet checked by a native speaker.",
+      "version": "0.11.0",
+      "category": "languages",
+      "pack": true,
+      "language": "fr",
+      "path": "addons/language-french",
+      "files": {
+        "addon.json": "af11a8eeac148f3051f41ded5ec27483a0ea0f97fc175566562ec07ec534d803"
+      }
+    },
+    {
+      "name": "language-german",
+      "title": "Deutsch",
+      "description": "German for admin, the TV and the guests' phones. Translated by an AI, not yet checked by a native speaker.",
+      "version": "0.11.0",
+      "category": "languages",
+      "pack": true,
+      "language": "de",
+      "path": "addons/language-german",
+      "files": {
+        "addon.json": "f790ff51dffb902711d671b97a44b44fd3cc1b3918b450a01650ccd5628d3857"
       }
     },
     {
       "name": "language-indonesian",
       "title": "Bahasa Indonesia",
       "description": "Indonesian for admin, the TV and the guests' phones. Translated by an AI, not yet checked by a native speaker.",
-      "version": "0.12.0",
+      "version": "0.13.0",
       "category": "languages",
       "pack": true,
       "language": "id",
       "path": "addons/language-indonesian",
       "files": {
-        "addon.json": "1e07749bf5a80b91a20b9074f9b0237497ae596a15ac294554be14afc70af914"
+        "addon.json": "ce423a7424f0bdb5fec97f4798f98481a478ffb8317cbec8daa417a2e2184d88"
       }
     },
     {
       "name": "language-italian",
       "title": "Italiano",
       "description": "Italian for admin, the TV and the guests' phones. Translated by an AI, not yet checked by a person.",
-      "version": "1.10.0",
+      "version": "1.11.0",
       "category": "languages",
       "pack": true,
       "language": "it",
       "path": "addons/language-italian",
       "files": {
-        "addon.json": "5643b822c4b017fd916d2905df71ba5de84f969c7caae31c7d8108e1cc00457f"
+        "addon.json": "872f100f06e9a573509ffbcfb4c184cbba24fe2193095fcdeb1e71057acb258c"
       }
     },
     {
       "name": "language-japanese",
       "title": "日本語 (Japanese)",
       "description": "Japanese for admin, the TV and the guests' phones. Translated by an AI, not yet checked by a native speaker.",
-      "version": "1.10.0",
+      "version": "1.11.0",
       "category": "languages",
       "pack": true,
       "language": "ja",
       "path": "addons/language-japanese",
       "files": {
-        "addon.json": "69595a27becc01d640e732f6b942943a508598a8b7001990d38f99627c25ec0c"
+        "addon.json": "ee23ce81c0567f8c50b320d7fa87af451562ebdf6b932bd97b30c658bfc36cbf"
       }
     },
     {
       "name": "language-korean",
       "title": "한국어 (Korean)",
       "description": "Korean for admin, the TV and the guests' phones. Translated by an AI, not yet checked by a native speaker.",
-      "version": "0.12.0",
+      "version": "0.13.0",
       "category": "languages",
       "pack": true,
       "language": "ko",
       "path": "addons/language-korean",
       "files": {
-        "addon.json": "dadcfdb123ed8e6369f5000f0d108a6908485b65c9d408875c0eb4b24e7a9de0"
+        "addon.json": "2373c9988da31e07b2c0387aa446daf5e1a04a3c307c5b13fafec345c435abd0"
+      }
+    },
+    {
+      "name": "language-malay",
+      "title": "Bahasa Melayu",
+      "description": "Malay for admin, the TV and the guests' phones. Translated by an AI, not yet checked by a native speaker.",
+      "version": "0.11.0",
+      "category": "languages",
+      "pack": true,
+      "language": "ms",
+      "path": "addons/language-malay",
+      "files": {
+        "addon.json": "4859000a0a640c6ed3ecf6bc59790ecea93508f86de151b3e11235fe33dde8f7"
+      }
+    },
+    {
+      "name": "language-polish",
+      "title": "Polski",
+      "description": "Polish for admin, the TV and the guests' phones. Translated by an AI, not yet checked by a native speaker.",
+      "version": "0.11.0",
+      "category": "languages",
+      "pack": true,
+      "language": "pl",
+      "path": "addons/language-polish",
+      "files": {
+        "addon.json": "a0212a2c9cd69c7784ec201f674063b83f2c72262ddeeab376aaa88adc3a1d84"
+      }
+    },
+    {
+      "name": "language-russian",
+      "title": "Русский (Russian)",
+      "description": "Russian for admin, the TV and the guests' phones. Translated by an AI, not yet checked by a native speaker.",
+      "version": "0.12.0",
+      "category": "languages",
+      "pack": true,
+      "language": "ru",
+      "path": "addons/language-russian",
+      "files": {
+        "addon.json": "f16fdcd0b390db4cba3eeda61be00726ce97a9efcb3f6809bf4f280f7642ab37"
       }
     },
     {
       "name": "language-simplified-chinese",
       "title": "简体中文 (Simplified Chinese)",
       "description": "Simplified Chinese for admin, the TV and the guests' phones. Translated by an AI, not yet checked by a native speaker.",
-      "version": "0.12.0",
+      "version": "0.13.0",
       "category": "languages",
       "pack": true,
       "language": "zh-Hans",
       "path": "addons/language-simplified-chinese",
       "files": {
-        "addon.json": "cc1c0595a408277d7b5058764a297caa0a9a815a7ac21cfb962c021e19379c01"
+        "addon.json": "f4b222750678db9f87e19b4308795918a922159ea8cf6a5787b8387ec372f207"
       }
     },
     {
       "name": "language-spanish",
       "title": "Español",
       "description": "Spanish for admin, the TV and the guests' phones. Translated by an AI, not yet checked by a native speaker.",
-      "version": "0.12.0",
+      "version": "0.13.0",
       "category": "languages",
       "pack": true,
       "language": "es",
       "path": "addons/language-spanish",
       "files": {
-        "addon.json": "64fa31392e970af70d41f83754f799fe297d0e55a5af7ef50e67b688ac0bdba9"
+        "addon.json": "cf554af252476f02ed7ff40e9dc453f3831264fbe9330b0db33ee6dc0ec588b3"
       }
     },
     {
       "name": "language-thai",
       "title": "ไทย (Thai)",
       "description": "Thai for admin, the TV and the guests' phones. Translated by an AI, not yet checked by a native speaker.",
-      "version": "0.12.0",
+      "version": "0.13.0",
       "category": "languages",
       "pack": true,
       "language": "th",
       "path": "addons/language-thai",
       "files": {
-        "addon.json": "afa46cbb6da080655f14c412a97bd4b6dbd18bccab9f42b1c7ed7252644eef17"
+        "addon.json": "6534d67fb66a3c2b77306f15f664e92dbdfbbe2fda27a07bd60d426a7b90ce95"
       }
     },
     {
       "name": "language-traditional-chinese",
       "title": "繁體中文 (Traditional Chinese)",
       "description": "Traditional Chinese for admin, the TV and the guests' phones. Translated by an AI, not yet checked by a native speaker.",
-      "version": "0.12.0",
+      "version": "0.13.0",
       "category": "languages",
       "pack": true,
       "language": "zh-Hant",
       "path": "addons/language-traditional-chinese",
       "files": {
-        "addon.json": "6e8b4023dfc2fbc6f616041238fdd0974e802ab3799792150067c3d655c9e1ac"
+        "addon.json": "baa43e935d7b3da3922fd3117f630bd62f65d915e0e5b198e3d005c2af75b35a"
+      }
+    },
+    {
+      "name": "language-turkish",
+      "title": "Türkçe",
+      "description": "Turkish for admin, the TV and the guests' phones. Translated by an AI, not yet checked by a native speaker.",
+      "version": "0.11.0",
+      "category": "languages",
+      "pack": true,
+      "language": "tr",
+      "path": "addons/language-turkish",
+      "files": {
+        "addon.json": "f2c837ff21b053728b7c394c24c08c2e2b6f0399b31a143f20f90ce299b2d5e8"
       }
     },
     {
       "name": "language-vietnamese",
       "title": "Tiếng Việt",
       "description": "Vietnamese for admin, the TV and the guests' phones. Translated by an AI, not yet checked by a native speaker.",
-      "version": "0.12.0",
+      "version": "0.13.0",
       "category": "languages",
       "pack": true,
       "language": "vi",
       "path": "addons/language-vietnamese",
       "files": {
-        "addon.json": "e0cf2e59b7f809c3a95c7780cc33a488db56279d867ff12ecdcb8281f6d31d7f"
+        "addon.json": "f97a8e94b8fc5ecbb7ded4478b5cf2ba74764d5cf8d6d0e0494c799e6202bd11"
       }
     },
     {

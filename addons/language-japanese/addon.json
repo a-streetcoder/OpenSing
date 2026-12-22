@@ -2,7 +2,7 @@
   "name": "language-japanese",
   "title": "日本語 (Japanese)",
   "description": "Japanese for admin, the TV and the guests' phones. Translated by an AI, not yet checked by a native speaker.",
-  "version": "1.10.0",
+  "version": "1.11.0",
   "category": "languages",
   "api": 1,
   "opensing": "0.2.8",
@@ -971,7 +971,15 @@
       "language.fix.pick": {"text": "選ぶ", "of": "df9b44dd", "by": "ai"},
       "language.fix.none": {"text": "それはOpenSingの言葉ではありません。「選ぶ」を押して、ほかの言葉を試してください。", "of": "53e012ed", "by": "ai"},
       "language.fix.sent": {"text": "GitHubが別のタブで開きます。そこに、より良い言葉を書いてください。", "of": "b903eead", "by": "ai"},
-      "language.fix.done": {"text": "完了", "of": "dec214ee", "by": "ai"}
+      "language.fix.done": {"text": "完了", "of": "dec214ee", "by": "ai"},
+      "market.languageMalay": {"text": "管理画面、テレビ、ゲストのスマホをマレー語にします。AIによる翻訳で、まだマレー語を母語とする人が確認していません。", "of": "4eb6ed11", "by": "ai"},
+      "market.languageGerman": {"text": "管理画面、テレビ、ゲストのスマホをドイツ語にします。AIによる翻訳で、まだドイツ語を母語とする人が確認していません。", "of": "0336cd14", "by": "ai"},
+      "market.languageFrench": {"text": "管理画面、テレビ、ゲストのスマホをフランス語にします。AIによる翻訳で、まだフランス語を母語とする人が確認していません。", "of": "0e22c85d", "by": "ai"},
+      "market.languageRussian": {"text": "管理画面、テレビ、ゲストのスマホをロシア語にします。AIによる翻訳で、まだロシア語を母語とする人が確認していません。", "of": "1be9d8ef", "by": "ai"},
+      "market.languageFinnish": {"text": "管理画面、テレビ、ゲストのスマホをフィンランド語にします。AIによる翻訳で、まだフィンランド語を母語とする人が確認していません。", "of": "bda30f4f", "by": "ai"},
+      "market.languagePolish": {"text": "管理画面、テレビ、ゲストのスマホをポーランド語にします。AIによる翻訳で、まだポーランド語を母語とする人が確認していません。", "of": "68f68181", "by": "ai"},
+      "market.languageDutch": {"text": "管理画面、テレビ、ゲストのスマホをオランダ語にします。AIによる翻訳で、まだオランダ語を母語とする人が確認していません。", "of": "3b4e81f0", "by": "ai"},
+      "market.languageTurkish": {"text": "管理画面、テレビ、ゲストのスマホをトルコ語にします。AIによる翻訳で、まだトルコ語を母語とする人が確認していません。", "of": "1d5496b4", "by": "ai"}
     }
   }
 }

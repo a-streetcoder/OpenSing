@@ -2,7 +2,7 @@
   "name": "language-italian",
   "title": "Italiano",
   "description": "Italian for admin, the TV and the guests' phones. Translated by an AI, not yet checked by a person.",
-  "version": "1.10.0",
+  "version": "1.11.0",
   "category": "languages",
   "api": 1,
   "opensing": "0.2.8",
@@ -971,7 +971,15 @@
       "language.fix.pick": {"text": "Scegli", "of": "df9b44dd", "by": "ai"},
       "language.fix.none": {"text": "Quelle non sono parole di OpenSing. Premi Scegli per provarne altre.", "of": "53e012ed", "by": "ai"},
       "language.fix.sent": {"text": "GitHub si apre in un’altra scheda: lì puoi scrivere come diresti tu.", "of": "b903eead", "by": "ai"},
-      "language.fix.done": {"text": "Fine", "of": "dec214ee", "by": "ai"}
+      "language.fix.done": {"text": "Fine", "of": "dec214ee", "by": "ai"},
+      "market.languageMalay": {"text": "Il malese per il pannello di controllo, la TV e i telefoni degli ospiti. Tradotto da un’IA, non ancora controllato da un madrelingua.", "of": "4eb6ed11", "by": "ai"},
+      "market.languageGerman": {"text": "Il tedesco per il pannello di controllo, la TV e i telefoni degli ospiti. Tradotto da un’IA, non ancora controllato da un madrelingua.", "of": "0336cd14", "by": "ai"},
+      "market.languageFrench": {"text": "Il francese per il pannello di controllo, la TV e i telefoni degli ospiti. Tradotto da un’IA, non ancora controllato da un madrelingua.", "of": "0e22c85d", "by": "ai"},
+      "market.languageRussian": {"text": "Il russo per il pannello di controllo, la TV e i telefoni degli ospiti. Tradotto da un’IA, non ancora controllato da un madrelingua.", "of": "1be9d8ef", "by": "ai"},
+      "market.languageFinnish": {"text": "Il finlandese per il pannello di controllo, la TV e i telefoni degli ospiti. Tradotto da un’IA, non ancora controllato da un madrelingua.", "of": "bda30f4f", "by": "ai"},
+      "market.languagePolish": {"text": "Il polacco per il pannello di controllo, la TV e i telefoni degli ospiti. Tradotto da un’IA, non ancora controllato da un madrelingua.", "of": "68f68181", "by": "ai"},
+      "market.languageDutch": {"text": "L’olandese per il pannello di controllo, la TV e i telefoni degli ospiti. Tradotto da un’IA, non ancora controllato da un madrelingua.", "of": "3b4e81f0", "by": "ai"},
+      "market.languageTurkish": {"text": "Il turco per il pannello di controllo, la TV e i telefoni degli ospiti. Tradotto da un’IA, non ancora controllato da un madrelingua.", "of": "1d5496b4", "by": "ai"}
     }
   }
 }

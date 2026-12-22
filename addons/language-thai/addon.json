@@ -2,7 +2,7 @@
   "name": "language-thai",
   "title": "ไทย (Thai)",
   "description": "Thai for admin, the TV and the guests' phones. Translated by an AI, not yet checked by a native speaker.",
-  "version": "0.12.0",
+  "version": "0.13.0",
   "category": "languages",
   "api": 1,
   "opensing": "0.2.8",
@@ -971,7 +971,15 @@
       "language.fix.pick": {"text": "เลือกคำ", "of": "df9b44dd", "by": "ai"},
       "language.fix.none": {"text": "คำนี้ไม่ใช่ข้อความของ OpenSing เอง กด “เลือกคำ” เพื่อลองคำอื่น", "of": "53e012ed", "by": "ai"},
       "language.fix.sent": {"text": "GitHub จะเปิดในอีกแท็บ เขียนคำที่ดีกว่าไว้ที่นั่นได้เลย", "of": "b903eead", "by": "ai"},
-      "language.fix.done": {"text": "เสร็จ", "of": "dec214ee", "by": "ai"}
+      "language.fix.done": {"text": "เสร็จ", "of": "dec214ee", "by": "ai"},
+      "market.languageMalay": {"text": "ภาษามลายูสำหรับแอดมิน ทีวี และมือถือของแขก แปลโดย AI ยังไม่มีเจ้าของภาษาตรวจ", "of": "4eb6ed11", "by": "ai"},
+      "market.languageGerman": {"text": "ภาษาเยอรมันสำหรับแอดมิน ทีวี และมือถือของแขก แปลโดย AI ยังไม่มีเจ้าของภาษาตรวจ", "of": "0336cd14", "by": "ai"},
+      "market.languageFrench": {"text": "ภาษาฝรั่งเศสสำหรับแอดมิน ทีวี และมือถือของแขก แปลโดย AI ยังไม่มีเจ้าของภาษาตรวจ", "of": "0e22c85d", "by": "ai"},
+      "market.languageRussian": {"text": "ภาษารัสเซียสำหรับแอดมิน ทีวี และมือถือของแขก แปลโดย AI ยังไม่มีเจ้าของภาษาตรวจ", "of": "1be9d8ef", "by": "ai"},
+      "market.languageFinnish": {"text": "ภาษาฟินแลนด์สำหรับแอดมิน ทีวี และมือถือของแขก แปลโดย AI ยังไม่มีเจ้าของภาษาตรวจ", "of": "bda30f4f", "by": "ai"},
+      "market.languagePolish": {"text": "ภาษาโปแลนด์สำหรับแอดมิน ทีวี และมือถือของแขก แปลโดย AI ยังไม่มีเจ้าของภาษาตรวจ", "of": "68f68181", "by": "ai"},
+      "market.languageDutch": {"text": "ภาษาดัตช์สำหรับแอดมิน ทีวี และมือถือของแขก แปลโดย AI ยังไม่มีเจ้าของภาษาตรวจ", "of": "3b4e81f0", "by": "ai"},
+      "market.languageTurkish": {"text": "ภาษาตุรกีสำหรับแอดมิน ทีวี และมือถือของแขก แปลโดย AI ยังไม่มีเจ้าของภาษาตรวจ", "of": "1d5496b4", "by": "ai"}
     }
   }
 }

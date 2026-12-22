@@ -127,7 +127,8 @@
   #askForm { gap: 20px; }
   #askForm > div { display: grid; gap: 10px; }
   #askTitle { color: inherit; font-size: 1.6rem; }
-  #askForm .acts { grid-template-columns: auto minmax(0, 1fr); gap: 12px; }
+  #askForm .acts { display: flex; flex-wrap: wrap; gap: 12px; }
+  #askGo { flex: 1 1 auto; } /* on a line of its own when the two don't fit: a long word isn't split */
   @media (max-width: 359px), (max-height: 600px) {
     dialog { --top: 16px; padding-block: 14px; }
     #askForm { gap: 14px; }

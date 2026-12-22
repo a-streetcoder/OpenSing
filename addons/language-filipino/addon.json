@@ -2,7 +2,7 @@
   "name": "language-filipino",
   "title": "Filipino",
   "description": "Filipino for admin, the TV and the guests' phones. Translated by an AI, not yet checked by a native speaker.",
-  "version": "0.12.0",
+  "version": "0.13.0",
   "category": "languages",
   "api": 1,
   "opensing": "0.2.8",
@@ -971,7 +971,15 @@
       "language.fix.pick": {"text": "Pumili", "of": "df9b44dd", "by": "ai"},
       "language.fix.none": {"text": "Hindi sariling salita ng OpenSing ang mga iyan. Pindutin ang Pumili para sumubok ng iba.", "of": "53e012ed", "by": "ai"},
       "language.fix.sent": {"text": "Bubukas ang GitHub sa ibang tab: isulat doon ang mas magandang salita.", "of": "b903eead", "by": "ai"},
-      "language.fix.done": {"text": "Tapos na", "of": "dec214ee", "by": "ai"}
+      "language.fix.done": {"text": "Tapos na", "of": "dec214ee", "by": "ai"},
+      "market.languageMalay": {"text": "Malay para sa admin, sa TV at sa phone ng mga guest. AI ang nagsalin, hindi pa nache-check ng native speaker.", "of": "4eb6ed11", "by": "ai"},
+      "market.languageGerman": {"text": "German para sa admin, sa TV at sa phone ng mga guest. AI ang nagsalin, hindi pa nache-check ng native speaker.", "of": "0336cd14", "by": "ai"},
+      "market.languageFrench": {"text": "French para sa admin, sa TV at sa phone ng mga guest. AI ang nagsalin, hindi pa nache-check ng native speaker.", "of": "0e22c85d", "by": "ai"},
+      "market.languageRussian": {"text": "Russian para sa admin, sa TV at sa phone ng mga guest. AI ang nagsalin, hindi pa nache-check ng native speaker.", "of": "1be9d8ef", "by": "ai"},
+      "market.languageFinnish": {"text": "Finnish para sa admin, sa TV at sa phone ng mga guest. AI ang nagsalin, hindi pa nache-check ng native speaker.", "of": "bda30f4f", "by": "ai"},
+      "market.languagePolish": {"text": "Polish para sa admin, sa TV at sa phone ng mga guest. AI ang nagsalin, hindi pa nache-check ng native speaker.", "of": "68f68181", "by": "ai"},
+      "market.languageDutch": {"text": "Dutch para sa admin, sa TV at sa phone ng mga guest. AI ang nagsalin, hindi pa nache-check ng native speaker.", "of": "3b4e81f0", "by": "ai"},
+      "market.languageTurkish": {"text": "Turkish para sa admin, sa TV at sa phone ng mga guest. AI ang nagsalin, hindi pa nache-check ng native speaker.", "of": "1d5496b4", "by": "ai"}
     }
   }
 }

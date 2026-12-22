@@ -2,7 +2,7 @@
   "name": "language-korean",
   "title": "한국어 (Korean)",
   "description": "Korean for admin, the TV and the guests' phones. Translated by an AI, not yet checked by a native speaker.",
-  "version": "0.12.0",
+  "version": "0.13.0",
   "category": "languages",
   "api": 1,
   "opensing": "0.2.8",
@@ -971,7 +971,15 @@
       "language.fix.pick": {"text": "고르기", "of": "df9b44dd", "by": "ai"},
       "language.fix.none": {"text": "OpenSing의 문구가 아니에요. ‘고르기’를 눌러 다른 문구를 골라 보세요.", "of": "53e012ed", "by": "ai"},
       "language.fix.sent": {"text": "GitHub가 다른 탭에서 열려요. 거기에 더 나은 표현을 적어 주세요.", "of": "b903eead", "by": "ai"},
-      "language.fix.done": {"text": "완료", "of": "dec214ee", "by": "ai"}
+      "language.fix.done": {"text": "완료", "of": "dec214ee", "by": "ai"},
+      "market.languageMalay": {"text": "관리자 화면, TV, 게스트 휴대폰에 쓰는 말레이어예요. AI가 번역했고 아직 원어민이 확인하지 않았어요.", "of": "4eb6ed11", "by": "ai"},
+      "market.languageGerman": {"text": "관리자 화면, TV, 게스트 휴대폰에 쓰는 독일어예요. AI가 번역했고 아직 원어민이 확인하지 않았어요.", "of": "0336cd14", "by": "ai"},
+      "market.languageFrench": {"text": "관리자 화면, TV, 게스트 휴대폰에 쓰는 프랑스어예요. AI가 번역했고 아직 원어민이 확인하지 않았어요.", "of": "0e22c85d", "by": "ai"},
+      "market.languageRussian": {"text": "관리자 화면, TV, 게스트 휴대폰에 쓰는 러시아어예요. AI가 번역했고 아직 원어민이 확인하지 않았어요.", "of": "1be9d8ef", "by": "ai"},
+      "market.languageFinnish": {"text": "관리자 화면, TV, 게스트 휴대폰에 쓰는 핀란드어예요. AI가 번역했고 아직 원어민이 확인하지 않았어요.", "of": "bda30f4f", "by": "ai"},
+      "market.languagePolish": {"text": "관리자 화면, TV, 게스트 휴대폰에 쓰는 폴란드어예요. AI가 번역했고 아직 원어민이 확인하지 않았어요.", "of": "68f68181", "by": "ai"},
+      "market.languageDutch": {"text": "관리자 화면, TV, 게스트 휴대폰에 쓰는 네덜란드어예요. AI가 번역했고 아직 원어민이 확인하지 않았어요.", "of": "3b4e81f0", "by": "ai"},
+      "market.languageTurkish": {"text": "관리자 화면, TV, 게스트 휴대폰에 쓰는 튀르키예어예요. AI가 번역했고 아직 원어민이 확인하지 않았어요.", "of": "1d5496b4", "by": "ai"}
     }
   }
 }

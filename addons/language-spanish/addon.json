@@ -2,7 +2,7 @@
   "name": "language-spanish",
   "title": "Español",
   "description": "Spanish for admin, the TV and the guests' phones. Translated by an AI, not yet checked by a native speaker.",
-  "version": "0.12.0",
+  "version": "0.13.0",
   "category": "languages",
   "api": 1,
   "opensing": "0.2.8",
@@ -971,7 +971,15 @@
       "language.fix.pick": {"text": "Elegir", "of": "df9b44dd", "by": "ai"},
       "language.fix.none": {"text": "Esas palabras no son de OpenSing. Pulsa Elegir para probar con otras.", "of": "53e012ed", "by": "ai"},
       "language.fix.sent": {"text": "GitHub se abre en otra pestaña: escribe ahí un texto mejor.", "of": "b903eead", "by": "ai"},
-      "language.fix.done": {"text": "Listo", "of": "dec214ee", "by": "ai"}
+      "language.fix.done": {"text": "Listo", "of": "dec214ee", "by": "ai"},
+      "market.languageMalay": {"text": "Malayo para el panel, la TV y los teléfonos de los invitados. Traducido por una IA, aún sin revisar por un hablante nativo.", "of": "4eb6ed11", "by": "ai"},
+      "market.languageGerman": {"text": "Alemán para el panel, la TV y los teléfonos de los invitados. Traducido por una IA, aún sin revisar por un hablante nativo.", "of": "0336cd14", "by": "ai"},
+      "market.languageFrench": {"text": "Francés para el panel, la TV y los teléfonos de los invitados. Traducido por una IA, aún sin revisar por un hablante nativo.", "of": "0e22c85d", "by": "ai"},
+      "market.languageRussian": {"text": "Ruso para el panel, la TV y los teléfonos de los invitados. Traducido por una IA, aún sin revisar por un hablante nativo.", "of": "1be9d8ef", "by": "ai"},
+      "market.languageFinnish": {"text": "Finés para el panel, la TV y los teléfonos de los invitados. Traducido por una IA, aún sin revisar por un hablante nativo.", "of": "bda30f4f", "by": "ai"},
+      "market.languagePolish": {"text": "Polaco para el panel, la TV y los teléfonos de los invitados. Traducido por una IA, aún sin revisar por un hablante nativo.", "of": "68f68181", "by": "ai"},
+      "market.languageDutch": {"text": "Neerlandés para el panel, la TV y los teléfonos de los invitados. Traducido por una IA, aún sin revisar por un hablante nativo.", "of": "3b4e81f0", "by": "ai"},
+      "market.languageTurkish": {"text": "Turco para el panel, la TV y los teléfonos de los invitados. Traducido por una IA, aún sin revisar por un hablante nativo.", "of": "1d5496b4", "by": "ai"}
     }
   }
 }
