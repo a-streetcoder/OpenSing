@@ -62,7 +62,7 @@
   #micsMix details { display: grid; gap: 8px; }
   #micsMix select { display: block; width: 100%; min-height: 36px; margin-top: 10px; padding: 4px 8px; }
   #micsMix summary { cursor: pointer; font-weight: 600; font-size: .88rem; line-height: 1.2; color: var(--muted); }
-  #micsMix summary span { color: var(--pale); }
+  #micsMix summary span[id] { color: var(--pale); }
   #micsMix details label { margin-top: 10px; }
   #micsMix details output { font-size: 1.1rem; }
   .muted :is(input, select, .meter, label) { opacity: .4; }
@@ -591,18 +591,18 @@
 <!-- Sound: where the song plays, and this computer's microphones played with it (helper/voice.py). -->
 <section role="tabpanel" id="voicePanel" aria-labelledby="tab-voice" hidden>
   <div class="card">
-    <h2 id="outTitle">The song plays on</h2>
+    <h2 id="outTitle" data-i18n="out.title"></h2>
     <div class="row" id="out" role="group" aria-labelledby="outTitle">
-      <button type="button" data-out="computer">Computer</button>
-      <button type="button" data-out="tv">TV</button>
+      <button type="button" data-out="computer" data-i18n="out.computer"></button>
+      <button type="button" data-out="tv" data-i18n="out.tv"></button>
     </div>
     <p class="note" id="voiceAdvice" aria-live="polite"></p>
   </div>
   <div class="card">
-    <h2>Microphones</h2>
-    <p class="note">Plug microphones into this computer and hear them with the song. It needs a quick sound card: an audio interface (on Windows, one with an ASIO driver). A laptop’s own microphone and Bluetooth are too slow.</p>
-    <label class="check"><input type="checkbox" class="switch" id="micsOn"> Play the microphones through this computer</label>
-    <select id="micsDevice" class="dropdown" aria-label="Microphone or sound card" hidden></select>
+    <h2 data-i18n="mics.title"></h2>
+    <p class="note" data-i18n="mics.what"></p>
+    <label class="check"><input type="checkbox" class="switch" id="micsOn"> <span data-i18n="mics.on"></span></label>
+    <select id="micsDevice" class="dropdown" data-i18n-aria="mics.device" hidden></select>
     <p class="note" id="micsNote" aria-live="polite"></p>
     <div id="micsMix" hidden></div>
   </div>
@@ -2708,51 +2708,51 @@ const VOICE = 'http://127.0.0.1:8791', MICS = [1, 2, 3, 4];
 const STRIP = { mic: 80, rev: 20, echo: 15, retro: 0, bass: 50, treble: 50 };
 // The effects a microphone can mix, with what each does (shown when the pointer rests on it).
 const EFFECTS = {
-  rev: ['Reverb', 'A hall around the voice. More makes the room sound bigger, and hides small mistakes.'],
-  echo: ['Echo', 'The words repeat a moment later and fade away: the classic karaoke sound.'],
-  retro: ['Retro', 'The voice through an old radio: thin and a little crunchy.'],
-  bass: ['Bass', 'The low, warm part of the voice. Turn it down for a boomy voice, up for a thin one.'],
-  treble: ['Treble', 'The bright, crisp part of the voice. Turn it down if the voice is harsh or hisses.'],
+  get rev() { return [t('mics.rev'), t('mics.rev.what')]; },
+  get echo() { return [t('mics.echo'), t('mics.echo.what')]; },
+  get retro() { return [t('mics.retro'), t('mics.retro.what')]; },
+  get bass() { return [t('mics.bass'), t('mics.bass.what')]; },
+  get treble() { return [t('mics.treble'), t('mics.treble.what')]; },
 };
 const KNOBS = [...MICS.flatMap((k) => Object.keys(STRIP).map((id) => id + k)), 'whole'], tone = (id) => /^(bass|treble)/.test(id), flat = (id) => (tone(id) ? 50 : 0);
 const mics = { on: false, device: '', whole_fx: '', whole: 50, ears: [], tv_delay: 0, outputs: [], outset: {}, ...Object.fromEntries(MICS.flatMap((k) => [...Object.entries(STRIP).map(([id, v]) => [id + k, v]), [`mute${k}`, 0]])), ...JSON.parse(store.get('mics') || '{}') };
 // Ready-made mixes of the effects, in their order above. Moving a slider afterwards makes it "My own mix".
 // An effect a preset doesn't name is flat. Add-ons bring more effects and presets (addEffects).
 const PRESETS = Object.assign(Object.create(null), { Dry: {}, Karaoke: { rev: 25, echo: 30 }, 'Big hall': { rev: 60, echo: 10 }, 'Long echo': { rev: 5, echo: 55 }, 'Warm voice': { rev: 20, echo: 10, bass: 65, treble: 45 }, 'Retro radio': { rev: 15, echo: 20, retro: 80 } }); // no prototype: an add-on's preset may have any name
-const BUILT_IN = new Set(Object.keys(PRESETS));
+// The built-in ones are remembered by their English names, and shown in the page's language.
+const BUILT_IN = new Map([['Dry', 'mics.preset.dry'], ['Karaoke', 'mics.preset.karaoke'], ['Big hall', 'mics.preset.hall'], ['Long echo', 'mics.preset.echo'], ['Warm voice', 'mics.preset.warm'], ['Retro radio', 'mics.preset.radio']]);
+const presetName = (name) => (BUILT_IN.has(name) ? t(BUILT_IN.get(name)) : name);
 const preset = (k) => Object.keys(PRESETS).find((name) => Object.keys(EFFECTS).every((id) => mics[id + k] === (PRESETS[name][id] ?? flat(id)))) || '';
 // The preset a microphone's sliders make, and the closed list saying it, or which effects this microphone has.
 function showPreset(k) {
   $(`preset${k}`).value = preset(k);
-  $(`fx${k}`).textContent = preset(k) || Object.entries(EFFECTS).filter(([id]) => mics[id + k] !== flat(id)).map(([, [name]]) => name).join(', ') || 'none';
+  $(`fx${k}`).textContent = presetName(preset(k)) || Object.entries(EFFECTS).filter(([id]) => mics[id + k] !== flat(id)).map(([, [name]]) => name).join(', ') || t('mics.effects.none');
 }
 // A row for each microphone: its volume, its effects (a list that opens, to mix any of them), and a bar showing how
 // loud its input is, which also tells the host which input a microphone is on.
-const knob = (id, k, name, tip) => `<label for="${id}${k}" title="${tip}">${name} <output id="${id}${k}Out"></output></label><input id="${id}${k}" type="range" min="0" max="100" title="${tip}">`;
+// Their words come with the page's own: data-n is the {n} in them.
+const knob = (id, k, name, tip) => `<label for="${id}${k}" data-i18n-title="${tip}"><span data-i18n="${name}" data-n="${k}"></span> <output id="${id}${k}Out"></output></label><input id="${id}${k}" type="range" min="0" max="100" data-i18n-title="${tip}">`;
 $('micsMix').innerHTML = MICS.map((k) => `<div class="mixrow" id="micRow${k}">
-  <div class="mix">${knob('mic', k, `Mic ${k}`, 'How loud this microphone is with the song.')}<button type="button" class="mini" id="mute${k}" title="Silence this microphone and keep its settings.">Mute</button></div>
-  <div class="mix"><details><summary title="Open to mix this microphone’s effects.">Effects <span id="fx${k}"></span></summary><select id="preset${k}" class="dropdown" aria-label="Preset for microphone ${k}" title="A ready-made mix of the effects below. Move any slider to make your own."><option value="">My own mix</option>${Object.keys(PRESETS).map((name) => `<option>${name}</option>`).join('')}</select>${Object.entries(EFFECTS).map(([id, [name, tip]]) => knob(id, k, name, tip)).join('')}<span id="fxMore${k}" class="mix" style="display: contents"></span></details></div>
-  <div class="mix"><span class="name" title="How loud this input is right now. Speak into a microphone to see which input it is on.">Input ${k} hears</span><div class="meter" role="img" aria-label="How loud input ${k} is"><i id="meter${k}"></i></div></div>
+  <div class="mix">${knob('mic', k, 'mics.mic', 'mics.mic.what')}<button type="button" class="mini" id="mute${k}" data-i18n-title="mics.mute.what" data-i18n="mics.mute"></button></div>
+  <div class="mix"><details><summary data-i18n-title="mics.effects.what"><span data-i18n="mics.effects"></span> <span id="fx${k}"></span></summary><select id="preset${k}" class="dropdown" data-i18n-aria="mics.preset" data-n="${k}" data-i18n-title="mics.preset.what"><option value="" data-i18n="mics.preset.own"></option>${[...BUILT_IN].map(([name, key]) => `<option value="${name}" data-i18n="${key}"></option>`).join('')}</select>${Object.keys(EFFECTS).map((id) => knob(id, k, `mics.${id}`, `mics.${id}.what`)).join('')}<span id="fxMore${k}" class="mix" style="display: contents"></span></details></div>
+  <div class="mix"><span class="name" data-i18n-title="mics.hears.what" data-i18n="mics.hears" data-n="${k}"></span><div class="meter" role="img" data-i18n-aria="mics.hears.read" data-n="${k}"><i id="meter${k}"></i></div></div>
 </div>`).join('') + `<div class="mixrow" id="wholeRow" hidden>
-  <div class="mix"><label for="wholeFx">Whole mix <small id="wholeDoing" class="doing"></small></label><select id="wholeFx" class="dropdown" title="An effect on all the voices together, after each microphone’s own effects."><option value="">Off</option></select></div>
-  <div class="mix">${knob('whole', '', 'Amount', 'How much of the whole-mix effect.')}</div>
+  <div class="mix"><label for="wholeFx"><span data-i18n="mics.whole"></span> <small id="wholeDoing" class="doing"></small></label><select id="wholeFx" class="dropdown" data-i18n-title="mics.whole.what"><option value="" data-i18n="mics.whole.off"></option></select></div>
+  <div class="mix">${knob('whole', '', 'mics.whole.amount', 'mics.whole.amount.what')}</div>
 </div><div class="mixrow" id="earsRow" hidden>
-  <div class="mix" id="earsName"><span class="name" title="Add-ons that listen to the microphones while a song plays, such as a score at the end. Three at most at once.">Listeners</span><span id="earsList" class="mix" style="display: contents"></span></div>
-  <div class="mix"><label for="tvDelay" title="How long the TV set itself takes to play the sound, through HDMI or a soundbar, so listeners hear the singers against the right moment of the song. Raise it if scores seem late.">TV sound delay <output id="tvDelayOut"></output></label><input id="tvDelay" type="range" min="0" max="1000" step="10" title="How long the TV set itself takes to play the sound, in milliseconds."></div>
+  <div class="mix" id="earsName"><span class="name" data-i18n-title="mics.ears.what" data-i18n="mics.ears"></span><span id="earsList" class="mix" style="display: contents"></span></div>
+  <div class="mix"><label for="tvDelay" data-i18n-title="mics.tvDelay.what"><span data-i18n="mics.tvDelay"></span> <output id="tvDelayOut"></output></label><input id="tvDelay" type="range" min="0" max="1000" step="10" data-i18n-title="mics.tvDelay.range"></div>
 </div><div class="mixrow" id="outsRow" hidden>
-  <div class="mix"><span class="name" title="Add-ons that play the party’s sound somewhere else, such as another room’s speakers: the song as the TV plays it, and the voices. Two at most at once.">Outputs</span></div>
+  <div class="mix"><span class="name" data-i18n-title="mics.outs.what" data-i18n="mics.outs"></span></div>
   <span id="outsList" style="display: contents"></span>
 </div>`;
 // What to expect from the way the party is set up now, and what would make it better.
 function voiceAdvice() {
   if (!state) return;
-  const tv = state.set.out === 'tv', cast = !!state.casts, delay = `TV delay on the Live tab (now ${state.set.screenDelay} ms)`;
-  const tips = [];
-  if (tv && mics.on) tips.push(`The song plays on the ${cast ? 'Chromecast' : 'TV'} and the microphones on this computer, so they come from two sets of speakers${cast ? ', and the song reaches the room a little after the voices' : ''}. For one mix, choose Computer and use the TV for the words.`);
-  else if (tv) tips.push(cast ? 'The Chromecast plays the song and shows the words together, so they stay in time by themselves.' : 'The TV page plays the song. Click it once to turn its sound on.');
-  else if (cast) tips.push(`This computer plays the song and the Chromecast shows the words, which arrive late. If the words trail the song, raise ${delay}.`);
-  else tips.push('This computer plays the song. With speakers on a cable the words are in time; with a Bluetooth speaker the song is late, so move Lyrics timing on the Live tab down until they match.');
-  $('voiceAdvice').textContent = tips.join(' ');
+  const tv = state.set.out === 'tv', cast = !!state.casts;
+  $('voiceAdvice').textContent = tv && mics.on ? t(cast ? 'out.bothCast' : 'out.both')
+    : tv ? t(cast ? 'out.cast' : 'out.tvPage')
+    : cast ? t('out.castWords', { ms: state.set.screenDelay }) : t('out.here');
 }
 // Effects and presets that add-ons bring: the voice mix names them, and each effect gets a slider on every
 // microphone, after the built-in ones. One the voice mix switched off says why.
@@ -2764,8 +2764,8 @@ function addEffects(list = [], presets, catalogue) {
   if (catalogue && mics.whole_fx && !mixes.some((e) => e.id === mics.whole_fx)) { mics.whole_fx = ''; store.set('mics', JSON.stringify(mics)); } // its add-on is gone: Off, remembered
   if ($('wholeFx').dataset.list !== JSON.stringify(mixes)) {
     $('wholeFx').dataset.list = JSON.stringify(mixes);
-    $('wholeFx').replaceChildren(new Option('Off', ''), ...mixes.map((e) => Object.assign(new Option(e.error ? `${e.label} (switched off)` : e.label, e.id),
-      { disabled: !!e.error, title: e.error ? `Switched off: ${e.error}. It comes back when OpenSing starts again.` : e.tip })));
+    $('wholeFx').replaceChildren(new Option(t('mics.whole.off'), ''), ...mixes.map((e) => Object.assign(new Option(e.error ? t('mics.off', { name: e.label }) : e.label, e.id),
+      { disabled: !!e.error, title: e.error ? t('mics.off.what', { why: e.error }) : e.tip })));
     $('wholeFx').value = mics.whole_fx;
   }
   for (const e of list) {
@@ -2789,7 +2789,7 @@ function addEffects(list = [], presets, catalogue) {
     }
     for (const k of MICS) {
       $(e.id + k).disabled = !!e.error;
-      $(e.id + k).title = e.error ? `Switched off: ${e.error}. It comes back when OpenSing starts again.` : e.tip;
+      $(e.id + k).title = e.error ? t('mics.off.what', { why: e.error }) : e.tip;
     }
   }
   // Add-ons' presets as the voice mix has them now: changed ones take their new amounts, and those gone go.
@@ -2798,7 +2798,7 @@ function addEffects(list = [], presets, catalogue) {
   for (const [name, amounts] of Object.entries(presets)) if (!BUILT_IN.has(name)) PRESETS[name] = amounts;
   for (const k of MICS) {
     const pick = $(`preset${k}`);
-    if (JSON.stringify([...pick.options].slice(1).map((o) => o.value)) !== JSON.stringify(Object.keys(PRESETS))) pick.replaceChildren(new Option('My own mix', ''), ...Object.keys(PRESETS).map((name) => new Option(name)));
+    if (JSON.stringify([...pick.options].slice(1).map((o) => o.value)) !== JSON.stringify(Object.keys(PRESETS))) pick.replaceChildren(new Option(t('mics.preset.own'), ''), ...Object.keys(PRESETS).map((name) => new Option(presetName(name), name)));
     showPreset(k); // the same names can have new amounts
   }
 }
@@ -2815,8 +2815,8 @@ function addEars(list, follows) {
       const box = Object.assign(document.createElement('input'), { type: 'checkbox' }), label = document.createElement('label');
       box.dataset.ear = e.id;
       if (!remote) box.onchange = () => { mics.ears = box.checked ? [...mics.ears, e.id] : mics.ears.filter((id) => id !== e.id); voice(); };
-      label.title = e.error ? `Switched off for this song: ${e.error}.` : e.tip;
-      label.append(box, ` ${e.label}${e.error ? ' (switched off for this song)' : ''}`);
+      label.title = e.error ? t('mics.offSong.what', { why: e.error }) : e.tip;
+      label.append(box, ` ${e.error ? t('mics.offSong', { name: e.label }) : e.label}`);
       return label;
     }));
   }
@@ -2830,9 +2830,9 @@ function addEars(list, follows) {
 // the TV it plays the song, as an output is always a little behind it (more over Bluetooth). Remembered for each. One
 // the voice mix switched off says why. Without a list (the voice mix couldn't say), they are left as they are.
 const OUT_KNOBS = {
-  song: ['Song', 0, 100, 100, 'How loud the song is on this output.'],
-  voices: ['Voices', 0, 100, 100, 'How loud the singers are on this output. Turn it down if its speakers can be heard where they sing.'],
-  timing: ['Timing', -500, 500, 150, 'How far ahead of the TV this output plays the song, in milliseconds. Raise it if the song comes late from it, lower it if early.'],
+  song: ['mics.outs.song', 0, 100, 100, 'mics.outs.song.what'],
+  voices: ['mics.outs.voices', 0, 100, 100, 'mics.outs.voices.what'],
+  timing: ['mics.outs.timing', -500, 500, 150, 'mics.outs.timing.what'],
 };
 const outSet = (id) => ({ ...Object.fromEntries(Object.entries(OUT_KNOBS).map(([k, v]) => [k, v[3]])), ...mics.outset[id] });
 const outText = (k, v) => (k === 'timing' ? `${v > 0 ? '+' : ''}${v} ms` : `${v}%`);
@@ -2848,13 +2848,13 @@ function addOuts(list) {
       const row = Object.assign(document.createElement('div'), { className: 'mix' }), box = Object.assign(document.createElement('input'), { type: 'checkbox' }), label = document.createElement('label');
       box.dataset.output = e.id;
       if (!remote) box.onchange = () => { mics.outputs = box.checked ? [...mics.outputs, { id: e.id }] : mics.outputs.filter((o) => o.id !== e.id); send(); };
-      label.title = e.error ? `Switched off: ${e.error}. Switch it off and on again to try again.` : e.tip;
-      label.append(box, ` ${e.label}${e.error ? ' (switched off)' : ''}`);
+      label.title = e.error ? t('mics.off.again', { why: e.error }) : e.tip;
+      label.append(box, ` ${e.error ? t('mics.off', { name: e.label }) : e.label}`);
       row.append(label);
       for (const [k, [name, min, max, , tip]] of Object.entries(OUT_KNOBS)) {
-        const id = `${e.id}-${k}`, range = Object.assign(document.createElement('input'), { id, type: 'range', min, max, step: k === 'timing' ? 10 : 1, title: tip });
-        const knobLabel = Object.assign(document.createElement('label'), { htmlFor: id, title: tip });
-        knobLabel.append(`${name} `, Object.assign(document.createElement('output'), { id: `${id}Out` }));
+        const id = `${e.id}-${k}`, range = Object.assign(document.createElement('input'), { id, type: 'range', min, max, step: k === 'timing' ? 10 : 1, title: t(tip) });
+        const knobLabel = Object.assign(document.createElement('label'), { htmlFor: id, title: t(tip) });
+        knobLabel.append(`${t(name)} `, Object.assign(document.createElement('output'), { id: `${id}Out` }));
         if (!remote) range.oninput = () => { mics.outset[e.id] = { ...outSet(e.id), [k]: +range.value }; $(`${id}Out`).textContent = outText(k, +range.value); send(); };
         row.append(knobLabel, range);
       }
@@ -2880,10 +2880,10 @@ const meters = (r) => {
   for (const id of FX) {
     const heard = (r.peaks?.[id.at(-1) - 1] || 0) > 0.01, did = r.doing?.[id];
     if (!mics[id] || did === undefined) $(`${id}Doing`).textContent = '';
-    else if (heard) $(`${id}Doing`).textContent = did > 0.02 ? ' working' : ' no change heard';
+    else if (heard) $(`${id}Doing`).textContent = did > 0.02 ? ` ${t('mics.working')}` : ` ${t('mics.noChange')}`;
   }
   if (!mics.whole_fx || !mics.whole || r.doing?.whole === undefined) $('wholeDoing').textContent = '';
-  else if (r.peaks?.some((p) => p > 0.01)) $('wholeDoing').textContent = r.doing.whole > 0.02 ? ' working' : ' no change heard';
+  else if (r.peaks?.some((p) => p > 0.01)) $('wholeDoing').textContent = r.doing.whole > 0.02 ? ` ${t('mics.working')}` : ` ${t('mics.noChange')}`;
 };
 let micsAgain, micsTurn = 0, polling = false, micsProblem = '', micsProblemAt = 0, micsBoot = store.get('micsBoot'); // micsTurn counts the requests, so an answer a newer one has overtaken is dropped
 // A problem told while the microphones are on goes with a later answer that has none, once it has been on screen a
@@ -2903,6 +2903,7 @@ function newBoot(r) {
 }
 async function voice(send = mics, got = null) { // got: an answer already asked for
   if (send === mics) store.set('mics', JSON.stringify(mics));
+  if (!worded) return; // asked once this page's words are here
   clearTimeout(micsAgain);
   const turn = ++micsTurn;
   let r;
@@ -2912,7 +2913,7 @@ async function voice(send = mics, got = null) { // got: an answer already asked 
   } catch { // the helper starts after admin opens
     if (turn !== micsTurn) return;
     micsAgain = setTimeout(voice, 3000, send);
-    $('micsNote').textContent = mics.on ? 'Waiting for the helper…' : '';
+    $('micsNote').textContent = mics.on ? t('mics.waiting') : '';
     return;
   }
   addEffects(r.effects, r.presets, r.mixes);
@@ -2923,7 +2924,7 @@ async function voice(send = mics, got = null) { // got: an answer already asked 
     store.set('mics', JSON.stringify(mics));
   } else if (mics.on) { mics.on = false; store.set('mics', JSON.stringify(mics)); } // stopped or wouldn't start: off until the host turns them on
   if (send === mics || (r.on && !r.error && problemRead())) micsProblem = ''; // the host acted, or all is well since: an older problem is done with
-  const line = r.error && (send.on && !r.on ? `Couldn’t turn the microphones on: ${r.error}` : r.error);
+  const line = r.error && (send.on && !r.on ? t('mics.failed', { why: r.error }) : r.error);
   if (line && !micsProblem.includes(line)) { micsProblem = micsProblem ? `${micsProblem} ${line}` : line; micsProblemAt = onScreen() ? Date.now() : 0; } // kept until the host acts, or a while on without one
   $('micsOn').checked = mics.on;
   $('micsMix').hidden = !mics.on;
@@ -2939,7 +2940,7 @@ async function voice(send = mics, got = null) { // got: an answer already asked 
     $(`micRow${k}`).hidden = k > r.mics;
     $(`micRow${k}`).classList.toggle('muted', !!mics[`mute${k}`]);
     $(`mute${k}`).setAttribute('aria-pressed', !!mics[`mute${k}`]);
-    $(`mute${k}`).textContent = mics[`mute${k}`] ? 'Muted' : 'Mute';
+    $(`mute${k}`).textContent = mics[`mute${k}`] ? t('mics.muted') : t('mics.mute');
     showPreset(k);
   }
   for (const id of KNOBS) {
@@ -2951,8 +2952,11 @@ async function voice(send = mics, got = null) { // got: an answer already asked 
   }
   meters(r);
   voiceAdvice();
-  $('micsNote').textContent = !r.on ? micsProblem : `${micsProblem ? `${micsProblem} ` : ''}${r.layout?.from ? `Inputs ${r.layout.inputs.join(', ')} of this card are the microphones and the voices go to outputs ${r.layout.outputs.join(', ')}, as the add-on ${r.layout.from} lays it out.` : r.mics === 1 ? 'This card has one input.' : `Inputs 1 to ${r.mics} of this card are one microphone each.`}${r.layout?.problem ? ` ${r.layout.problem}.` : ''} ` + (r.ms == null ? 'How late the voice comes out isn’t known.' : r.ms <= 25 ? `The voice comes out about ${r.ms} ms late, which feels instant.`
-    : `The voice comes out about ${r.ms} ms late, which sounds like an echo. ${/ASIO/.test(r.device) ? 'Choose a smaller buffer size in the sound card’s own settings.' : navigator.platform.startsWith('Win') ? 'On Windows, only a sound card with an ASIO driver is quick enough.' : 'A USB sound card with the microphone and the speakers on it is much quicker.'}`);
+  $('micsNote').textContent = !r.on ? micsProblem : [micsProblem,
+    r.layout?.from ? t('mics.layout', { inputs: r.layout.inputs.join(', '), outputs: r.layout.outputs.join(', '), name: r.layout.from }) : r.mics === 1 ? t('mics.one') : t('mics.many', { n: r.mics }),
+    r.layout?.problem && `${r.layout.problem}.`,
+    r.ms == null ? t('mics.late.unknown') : t(r.ms <= 25 ? 'mics.late.good' : 'mics.late.bad', { ms: r.ms }),
+    r.ms > 25 && t(/ASIO/.test(r.device) ? 'mics.late.asio' : navigator.platform.startsWith('Win') ? 'mics.late.windows' : 'mics.late.other')].filter(Boolean).join(' ');
 }
 if (!remote) {
   $('micsOn').onchange = () => { mics.on = $('micsOn').checked; voice(); };
@@ -2966,11 +2970,10 @@ if (!remote) {
     voice();
   };
   for (const k of MICS) $(`mute${k}`).onclick = () => { mics[`mute${k}`] = mics[`mute${k}`] ? 0 : 100; voice(); };
-  voice({}); // only asks
   // The input levels, while the tab is being looked at. The voice mix starts again whenever the helper does (an
   // add-on was added, say): then it may have new effects to show, and the microphones are turned back on.
   setInterval(() => {
-    if (polling || !mics.on || $('voicePanel').hidden || document.hidden) return; // one look at a time
+    if (!worded || polling || !mics.on || $('voicePanel').hidden || document.hidden) return; // one look at a time
     polling = true;
     const turn = micsTurn;
     ask({}).then((r) => {
@@ -3008,6 +3011,7 @@ function showRestart() {
 await speak(['en']); // the host's language with the page's own words (#154)
 worded = true;
 showModes();
+if (!remote) voice({}); // only asks
 window.opensing?.whatsNew().then(showNews);
 refused = unlock($('unlock'), key, () => {
   if (!remote) startPreview(); // the TV page, like the sound, only opens on this computer

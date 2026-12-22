@@ -106,8 +106,9 @@ export function t(key, values) {
 }
 
 // What is written in the page itself: <p data-i18n="key">, and the attributes a reader sees or hears.
+// Its values come from the same element: data-n="2" is the {n}.
 export const PLACES = { 'data-i18n-placeholder': 'placeholder', 'data-i18n-aria': 'aria-label', 'data-i18n-tip': 'data-tip', 'data-i18n-title': 'title', 'data-i18n-alt': 'alt' };
 export function translate(root) {
-  for (const n of root.querySelectorAll('[data-i18n]')) n.textContent = t(n.dataset.i18n);
-  for (const [from, to] of Object.entries(PLACES)) for (const n of root.querySelectorAll(`[${from}]`)) n.setAttribute(to, t(n.getAttribute(from)));
+  for (const n of root.querySelectorAll('[data-i18n]')) n.textContent = t(n.dataset.i18n, n.dataset);
+  for (const [from, to] of Object.entries(PLACES)) for (const n of root.querySelectorAll(`[${from}]`)) n.setAttribute(to, t(n.getAttribute(from), n.dataset));
 }
