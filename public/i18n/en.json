@@ -837,5 +837,6 @@
   "addons.err.libsFailed": {"text": "Couldn’t install its libraries. Check the internet connection and try again.", "note": "its: an add-on's. libraries: other people's code it uses."},
   "addons.err.empty": {"text": "That list has no add-on this version of OpenSing can use, so it wasn’t added.", "note": "list: a marketplace."},
   "addons.err.notYours": {"text": "That marketplace isn’t one of yours.", "note": "yours: added by the host."},
-  "addons.err.notAddon": {"text": "That folder isn’t an add-on: it needs an addon.json with a name, and an addon.py (or \"pack\": true).", "note": "addon.json, addon.py and \"pack\": true: written as they are."}
+  "addons.err.notAddon": {"text": "That folder isn’t an add-on: it needs an addon.json with a name, and an addon.py (or \"pack\": true).", "note": "addon.json, addon.py and \"pack\": true: written as they are."},
+  "addons.err.have": {"text": "You already have that marketplace."}
 }

@@ -96,6 +96,7 @@ try {
   };
   try {
     assert.deepEqual(await ask('addons-market-add', A, true), { ok: true });
+    assert.equal((await ask('addons-market-add', A)).text, 'You already have that marketplace.');
     assert.deepEqual((await ask('addons-list')).markets[0].addons.map((a) => a.name), ['fruit', 'later', 'constructor', 'flip'], 'a pack with code in it isn’t offered');
     assert.deepEqual((await ask('addons-list')).markets[0].addons.map((a) => a.category), ['core', 'examples', 'other', 'other'], 'a category is known, cleaned, or Other');
     served = packJson.replace('Ripe', 'Rotten');

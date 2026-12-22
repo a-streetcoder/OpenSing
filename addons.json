@@ -364,7 +364,7 @@
       "language": "it",
       "path": "addons/language-italian",
       "files": {
-        "addon.json": "b0d5141d9beed49761e580e5069b016242e7e06091bbd021bacbed6efda3c307"
+        "addon.json": "573c06285f26d5be72e0040d2e5a08fa4b6c7e4a22556730e49ecf69977ea96b"
       }
     },
     {
@@ -377,7 +377,7 @@
       "language": "ja",
       "path": "addons/language-japanese",
       "files": {
-        "addon.json": "ae2922b973da3c27a48725df5310df753a0518bc46721e1c6853574ce337881f"
+        "addon.json": "661912c4425f82b5086caa4030bc6378efef82b9d72594204e0ffdfba1782643"
       }
     },
     {

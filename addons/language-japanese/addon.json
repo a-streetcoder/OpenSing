@@ -849,7 +849,8 @@
       "addons.err.libsFailed": {"text": "必要なライブラリをインストールできませんでした。インターネット接続を確認して、もう一度お試しください。", "of": "3e4be909", "by": "ai"},
       "addons.err.empty": {"text": "この一覧には、このバージョンのOpenSingで使えるアドオンがないため、追加しませんでした。", "of": "95c39b11", "by": "ai"},
       "addons.err.notYours": {"text": "そのマーケットプレイスは追加されていません。", "of": "7d39694d", "by": "ai"},
-      "addons.err.notAddon": {"text": "そのフォルダーはアドオンではありません。名前のあるaddon.jsonと、addon.py（または\"pack\": true）が必要です。", "of": "90fe571c", "by": "ai"}
+      "addons.err.notAddon": {"text": "そのフォルダーはアドオンではありません。名前のあるaddon.jsonと、addon.py（または\"pack\": true）が必要です。", "of": "90fe571c", "by": "ai"},
+      "addons.err.have": {"text": "そのマーケットプレイスは追加済みです。", "of": "752c5597", "by": "ai"}
     }
   }
 }

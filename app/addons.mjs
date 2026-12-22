@@ -205,7 +205,7 @@ export function addons({ data, root, ipcMain, mine, confirm, runPython, chooseFo
   ipcMain.handle('addons-market-add', done(async (source, sure) => {
     source = String(source).trim().replace(/^https:\/\/github\.com\/([\w.-]+\/[\w.-]+?)(\.git)?\/?$/, '$1');
     const s = read();
-    if (s.sources.includes(source)) return;
+    if (s.sources.includes(source)) { if (sure) return; throw new Stopped({ code: 'addons.err.have' }); }
     const m = await market(source, true);
     if (!m.addons.length) throw new Stopped({ code: 'addons.err.empty' });
     // OpenSing's own, added back: the warning about someone else's code would be wrong for it (as when installing).
