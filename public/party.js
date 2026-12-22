@@ -1,20 +1,20 @@
 // Shared by the phone, admin and TV pages.
-import { said } from './i18n.js';
+import { said, t } from './i18n.js';
 
 export const GELS = [
-  { name: 'Coral', c: '#ff8463', deep: '#5a1a10', pale: '#ffe3da' },
-  { name: 'Turquoise', c: '#38c7d4', deep: '#06414a', pale: '#d8f7fa' },
-  { name: 'Amber', c: '#f5b82e', deep: '#4b3300', pale: '#fff0c9' },
-  { name: 'Green', c: '#7bcb5b', deep: '#1d4415', pale: '#e2f8d8' },
-  { name: 'Pink', c: '#f28bc0', deep: '#561037', pale: '#ffe0f0' },
-  { name: 'Blue', c: '#8fb4ff', deep: '#15306e', pale: '#e2ebff' },
+  { get name() { return t('colour.coral'); }, c: '#ff8463', deep: '#5a1a10', pale: '#ffe3da' },
+  { get name() { return t('colour.turquoise'); }, c: '#38c7d4', deep: '#06414a', pale: '#d8f7fa' },
+  { get name() { return t('colour.amber'); }, c: '#f5b82e', deep: '#4b3300', pale: '#fff0c9' },
+  { get name() { return t('colour.green'); }, c: '#7bcb5b', deep: '#1d4415', pale: '#e2f8d8' },
+  { get name() { return t('colour.pink'); }, c: '#f28bc0', deep: '#561037', pale: '#ffe0f0' },
+  { get name() { return t('colour.blue'); }, c: '#8fb4ff', deep: '#15306e', pale: '#e2ebff' },
 ];
 
 // Add-ons may bring more colours (the party's state lists them, in an order that never changes). They join the list
 // here, on every page, so a singer's colour means the same everywhere. True if any were new.
 export function moreGels(list) {
   let grew = false;
-  for (const g of list ?? []) if (!GELS.some((x) => x.name === g.name)) { GELS.push(g); grew = true; }
+  for (const g of list ?? []) if (!GELS.slice(6).some((x) => x.name === g.name)) { GELS.push(g); grew = true; }
   return grew;
 }
 
@@ -109,8 +109,8 @@ export function matching(songs, text) {
 export function versions(songs, text, items) {
   const hits = matching(songs, text);
   return {
-    title: hits.length ? 'Other versions' : 'Found externally',
-    none: hits.length ? 'No other versions found.' : 'Nothing found. Try the artist and song name.',
+    title: hits.length ? t('songs.others') : t('songs.external'),
+    none: hits.length ? t('songs.others.none') : t('songs.external.none'),
     items: items.filter((x) => !hits.some((s) => s.id === x.id)),
   };
 }
@@ -133,13 +133,13 @@ export function songList({ input, chips, list, row, failed, auth, none: noSongs 
     const from = !text && picked ? picked.songs.map((id) => all.songs.find((s) => s.id === id)).filter(Boolean) : all.songs;
     const hits = matching(from, text);
     chips.hidden = !!text || !all.lists.length;
-    chips.replaceChildren(...[{ id: '', name: 'All songs' }, ...all.lists].map((l) => {
+    chips.replaceChildren(...[{ id: '', name: t('songs.all') }, ...all.lists].map((l) => {
       const b = button(l.name, () => { choose(l.id); chips.querySelector('[aria-pressed="true"]').focus(); });
       b.setAttribute('aria-pressed', l.id === (picked?.id ?? ''));
       return b;
     }));
-    const none = picked && !text ? (picked.songs.length ? 'None of this list’s songs are ready yet.'
-      : picked.id.startsWith('pack-') ? 'None of this pack’s songs are here yet. They appear in it when they are added to your songs.' : 'This list is empty. Choose Lists on any song to add it.')
+    const none = picked && !text ? (picked.songs.length ? t('songs.list.waiting')
+      : picked.id.startsWith('pack-') ? t('songs.list.pack') : t('songs.list.empty'))
       : noSongs(text, !all.songs.length);
     list.replaceChildren(...(hits.length ? hits.map(row) : [el('li', none, 'note')]));
   }
@@ -158,17 +158,17 @@ export function songList({ input, chips, list, row, failed, auth, none: noSongs 
       if (!songs.ok) throw new Error();
       all.songs = (await songs.json()).sort((a, b) => a.title.localeCompare(b.title));
       show();
-    } catch { failed('Couldn’t load the saved songs. Reload the page to try again.'); }
+    } catch { failed(t('songs.broken')); }
   }
   input?.addEventListener('input', show);
   return all;
 }
 
 export function status(q) {
-  if (!q.job) return 'Ready';
-  if (q.job.stage === 'failed') return q.job.error || 'Couldn’t make this song';
-  if (q.job.stage === 'working') return q.job.step || 'Being made';
-  return 'Waiting to be made';
+  if (!q.job) return t('job.ready');
+  if (q.job.stage === 'failed') return q.job.error || t('job.failed');
+  if (q.job.stage === 'working') return q.job.step || t('job.working');
+  return t('job.waiting');
 }
 
 // Stays connected, and says hello again after every reconnect.

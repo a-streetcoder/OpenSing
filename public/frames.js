@@ -2,7 +2,7 @@
 // rules of its own (src/index.js, addonPage): no address of ours, so nothing stored here is in its reach, no link to
 // the page around it, and no internet unless the add-on asked for it. It and this page talk in messages only: what is
 // given here is all it knows of the party. OpenSing draws the title around it.
-import { said } from './i18n.js';
+import { said, t } from './i18n.js';
 
 const GAP = 500; // ms between two messages from one page
 const PATIENCE = 20_000; // and how long it waits for an answer
@@ -39,15 +39,15 @@ export function addonPages({ box, where, send, wrap = (page, frame) => frame }) 
     } else if (m.opensing === 'send' && Number.isInteger(m.n)) {
       const no = (text) => post(p, { type: 'answer', n: m.n, ok: false, data: text });
       const now = Date.now();
-      if (where === 'tv') return no('A page on the TV can’t send.');
-      if (now - p.sent < GAP) return no('Too fast. Wait half a second.');
+      if (where === 'tv') return no(t('page.tvSends'));
+      if (now - p.sent < GAP) return no(t('page.soon'));
       let size = Infinity;
       try { size = JSON.stringify(m.data ?? null).length; } catch { /* not something that can be sent */ }
-      if (size > 4000) return no('Too much to send.');
+      if (size > 4000) return no(t('page.tooMuch'));
       p.sent = now;
       const id = ++count;
-      asked.set(id, { p, n: m.n, timer: setTimeout(() => answer(id, false, 'No answer came. Try again.'), PATIENCE) });
-      if (send({ type: 'pageSend', addon, n: id, data: m.data ?? null }) === false) answer(id, false, 'Not connected.');
+      asked.set(id, { p, n: m.n, timer: setTimeout(() => answer(id, false, t('page.noAnswer')), PATIENCE) });
+      if (send({ type: 'pageSend', addon, n: id, data: m.data ?? null }) === false) answer(id, false, t('page.offline'));
     }
   });
   return {

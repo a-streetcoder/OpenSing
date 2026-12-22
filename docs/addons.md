@@ -44,6 +44,7 @@ Each of these is a complete add-on:
 | `addons/banana-pack` | [A pack](#a-pack-an-add-on-with-no-code): presets and a song list, with no code |
 | `addons/banana-desk` | A pack with a sound card's layout: a Focusrite Scarlett 2i2 |
 | `addons/banana-language` | [A language](#a-language): the guests' phones in banana-speak |
+| `addons/language-italian`, `addons/language-japanese` | Languages: the guests' phones in Italian and Japanese |
 | `addons/banana-mic` | A driver: a pretend microphone that sings a tune, to try the voice mix without a microphone |
 | `addons/banana-words` | A file type that needs making: music with a `.txt` of its words next to it |
 | `addons/banana-folders` | A card with a folder and a list: it counts the bananas in the folder and looks for your words |
@@ -266,7 +267,7 @@ guests' phones; the TV and admin follow in 0.2.8.
 
 A pack can only fill in those texts, as plain words. OpenSing's name, logo, colours and layout stay as they are.
 
-`addons/banana-pack`, `addons/banana-desk` and `addons/banana-language` are packs. `python helper/addons.py try <folder>` checks a pack too. An OpenSing older than 0.2.6
+`addons/banana-pack`, `addons/banana-desk` and `addons/banana-language` are packs, and so are the `addons/language-...` ones. `python helper/addons.py try <folder>` checks a pack too. An OpenSing older than 0.2.6
 doesn't know packs: it doesn't list them in a marketplace, and won't load one from a folder.
 
 ## What an add-on can offer

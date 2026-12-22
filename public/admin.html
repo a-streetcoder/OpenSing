@@ -836,7 +836,7 @@ import { $, el, button, connect, status, mins, hostLink, unlock, songList, match
 import { addonPages } from '/frames.js';
 import { renderSVG } from '/uqr.js';
 import { soundPlayer } from '/player.js';
-import { speak } from '/i18n.js';
+import { speak, suits } from '/i18n.js';
 
 const { key, joinAt, fresh } = hostLink();
 // Opened on another device (the host's phone): the host's own password instead of the key, and the live controls only.
@@ -1885,6 +1885,7 @@ const part = (tag, props = {}, ...kids) => { const e = Object.assign(document.cr
 const listOf = (v) => { try { const got = Array.isArray(v) ? v : JSON.parse(v || '[]'); return Array.isArray(got) ? got.map(String) : []; } catch { return []; } };
 const addonTask = (name, buttons, waiting, run, say) => appTask(`addonNote-${name}`, buttons, waiting, run, say)
   .finally(() => { addonNotes[name] = $(`addonNote-${name}`)?.textContent ?? ''; loadAddons(); });
+let offered = ''; // the language pack the box is offering
 function showAddons() {
   if (!state) return; // the party hasn't said hello yet
   const live = state.machine?.addons ?? {}, secret = state.set.banana;
@@ -1915,6 +1916,25 @@ function showAddons() {
     $('addonToastYes').hidden = false;
     $('addonToastYes').textContent = 'Show me';
     $('addonToastYes').onclick = () => { $('addonToast').hidden = true; tab('addons'); };
+    $('addonToast').hidden = false;
+  }
+  // A computer in a language there is a pack for: offered once, OpenSing's own packs only.
+  const packs = markets.find((m) => m.source === addonList.official)?.addons.filter((x) => x.language) ?? [];
+  const pack = packs.find((x) => x.language === suits([state.machine?.language || 'en'], ['en', ...packs.map((p) => p.language)]) && !here.some((a) => a.name === x.name));
+  if (offered && offered !== pack?.name) { offered = ''; $('addonToast').hidden = true; } // added meanwhile
+  if (inApp && pack && !store.get(`languageOffered.${pack.language}`) && $('addonToast').hidden && !fastFirst()) {
+    store.set(`languageOffered.${pack.language}`, 'yes');
+    offered = pack.name;
+    $('addonToastTitle').textContent = `A language pack: ${pack.title}`;
+    $('addonToastText').textContent = 'It matches this computer’s language. Add it, and guests whose phones use that language see their page in it. This page and the TV stay in English for now. You can also add it later, in the Add-ons tab.';
+    $('addonToastYes').hidden = false;
+    $('addonToastYes').textContent = 'Add it';
+    $('addonToastYes').onclick = () => {
+      offered = '';
+      $('addonToast').hidden = true;
+      tab('addons');
+      appTask('addonsNote', [], 'Adding it…', () => window.opensing.addons.install(addonList.official, pack.name)).finally(loadAddons);
+    };
     $('addonToast').hidden = false;
   }
   const drawn = JSON.stringify([here, markets, live, secret, !!state.machine, helperOff(), state.look, state.cardWords]);
@@ -2118,7 +2138,7 @@ $('repoForm').onsubmit = (e) => {
     .then((ok) => { if (ok) { $('marketAt').value = ''; $('repoDlg').close(); $('addonsNote').textContent = 'Marketplace added. What it offers is below.'; } })
     .finally(loadAddons);
 };
-$('addonToastNo').onclick = () => { $('addonToast').hidden = true; };
+$('addonToastNo').onclick = () => { offered = ''; $('addonToast').hidden = true; };
 $('secretHide').onclick = () => send({ type: 'set', banana: false });
 // Tickling the version: it tries very hard to keep its secret, then gives in on the 16th click.
 const TICKLES = {
