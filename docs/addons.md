@@ -43,6 +43,7 @@ Each of these is a complete add-on:
 | `addons/lrc-songs` | Several parts in one: a file type, a place to find lyrics, a last step, two switches |
 | `addons/banana-pack` | [A pack](#a-pack-an-add-on-with-no-code): presets and a song list, with no code |
 | `addons/banana-desk` | A pack with a sound card's layout: a Focusrite Scarlett 2i2 |
+| `addons/banana-language` | [A language](#a-language): the guests' phones in banana-speak |
 | `addons/banana-mic` | A driver: a pretend microphone that sings a tune, to try the voice mix without a microphone |
 | `addons/banana-words` | A file type that needs making: music with a `.txt` of its words next to it |
 | `addons/banana-folders` | A card with a folder and a list: it counts the bananas in the folder and looks for your words |
@@ -157,7 +158,7 @@ my-addon/
 | `libraries` | Optional, from 0.2.8. Python libraries of its own, as exact versions (`"xxhash==3.6.0"`). See [Libraries of its own](#libraries-of-its-own). Put `"opensing": "0.2.8"` with it, so an older OpenSing doesn't install it without them. |
 | `needs` | Optional, the older way. Python packages installed with pip into OpenSing's own Python, where they can change what OpenSing itself uses. Use `libraries` instead. |
 | `opensing` | Optional. The oldest OpenSing it works with, as three numbers such as `"0.2.6"`, for an add-on that uses parts added then. From 0.2.6 on, an older OpenSing won't install or load it, and says it needs a newer OpenSing, instead of failing on what it lacks; 0.2.5 and earlier don't read this field. |
-| `category` | Optional. The section of the marketplace card it is offered in: `"core"` (Core) or `"examples"` (Examples). Anything else, or none, is Other. A marketplace's `addons.json` carries it (see [Publishing](#publishing-a-marketplace)). |
+| `category` | Optional. The section of the marketplace card it is offered in: `"core"` (Core), `"languages"` (Languages) or `"examples"` (Examples). Anything else, or none, is Other. A marketplace's `addons.json` carries it (see [Publishing](#publishing-a-marketplace)). |
 
 ### Permissions
 
@@ -244,7 +245,28 @@ layouts are used like a code add-on's.
 | `lists` | Optional. Up to 20 song lists, shown under Songs after the host's own. A song is named by its `title` and, if you want, its `artist`, so the list works with anyone's library: it holds the songs this computer has with that title and artist (letters and digits compared, case and punctuation ignored), and fills as more are added. The host can hide one from guests, nothing more; switching the pack off takes it away. Mind the size: all packs' lists travel to the party in one message of about 28,000 characters, which is roughly 500 songs with short names (fewer with long ones). Lists that don't fit are left out whole, from the last pack first, and that pack's card says so. |
 | `sound_cards` | Optional. Up to 20 [sound card layouts](#a-sound-cards-layout), each with the same fields: `match` (required), `inputs`, `outputs`, `latency`, `blocksize`, `rate`, and nothing else. For example `{"match": "Scarlett 2i2", "inputs": [1, 2], "outputs": [1, 2], "latency": "low", "rate": 48000}`. A layout doesn't choose the card's driver type: the voice mix does. |
 
-`addons/banana-pack` and `addons/banana-desk` are packs. `python helper/addons.py try <folder>` checks a pack too. An OpenSing older than 0.2.6
+### A language
+
+*New in 0.2.8: say `"opensing": "0.2.8"`.* Only English is built in. Any other language is a pack with a `language`:
+
+```json
+"language": {
+  "code": "it",
+  "name": "Italiano",
+  "texts": {
+    "guest.turn.add": {"text": "Aggiungi una canzone per cantare."}
+  }
+}
+```
+
+The keys are the ones in `public/i18n/en.json`, and [Translating OpenSing](translating.md) says how to write the texts.
+Phones in that language use it by themselves, and any guest can choose it where they enter their name. A text that is
+missing or broken is shown in English. At most 3,000 texts of 2,000 characters, 500,000 in all. For now it changes the
+guests' phones; the TV and admin follow in 0.2.8.
+
+A pack can only fill in those texts, as plain words. OpenSing's name, logo, colours and layout stay as they are.
+
+`addons/banana-pack`, `addons/banana-desk` and `addons/banana-language` are packs. `python helper/addons.py try <folder>` checks a pack too. An OpenSing older than 0.2.6
 doesn't know packs: it doesn't list them in a marketplace, and won't load one from a folder.
 
 ## What an add-on can offer
@@ -1447,8 +1469,8 @@ works too.
 - `files` must list `addon.json` and `addon.py`, and any other file the add-on needs. A pack lists `addon.json`
   alone and has `"pack": true` beside `files` (`node addons/market.mjs` does that for OpenSing's own), which an older
   OpenSing skips.
-- `category` is the section of the card the add-on is offered in, the same as in its `addon.json`: `core` or
-  `examples`, shown as Core and Examples in that order. Anything else, no `category`, or a list from before categories
+- `category` is the section of the card the add-on is offered in, the same as in its `addon.json`: `core`,
+  `languages` or `examples`, shown in that order. Anything else, no `category`, or a list from before categories
   puts it under Other, after them. Each section opens and closes; what a host has installed stays above them.
 - `permissions`, `libraries` and `needs` are the same as in its `addon.json`, so the tab can show them before the
   add-on is added; `download` is the bytes its libraries are (`python helper/libraries.py check <folder>` says).

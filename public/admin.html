@@ -2065,7 +2065,7 @@ function showAddons() {
     // What else it offers: a section for each category (the app makes an unknown one "other") that opens and closes,
     // Examples closed to start, and as the host left it when the list is drawn again.
     const offers = m.addons.filter((x) => !here.some((a) => a.name === x.name));
-    const sections = [['core', 'Core'], ['examples', 'Examples'], ['other', 'Other']].map(([cat, label]) => {
+    const sections = [['core', 'Core'], ['languages', 'Languages'], ['examples', 'Examples'], ['other', 'Other']].map(([cat, label]) => {
       const these = offers.filter((x) => x.category === cat), key = `${m.source} ${cat}`;
       if (!these.length) return null;
       const d = part('details', { className: 'cat', open: openCat.has(key) ? openCat.get(key) : cat !== 'examples' }, part('summary', { textContent: `${label} (${these.length})` }), ...these.map(offer));

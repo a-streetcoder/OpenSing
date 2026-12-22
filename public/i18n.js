@@ -1,16 +1,18 @@
-// The words of the pages, in the reader's language. English is in i18n/en.json, and nowhere else; each other language
-// is a file beside it, named by its code (languages.json lists them). docs/translating.md says how the files work.
+// The words of the pages, in the reader's language. English is in i18n/en.json, and nowhere else; every other language
+// is a language pack, an add-on, which the party gives to the pages (/api/languages). docs/translating.md says how the
+// texts work.
 // The messages are ICU MessageFormat: "{n, plural, one {# song} other {# songs}}".
 import { IntlMessageFormat } from './intl-messageformat.js';
 
 const PRETEND = 'en-XA'; // English with accents, 40% longer: shows text that isn't in the catalog, and what doesn't fit
 const file = async (name) => {
-  const r = await fetch(new URL(`./i18n/${name}.json`, import.meta.url));
+  const r = await fetch(new URL(name, import.meta.url));
   if (!r.ok) throw new Error(`${name}: ${r.status}`);
   return r.json();
 };
 
 let english = null, words = {}, code = 'en', asked = 0;
+export let languages = {}; // the packs there are: { it: { name: 'Italiano', stamp } }
 const made = new Map(); // the messages used so far, ready to fill in
 
 // Which of the languages there are suits someone who wants these, best first. The writing matters more than the
@@ -37,12 +39,18 @@ export async function speak(wanted) {
   const turn = ++asked;
   let next = PRETEND, theirs = {};
   while (!english) { // without it a page has no words at all, so it is asked for until it comes
-    try { english = await file('en'); } catch { await new Promise((r) => { setTimeout(r, 2000); }); }
+    try { english = await file('./i18n/en.json'); } catch { await new Promise((r) => { setTimeout(r, 2000); }); }
   }
   try {
-    if (wanted[0] !== PRETEND) next = suits(wanted, Object.keys(await file('languages')));
-    if (next !== 'en' && next !== PRETEND) theirs = await file(next);
-  } catch (e) { console.warn('No translation:', e.message); next = 'en'; }
+    const packs = await file('/api/languages');
+    if (wanted[0] !== PRETEND) next = suits(wanted, ['en', ...Object.keys(packs)]);
+    if (next !== 'en' && next !== PRETEND) theirs = await file(`/api/languages/${next}`);
+    if (turn === asked) languages = packs; // only once all of it came
+  } catch (e) {
+    console.warn('No translation:', e.message);
+    next = 'en';
+    if (turn === asked) languages = {}; // so a page sees it isn't as the party says, and tries again
+  }
   if (turn !== asked) return code;
   [words, code] = [theirs, next];
   made.clear();
@@ -57,7 +65,7 @@ function message(key) {
   let m;
   try {
     if (code === PRETEND) m = new IntlMessageFormat(longer(inEnglish(key).getAst()), 'en');
-    else if (words[key]) m = new IntlMessageFormat(words[key].text, code, undefined, { ignoreTag: true });
+    else if (Object.hasOwn(words, key)) m = new IntlMessageFormat(words[key], code, undefined, { ignoreTag: true });
   } catch (e) { console.warn(`${code} ${key}: ${e.message}`); }
   m ??= inEnglish(key);
   made.set(key, m);
@@ -72,7 +80,9 @@ export function t(key, values) {
   if (!english || !Object.hasOwn(english, key)) { console.warn(`No text for ${key}`); return key; }
   try {
     const said = String(message(key).format(values));
-    return code === PRETEND ? `[${said} ${'~'.repeat(Math.ceil(said.length * 0.4))}]` : said;
+    if (code === PRETEND) return `[${said} ${'~'.repeat(Math.ceil(said.length * 0.4))}]`;
+    // OpenSing keeps its name: a translation that comes out without it isn't used.
+    if (said.includes('OpenSing') || !english[key].text.includes('OpenSing')) return said;
   } catch { /* a translation asking for a value there isn't */ }
   try { return String(inEnglish(key).format(values)); } catch (e) { console.warn(`${key}: ${e.message}`); return key; }
 }

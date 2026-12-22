@@ -1474,6 +1474,22 @@ try {
   // artist, so they match whatever this library holds, after the host's own lists, for admin and guests alike. They
   // follow the library, keep their ids as other packs come and go, and the host may only hide one from guests.
   const packed = await client({ role: 'helper', key: KEY, busy: null });
+  // Language packs: words only, for anyone to read before joining, kept while the helper is away. Never English.
+  const tongue = async (code = '') => { const r = await fetch(`${BASE}/api/languages${code}`); return r.ok ? r.json() : r.status; };
+  packed.send({ type: 'language', code: 'it', name: 'Italiano', texts: { 'a.b': 'Ciao', 'a.c': 7, bad: 'x', 'a.d': 'x'.repeat(2001) } });
+  for (const code of ['en', 'EN-xa', '../x', 7]) packed.send({ type: 'language', code, name: 'No', texts: { 'a.b': 'No' } });
+  packed.send({ type: 'language', code: 'toString', name: '', texts: { 'a.b': 'x' } });
+  await until(async () => Object.hasOwn(await tongue(), 'toString'), 'the languages');
+  const spoken = await tongue();
+  assert.deepEqual([Object.keys(spoken), spoken.it.name], [['it', 'toString'], 'Italiano']);
+  assert.deepEqual([await tongue('/it'), await tongue('/valueOf'), await tongue('/fr')], [{ 'a.b': 'Ciao' }, 404, 404]);
+  assert.equal((await fetch(`${BASE}/api/languages`, { method: 'PUT', body: '{}' })).status, 405);
+  packed.send({ type: 'language', code: 'it', name: 'Italiano', texts: { 'a.b': 'Ciao' } });
+  packed.send({ type: 'languages', codes: ['it'] });
+  await until(async () => !Object.hasOwn(await tongue(), 'toString'), 'one pack gone');
+  assert.deepEqual([await tongue(), await tongue('/toString')], [{ it: spoken.it }, 404], 'the same texts again change nothing');
+  packed.send({ type: 'languages', codes: [] });
+  await until(async () => !Object.keys(await tongue()).length, 'all gone');
   const fruit = { pack: 'fruit', name: 'Bananas', songs: [{ title: 'two', artist: 'y' }, { title: 'Three' }, { title: 'Ripe', artist: 'Q' }, { title: 'Two!', artist: 'Nobody' }] };
   const spare = { pack: 'other', name: 'Spare', songs: [{ title: 'Three', artist: 'Z' }] };
   const odd = [1, 2].map((n) => ({ pack: 'constructor', name: `Odd ${n}`, songs: [{ title: 'Three' }] })); // a name every object has

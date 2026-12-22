@@ -136,12 +136,12 @@ optional: pip packages (a name, optional `[extras]`, optional `==`, `>=`, `<=` o
 helper already has `requests`, so don't list it; but import it inside the functions that use it, not at the top of
 `addon.py`, because `try` may run on a Python without it. `opensing` is optional: the oldest OpenSing version the
 add-on works with, exactly three numbers (`"0.2.6"`); from 0.2.6 on, an older one refuses it with a message saying so,
-instead of failing (0.2.5 and earlier ignore the field). `category` is optional: `"core"` or `"examples"`, the section
+instead of failing (0.2.5 and earlier ignore the field). `category` is optional: `"core"`, `"languages"` or `"examples"`, the section
 of the marketplace card it is offered in; anything else, or none, is Other. Copy it into the marketplace's `addons.json`.
 
 ### A pack: `addon.json` alone, no code
 
-When all the add-on brings is presets, song lists or sound-card layouts, make it a pack: no `addon.py`, nothing runs, no install warning.
+When all the add-on brings is presets, song lists, sound-card layouts or a language, make it a pack: no `addon.py`, nothing runs, no install warning.
 
 ```json
 {
@@ -155,6 +155,10 @@ When all the add-on brings is presets, song lists or sound-card layouts, make it
 
 `sound_cards`: up to 20, each with the fields of `opensing.sound_card` (below) and no others; `match` is required.
 They don't choose the driver type: the voice mix does. Example: `addons/banana-desk`.
+
+`language` (0.2.8, so add `"opensing": "0.2.8"`): `{"code": "it", "name": "Italiano", "texts": {"<key of public/i18n/en.json>": {"text": "..."}}}`,
+one per pack, not English. ICU messages, with the values of the English. Missing or broken texts show in English, and so
+does one that drops the name OpenSing. Example: `addons/banana-language`.
 
 `presets` are as for `opensing.preset`, up to 20. `lists`: up to 20, each a `name` and `songs` of `{"title", "artist"}`
 (`artist` optional). The party matches them to the host's library by title and artist, case and punctuation ignored,
@@ -559,7 +563,8 @@ builder's own server). OpenSing only provides the door and shows the address; yo
 - Forward plain HTTP and WebSocket traffic to `opensing.door`, keeping the `Host` header your guests used, port
   included (the page opens a WebSocket to the same host, and OpenSing refuses one whose `Origin` host differs from
   `Host`).
-- What goes through the door: the guests' page (`/`, a few small files), `GET /api/songs` (the song list, JSON), and
+- What goes through the door: the guests' page (`/`, a few small files), `GET /api/songs` (the song list, JSON),
+  `GET /api/languages` and `/api/languages/<code>` (language packs, 0.2.8), `GET /api/addon-page/...` (add-ons' own pages), and
   one WebSocket at `/api/party` carrying small JSON text messages, with no subprotocol. Guests never download audio.
   The page uses relative addresses and picks `wss:` when it was loaded over `https:`, so serving it over https
   while the door is plain http is fine. No cookies are used.
@@ -990,6 +995,6 @@ of an `addons.json`). OpenSing's own, `a-streetcoder/OpenSing`, is there from th
 
 `files` lists every file in the add-on's folder (at most 30, each under 5 MB) with the SHA-256 of its exact bytes as
 downloaded. A pack lists `addon.json` alone and says `"pack": true` next to `files`. Add a `.gitattributes` containing `* -text` to the repo so git doesn't change line endings, and recompute
-the fingerprints whenever a file changes. Raise `version` in both files to offer an update. `category` (`core` or
-`examples`, any case; anything else or none is Other) picks the card's section, Core, Examples, then Other. The first
+the fingerprints whenever a file changes. Raise `version` in both files to offer an update. `category` (`core`,
+`languages` or `examples`, any case; anything else or none is Other) picks the card's section, in that order, then Other. The first
 100 add-ons of a list are read.

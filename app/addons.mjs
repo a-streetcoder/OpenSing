@@ -21,7 +21,7 @@ const REPO = /^[\w.-]{1,60}\/[\w.-]{1,100}$/;
 const NEED = /^[A-Za-z0-9][\w.-]{0,60}(\[[\w,.-]{1,60}\])?((==|>=|<=|~=)[\w.*]{1,30})?$/;
 const text = (v, n) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, n) : '');
 // A marketplace's sections, in the card's order; anything else in "category", or none, is "other".
-const CATEGORIES = ['core', 'examples'];
+const CATEGORIES = ['core', 'languages', 'examples'];
 // "permissions" in addon.json (#166): what an add-on says it uses, in words for the host. The helper has the same
 // ones (helper/addons.py, PERMISSIONS) and refuses an add-on what it didn't list.
 export const PERMISSIONS = { internet: 'the internet', songs: 'your saved songs', party: 'the party’s controls',
