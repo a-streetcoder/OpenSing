@@ -480,13 +480,13 @@
 <div class="tabsbar">
   <nav role="tablist" aria-label="Admin sections">
     <button type="button" role="tab" id="tab-live" aria-controls="livePanel">Live <span class="count" id="liveCount"></span></button>
-    <button type="button" role="tab" id="tab-songs" aria-controls="songsPanel">Songs</button>
+    <button type="button" role="tab" id="tab-songs" aria-controls="songsPanel" data-i18n="admin.songs"></button>
     <button type="button" role="tab" id="tab-voice" aria-controls="voicePanel">Sound</button>
     <button type="button" role="tab" id="tab-addons" aria-controls="addonsPanel">Add-ons</button>
   </nav>
   <div class="acts">
     <button type="button" id="soundHere" hidden></button>
-    <button type="button" id="openFind" class="primary" aria-keyshortcuts="Control+K /">Add a song<kbd>Ctrl+K</kbd></button>
+    <button type="button" id="openFind" class="primary" aria-keyshortcuts="Control+K /"><span data-i18n="find.title"></span><kbd>Ctrl+K</kbd></button>
   </div>
 </div>
 </div>
@@ -498,7 +498,7 @@
   <div class="row"><button type="button" class="primary" id="whatsNewOk">Got it</button></div>
 </section>
 
-<div id="remakeMenu" popover role="menu" aria-label="Make again"></div>
+<div id="remakeMenu" popover role="menu" data-i18n-aria="admin.song.again"></div>
 
 <!-- Controls: the windows the host can open. -->
 <div id="controlsMenu" popover>
@@ -633,26 +633,26 @@
 
 <section role="tabpanel" id="songsPanel" aria-labelledby="tab-songs">
   <div class="group">
-    <h2 id="songsTitle">Songs</h2>
+    <h2 id="songsTitle" data-i18n="admin.songs"></h2>
     <div class="tools">
-      <input id="filter" type="search" maxlength="120" autocomplete="off" placeholder="Filter saved songs" aria-label="Filter saved songs">
-      <button type="button" id="searchMore">Search externally</button>
+      <input id="filter" type="search" maxlength="120" autocomplete="off" data-i18n-placeholder="admin.songs.filter" data-i18n-aria="admin.songs.filter">
+      <button type="button" id="searchMore" data-i18n="guest.search.go"></button>
     </div>
     <div class="chiprow">
-      <div id="chips" role="group" aria-label="Song lists"></div>
-      <button type="button" id="newListOpen">New list</button>
+      <div id="chips" role="group" data-i18n-aria="admin.lists"></div>
+      <button type="button" id="newListOpen" data-i18n="admin.lists.new"></button>
       <form id="newListForm" hidden>
-        <input id="newList" maxlength="40" autocomplete="off" placeholder="List name" aria-label="New list name" required pattern=".*\S.*">
-        <button class="primary">Create</button>
-        <button type="button" id="newListCancel" class="cancel">Cancel</button>
+        <input id="newList" maxlength="40" autocomplete="off" data-i18n-placeholder="admin.lists.name" data-i18n-aria="admin.lists.newName" required pattern=".*\S.*">
+        <button class="primary" data-i18n="admin.lists.create"></button>
+        <button type="button" id="newListCancel" class="cancel" data-i18n="guest.cancel"></button>
       </form>
     </div>
     <div id="listBar" hidden>
-      <input id="listName" maxlength="40" autocomplete="off" aria-label="List name" required>
-      <label class="check"><input type="checkbox" id="listHidden"> Hide from guests</label>
-      <button type="button" id="listLeft">Move left</button>
-      <button type="button" id="listRight">Move right</button>
-      <button type="button" id="listDelete">Delete list</button>
+      <input id="listName" maxlength="40" autocomplete="off" data-i18n-aria="admin.lists.name" required>
+      <label class="check"><input type="checkbox" id="listHidden"> <span data-i18n="admin.lists.hide"></span></label>
+      <button type="button" id="listLeft" data-i18n="admin.lists.left"></button>
+      <button type="button" id="listRight" data-i18n="admin.lists.right"></button>
+      <button type="button" id="listDelete" data-i18n="admin.lists.delete"></button>
       <span id="listInfo" class="note"></span>
     </div>
     <ul id="songs"></ul>
@@ -670,12 +670,12 @@
       <div class="row" id="maker" role="group" aria-label="Where new songs are made"></div>
     </div>
     <p id="makerText" class="note"></p>
-    <div class="row" data-tip="How every new song is made on this computer. Make again on a song can choose another way">
-      <span>Make them</span>
-      <div id="modes" role="group" aria-label="How new songs are made"></div>
+    <div class="row" data-i18n-tip="mode.title.tip">
+      <span data-i18n="mode.title"></span>
+      <div id="modes" role="group" data-i18n-aria="mode.title.what"></div>
     </div>
     <div id="modeGet" hidden><p id="modeStep" role="status"></p><div class="track" aria-hidden="true"><span id="modeFill"></span></div><p class="note" id="modeAmount"></p></div>
-    <div class="row" id="freeRow" hidden><button type="button" id="freeOld"></button><span class="note">It downloads again if you choose it.</span></div>
+    <div class="row" id="freeRow" hidden><button type="button" id="freeOld"></button><span class="note" data-i18n="mode.again"></span></div>
     <p id="modeText" class="note" aria-live="polite"></p>
   </div>
 
@@ -711,9 +711,9 @@
   <div class="row"><button type="button" class="primary" id="addonToastYes"></button><button type="button" id="addonToastNo">Later</button></div>
 </aside>
 <aside id="fastToast" class="toast" hidden aria-labelledby="fastToastTitle" aria-live="polite">
-  <h2 id="fastToastTitle">Standard is the new default</h2>
-  <p class="note">New songs are made in about half the time, with a new model (913 MB, downloaded first). The way songs are made now is called High quality. You can change this any time in Settings.</p>
-  <div class="row"><button type="button" class="primary" id="fastYes">Switch to Standard</button><button type="button" id="fastNo">Not now</button></div>
+  <h2 id="fastToastTitle" data-i18n="mode.news"></h2>
+  <p class="note" data-i18n="mode.news.what"></p>
+  <div class="row"><button type="button" class="primary" id="fastYes" data-i18n="mode.news.yes"></button><button type="button" id="fastNo" data-i18n="mode.news.no"></button></div>
 </aside>
 <aside id="setupToast" class="toast" hidden aria-labelledby="setupToastTitle">
   <h2 id="setupToastTitle"></h2>
@@ -729,10 +729,10 @@
 </aside>
 </div>
 <aside id="making" hidden aria-labelledby="makingTitle">
-  <div class="head"><h2 id="makingTitle">Making songs</h2><button type="button" id="makingMore" aria-expanded="false" aria-controls="makingAll"></button></div>
+  <div class="head"><h2 id="makingTitle"></h2><button type="button" id="makingMore" aria-expanded="false" aria-controls="makingAll"></button></div>
   <ul id="makingNow"></ul>
   <div id="makingAll" hidden>
-    <label class="check"><input type="checkbox" id="hold"> Pause songs saved for later</label>
+    <label class="check"><input type="checkbox" id="hold"> <span data-i18n="build.pause"></span></label>
     <ul id="wishes"></ul>
   </div>
 </aside>
@@ -740,40 +740,40 @@
 
 <dialog id="find" aria-labelledby="findTitle" closedby="any">
   <form id="search">
-    <h2 id="findTitle">Add a song</h2>
-    <button type="button" id="closeFind">Close</button>
-    <input id="q" maxlength="120" autocomplete="off" aria-label="Song or artist" placeholder="Song or artist" autofocus>
+    <h2 id="findTitle" data-i18n="find.title"></h2>
+    <button type="button" id="closeFind" data-i18n="guest.browse.close"></button>
+    <input id="q" maxlength="120" autocomplete="off" data-i18n-aria="guest.search.box" data-i18n-placeholder="guest.search.box" autofocus>
   </form>
   <div id="matches">
-    <div class="group"><h2>In the database</h2><ul id="hits"></ul></div>
-    <div class="group"><h2 id="filesTitle">In your music folder</h2><ul id="files"></ul><p id="filesGone" class="note" hidden></p></div>
+    <div class="group"><h2 data-i18n="guest.songs.found"></h2><ul id="hits"></ul></div>
+    <div class="group"><h2 id="filesTitle" data-i18n="find.folder"></h2><ul id="files"></ul><p id="filesGone" class="note" hidden></p></div>
     <div class="group" id="found" hidden><h2 id="foundTitle"></h2><ul id="results"></ul></div>
   </div>
   <button type="button" id="go"></button>
 </dialog>
 <dialog id="ask" aria-labelledby="askTitle">
   <form id="askForm">
-    <h2 id="askTitle">Who’s singing?</h2>
+    <h2 id="askTitle" data-i18n="guest.ask.who"></h2>
     <p id="askSong" class="note"></p>
     <div class="combo">
-      <input id="askName" maxlength="24" autocomplete="off" placeholder="Name" aria-labelledby="askTitle" required pattern=".*\S.*" title="Enter a name" autofocus role="combobox" aria-controls="askSingers" aria-autocomplete="list">
+      <input id="askName" maxlength="24" autocomplete="off" data-i18n-placeholder="ask.name" aria-labelledby="askTitle" required pattern=".*\S.*" data-i18n-title="guest.name.enter" autofocus role="combobox" aria-controls="askSingers" aria-autocomplete="list">
       <!-- Who has sung tonight, in a list that drops from the box. It is closed until the host opens it (the arrow in the
            box, or Down) or starts typing; then three show, the rest scroll, and typing narrows it. Down and Up move
            through it, Enter takes one, Escape closes it. (The browser's own list of suggestions can't be given the app's look.) -->
-      <button type="button" id="askOpen" aria-label="Singers so far" aria-expanded="false" tabindex="-1" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
-      <ul id="askSingers" role="listbox" aria-label="Singers so far" hidden></ul>
+      <button type="button" id="askOpen" data-i18n-aria="ask.singers" aria-expanded="false" tabindex="-1" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
+      <ul id="askSingers" role="listbox" data-i18n-aria="ask.singers" hidden></ul>
     </div>
-    <p id="askOld" class="note" hidden><i>Made the old way.</i> It can be made again while it waits its turn: it plays as it is if its turn comes first.</p>
-    <div class="row"><button type="button" id="askCancel" class="cancel">Cancel</button><button type="button" id="askAgain" hidden>Add and make again</button><button class="primary">Add</button></div>
+    <p id="askOld" class="note" hidden><i data-i18n="ask.old"></i> <span data-i18n="ask.old.what"></span></p>
+    <div class="row"><button type="button" id="askCancel" class="cancel" data-i18n="guest.cancel"></button><button type="button" id="askAgain" hidden data-i18n="ask.again"></button><button class="primary" data-i18n="guest.song.add"></button></div>
   </form>
 </dialog>
 <dialog id="duetLinesDlg" aria-labelledby="duetLinesTitle" closedby="any">
   <form id="duetLinesForm">
-    <h2 id="duetLinesTitle">Who sings each line</h2>
+    <h2 id="duetLinesTitle" data-i18n="admin.song.lines"></h2>
     <p id="duetLinesSong" class="note"></p>
     <div id="duetLinesList"></div>
     <p id="duetLinesErr" class="note" role="alert" hidden></p>
-    <div class="row"><button type="button" id="duetLinesCancel" class="cancel">Cancel</button><button type="submit" id="duetLinesSave" class="primary">Save</button></div>
+    <div class="row"><button type="button" id="duetLinesCancel" class="cancel" data-i18n="guest.cancel"></button><button type="submit" id="duetLinesSave" class="primary" data-i18n="guest.save"></button></div>
   </form>
 </dialog>
 <dialog id="session" aria-labelledby="sessionTitle">
@@ -816,11 +816,11 @@
 </dialog>
 <dialog id="pick" aria-labelledby="pickTitle" closedby="any">
   <form id="pickForm">
-    <h2 id="pickTitle">Lists</h2>
+    <h2 id="pickTitle" data-i18n="admin.lists.pick"></h2>
     <p id="pickSong" class="note"></p>
     <ul id="pickLists"></ul>
-    <div class="newList"><input id="pickNew" maxlength="40" autocomplete="off" placeholder="New list with this song" aria-label="New list with this song"><button type="submit">Create</button></div>
-    <div class="row"><button type="button" class="primary" id="pickDone">Done</button></div>
+    <div class="newList"><input id="pickNew" maxlength="40" autocomplete="off" data-i18n-placeholder="admin.lists.with" data-i18n-aria="admin.lists.with"><button type="submit" data-i18n="admin.lists.create"></button></div>
+    <div class="row"><button type="button" class="primary" id="pickDone" data-i18n="admin.lists.done"></button></div>
   </form>
 </dialog>
 <p id="status" role="status"></p>
@@ -836,7 +836,7 @@ import { $, el, button, connect, status, mins, hostLink, unlock, songList, match
 import { addonPages } from '/frames.js';
 import { renderSVG } from '/uqr.js';
 import { soundPlayer } from '/player.js';
-import { speak, suits } from '/i18n.js';
+import { speak, suits, t } from '/i18n.js';
 
 const { key, joinAt, fresh } = hostLink();
 // Opened on another device (the host's phone): the host's own password instead of the key, and the live controls only.
@@ -965,17 +965,18 @@ function line({ name, colour, title, detail, bad, acts, note }) {
 }
 
 const full = (q) => [q.title, q.artist].filter(Boolean).join(', ');
+const named = (label, what) => t('admin.named', { label, what }); // a button read aloud: its words, and what it is for
 // The host's lists, and after them one OpenSing keeps itself: the songs made the old way, to make again.
-const withOld = () => { const old = saved.songs.filter((x) => x.old).map((x) => x.id); return old.length ? [...lists(), { id: 'old', name: `Made the old way (${old.length})`, songs: old }] : lists(); };
+const withOld = () => { const old = saved.songs.filter((x) => x.old).map((x) => x.id); return old.length ? [...lists(), { id: 'old', name: t('admin.lists.old', { n: old.length }), songs: old }] : lists(); };
 
 function fixes(q) {
   if (q.job?.stage !== 'failed') return [];
   return [
-    button('Try again', () => send({ type: 'retry', id: q.song }), `Try again: ${q.title}`),
+    button(t('admin.song.retry'), () => send({ type: 'retry', id: q.song }), named(t('admin.song.retry'), q.title)),
     // and anywhere an add-on makes songs, when it's ready and isn't where songs are made already
     // not for a song only this computer makes (a file an add-on reads)
-    ...(q.job.here ? [] : state.machine?.makers ?? []).filter((x) => x.ready && x.id !== state.set.maker).map((x) => button(`Try again on ${x.label}`, () => send({ type: 'retry', id: q.song, maker: x.id }), `Try again on ${x.label}: ${q.title}`)),
-    button('Upload audio', () => chooseFile(q.song), `Upload audio: ${q.title}`),
+    ...(q.job.here ? [] : state.machine?.makers ?? []).filter((x) => x.ready && x.id !== state.set.maker).map((x) => button(t('admin.song.retryOn', { maker: x.label }), () => send({ type: 'retry', id: q.song, maker: x.id }), named(t('admin.song.retryOn', { maker: x.label }), q.title))),
+    button(t('admin.song.upload'), () => chooseFile(q.song), named(t('admin.song.upload'), q.title)),
   ];
 }
 
@@ -1239,37 +1240,38 @@ $('askCancel').onclick = () => $('ask').close();
 const lists = () => state?.lists ?? [];
 const own = () => lists().filter((l) => !l.id.startsWith('pack-')); // a pack's lists are its own: here only hidden from guests
 const edit = (op, id, more) => send({ type: 'list', op, id, ...more });
-const about = (s) => `${s.artist}, ${mins(s.duration)}${s.lyrics === 'check' ? ', check the timing' : s.lyrics === 'none' ? ', no lyrics' : s.lyrics === 'cdg' ? ', karaoke file (CD+G)' : s.lyrics === 'video' ? ', karaoke video' : ''}${MODES[s.mode] ? `, ${MODES[s.mode][0]}` : ''}`;
+const KINDS = { check: 'admin.song.check', none: 'admin.song.noLyrics', cdg: 'admin.song.cdg', video: 'admin.song.video' };
+const about = (s) => [s.artist, mins(s.duration), KINDS[s.lyrics] && t(KINDS[s.lyrics]), MODES[s.mode]?.[0]].filter(Boolean).join(', ');
 // How songs are made (#94, helper/make.py MODES): the name, what it costs, and the download its model needs (MB).
 // The ids stay as songs and settings know them; the names changed in 0.2.7.
 const MODES = {
-  fast: ['Standard', 'Good quality in about half the time of High quality', 913],
-  ultra: ['Fast', 'About half the time of Standard, a little lower quality', 913],
-  standard: ['High quality', 'The best quality, about twice the time of Standard', 639],
+  get fast() { return [t('mode.fast'), t('mode.fast.what'), 913]; },
+  get ultra() { return [t('mode.ultra'), t('mode.ultra.what'), 913]; },
+  get standard() { return [t('mode.standard'), t('mode.standard.what'), 639]; },
 };
 let modesHere = null, getting = null; // the modes whose models are on this computer (known in the app); the one downloading
 // True once mode's models are here: downloaded first if they aren't. A failed download leaves songs made as before.
 async function getMode(mode) {
   if (!window.opensing?.models) return true;
-  if (freeing) { sayMode('other', 'Models are being removed. Try again in a moment.'); return false; } // what's here is about to change
+  if (freeing) { sayMode('other', t('mode.removing')); return false; } // what's here is about to change
   modesHere ??= await window.opensing.models.status(); // not known yet: asked now, so a click before it's known still downloads
   if (!modesHere || modesHere.includes(mode)) return true; // unknown still: the helper uses a way that is here
-  if (getting) { sayMode('other', 'Another download is running. Try again when it’s done.'); return false; }
+  if (getting) { sayMode('other', t('mode.another')); return false; }
   getting = mode;
   sayMode('');
   showModes();
-  if (setupRunning) $('modeStep').textContent = 'Waits for OpenSing to finish getting ready'; // its own download (#168)
+  if (setupRunning) $('modeStep').textContent = t('making.waits'); // its own download (#168)
   const r = await window.opensing.models.get(mode);
   modesHere = (await window.opensing.models.status()) ?? modesHere;
   getting = null;
-  if (!r?.ok) sayMode('other', `${r?.error ?? 'The download stopped.'} Songs are still made the way they were. Choose it again to carry on where it stopped.`);
+  if (!r?.ok) sayMode('other', t('mode.stopped.what', { why: r?.error ?? t('mode.stopped') }));
   showModes();
   return !!r?.ok;
 }
 // Settings offers to delete the models only a mode other than the chosen one uses, with their size (#133), whenever
 // they're on this computer (#184): asked again when the mode changes, Settings opens, or a Free is done.
 let spare = null, spareFor = null, freeing = false; // { old, now, bytes, modes: the modes losing their model }; the mode it was asked for; Free running
-const names = (modes) => modes.map((m) => MODES[m][0]).join(' and '); // Standard and Fast share theirs
+const names = (modes) => new Intl.ListFormat(document.documentElement.lang).format(modes.map((m) => MODES[m][0])); // Standard and Fast share theirs
 async function offerFree(now) {
   spareFor = now;
   let found = null;
@@ -1290,8 +1292,8 @@ $('freeOld').onclick = async () => {
   const r = await window.opensing.models.free(old, now);
   modesHere = (await window.opensing.models.status()) ?? modesHere;
   freeing = false;
-  if (r?.ok) sayMode('freed', `Freed ${(r.bytes / 1e9).toFixed(1)} GB. Choosing ${names(modes)} again downloads its model.`);
-  else sayMode('free', r?.error ?? 'The models couldn’t be removed.'); // goes with the offer
+  if (r?.ok) sayMode('freed', t('mode.freed', { size: (r.bytes / 1e9).toFixed(1), names: names(modes) }));
+  else sayMode('free', r?.error ?? t('mode.notFreed')); // goes with the offer
   if (r?.ok) { spare = null; spareFor = null; } // asked again (showModes): another mode may have models to free
   showModes();
 };
@@ -1300,21 +1302,24 @@ function sayMode(about, text = '') {
   modeSays = about;
   $('modeText').textContent = text;
 }
+let worded = false; // this page's words are here
 function showModes() {
+  if (!worded) return; // the app can say which models are here before that
   for (const b of $('modes').children) {
-    const [, what, size] = MODES[b.dataset.mode];
+    const [name, what, size] = MODES[b.dataset.mode];
+    b.querySelector('b').textContent = b.dataset.mode === 'ultra' ? t('mode.beta', { mode: name }) : name;
     b.setAttribute('aria-pressed', b.dataset.mode === state?.set.mode);
     b.disabled = !!getting || freeing;
-    b.querySelector('small').textContent = modesHere && !modesHere.includes(b.dataset.mode) ? `${what}. Downloads ${size} MB first` : what;
+    b.querySelector('small').textContent = modesHere && !modesHere.includes(b.dataset.mode) ? t('mode.download', { what, size }) : what;
   }
   $('modeGet').hidden = !getting;
   if (window.opensing?.models && state && state.set.mode !== spareFor && !freeing) offerFree(state.set.mode);
   $('freeRow').hidden = !(spare && state?.set.mode === spare.now); // gone once the mode changes again
   $('freeOld').disabled = freeing;
-  if (spare) $('freeOld').textContent = `Free ${(spare.bytes / 1e9).toFixed(1)} GB from ${names(spare.modes)}?`;
+  if (spare) $('freeOld').textContent = t('mode.free', { size: (spare.bytes / 1e9).toFixed(1), names: names(spare.modes) });
   // An add-on's maker separates songs its own way.
   const addon = state?.machine?.makers?.some((x) => x.id === state.set.maker && x.ready);
-  if (addon && !modeSays) sayMode('addon', 'An add-on makes songs now. This is how they’re made when this computer makes them.');
+  if (addon && !modeSays) sayMode('addon', t('mode.addon'));
   else if (!addon && modeSays === 'addon') sayMode('');
 }
 // After updating: an install still on High quality (id standard) is told once that Standard (id fast) is the new default. Not on a phone (no downloads).
@@ -1332,17 +1337,17 @@ $('fastNo').onclick = () => { $('fastToast').hidden = true; showAddons(); }; // 
 $('fastYes').onclick = async () => {
   $('fastToast').hidden = true;
   showAddons();
-  if (!modesHere?.includes('fast')) say('Downloading the Standard model. Settings shows how far it’s got.', true);
-  if (!(await getMode('fast'))) return say(`Songs are still made with High quality. ${$('modeText').textContent}`, true);
-  if (send({ type: 'set', mode: 'fast' })) say('New songs are made with Standard now.');
+  if (!modesHere?.includes('fast')) say(t('mode.getting'), true);
+  if (!(await getMode('fast'))) return say(t('mode.kept', { why: $('modeText').textContent }), true);
+  if (send({ type: 'set', mode: 'fast' })) say(t('mode.now'));
 };
 // duet: Make as duet or single singer, which keep the way the song was made (mode: its own, or none for the default).
 async function remake(s, mode, duet) {
-  if (mode && window.opensing?.models && modesHere && !modesHere.includes(mode) && !getting && !freeing) say(`Downloading what ${MODES[mode][0]} needs first. Settings shows how far it’s got.`, true);
-  if (mode && !(await getMode(mode))) return say(`${s.title} wasn’t made again. ${$('modeText').textContent}`, true);
+  if (mode && window.opensing?.models && modesHere && !modesHere.includes(mode) && !getting && !freeing) say(t('mode.gettingFor', { mode: MODES[mode][0] }), true);
+  if (mode && !(await getMode(mode))) return say(t('again.failed', { title: s.title, why: $('modeText').textContent }), true);
   if (!send({ type: 'remake', id: s.id, ...(mode && { mode }), ...(typeof duet === 'boolean' && { duet }) })) return;
-  say(typeof duet === 'boolean' ? `${s.title} will be made again as ${duet ? 'a duet' : 'a single-singer song'}. It plays as it is until then.`
-    : `${s.title} will be made again (${MODES[mode][0]}). It plays as it is until then.`);
+  say(typeof duet === 'boolean' ? t(duet ? 'again.duet' : 'again.solo', { title: s.title })
+    : t('again.mode', { title: s.title, mode: MODES[mode][0] }));
 }
 // Make again always asks how: the ways, with the one the song was made with marked, or "old version" for one made before.
 function remakeMenu(s, from) {
@@ -1352,7 +1357,7 @@ function remakeMenu(s, from) {
     b.setAttribute('role', 'menuitemradio');
     b.setAttribute('aria-checked', s.mode === mode);
     return b;
-  }), ...(s.mode === 'old' ? [el('p', 'old version', 'old')] : []));
+  }), ...(s.mode === 'old' ? [el('p', t('admin.song.oldVersion'), 'old')] : []));
   const r = from.getBoundingClientRect();
   menu.style.top = `${Math.min(r.bottom + 6, innerHeight - 200)}px`;
   menu.style.left = `${Math.max(8, Math.min(r.right, innerWidth - 8) - 200)}px`;
@@ -1382,41 +1387,40 @@ function icon(name, tip, onclick, label) {
   return b;
 }
 const songRow = (s, more = true) => {
-  const go = button('Add', () => add(s), `Add: ${full(s)}`);
+  const go = button(t('guest.song.add'), () => add(s), named(t('guest.song.add'), full(s)));
   go.className = 'primary';
   const acts = [go, ...(more ? songButtons(s).reverse() : [])]; // add-ons' buttons in Songs, not in Add a song
   const l = more && own().find((x) => x.id === saved.chosen);
   const icons = el('div', null, 'icons');
   if (more) {
     // Made again from its original recording, with what OpenSing makes songs with now; and deleted for good, which asks twice.
-    const gone = icon('bin', 'Delete', () => {
+    const gone = icon('bin', t('admin.song.delete'), () => {
       if (gone.classList.contains('sure')) return send({ type: 'deleteSong', id: s.id });
       gone.classList.add('sure');
-      gone.dataset.tip = 'Press again to delete it for good';
-      setTimeout(() => { gone.classList.remove('sure'); gone.dataset.tip = 'Delete'; }, 4000);
-    }, `Delete: ${full(s)}`);
+      gone.dataset.tip = t('admin.song.sure');
+      setTimeout(() => { gone.classList.remove('sure'); gone.dataset.tip = t('admin.song.delete'); }, 4000);
+    }, named(t('admin.song.delete'), full(s)));
     gone.classList.add('danger');
-    icons.append(icon('lists', 'Lists', () => pick(s), `Lists: ${full(s)}`),
-      (() => { const b = icon('again', 'Make again', () => remakeMenu(s, b), `Make again: ${full(s)}`); b.setAttribute('aria-haspopup', 'menu'); return b; })(),
+    icons.append(icon('lists', t('admin.lists.pick'), () => pick(s), named(t('admin.lists.pick'), full(s))),
+      (() => { const b = icon('again', t('admin.song.again'), () => remakeMenu(s, b), named(t('admin.song.again'), full(s))); b.setAttribute('aria-haspopup', 'menu'); return b; })(),
       // An add-on's maker ignores the choice, so it is only offered while songs are made on this computer.
       ...(!['cdg', 'video'].includes(s.lyrics) && !state.machine?.makers?.some((x) => x.id === state.set.maker && x.ready)
         ? [s.duet
-          ? icon('solo', 'Make as single singer', () => remake(s, MODES[s.mode] ? s.mode : undefined, false), `Make ${full(s)} as a single singer`)
-          : icon('duet', 'Make as duet', () => remake(s, MODES[s.mode] ? s.mode : undefined, true), `Make ${full(s)} as a duet`)]
+          ? icon('solo', t('admin.song.solo'), () => remake(s, MODES[s.mode] ? s.mode : undefined, false), t('admin.song.solo.what', { song: full(s) }))
+          : icon('duet', t('admin.song.duet'), () => remake(s, MODES[s.mode] ? s.mode : undefined, true), t('admin.song.duet.what', { song: full(s) }))]
         : []),
       ...(s.duet && !['cdg', 'video', 'none', 'check'].includes(s.lyrics)
-        ? [icon('duetLines', 'Who sings each line', () => openDuetLines(s), `Edit duet lines: ${full(s)}`)]
+        ? [icon('duetLines', t('admin.song.lines'), () => openDuetLines(s), named(t('admin.song.lines.what'), full(s)))]
         : []),
       gone);
   }
-  if (l && !$('filter').value.trim()) acts.push(button('Remove', () => edit('remove', l.id, { song: s.id }), `Remove from ${l.name}: ${full(s)}`));
-  const li = line({ title: s.title, detail: about(s), bad: s.lyrics === 'check' || s.lyrics === 'none', acts: more ? [icons, ...acts.reverse()] : acts, note: s.old ? 'Made the old way' : '' });
+  if (l && !$('filter').value.trim()) acts.push(button(t('guest.queue.remove'), () => edit('remove', l.id, { song: s.id }), named(t('admin.lists.takeOut', { list: l.name }), full(s))));
+  const li = line({ title: s.title, detail: about(s), bad: s.lyrics === 'check' || s.lyrics === 'none', acts: more ? [icons, ...acts.reverse()] : acts, note: s.old ? t('admin.song.old') : '' });
   if (more) li.classList.add('song');
   return li;
 };
 const saved = songList({ input: $('filter'), chips: $('chips'), list: $('songs'), failed: say, row: (s) => songRow(s), auth: () => ({ Authorization: `Bearer ${key}` }),
-  none: (text, first) => first ? (state?.external ? 'No saved songs yet. Search externally to make the first one.' : 'No saved songs yet.')
-    : state?.external ? 'No saved songs match. Search externally to make a new one.' : 'No saved songs match.' }); // only while its button shows (#188)
+  none: (text, first) => t(first ? 'admin.songs.none' : 'admin.songs.noMatch', { external: state?.external ? 'yes' : 'no' }) }); // only while its button shows (#188)
 
 let duetLinesSongId = '', duetLinesEtag = '', duetLineInitial = [], duetLineWho = [], duetLinesReq = 0, duetLinesSaveSeq = 0, duetLinesSaving = false;
 async function openDuetLines(s) {
@@ -1428,11 +1432,11 @@ async function openDuetLines(s) {
   duetLineWho = [];
   duetLinesSaving = false;
   $('duetLinesSong').textContent = full(s);
-  $('duetLinesList').replaceChildren(el('p', 'Loading lyrics…', 'note'));
+  $('duetLinesList').replaceChildren(el('p', t('admin.duet.loading'), 'note'));
   $('duetLinesErr').hidden = true;
   $('duetLinesErr').textContent = '';
   $('duetLinesSave').disabled = true;
-  $('duetLinesSave').textContent = 'Save';
+  $('duetLinesSave').textContent = t('guest.save');
   $('duetLinesDlg').showModal();
   try {
     const r = await fetch(`/api/files/${id}/lyrics.json`, { headers: { Authorization: `Bearer ${key}` }, cache: 'no-store' });
@@ -1445,19 +1449,19 @@ async function openDuetLines(s) {
     duetLineInitial = lines.map((l) => (l.who === 0 || l.who === 1 || l.who === 2 ? l.who : 2));
     duetLineWho = [...duetLineInitial];
     if (!lines.length) {
-      $('duetLinesList').replaceChildren(el('p', 'No timed lyrics found for this song.', 'note'));
+      $('duetLinesList').replaceChildren(el('p', t('admin.duet.none'), 'note'));
       return;
     }
     const rows = lines.map((l, idx) => {
       const row = el('div', null, 'duet-line');
-      const txt = (l.words || []).map((w) => w.w).join(' ') || '(instrumental)';
+      const txt = (l.words || []).map((w) => w.w).join(' ') || t('admin.duet.music');
       const lineSpan = el('span', txt);
       lineSpan.id = `duetLine${idx}`;
       row.append(lineSpan);
       const pick = el('div', null, 'duet-pick');
       pick.setAttribute('role', 'group');
       pick.setAttribute('aria-labelledby', lineSpan.id);
-      const btns = [['Voice 1', 0], ['Voice 2', 1], ['Both', 2]].map(([label, val]) => {
+      const btns = [[t('admin.duet.one'), 0], [t('admin.duet.two'), 1], [t('admin.duet.both'), 2]].map(([label, val]) => {
         const b = button(label, () => {
           duetLineWho[idx] = val;
           btns.forEach((x, j) => {
@@ -1479,7 +1483,7 @@ async function openDuetLines(s) {
     $('duetLinesSave').disabled = false;
   } catch {
     if (req !== duetLinesReq) return;
-    $('duetLinesList').replaceChildren(el('p', 'Couldn’t load lyrics for this song.', 'note'));
+    $('duetLinesList').replaceChildren(el('p', t('admin.duet.broken'), 'note'));
   }
 }
 $('duetLinesCancel').onclick = () => $('duetLinesDlg').close();
@@ -1492,14 +1496,14 @@ $('duetLinesForm').onsubmit = (e) => {
   duetLinesSaving = true;
   $('duetLinesList').inert = true; // a change made now would be lost when the answer closes the dialog
   $('duetLinesSave').disabled = true;
-  $('duetLinesSave').textContent = 'Saving…';
+  $('duetLinesSave').textContent = t('admin.duet.saving');
   $('duetLinesErr').hidden = true;
   if (!send({ type: 'setLineVoices', id: duetLinesSongId, etag: duetLinesEtag, changes, seq: ++duetLinesSaveSeq })) {
     duetLinesSaving = false;
     $('duetLinesList').inert = false;
     $('duetLinesSave').disabled = false;
-    $('duetLinesSave').textContent = 'Save';
-    $('duetLinesErr').textContent = 'Not connected. Try again.';
+    $('duetLinesSave').textContent = t('guest.save');
+    $('duetLinesErr').textContent = t('admin.offline');
     $('duetLinesErr').hidden = false;
   }
 };
@@ -1510,7 +1514,7 @@ async function loadSongs() {
   saved.setLists(withOld()); // which are old is known once the songs are
   showHits();
   showListBar();
-  $('songsTitle').textContent = `Songs (${saved.songs.length})`;
+  $('songsTitle').textContent = t('admin.songs.count', { n: saved.songs.length });
 }
 
 // The chosen list's name and settings, above its songs.
@@ -1526,9 +1530,9 @@ function showListBar() {
   $('listLeft').disabled = n === 0;
   $('listRight').disabled = n === own().length - 1;
   const ready = l.songs.filter((id) => saved.songs.some((s) => s.id === id)).length;
-  $('listInfo').textContent = !l.songs.length ? 'Empty, so guests don’t see it' : ready === l.songs.length ? `${ready} songs` : `${ready} of ${l.songs.length} songs ready`;
+  $('listInfo').textContent = !l.songs.length ? t('admin.lists.empty') : ready === l.songs.length ? t('admin.lists.ready', { n: ready }) : t('admin.lists.some', { n: ready, total: l.songs.length });
 }
-$('chips').addEventListener('click', () => { showListBar(); deleting = null; $('listDelete').textContent = 'Delete list'; });
+$('chips').addEventListener('click', () => { showListBar(); deleting = null; $('listDelete').textContent = t('admin.lists.delete'); });
 $('filter').addEventListener('input', showListBar);
 
 let made = null; // the name of a list just created, so it's chosen when it arrives
@@ -1556,12 +1560,12 @@ $('listDelete').onclick = () => {
   if (deleting === saved.chosen) {
     edit('delete', saved.chosen);
     deleting = null;
-    $('listDelete').textContent = 'Delete list';
+    $('listDelete').textContent = t('admin.lists.delete');
     return;
   }
   deleting = saved.chosen;
-  $('listDelete').textContent = 'Click again to delete';
-  setTimeout(() => { deleting = null; $('listDelete').textContent = 'Delete list'; }, 4000);
+  $('listDelete').textContent = t('admin.lists.sure');
+  setTimeout(() => { deleting = null; $('listDelete').textContent = t('admin.lists.delete'); }, 4000);
 };
 
 // Which lists a song is in. Each tick saves straight away.
@@ -1582,7 +1586,7 @@ function showPick() {
     label.append(box, l.name);
     li.append(label);
     return li;
-  }, 'No lists yet. Create one below.');
+  }, t('admin.lists.noneYet'));
 }
 $('pickForm').onsubmit = (e) => {
   e.preventDefault();
@@ -1602,13 +1606,13 @@ function openFind(text) {
 
 function resultRow(s) {
   const have = saved.songs.some((x) => x.id === s.id);
-  const acts = [button('Add', () => add(s), `Add: ${full(s)}`)];
+  const acts = [button(t('guest.song.add'), () => add(s), named(t('guest.song.add'), full(s)))];
   if (!have && !remote) {
-    acts.push(button('Save for later', () => {
-      if (send({ type: 'make', items: [{ id: s.id, title: s.title, artist: s.artist }] })) say(`${s.title} will be made and saved.`);
-    }, `Save for later: ${full(s)}`));
+    acts.push(button(t('find.later'), () => {
+      if (send({ type: 'make', items: [{ id: s.id, title: s.title, artist: s.artist }] })) say(t('find.later.done', { title: s.title }));
+    }, named(t('find.later'), full(s))));
   }
-  return line({ title: s.title, detail: `${s.artist}, ${mins(s.duration)}${s.kind === 'cdg' ? ', karaoke file (CD+G)' : s.kind === 'video' ? ', karaoke video' : s.kind ? `, ${s.kind}` : ''}${s.store ? `, from ${s.store}` : ''}${have ? ', ready to sing' : ''}`, acts });
+  return line({ title: s.title, detail: [s.artist, mins(s.duration), ['cdg', 'video'].includes(s.kind) ? t(KINDS[s.kind]) : s.kind, s.store && t('admin.song.from', { store: s.store }), have && t('admin.song.ready')].filter(Boolean).join(', '), acts });
 }
 
 // Saved songs and the music folder show as you type. The external search only runs when asked.
@@ -1618,10 +1622,10 @@ let browsing = null, browsed = null;
 const browseStore = (id, page) => { browsing = { id, page }; browsed = null; send({ type: 'files', browse: id, page }); showFiles(); };
 function browseRow(x) { // a song, or the line on top: which store and page, Previous and Next
   if (!x.nav) return resultRow(x);
-  const prev = button('Previous', () => browseStore(x.id, x.page - 1)), next = button('Next', () => browseStore(x.id, x.page + 1));
+  const prev = button(t('guest.browse.previous'), () => browseStore(x.id, x.page - 1)), next = button(t('guest.browse.next'), () => browseStore(x.id, x.page + 1));
   prev.disabled = !x.page;
   next.disabled = !x.more;
-  return line({ title: `${x.title}, page ${x.page + 1}`, detail: x.words, bad: x.bad, acts: [prev, next, button('Close', () => { browsing = browsed = null; showFiles(); })] });
+  return line({ title: t('find.page', { name: x.title, n: x.page + 1 }), detail: x.words, bad: x.bad, acts: [prev, next, button(t('guest.browse.close'), () => { browsing = browsed = null; showFiles(); })] });
 }
 function showFiles() {
   const q = $('q').value.trim();
@@ -1629,26 +1633,26 @@ function showFiles() {
   if (!state.set.folder && !state.machine?.stores) { // with an add-on's store there is something to search without one
     $('files').dataset.sig = '';
     const pick = async () => { const folder = await window.opensing.chooseFolder(); if (folder) send({ type: 'set', folder }); };
-    return $('files').replaceChildren(line({ title: 'Choose the folder with your music', detail: inApp ? 'Songs are made from its audio files.' : 'Choose it in the OpenSing app, in Settings.', acts: inApp ? [button('Choose a folder', pick)] : [] }));
+    return $('files').replaceChildren(line({ title: t('find.choose'), detail: t(inApp ? 'find.choose.app' : 'find.choose.phone'), acts: inApp ? [button(t('find.choose.go'), pick)] : [] }));
   }
   // With no music folder, this part is what the add-ons keep.
-  $('filesTitle').textContent = state.set.folder ? 'In your music folder' : 'Kept by your add-ons';
-  if (!state.helper) return fill('files', [], resultRow, 'The helper is off, so this can’t be searched.');
+  $('filesTitle').textContent = t(state.set.folder ? 'find.folder' : 'find.stores');
+  if (!state.helper) return fill('files', [], resultRow, t('find.helperOff'));
   const stores = state.machine?.browse ?? [];
   const store = browsing && stores.find((b) => b.id === browsing.id);
   if (browsing && !store) browsing = browsed = null; // its add-on has gone
   if (!q && store) {
-    const words = browsed ? browsed.error || (browsed.reading ? `${browsed.reading}…` : '') || (browsed.items.length ? '' : 'No songs on this page.') : 'Loading…';
+    const words = browsed ? browsed.error || (browsed.reading ? `${browsed.reading}…` : '') || (browsed.items.length ? '' : t('guest.browse.none')) : t('guest.browse.loading');
     return fill('files', [{ nav: true, ...browsing, title: store.title, more: !!browsed?.more, words, bad: !!browsed?.error }, ...(browsed?.items ?? [])], browseRow);
   }
   // With nothing typed, each store that can be browsed has a button.
-  if (q.length < 2) return fill('files', q ? [] : stores, (b) => line({ title: `Browse ${b.title}`, detail: 'Its songs, a page at a time.', acts: [button('Browse', () => browseStore(b.id, 0), `Browse ${b.title}`)] }),
-    state.set.folder ? 'Type to search your music folder.' : 'Type to search.');
+  if (q.length < 2) return fill('files', q ? [] : stores, (b) => line({ title: t('find.browse', { name: b.title }), detail: t('find.browse.what'), acts: [button(t('guest.browse.open'), () => browseStore(b.id, 0), t('find.browse', { name: b.title }))] }),
+    t(state.set.folder ? 'find.type.folder' : 'find.type'));
   if (fileQ !== q) return; // still waiting for the helper
-  fill('files', fileHits ?? [], resultRow, fileHits ? (state.set.folder ? 'No songs in your music folder match.' : 'No songs match.') : 'Your music folder can’t be found on this computer. Choose it again in Settings.');
+  fill('files', fileHits ?? [], resultRow, t(!fileHits ? 'find.noFolder' : state.set.folder ? 'find.none.folder' : 'find.none'));
   // A folder that can't be found (an unplugged drive, say) keeps its songs listed; and how far the helper has got
   // reading a big folder, whose songs show as they are read.
-  const notes = [...(fileGone.length ? [`Can’t be found on this computer, so its songs can’t be made until it’s back: ${fileGone.join(', ')}`] : []), ...(fileReading ? [`${fileReading}.`] : [])];
+  const notes = [...(fileGone.length ? [t('find.gone', { names: fileGone.join(', ') })] : []), ...(fileReading ? [`${fileReading}.`] : [])];
   $('filesGone').textContent = notes.join(' ');
   $('filesGone').hidden = !fileHits || !notes.length;
 }
@@ -1661,14 +1665,14 @@ function askFiles() {
 }
 function showHits() {
   const q = $('q').value.trim(), hits = q ? matching(saved.songs, q) : [];
-  fill('hits', hits, (s) => songRow(s, false), q ? 'No saved songs match.' : 'Type to search your saved songs.');
+  fill('hits', hits, (s) => songRow(s, false), t(q ? 'find.none.saved' : 'find.type.saved'));
   showFiles();
   // Search externally is the secret: only once it's unlocked and the add-on is installed.
   $('go').hidden = !state.external;
   $('go').className = q && !hits.length && !(fileQ === q && fileHits?.length) ? 'primary' : '';
   if (searching) return;
   $('go').disabled = q.length < 2;
-  $('go').textContent = q ? `Search externally for “${q}”` : 'Search externally';
+  $('go').textContent = q ? t('find.go', { text: q }) : t('guest.search.go');
 }
 
 function type() { // the search has changed, so the external results no longer match it
@@ -1684,8 +1688,8 @@ function searchExternally() {
   if (q.length < 2 || !send({ type: 'search', q })) return;
   asked = q;
   $('go').disabled = true;
-  $('go').textContent = 'Searching externally…';
-  searching = setTimeout(() => { endSearch(); say('The search took too long. Try again.'); }, 30000);
+  $('go').textContent = t('find.going');
+  searching = setTimeout(() => { endSearch(); say(t('guest.search.slow')); }, 30000);
 }
 
 function endSearch() {
@@ -1705,13 +1709,13 @@ function chooseFile(song) {
 
 async function upload(song, file) {
   if (!file) return;
-  if (file.size > 95e6) return say('That file is over 95 MB. Choose a smaller one.');
-  say('Uploading…', true);
+  if (file.size > 95e6) return say(t('upload.tooBig'));
+  say(t('upload.busy'), true);
   try {
     const r = await fetch(`/api/files/${song}/upload`, { method: 'PUT', body: file, headers: { Authorization: `Bearer ${key}` } });
     if (!r.ok) throw new Error();
-    if (send({ type: 'retry', id: song, upload: true })) say('Uploaded. The helper will make the song from your file.');
-  } catch { say('The upload failed. Try again.'); }
+    if (send({ type: 'retry', id: song, upload: true })) say(t('upload.done'));
+  } catch { say(t('upload.failed')); }
 }
 
 /* ---- Making: the song being made, how far it's got and for how long, and what's waiting ---- */
@@ -1726,12 +1730,13 @@ function makingItems() {
     .sort((a, b) => rank[a.job.stage] - rank[b.job.stage]);
 }
 function makingDetail(x) {
-  const why = x.job.stage === 'waiting' && (!state.helper ? 'Waiting for the helper' : !x.qid && state.set.hold ? 'Paused' : '');
-  return `${why || status(x)}${x.qid ? `, for ${x.singer}` : ', saved for later'}`;
+  const why = x.job.stage === 'waiting' && (!state.helper ? t('build.helper') : !x.qid && state.set.hold ? t('build.paused') : '');
+  const what = why || status(x);
+  return x.qid ? t('build.for', { what, name: x.singer }) : t('build.saved', { what });
 }
 function makingRow(x) {
   const acts = fixes(x);
-  if (!x.qid && x.job.stage !== 'working') acts.push(button('Remove', () => send({ type: 'unmake', id: x.song }), `Don’t make ${x.title}`));
+  if (!x.qid && x.job.stage !== 'working') acts.push(button(t('guest.queue.remove'), () => send({ type: 'unmake', id: x.song }), t('build.not', { title: x.title })));
   return line({ title: full(x), detail: makingDetail(x), bad: x.job.stage === 'failed', acts });
 }
 function showMaking() {
@@ -1749,11 +1754,11 @@ function showMaking() {
     return li;
   });
   const others = items.length - 1;
-  $('makingTitle').textContent = makingNow.job.stage === 'working' ? 'Making a song' : makingNow.job.stage === 'failed' ? 'A song couldn’t be made' : 'Songs to make';
-  $('makingMore').textContent = makingOpen ? 'Show less' : others ? `${others} more` : 'More';
+  $('makingTitle').textContent = t(makingNow.job.stage === 'working' ? 'build.now' : makingNow.job.stage === 'failed' ? 'build.failed' : 'build.next');
+  $('makingMore').textContent = makingOpen ? t('build.less') : others ? t('build.others', { n: others }) : t('build.more');
   $('makingMore').setAttribute('aria-expanded', makingOpen);
   $('makingAll').hidden = !makingOpen;
-  fill('wishes', items.slice(1), makingRow, 'Nothing else is waiting.');
+  fill('wishes', items.slice(1), makingRow, t('build.nothing'));
   tickMaking();
 }
 function tickMaking() {
@@ -2452,19 +2457,19 @@ function receive(m) {
     duetLinesSaving = false;
     $('duetLinesList').inert = false;
     $('duetLinesSave').disabled = false;
-    $('duetLinesSave').textContent = 'Save';
+    $('duetLinesSave').textContent = t('guest.save');
     if (m.ok === false) {
-      $('duetLinesErr').textContent = m.error || 'Couldn’t save duet line voices.';
+      $('duetLinesErr').textContent = m.error || t('admin.duet.notSaved');
       $('duetLinesErr').hidden = false;
     } else {
       $('duetLinesDlg').close();
-      say(m.id === state?.current?.song ? 'Saved. The TV and the voices follow it now.' : 'Saved for the next time it plays.');
+      say(t(m.id === state?.current?.song ? 'admin.duet.saved.now' : 'admin.duet.saved'));
     }
   }
   else if (pages.heard(m)) return;
   else if (m.type === 'extra') say(m.text); // an add-on's answer to a button the host pressed
   else if (m.type === 'added') {
-    say(`${m.title} is in the queue for ${m.name}.`);
+    say(t('guest.added.queued', { whose: 'other', title: m.title, name: m.name }));
   } else if (m.type === 'files' && m.browse) {
     if (browsing?.id !== m.browse || browsing.page !== m.page) return; // the host moved on since
     browsed = m;
@@ -2513,10 +2518,10 @@ $('maker').append(...Object.entries(MAKERS).map(([where, text]) => {
   b.dataset.where = where;
   return b;
 }));
-$('modes').append(...Object.entries(MODES).map(([mode, [name]]) => {
+$('modes').append(...Object.keys(MODES).map((mode) => {
   const b = button('', async () => { if (await getMode(mode)) send({ type: 'set', mode }); }); // what it can free: showModes
   b.dataset.mode = mode;
-  b.append(el('b', mode === 'ultra' ? `${name} (beta)` : name), el('small'));
+  b.append(el('b'), el('small')); // its words: showModes, as the page has none yet
   return b;
 }));
 window.opensing?.models?.onProgress(({ text, done, total }) => {
@@ -2996,6 +3001,8 @@ function showRestart() {
 }
 // After everything above listens: the app may ask something as soon as the page is there.
 await speak(['en']); // the host's language with the page's own words (#154)
+worded = true;
+showModes();
 refused = unlock($('unlock'), key, () => {
   if (!remote) startPreview(); // the TV page, like the sound, only opens on this computer
   party = connect(() => ({ role: 'admin', key }), receive, (up) => {
@@ -3007,8 +3014,8 @@ refused = unlock($('unlock'), key, () => {
         duetLinesSaving = false;
         $('duetLinesList').inert = false;
         $('duetLinesSave').disabled = false;
-        $('duetLinesSave').textContent = 'Save';
-        $('duetLinesErr').textContent = 'Connection lost. Try again.';
+        $('duetLinesSave').textContent = t('guest.save');
+        $('duetLinesErr').textContent = t('admin.lost');
         $('duetLinesErr').hidden = false;
       }
     }

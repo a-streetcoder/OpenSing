@@ -15,6 +15,7 @@ import { PLACES, languages, said, speak, suits, t } from '../public/i18n.js';
 const PUBLIC = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public');
 const PAGES = ['index.html', 'tv.html', 'cast.html', 'admin.html', 'party.js', 'player.js', 'frames.js'];
 const MOVED = ['index.html', 'tv.html', 'cast.html', 'party.js', 'player.js', 'frames.js']; // pages with no text of their own any more
+const LEFT = { 'admin.html': 410 }; // admin moves over tab by tab (#154): this only goes down
 // Text that is the same in every language.
 const EXCEPT = new Set(['OpenSing', 'OpenSing TV', 'Bearer …', 'Escape', 'Enter', 'Backspace', 'Electron', 'Mac', 'Safari', 'Chrome']);
 
@@ -64,7 +65,7 @@ export function checkLanguage(code, words, english) {
 }
 
 // The text in a page that someone would read or hear, and the keys it uses.
-const readable = (s) => /\p{L}{2}/u.test(s) && !EXCEPT.has(s.trim());
+const readable = (s) => /\p{L}{2}/u.test(s) && !s.startsWith('<svg ') && !EXCEPT.has(s.trim());
 const ATTRS = Object.values(PLACES), KEY_FOR = Object.fromEntries(Object.entries(PLACES).map(([key, a]) => [a, key]));
 const PROPS = new Set(['textContent', 'innerText', 'innerHTML', 'placeholder', 'title', 'ariaLabel', 'alt', 'tip']);
 const CALLS = { el: [1], button: [0, 2], status: [0, 1], say: [0], notice: [0, 1], alert: [0], confirm: [0] }; // the arguments people see
@@ -251,7 +252,10 @@ for (const f of PAGES) {
   sources.push(source);
   wrong.push(...checkUses(`public/${f}`, uses, english));
   if (MOVED.includes(f)) wrong.push(...text.map((x) => `public/${f}:${x.line} "${x.text}" is written in the page: put it in en.json`));
-  else left.push(`${f} ${text.length}`);
+  else {
+    left.push(`${f} ${text.length}`);
+    if (text.length !== LEFT[f]) wrong.push(`public/${f} has ${text.length} texts of its own, not ${LEFT[f]}: new ones go in en.json, and moved ones off the count here (LEFT)`);
+  }
 }
 // What the party, the player and the helper say for people: { code: 'key', ...values } and Said("key", value=...).
 const inJs = (source) => {
