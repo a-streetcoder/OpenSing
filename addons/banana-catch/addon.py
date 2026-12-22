@@ -8,6 +8,7 @@ Try it without the app:
     python helper/addons.py try addons/banana-catch page guests '{"caught": 12}' as=Ann
 """
 import threading
+import time
 
 MOST = 30  # bananas one game drops (DROPS in phone.html): a page can send anything, so a score above it isn't one
 
@@ -17,7 +18,7 @@ def setup(opensing):
 
     def tell(caught=0):
         top = sorted(best.values(), key=lambda b: -b["score"])[:20]
-        opensing.page_send({"top": top, "caught": caught})
+        opensing.page_send({"top": top, "caught": caught, "at": time.time()})  # at: a page may be told the same twice
 
     def played(data, guest):
         score = data.get("caught") if isinstance(data, dict) else None

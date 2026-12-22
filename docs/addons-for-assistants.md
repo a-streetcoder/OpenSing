@@ -25,7 +25,7 @@ page, not a way for the people using that page to add to it.
    `microphones` (`effect`, `mix_effect`, `listener`, `output`, `driver`), `keychain` (`opensing.secrets`). Always write
    the field, with only what the code uses, `[]` for nothing. Without it the host is told it can use everything.
 4. It can only do what is listed under **The API**. It cannot change whose turn it is, skip or remove songs, run its
-   own code on the TV, phone or admin pages, or restyle the phone and admin pages, which
+   own code on the TV, phone or admin pages outside the sealed frame of `opensing.page`, or restyle the phone and admin pages, which
    keep OpenSing's look. (It can restyle the TV page with CSS, add a card for guests on their phones, has its
    own card in admin, and since 0.2.7 can turn requests away with `request_gate` and move waiting songs with
    `move_queue`.) Those are on the [roadmap](addons-roadmap.md), not built. Say so if asked for one.
@@ -453,10 +453,10 @@ they can't do: a game, a chart, an animation. Example: `addons/banana-catch`.
   No `<script src>`, no CDN, no imports. Keep it in a file of the add-on's folder and read it with `opensing.folder`.
 - In the page: `opensing.on("party", f)`: `{now: {title, artist, singer} or null, playing, next: [up to 5], waiting, me: {name} on phones}`;
   `opensing.on("data", f)`: the latest `page_send`; `await opensing.send(data)`: calls `run`, gives its answer, throws an
-  `Error` with the words of an `opensing.Problem`. Twice a second at most, 4,000 characters of JSON.
+  `Error` with the words of an `opensing.Problem`. Twice a second at most, 4,000 characters of JSON, 20 levels deep.
 - `run(data, guest)`: in the helper. `guest` is `{"name", "id"}`, or `None` for the host. Returns JSON. **Check `data`: a
   guest can send anything.** Not for `"tv"`: a TV page only listens, and `run` there raises `opensing.Problem`.
-- `opensing.page_send(data, where=None)`: any JSON, 4,000 characters, to this add-on's page there, or to all of them; the latest
+- `opensing.page_send(data, where=None)`: any JSON, 4,000 characters and 20 levels deep at most, to this add-on's page there, or to all of them; the latest
   is kept for pages opened later, until a new party begins (clear your own state on `party_started`). **Guests can read
   what goes to `"guests"` or to all:** send the host's things with `where="host"`.
 - The frame is sealed: no access to the page around it, `localStorage`, cookies, `alert`, pop-ups, navigation or form

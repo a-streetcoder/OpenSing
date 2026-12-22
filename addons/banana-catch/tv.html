@@ -8,7 +8,7 @@
 <script>
 const top3 = document.getElementById('top');
 // What was caught falls between songs, all of it at once: while someone sings, the words are what people look at.
-let singing = true, caughtSince = 0, first = true;
+let singing = true, caughtSince = 0, last = null;
 function rain() {
   if (singing) return;
   const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -20,10 +20,10 @@ function rain() {
   }
   caughtSince = 0;
 }
-opensing.on('data', ({ top, caught }) => {
+opensing.on('data', ({ top, caught, at }) => {
   top3.replaceChildren(...top.slice(0, 3).map((b) => Object.assign(document.createElement('li'), { textContent: `🍌 ${b.score}  ${b.name}` })));
-  if (!first) caughtSince += caught; // the first is from before this page opened
-  first = false;
+  if (last !== null && at !== last) caughtSince += caught; // the first is from before this page opened, and one told again isn't new
+  last = at;
   rain();
 });
 opensing.on('party', (p) => {

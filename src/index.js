@@ -706,6 +706,11 @@ export class Party extends DurableObject {
       // not when some is on, or the host stopped it in this break.
       this.send(ws, { type: 'break', id: this.s.between?.id ?? null });
       if (this.s.between && !this.s.music && !this.s.between.stopped) this.send(ws, { type: 'event', name: 'break_started', data: this.breakNow() });
+      // A party that began while no helper was there: its add-ons start afresh now, and what they told their pages of
+      // the last one is not taken ('pageData').
+      this.newParty = (this.s.toldSession ?? this.s.session.started) !== this.s.session.started;
+      if (this.newParty) this.tell('party_started', {});
+      this.s.toldSession = this.s.session.started;
       this.toldQueue = null; // and what is in the queue, by commit() below
       this.send(ws, { type: 'event', name: 'lists_changed', data: { lists: this.ownLists(), hello: true } });
       // Words an add-on is showing stay only while that add-on is there.
@@ -1205,7 +1210,9 @@ export class Party extends DurableObject {
   // Tells the helper's add-ons that something happened at the party (helper/addons.py: opensing.on).
   tell(name, data) {
     const helper = this.helper();
-    if (helper) this.send(helper, { type: 'event', name, data });
+    if (!helper) return;
+    if (name === 'party_started') this.s.toldSession = this.s.session.started; // hello() tells a helper that missed it
+    this.send(helper, { type: 'event', name, data });
   }
 
   // So admin can put a song back after a mistake.
@@ -1741,6 +1748,8 @@ export class Party extends DurableObject {
       const data = m.data ?? null;
       if (!to.length || !pageSays(data)) return;
       const all = this.ctx.storage.kv.get('pageData') ?? {};
+      // again: sent as the helper connects, what the page was last told. Something newer may have come first.
+      if (m.again && (this.newParty || to.every((w) => all[m.addon]?.[w] !== undefined))) return;
       this.ctx.storage.kv.put('pageData', { ...all, [m.addon]: { ...all[m.addon], ...Object.fromEntries(to.map((w) => [w, data])) } });
       for (const role of ['screen', 'admin', 'guest']) for (const ws of this.byRole(role)) for (const where of to) if (this.sees(role, where)) this.send(ws, { type: 'pageData', addon: m.addon, where, data });
       return;

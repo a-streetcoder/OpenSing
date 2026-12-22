@@ -1605,16 +1605,21 @@ def nested(value):
 
 
 def page_messages():
-    """Add-ons' own pages for the party: each page in a message of its own, then which are on, then what each was last
-    told (sent before the helper was connected, or while it wasn't). v changes with the page, so one that is open is
-    loaded again only then."""
+    """Add-ons' own pages for the party: each page in a message of its own, then which are on. v changes with the
+    page, so one that is open is loaded again only then."""
     pages = [{"id": name, "where": where, "title": p["title"], "from": a.title, "height": p["height"], "html": p["html"],
               "internet": a.permissions is None or "internet" in a.permissions}
              for name, a in loaded.items() for where, p in a._pages.items()]
     v = lambda p: hashlib.sha256(f"{p['internet']}{p['html']}".encode()).hexdigest()[:12]
     return [{"type": "page", "v": v(p), **{k: p[k] for k in ("id", "where", "html", "internet")}} for p in pages] \
-        + [{"type": "pages", "pages": [{"v": v(p), **{k: p[k] for k in ("id", "where", "title", "from", "height")}} for p in pages]}] \
-        + [{"type": "pageData", "addon": name, "where": w, "data": data} for name, a in list(loaded.items()) for w, data in list(a._told.items()) if w in a._pages]
+        + [{"type": "pages", "pages": [{"v": v(p), **{k: p[k] for k in ("id", "where", "title", "from", "height")}} for p in pages]}]
+
+
+def page_news():
+    """What each page was last told (before the helper was connected, or while it wasn't), sent again after page_messages.
+    Asked for once those are sent, so nothing newer is lost; again: the party keeps what it has that is newer."""
+    return [{"type": "pageData", "again": True, "addon": name, "where": w, "data": data}
+            for name, a in list(loaded.items()) for w, data in list(a._told.items()) if w in a._pages]
 
 
 def page_run(name, where, data, guest):
@@ -3501,15 +3506,15 @@ def check():
         assert "It refused" in said[0], said
         assert loaded["banana-catch"]._pages["tv"]["run"] is None
         assert page_run("banana-catch", "guests", {"caught": 5}, {"name": "Ann", "id": "g1"}) == (True, {"best": 5, "place": 1, "record": True})
-        sent = page_messages()  # and what they were told, as sent before the helper is connected
+        sent = page_messages() + page_news()  # and what they were told, as sent before the helper is connected
         assert [m["type"] for m in sent] == ["page"] * 3 + ["pages"] + ["pageData"] * 3 and all(m["internet"] is False for m in sent[:3])
         assert [p["where"] for p in sent[3]["pages"]] == ["guests", "tv", "host"] and "html" not in sent[3]["pages"][0]
         assert [p["v"] for p in sent[3]["pages"]] == [m["v"] for m in sent[:3]]
         assert try_out(catch, "page", ["guests", '{"caught": 30}'])[1] and "It refused" in try_out(catch, "page", ["guests", '{"caught": 31}'])[0][0]
         loaded["banana-catch"].page_send({"secret": 1}, "host")
-        assert [m["where"] for m in page_messages() if m["type"] == "pageData" and m["data"] == {"secret": 1}] == ["host"]
+        assert [m["where"] for m in page_news() if m["data"] == {"secret": 1}] == ["host"]
         emit("party_started")
-        assert not any((m.get("data") or {}).get("top") or "secret" in (m.get("data") or {}) for m in page_messages()), "a new party starts empty"
+        assert not any((m.get("data") or {}).get("top") or "secret" in (m.get("data") or {}) for m in page_news()), "a new party starts empty"
         deep = []
         for _ in range(30):
             deep = [deep]

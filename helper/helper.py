@@ -798,6 +798,8 @@ class Helper:
                     await ws.send(json.dumps({"type": "looks", "looks": addons.worn()}))  # what the TV's looks are made of
                     for page in addons.page_messages():  # and add-ons' own pages
                         await ws.send(json.dumps(page, ensure_ascii=page["type"] != "page"))  # a page as it is: escaped, it could be too long
+                    for told in addons.page_news():
+                        await ws.send(json.dumps(told))
                     await ws.send(json.dumps(addons.pack_lists()))  # packs' song lists, apart: the hello has no room for them
                     print("Connected to the party", flush=True)
                     if not self.rechecking:

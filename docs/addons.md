@@ -627,7 +627,7 @@ and nothing else. So:
   own rules, so OpenSing takes them out of the page, which is a weaker lock than the rest.
 - **Any guest can read what `page_send` sends to `"guests"`, or to all.** Send the host's things to `"host"`.
 - `alert`, `localStorage`, cookies and forms that go somewhere don't work in it. Keep things in the helper.
-- A page can send twice a second, 4,000 characters at a time. **Anyone can send anything from a phone**, so check what
+- A page can send twice a second, 4,000 characters at a time (either way, nested 20 deep at most). **Anyone can send anything from a phone**, so check what
   arrives in `run`: `addons/banana-catch` refuses a score higher than its game can give.
 - What the pages were last told is forgotten when a new party begins: clear your own scores on `party_started`.
 

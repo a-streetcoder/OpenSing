@@ -507,7 +507,7 @@ class Program:
             self.addon.error = (f"Switched off: it stopped {RESTARTS} times in {WINDOW // 60} minutes (last: {reason}). "
                                 "It starts again when OpenSing does, or when its files change.")[:200]
             warn("The %s add-on: %s", self.addon.title, self.addon.error)
-            return
+            return self._gone()
         warn("The %s add-on: %s; starting it again", self.addon.title, reason)
         time.sleep(min(5, len(self.stops)))
         try:
@@ -520,6 +520,12 @@ class Program:
             self.addons.forget(self.addon)
             self.addon.error = str(e)[:200] or type(e).__name__
             warn("The %s add-on didn't start again: %s", self.addon.title, e)
+            self._gone()
+
+    def _gone(self):
+        """Switched off by itself: the party is told what is left, so its cards, buttons and pages go."""
+        if self.addons.outbox:
+            self.addons.outbox({"type": "refresh"})
 
     def _stuck(self, why):
         warn("The %s add-on: %s; its program is started again", self.addon.title, why)
@@ -686,6 +692,7 @@ def check(tmp):
                 pass
             again(old, what)
             assert addons.run_action(a, "say", {"how": "back"}) == "back back helper True"
+        told, before, addons.outbox = [], addons.outbox, lambda m: told.append(m["type"])
         try:  # a stuck call, the third stop within WINDOW, switches it off, with the reason on its card
             addons.run_action(a, "say", {"how": "stuck"})
             raise AssertionError("a stuck call is an error for the caller")
@@ -695,6 +702,10 @@ def check(tmp):
         while time.monotonic() - began < 10 and not a.error:
             time.sleep(0.1)
         assert a.error.startswith("Switched off") and "card gave no sign of life" in a.error and not a._card, a.error
+        while time.monotonic() - began < 10 and "refresh" not in told:
+            time.sleep(0.1)
+        addons.outbox = before
+        assert "refresh" in told, "the party is told, so its cards and pages go"
 
         # Permissions (#166), in its own program: the internet and the songs, asked for or not. 192.0.2.1 leads nowhere.
         (folder / "addon.py").write_text(

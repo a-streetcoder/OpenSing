@@ -1099,7 +1099,7 @@ try {
     const m = JSON.parse(e.data);
     if (m.type !== 'guest' || !m.page) return;
     heardPages.push(m);
-    helper.send(JSON.stringify({ type: 'pageDone', rid: m.rid, n: m.n, addon: m.addon, ok: true, data: { hello: m.name ?? 'host' } }));
+    helper.send(JSON.stringify({ type: 'pageDone', rid: m.rid, n: m.n, addon: m.addon, ok: true, data: m.data?.caught === undefined ? { hello: m.name ?? 'host' } : { best: m.data.caught, place: 1, record: true } })); // the game's as its add-on answers
   });
   const pagesOn = (...on) => helper.send(JSON.stringify({ type: 'pages', pages: on.map((where) => ({ id: 'hello', where, v: V('a'), title: 'Nasty', from: 'Hello', height: 200 })) }));
   for (const where of ['tv', 'guests', 'host']) helper.send(JSON.stringify({ type: 'page', id: 'hello', where, html: nasty + ' '.repeat(100_000), internet: false, v: V('a') }));
@@ -1186,10 +1186,15 @@ try {
   await game.js(`(() => { for (const b of [...document.querySelectorAll('.b')].slice(0, 1)) b.dispatchEvent(new PointerEvent('pointerdown')); })()`);
   await game.until(`!go.hidden`, 15000);
   assert.deepEqual(heardPages.map((m) => m.data), [{ caught: 1 }], 'the score reached the add-on, once');
-  assert.match(await game.js(`says.textContent`), /^Caught 1 of 5\./, 'and its answer came back');
-  scores([{ name: 'Nonna', score: 24 }, { name: 'Ale', score: 19 }, { name: 'Bob', score: 7 }], 24);
-  await list.until(`document.getElementById('top').textContent === 'Nonna: 24Ale: 19Bob: 7'`);
+  assert.equal(await game.js(`says.textContent`), 'Caught 1 of 5. Your best yet! You’re number 1.', 'and its answer came back');
+  const { caught } = heardPages[0].data;
+  scores([{ name: 'Nonna', score: 24 }, { name: 'Ale', score: 19 }, { name: heardPages[0].name, score: caught }], caught);
+  await list.until(`document.getElementById('top').textContent === 'Nonna: 24Ale: 19${heardPages[0].name}: 1'`);
   await board.until(`document.getElementById('top').textContent.includes('24  Nonna')`);
+  // As a helper connects it sends again what pages were last told: what came since stays.
+  helper.send(JSON.stringify({ type: 'pageData', addon: 'hello', again: true, data: { top: [], caught: 0 } }));
+  await sleep(300);
+  assert.match(await list.js(`document.getElementById('top').textContent`), /^Nonna: 24/);
   await admin.js(`document.querySelector('#hostPages iframe').scrollIntoView({ block: 'center' })`);
   await admin.shot('page-host');
   pagesOn();
