@@ -10,7 +10,7 @@ import { parse as parseJs } from 'acorn';
 import { fullAncestor, simple } from 'acorn-walk';
 import { parse as parseHtml } from 'parse5';
 import { IntlMessageFormat } from '../public/intl-messageformat.js';
-import { PLACES, speak, suits, t } from '../public/i18n.js';
+import { PLACES, said, speak, suits, t } from '../public/i18n.js';
 
 const PUBLIC = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public');
 const PAGES = ['index.html', 'tv.html', 'cast.html', 'admin.html', 'party.js', 'player.js', 'frames.js'];
@@ -185,8 +185,8 @@ const why = up ? 'Up next' : 'plain-id'; const STEPS = { a: 'Getting the audio' 
     it: { hi: { text: 'Ecco {name}' }, n: { text: '{n, plural, =0 {niente} one {# canzone} many {# di canzoni} other {# canzoni}}' }, off: { text: 'Male {y}' } } };
   globalThis.fetch = async (url) => { const f = files[path.basename(url.pathname, '.json')]; return { ok: !!f, status: 404, json: async () => f }; };
   globalThis.document = { documentElement: {}, querySelectorAll: () => [] };
-  const said = [], warn = console.warn;
-  console.warn = (m, ...more) => said.push([m, ...more].join(' '));
+  const warned = [], warn = console.warn;
+  console.warn = (m, ...more) => warned.push([m, ...more].join(' '));
   const have = Object.keys(files.languages);
   for (const [wanted, code] of Object.entries({ 'it-CH': 'it', 'pt-PT': 'pt-BR', 'zh-TW': 'zh-Hant', 'zh-HK': 'zh-Hant', 'zh-CN': 'zh-Hans', zh: 'zh-Hans', tl: 'fil', 'xx-!': 'en', 'de-DE': 'en' })) assert.equal(suits([wanted], have), code, wanted);
   assert.equal(suits(['de', 'it'], have), 'it', 'the next one they know');
@@ -198,6 +198,8 @@ const why = up ? 'Up next' : 'plain-id'; const STEPS = { a: 'Getting the audio' 
   [globalThis.fetch, globalThis.setTimeout] = [all, timer];
   assert.equal(t('hi', { name: '{Al} <b>' }), "It's {Al} <b>");
   assert.deepEqual([0, 1, 1200].map((n) => t('n', { n })), ['none', '1 song', '1,200 songs']);
+  // The party's messages: a key and its values are said, and all else is left as it came.
+  assert.deepEqual(JSON.parse('{"text":{"code":"n","n":1},"step":"An add-on’s words","party":{"code":"BANANA"}}', (_, v) => said(v)), { text: '1 song', step: 'An add-on’s words', party: { code: 'BANANA' } });
   assert.equal(await speak(['it-IT']), 'it');
   assert.equal(document.documentElement.lang, 'it');
   assert.equal(t('n', { n: 2 }), '2 canzoni');
@@ -208,7 +210,7 @@ const why = up ? 'Up next' : 'plain-id'; const STEPS = { a: 'Getting the audio' 
   assert.match(t('n', { n: 5 }), /^\[5 šöñgš ~{3}\]$/);
   assert.match(t('hi', { name: 'Al' }), /^\[Ît'š Al ~+\]$/, 'names stay as they are');
   assert.equal(await speak(['th']), 'en', 'a language whose file can’t be had');
-  assert.equal(said.length, 2, said.join('\n'));
+  assert.equal(warned.length, 2, warned.join('\n'));
   // A slow language chosen before a quick one doesn't come out on top.
   const quick = fetch;
   globalThis.fetch = async (url) => { if (/it\.json/.test(url.pathname)) await new Promise((r) => { setTimeout(r, 50); }); return quick(url); };
@@ -248,6 +250,32 @@ for (const f of PAGES) {
   if (MOVED.includes(f)) wrong.push(...text.map((x) => `public/${f}:${x.line} "${x.text}" is written in the page: put it in en.json`));
   else left.push(`${f} ${text.length}`);
 }
-for (const key of Object.keys(english)) if (!sources.some((s) => new RegExp(`['"\`]${key.replaceAll('.', '\\.')}['"\`]`).test(s))) wrong.push(`en ${key}: no page uses it`);
+// What the party, the player and the helper say for people: { code: 'key', ...values } and Said("key", value=...).
+const inJs = (source) => {
+  const uses = [];
+  simple(parseJs(source, { ecmaVersion: 'latest', sourceType: 'module', locations: true }), { ObjectExpression(n) {
+    const code = n.properties.find((p) => p.key?.name === 'code')?.value;
+    for (const c of code?.type === 'ConditionalExpression' ? [code.consequent, code.alternate] : [code]) {
+      if (typeof c?.value === 'string' && /^\w+(\.\w+)+$/.test(c.value)) uses.push({ line: n.loc.start.line, key: c.value, given: n.properties.map((p) => p.key.name).filter((k) => k !== 'code') });
+    }
+  } });
+  return uses;
+};
+assert.deepEqual(inJs("x = { code: y ? 'a.b' : 'a.c', n }; z = { code: 'ABC' }").map((u) => [u.key, u.given]), [['a.b', ['n']], ['a.c', ['n']]]);
+const inPython = (source) => [...source.matchAll(/\bSaid\("([\w.]+)"/g)].map((m) => {
+  let end = m.index + 4, depth = 0;
+  do { depth += { '(': 1, ')': -1 }[source[end]] ?? 0; end++; } while (depth && end < source.length);
+  return { line: source.slice(0, m.index).split('\n').length, key: m[1], given: [...source.slice(m.index, end).matchAll(/, (\w+)=(?!=)/g)].map((x) => x[1]) };
+});
+assert.deepEqual(inPython('x\nraise E(Said("a.b", n=max(1, round(x["l"] / 60)), who=y))'), [{ line: 2, key: 'a.b', given: ['n', 'who'] }]);
+const ROOT = path.join(PUBLIC, '..');
+for (const f of ['src/index.js', 'public/player.js', ...readdirSync(path.join(ROOT, 'helper')).filter((x) => x.endsWith('.py')).map((x) => `helper/${x}`)]) {
+  const source = readFileSync(path.join(ROOT, f), 'utf8');
+  sources.push(source);
+  wrong.push(...checkUses(f, f.endsWith('.py') ? inPython(source) : inJs(source), english));
+}
+const MODES = ['standard', 'fast', 'ultra'].map((m) => `song.noModel.${m}`); // Said(f"song.noModel.{mode}")
+for (const k of MODES) if (!english[k]) wrong.push(`helper/make.py: "${k}" isn't in en.json`);
+for (const key of Object.keys(english)) if (!MODES.includes(key) && !sources.some((s) => new RegExp(`['"\`]${key.replaceAll('.', '\\.')}['"\`]`).test(s))) wrong.push(`en ${key}: nothing uses it`);
 assert.deepEqual(wrong, []);
 console.log(`i18n: ok. Text still written in the pages: ${left.join(', ')}`);

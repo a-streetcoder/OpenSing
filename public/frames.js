@@ -2,6 +2,8 @@
 // rules of its own (src/index.js, addonPage): no address of ours, so nothing stored here is in its reach, no link to
 // the page around it, and no internet unless the add-on asked for it. It and this page talk in messages only: what is
 // given here is all it knows of the party. OpenSing draws the title around it.
+import { said } from './i18n.js';
+
 const GAP = 500; // ms between two messages from one page
 const PATIENCE = 20_000; // and how long it waits for an answer
 
@@ -82,7 +84,7 @@ export function addonPages({ box, where, send, wrap = (page, frame) => frame }) 
     },
     // What else the party says about pages. Returns whether it was that.
     heard(m) {
-      if (m.type === 'pageAnswer') { answer(m.n, m.ok, m.data); return true; }
+      if (m.type === 'pageAnswer') { answer(m.n, m.ok, m.ok ? m.data : said(m.data)); return true; }
       if (m.type !== 'pageData') return false;
       if (m.where !== where) return true; // admin hears the TV's too: its preview is the TV page, connected as admin
       news.set(m.addon, m.data);

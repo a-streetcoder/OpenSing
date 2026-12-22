@@ -49,3 +49,14 @@ the words in another order.
 `node test/i18n.check.mjs` (part of `npm run check`) looks for missing keys and values, wrong plural forms, broken
 messages, keys no page uses, and English written into a page that has been moved over. `node test/i18n.check.mjs
 index.html` lists what is still written in one.
+
+## What the party and the helper say
+
+`src/index.js`, the player and the helper don't write sentences for people. They send a key of `en.json` with its values,
+and each page says it in its own language:
+
+- `{ code: 'guest.full', n: 5 }` in JavaScript, wherever the message had a text (`text`, `error`, `step`);
+- `Said("song.savedTooBig", file=name)` in Python (`helper/make.py`). It is also the English sentence, for the log.
+
+`party.js` puts the words in as a message arrives. An add-on's own words are plain text, and are shown as they are. A detail
+that isn't for everyone (an error's own text) goes in a value, such as `why`, and stays in English.

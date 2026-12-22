@@ -77,6 +77,16 @@ const guestCards = (cards) => (Array.isArray(cards) ? cards : []).slice(0, 4).fi
 // each" can be counted even when two guests share a name.
 const guestId = (gid) => { let h = 5381; for (const c of String(gid)) h = ((h * 33) ^ c.charCodeAt(0)) >>> 0; return `g${h.toString(36)}`; };
 const clean = (v, n) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, n) : '');
+// Words for people from the helper or the player: an add-on's are text; OpenSing's own are a key of
+// public/i18n/en.json with its values, { code, ... }, as the party's own are, and each page says them in its language.
+// Why the TV took an add-on's look off (tv.html checkLook).
+const LOOK_OFF = { hid: { code: 'look.hid' }, small: { code: 'look.small' }, covered: { code: 'look.covered' }, tiny: { code: 'look.tiny' } };
+const said = (v, n) => {
+  if (!v || typeof v !== 'object') return clean(v, n);
+  if (typeof v.code !== 'string' || !/^[a-zA-Z0-9.]{1,60}$/.test(v.code)) return '';
+  const values = Object.entries(v).filter(([k, x]) => k !== 'code' && /^\w{1,20}$/.test(k) && (typeof x === 'string' || Number.isFinite(x))).slice(0, 5);
+  return { code: v.code, ...Object.fromEntries(values.map(([k, x]) => [k, typeof x === 'string' ? clean(x, 150) : x])) };
+};
 // A saved song's names, however they came: made here, from a store, or changed by an add-on (opensing.update_song).
 const names = (title, artist) => ({ title: clean(title, 150), artist: clean(artist, 100) });
 // A colour someone chose, or undefined.
@@ -328,7 +338,7 @@ export default {
 };
 
 // Seconds spent so far, not a time of day, because the pages' clocks can be wrong.
-const jobView = (job) => job && { stage: job.stage, step: job.step, error: job.error, here: job.here, duet: job.duet, mode: job.mode, took: job.stage === 'working' && job.started ? (Date.now() - job.started) / 1000 : undefined };
+const jobView = (job) => job && { stage: job.stage, step: job.step, at: job.step?.code, error: job.error, here: job.here, duet: job.duet, mode: job.mode, took: job.stage === 'working' && job.started ? (Date.now() - job.started) / 1000 : undefined };
 
 export class Party extends DurableObject {
   constructor(ctx, env) {
@@ -505,7 +515,7 @@ export class Party extends DurableObject {
         msg.pending = pending.map((q) => this.view(q));
         // Moves add-ons ask the host to accept, each on the song it would move.
         msg.proposals = (this.s.proposals ?? []).filter((p) => list.some((q) => q.qid === p.qid)).map((p) => ({ ...this.view(list.find((q) => q.qid === p.qid)),
-          pid: p.pid, addon: p.addon, swap: p.with !== undefined, words: this.moveWords(p) }));
+          pid: p.pid, addon: p.addon, swap: p.with !== undefined, words: this.moveSaid(p) }));
         msg.wishes = wishes.map((w) => ({ ...w, job: jobView(jobs[w.song]) }));
         msg.singers = [...new Set(Object.values(singers).map((x) => x.name))];
         msg.player = this.player();
@@ -561,7 +571,7 @@ export class Party extends DurableObject {
       // Songs people are waiting to sing come first.
       const waiting = (q) => jobs[q.song]?.stage === 'waiting';
       next = ordered(queue).find(waiting) ?? (set.hold ? undefined : wishes.find(waiting));
-      if (next) Object.assign(jobs[next.song], { stage: 'working', step: 'Starting', started: Date.now() });
+      if (next) Object.assign(jobs[next.song], { stage: 'working', step: { code: 'making.starting' }, started: Date.now() });
     }
     let where = 'computer';
     if (next) {
@@ -621,7 +631,7 @@ export class Party extends DurableObject {
       const b = this.burst.get(ws);
       const now = Date.now(), n = b && now - b.start < BURST_MS ? b.n + 1 : 1;
       this.burst.set(ws, { start: n === 1 ? now : b.start, n });
-      if (n === BURST + 1) this.send(ws, { type: 'error', text: 'You’re going too fast. Wait a few seconds, then try again.' });
+      if (n === BURST + 1) this.send(ws, { type: 'error', text: { code: 'guest.tooFast' } });
       if (n > BURST) return;
     }
     if (me.role === 'guest') await this.guest(ws, me, m);
@@ -635,18 +645,18 @@ export class Party extends DurableObject {
     if (m.role === 'guest') {
       const gid = clean(m.gid, 64);
       const name = clean(m.name, 24);
-      if (gid.length < 16 || !name) return this.send(ws, { type: 'error', text: 'Enter a name to join.' });
+      if (gid.length < 16 || !name) return this.send(ws, { type: 'error', text: { code: 'guest.noName' } });
       const known = this.s.singers[gid];
       // 4002 tells the page not to try again by itself: the guest needs to do something first.
       const refuse = (text) => { this.send(ws, { type: 'refused', text }); ws.close(4002, 'Not let in'); };
       const { ip } = this.who(ws), wait = this.blocked(ip);
-      if (wait) return refuse(`Too many wrong codes from this phone. Try again in ${wait} minute${wait === 1 ? '' : 's'}.`);
+      if (wait) return refuse({ code: 'guest.blocked', n: wait });
       const code = codeOf(m.code);
       if (code !== this.s.session.code) {
         if (code) this.wrong(ip);
-        return refuse(code ? 'That code isn’t right. Check the code on the TV.' : 'Enter the code from the TV.');
+        return refuse(code ? { code: 'guest.wrongCode' } : { code: 'guest.noCode' });
       }
-      if (this.s.set.requests === 'closed' && !known) return refuse('The host has closed requests, so no one new can join right now.');
+      if (this.s.set.requests === 'closed' && !known) return refuse({ code: 'guest.closedJoin' });
       const colour = chosen(m.colour, this.s.gels?.length) ?? known?.colour ?? this.nextColour();
       this.s.singers[gid] = { last: 0, ...known, colour, name };
       if (!known) this.tell('singer_joined', { singer: name, singer_id: guestId(gid) }); // a phone coming back isn't new
@@ -709,7 +719,7 @@ export class Party extends DurableObject {
         makers: Array.isArray(m.makers) ? m.makers.slice(0, 10).filter((x) => /^[a-z0-9][a-z0-9-]{0,39}$/.test(x?.id)).map((x) => ({ id: x.id, label: clean(x.label, 30) || x.id, ready: x.ready !== false, why: clean(x.why, 120) })) : [] };
       this.ctx.storage.kv.put('machine', this.machine);
       // Requests the last helper's gates were deciding won't be answered now: the host decides them.
-      for (const g of [...(this.s.gating ?? [])]) this.gated(g, 'host', `${this.titled(g.gates)} didn’t answer: the helper started again`);
+      for (const g of [...(this.s.gating ?? [])]) this.gated(g, 'host', { code: 'gate.restarted', names: this.titled(g.gates) });
       // A party that began while no helper was there: its add-ons start afresh, before they hear of a song in it, and what they told their pages of
       // the last one is not taken ('pageData').
       this.newParty = (this.s.toldSession ?? this.s.session.started) !== this.s.session.started;
@@ -791,9 +801,9 @@ export class Party extends DurableObject {
     const b = this.pageSent.get(ws), now = Date.now(), n = b && now - b.start < BURST_MS ? b.n + 1 : 1;
     this.pageSent.set(ws, { start: n === 1 ? now : b.start, n });
     if (n > PAGE_SENDS * 2) return; // not even an answer
-    if (n > PAGE_SENDS) return no('Too fast. Wait a few seconds.');
-    if (!this.pagesOn()) return no('The add-on isn’t running right now.');
-    if (!pageSays(m.data ?? null)) return no('Too much to send.');
+    if (n > PAGE_SENDS) return no({ code: 'page.tooFast' });
+    if (!this.pagesOn()) return no({ code: 'page.off' });
+    if (!pageSays(m.data ?? null)) return no({ code: 'page.tooMuch' });
     const pid = me.pid ?? crypto.randomUUID();
     if (!me.pid) ws.serializeAttachment({ ...me, pid });
     this.send(this.helper(), { type: 'guest', rid: pid, n: m.n, addon: m.addon, page: where, data: m.data ?? null, ...(me.role === 'guest' && { name: this.s.singers[me.gid].name, id: guestId(me.gid) }) });
@@ -803,12 +813,12 @@ export class Party extends DurableObject {
     const q = clean(m.q, 120);
     if (q.length < 2) return;
     if (Date.now() - (me.searched ?? 0) < 1500) {
-      return this.send(ws, { type: 'results', items: [], error: 'Wait a moment, then search again.' });
+      return this.send(ws, { type: 'results', items: [], error: { code: 'search.wait' } });
     }
     const helper = this.helper();
     if (!this.s.set.banana) return; // the secret is locked, so there's no such search
     if (!helper) {
-      return this.send(ws, { type: 'results', items: [], error: 'The host’s helper is off, so you can’t search externally. You can still pick a saved song.' });
+      return this.send(ws, { type: 'results', items: [], error: { code: 'search.off' } });
     }
     const rid = crypto.randomUUID();
     ws.serializeAttachment({ ...me, searched: Date.now(), rid });
@@ -822,7 +832,7 @@ export class Party extends DurableObject {
   browsable() {
     const machine = this.helper() && this.who(this.helper()).machine;
     if (!machine) return [];
-    return [...(this.s.set.folder ? [{ id: FOLDER_BROWSE, title: 'Music folder' }] : []), ...(machine.browse ?? [])];
+    return [...(this.s.set.folder ? [{ id: FOLDER_BROWSE, title: { code: 'files.title' } }] : []), ...(machine.browse ?? [])];
   }
 
   files(ws, me, m) {
@@ -903,7 +913,7 @@ export class Party extends DurableObject {
       await this.songPress(ws, me, m, true);
     } else if (m.type === 'extra') { // a button on an add-on's card: the helper's add-on answers, and only this guest hears
       const helper = this.helper(), card = helper && this.who(helper).machine?.guest?.find((c) => c.id === m.addon);
-      if (!card?.actions.some((a) => a.name === m.action)) return this.send(ws, { type: 'extra', addon: clean(m.addon, 40), ok: false, text: 'That isn’t there any more.' });
+      if (!card?.actions.some((a) => a.name === m.action)) return this.send(ws, { type: 'extra', addon: clean(m.addon, 40), ok: false, text: { code: 'addon.gone' } });
       const values = Object.fromEntries(card.fields.map((f) => [f.name, clean(m.values?.[f.name], 300)]));
       const xid = crypto.randomUUID();
       ws.serializeAttachment({ ...me, xid });
@@ -921,9 +931,9 @@ export class Party extends DurableObject {
       if (had) return had.reply && this.send(ws, { ...had.reply, rid });
       // Not kept: nothing was taken, so a resend is decided again.
       const refuse = (text) => this.send(ws, { type: 'error', text, ...(rid && { rid }) });
-      if (s.set.requests === 'closed') return refuse('The host isn’t taking requests right now.');
+      if (s.set.requests === 'closed') return refuse({ code: 'guest.closed' });
       if ([...s.queue, ...s.pending, ...(s.gating ?? [])].filter((q) => (q.by ?? q.gid) === me.gid).length >= MAX_WAITING) {
-        return refuse(`You can have up to ${MAX_WAITING} songs waiting, including songs for other people.`);
+        return refuse({ code: 'guest.full', n: MAX_WAITING });
       }
       // Their own name always means them, even if someone else has the same name.
       const own = s.singers[me.gid].name, name = clean(m.name, 24) || own, colour = chosen(m.colour, s.gels?.length);
@@ -940,7 +950,7 @@ export class Party extends DurableObject {
       this.replied([], me.gid, rid, null); // taken, no answer yet: kept with the request, as every way on from here commits
       // The gates the helper last said it has (kept while it is off): with none connected to answer, the host decides.
       const gates = (this.machine ??= this.ctx.storage.kv.get('machine') ?? {}).gates ?? [];
-      if (gates.length && !helper) return this.admit(q, found.saved, request, 'host', 'the add-ons that check requests aren’t running');
+      if (gates.length && !helper) return this.admit(q, found.saved, request, 'host', { code: 'gate.off' });
       if (!gates.length) return this.admit(q, found.saved, request, 'in');
       // Add-ons' party rules decide first. The request waits in the state with a time limit, so it is answered even if
       // the party sleeps meanwhile (alarm), and the guest hears once the answer is known.
@@ -968,7 +978,7 @@ export class Party extends DurableObject {
     if (helper) this.send(helper, { type: 'requested', request });
     this.replied(phones, q.by, rid, { type: 'added', title: q.title, name, ask });
     if (!ask) return this.enqueue(q.gid, { song: q.song, title: q.title, artist: q.artist, saved }, q);
-    s.pending.push({ ...q, ...(answer === 'host' && why && { why }) });
+    s.pending.push({ ...q, ...(answer === 'host' && (Array.isArray(why) ? why.length : why) && { why }) });
     this.commit();
   }
 
@@ -1009,7 +1019,7 @@ export class Party extends DurableObject {
     const helper = this.helper(), b = helper && this.who(helper).machine?.songButtons?.find((x) => x.id === m.addon);
     if (!b || (guest && !b.guests) || typeof m.id !== 'string' || !ID.test(m.id)) return;
     const row = await this.env.DB.prepare('SELECT title, artist FROM songs WHERE id = ?').bind(m.id).first();
-    if (!row) return this.send(ws, { type: 'extra', addon: b.id, ok: false, text: 'That song isn’t saved any more.', toast: true }); // deleted since
+    if (!row) return this.send(ws, { type: 'extra', addon: b.id, ok: false, text: { code: 'songs.gone' }, toast: true }); // deleted since
     const xid = crypto.randomUUID();
     ws.serializeAttachment({ ...me, xid });
     this.send(helper, { type: 'guest', rid: xid, addon: b.id, song: { id: m.id, title: row.title, artist: row.artist },
@@ -1070,21 +1080,28 @@ export class Party extends DurableObject {
     return ids.map((id) => clean(addons?.[id]?.title, 40) || id).join(', ');
   }
 
-  // A move in words, with the places as the queue has them now (1 is next up): "Hello (Ann) from place 3 to 2".
+  // A move, with the places as the queue has them now (1 is next up): "Hello (Ann) from place 3 to 2". In English, for
+  // the add-on's log.
   moveWords(p) {
+    const { song, other, from, to } = this.moveSaid(p);
+    return other === undefined ? `${song} from place ${from} to ${to}` : `${song} and ${other}, places ${from} and ${to}`;
+  }
+
+  // The same for people: asked for, or done.
+  moveSaid(p, done) {
     const list = ordered(this.s.queue), at = (id) => list.findIndex((q) => q.qid === id);
     const name = (i) => `${list[i]?.title} (${this.s.singers[list[i]?.gid]?.name ?? ''})`, a = at(p.qid), b = at(p.with);
-    return p.with === undefined ? `${name(a)} from place ${a + 1} to ${this.aim(p) + 1}` : `${name(a)} and ${name(b)}, places ${a + 1} and ${b + 1}`;
+    return p.with === undefined ? { code: done ? 'queue.moved' : 'queue.move', song: name(a), from: a + 1, to: this.aim(p) + 1 } : { code: done ? 'queue.swapped' : 'queue.swap', song: name(a), other: name(b), from: a + 1, to: b + 1 };
   }
 
   // Moves songs for an add-on: one joins the round it lands in, as the host's own move does; two swapped trade places and
   // rounds. The songs, and the add-on's row in the Add-ons tab, say which add-on moved them. Returns that line.
   moveNow(p) {
-    const { s } = this, { addon, qid, with: other } = p, line = `${other === undefined ? 'Moved' : 'Swapped'} ${this.moveWords(p)}`;
+    const { s } = this, { addon, qid, with: other } = p, line = `${other === undefined ? 'Moved' : 'Swapped'} ${this.moveWords(p)}`, words = this.moveSaid(p, true);
     s.queue = other === undefined ? move(s.queue, qid, this.aim(p)) : swap(s.queue, qid, other);
-    for (const q of s.queue) if (q.qid === qid || q.qid === other) { q.moved = `Moved by ${this.titled([addon])}`; this.settle(q.gid); }
+    for (const q of s.queue) if (q.qid === qid || q.qid === other) { q.moved = { code: 'queue.movedBy', names: this.titled([addon]) }; this.settle(q.gid); }
     s.shown ??= {};
-    s.shown.card = { ...s.shown.card, [addon]: clean(line, 300) };
+    s.shown.card = { ...s.shown.card, [addon]: words };
     this.commit();
     return line;
   }
@@ -1303,7 +1320,7 @@ export class Party extends DurableObject {
 
   // The break may have been skipped, stopped or started again since this alarm was set, and requests answered.
   alarm() {
-    for (const g of (this.s.gating ?? []).filter((x) => x.until <= Date.now())) this.gated(g, 'host', `${this.titled(g.gates)} didn’t answer in time`);
+    for (const g of (this.s.gating ?? []).filter((x) => x.until <= Date.now())) this.gated(g, 'host', { code: 'gate.late', names: this.titled(g.gates) });
     const until = this.s.rest?.until;
     if (until && Date.now() >= until) this.play({ qid: this.s.current.qid, on: true });
     this.wake();
@@ -1361,7 +1378,7 @@ export class Party extends DurableObject {
       const on = look && !this.s.look?.problem;
       this.send(ws, { type: 'look', id: on ? look.id : '', css: on ? look.css : '', logo: on ? look.logo : '' });
     } else if (m.type === 'lookRefused' && look && m.id === look.id && this.s.look && !this.s.look.problem) {
-      this.s.look.problem = `The TV went back to its own look, because ${clean(m.why, 150) || 'this one hid the join code'}.`;
+      this.s.look.problem = LOOK_OFF[m.why] ?? LOOK_OFF.hid;
       this.s.lookStamp = Date.now();
       this.commit();
     }
@@ -1402,7 +1419,7 @@ export class Party extends DurableObject {
     if (m.type === 'player' && PHASES.includes(m.phase)) {
       const time = (v, low = 0) => (Number.isFinite(v) ? Math.max(low, v) : 0);
       // Just before a song starts, its position is a little below 0.
-      const player = { phase: m.phase, take: m.take, pos: time(m.pos, -5), dur: time(m.dur), duet: m.duet === true, bvox: m.bvox === true, error: clean(m.error, 200), at: Date.now() };
+      const player = { phase: m.phase, take: m.take, pos: time(m.pos, -5), dur: time(m.dur), duet: m.duet === true, bvox: m.bvox === true, error: said(m.error, 200), at: Date.now() };
       const wasPhase = me.player?.phase;
       ws.serializeAttachment({ ...me, player });
       if (this.s.current && m.take === this.s.take && (m.phase === 'playing' || m.phase === 'paused')) {
@@ -1566,7 +1583,7 @@ export class Party extends DurableObject {
       this.commit();
     } else if (m.type === 'answerMove') { // the host accepts or turns down a move an add-on asked for
       const p = (s.proposals ?? []).find((x) => x.pid === m.pid);
-      if (!p) return this.send(ws, { type: 'note', text: 'That move isn’t there any more: a song in it has left the queue.' });
+      if (!p) return this.send(ws, { type: 'note', text: { code: 'host.moveGone' } });
       if (m.yes !== true) {
         this.answered(p, false, 'turned down');
         return this.commit();
@@ -1621,7 +1638,7 @@ export class Party extends DurableObject {
       const helper = this.helper();
       if (helper) this.send(helper, { type: 'reload' });
     } else if (m.type === 'deleteSong' && typeof m.id === 'string' && ID.test(m.id)) {
-      if (!(await this.forget(m.id, true))) this.send(ws, { type: 'note', text: 'That song is in the queue. Take it out first.' });
+      if (!(await this.forget(m.id, true))) this.send(ws, { type: 'note', text: { code: 'host.inQueue' } });
     } else if (m.type === 'remake' && typeof m.id === 'string' && ID.test(m.id) && !s.jobs[m.id]) {
       // Made again from its original recording, with what this OpenSing makes songs with now. It stays playable meanwhile.
       const row = await this.env.DB.prepare('SELECT title, artist, stats FROM songs WHERE id = ?').bind(m.id).first();
@@ -1638,19 +1655,19 @@ export class Party extends DurableObject {
       this.commit();
     } else if (m.type === 'setLineVoices' && typeof m.id === 'string' && ID.test(m.id)) {
       const refuse = (error) => this.send(ws, { type: 'lineVoicesSaved', id: m.id, ok: false, error, ...(Number.isInteger(m.seq) && { seq: m.seq }) });
-      if (s.jobs[m.id] && s.jobs[m.id].stage !== 'failed') return refuse('This song is being made again.');
-      if (typeof m.etag !== 'string' || !m.etag) return refuse('Missing lyrics version. Reopen and try again.');
+      if (s.jobs[m.id] && s.jobs[m.id].stage !== 'failed') return refuse({ code: 'lines.making' });
+      if (typeof m.etag !== 'string' || !m.etag) return refuse({ code: 'lines.noVersion' });
       if (!Array.isArray(m.changes) || m.changes.some((c) => !Number.isInteger(c?.i) || c.i < 0 || (c.who !== 0 && c.who !== 1 && c.who !== 2))) {
-        return refuse('Invalid line voice selection.');
+        return refuse({ code: 'lines.badChoice' });
       }
       if (!m.changes.length) return this.send(ws, { type: 'lineVoicesSaved', id: m.id, ok: true, ...(Number.isInteger(m.seq) && { seq: m.seq }) });
       const obj = await this.env.AUDIO.get(`songs/${m.id}/lyrics.json`);
-      if (!obj) return refuse('Lyrics file not found.');
-      if (obj.httpEtag !== m.etag && obj.etag !== m.etag) return refuse('Lyrics changed. Reopen and try again.');
+      if (!obj) return refuse({ code: 'lines.noFile' });
+      if (obj.httpEtag !== m.etag && obj.etag !== m.etag) return refuse({ code: 'lines.changed' });
       let data;
-      try { data = JSON.parse(await obj.text()); } catch { return refuse('Lyrics file could not be read.'); }
-      if (!Array.isArray(data?.lines)) return refuse('Lyrics file has no lines.');
-      if (m.changes.some((c) => c.i >= data.lines.length)) return refuse('Lyrics changed. Reopen and try again.');
+      try { data = JSON.parse(await obj.text()); } catch { return refuse({ code: 'lines.badFile' }); }
+      if (!Array.isArray(data?.lines)) return refuse({ code: 'lines.none' });
+      if (m.changes.some((c) => c.i >= data.lines.length)) return refuse({ code: 'lines.changed' });
       const lines = data.lines.map((l) => ({ ...l }));
       for (const { i, who } of m.changes) lines[i].who = who;
       data.lines = lines;
@@ -1658,7 +1675,7 @@ export class Party extends DurableObject {
         onlyIf: { etagMatches: obj.etag },
         httpMetadata: { contentType: 'application/json' },
       });
-      if (!saved) return refuse('Lyrics changed while saving. Reopen and try again.');
+      if (!saved) return refuse({ code: 'lines.raced' });
       this.send(ws, { type: 'lineVoicesSaved', id: m.id, ok: true, ...(Number.isInteger(m.seq) && { seq: m.seq }) });
       // The TV and the player take it at once if it's the song they have (#216): its colours and its voices' mix.
       // Admin's TV preview is the TV page connected as admin, so admins are told too.
@@ -1720,8 +1737,8 @@ export class Party extends DurableObject {
       const items = Array.isArray(m.items) ? m.items.filter((i) => ID.test(i?.id)).slice(0, m.browse ? 50 : 20)
         .map((i) => ({ id: i.id, title: clean(i.title, 150), artist: clean(i.artist, 100), duration: Number(i.duration) || 0, kind: i.kind === 'audio' ? undefined : clean(i.kind, 30) || undefined, store: clean(i.store, 60) || undefined })) : null;
       // How far the helper has got reading the music folder: while it says, the page asks again for what it shows.
-      const reading = clean(m.reading, 120) || undefined;
-      if (m.browse) return this.send(ws, { type: 'files', browse: clean(m.browse, 40), page: Number.isInteger(m.page) ? m.page : 0, items: items ?? [], more: m.more === true, error: clean(m.error, 200) || undefined, reading });
+      const reading = said(m.reading, 120) || undefined;
+      if (m.browse) return this.send(ws, { type: 'files', browse: clean(m.browse, 40), page: Number.isInteger(m.page) ? m.page : 0, items: items ?? [], more: m.more === true, error: said(m.error, 200) || undefined, reading });
       // Admin is told which music folders can't be found. Guests never see the host's paths.
       const missing = this.who(ws)?.role === 'admin' && Array.isArray(m.missing) ? m.missing.slice(0, 20).map((f) => clean(f, 400)) : undefined;
       return this.send(ws, { type: 'files', q: clean(m.q, 120), items, missing, reading });
@@ -1729,22 +1746,22 @@ export class Party extends DurableObject {
     if (m.type === 'results') {
       const ws = [...this.byRole('guest'), ...this.byRole('admin')].find((w) => this.who(w).rid === m.rid);
       const items = (Array.isArray(m.items) ? m.items : []).filter((i) => ID.test(i?.id)).slice(0, 8);
-      return this.send(ws, { type: 'results', items, error: clean(m.error, 200) || undefined });
+      return this.send(ws, { type: 'results', items, error: said(m.error, 200) || undefined });
     }
     if (m.type === 'gated') { // add-ons' request gates answered: an answer it doesn't know sends the request to the host
       const g = (this.s.gating ?? []).find((x) => x.qid === m.rid), reason = clean(m.reason, 200);
       if (!g) return; // too late: it went to the host already
-      if (Date.now() > g.until) return this.gated(g, 'host', `${this.titled(g.gates)} didn’t answer in time`); // and the alarm hasn't come yet
+      if (Date.now() > g.until) return this.gated(g, 'host', { code: 'gate.late', names: this.titled(g.gates) }); // and the alarm hasn't come yet
       if (m.answer === 'no' && reason) return this.gated(g, 'no', reason);
-      return this.gated(g, m.answer === 'in' ? 'in' : 'host', m.answer === 'in' || m.answer === 'host' ? clean(m.note, 200) : `${this.titled(g.gates)} gave no answer OpenSing knows`);
+      return this.gated(g, m.answer === 'in' ? 'in' : 'host', m.answer === 'in' || m.answer === 'host' ? (Array.isArray(m.note) ? m.note : [m.note]).slice(0, 5).map((x) => said(x, 200)).filter(Boolean) : { code: 'gate.odd', names: this.titled(g.gates) });
     }
     if (m.type === 'guestDone') {
       const ws = [...this.byRole('guest'), ...this.byRole('admin')].find((w) => this.who(w).xid === m.rid);
-      return ws && this.send(ws, { type: 'extra', addon: clean(m.addon, 40), ok: m.ok === true, text: clean(m.text, 300), toast: m.toast === true });
+      return ws && this.send(ws, { type: 'extra', addon: clean(m.addon, 40), ok: m.ok === true, text: said(m.text, 300), toast: m.toast === true });
     }
     if (m.type === 'pageDone') { // an add-on's answer to its page
       const ws = [...this.byRole('guest'), ...this.byRole('admin')].find((w) => this.who(w).pid === m.rid);
-      return ws && this.send(ws, { type: 'pageAnswer', addon: m.addon, n: m.n, ok: m.ok === true, data: m.data ?? null });
+      return ws && this.send(ws, { type: 'pageAnswer', addon: m.addon, n: m.n, ok: m.ok === true, data: m.ok === true ? m.data ?? null : said(m.data, 300) });
     }
     if (m.type === 'page') { // an add-on's own page, one message each because they are big; which of them are on comes after ('pages')
       if (PAGE_ID.test(m.id) && PAGE_WHERE.includes(m.where) && typeof m.html === 'string' && m.html.length <= 300_000) this.ctx.storage.kv.put(`page:${m.id}:${m.where}`, { html: m.html, internet: m.internet === true, v: m.v });
@@ -1831,7 +1848,7 @@ export class Party extends DurableObject {
     if (m.type === 'fxDone') { // an effect rendered, or why not: only for the choice the song waiting still has
       const q = this.s.queue.find((x) => x.qid === m.qid);
       if (!q?.fx || q.fx.state !== 'making' || q.fx.addon !== m.addon || q.fx.choice !== m.choice || q.fx.key !== m.key) return;
-      q.fx = { ...q.fx, state: m.ok === true ? 'ready' : 'failed', ...(m.ok !== true && { error: clean(m.error, 120) || 'It didn’t work' }) };
+      q.fx = { ...q.fx, state: m.ok === true ? 'ready' : 'failed', ...(m.ok !== true && { error: said(m.error, 120) || { code: 'effect.failed' } }) };
       delete q.fx.working;
       return this.commit();
     }
@@ -1878,9 +1895,9 @@ export class Party extends DurableObject {
     if (typeof m.id !== 'string' || !ID.test(m.id)) return;
     const job = this.s.jobs[m.id];
     if (m.type === 'progress' && job) {
-      job.step = clean(m.step, 60);
+      job.step = said(m.step, 60);
     } else if (m.type === 'failed' && job) {
-      this.s.jobs[m.id] = { stage: 'failed', error: clean(m.error, 200), ...(job.remake && { remake: true }), ...(typeof job.duet === 'boolean' && { duet: job.duet }), ...(job.mode && { mode: job.mode }), ...(m.here === true && { here: true }) };
+      this.s.jobs[m.id] = { stage: 'failed', error: said(m.error, 200), ...(job.remake && { remake: true }), ...(typeof job.duet === 'boolean' && { duet: job.duet }), ...(job.mode && { mode: job.mode }), ...(m.here === true && { here: true }) };
     } else if (m.type === 'done') {
       // A Make again or a timing recheck keeps the names the song has now: an add-on may have changed them meanwhile
       // (opensing.update_song). A new song, and a store's copy replacing one (opensing.keep), bring their own.
@@ -1908,12 +1925,12 @@ export class Party extends DurableObject {
       if (m.timingOnly !== true) this.newAudio(m.id);
       // The host asked for a duet, this computer tried (credited_duet), but couldn't tell the singers apart.
       if (job?.duet === true && savedStats.credited_duet && savedStats.duet !== true) {
-        for (const w of this.byRole('admin')) this.send(w, { type: 'note', text: `${title}: couldn't tell the two singers apart, so it stays a single-singer song.` });
+        for (const w of this.byRole('admin')) this.send(w, { type: 'note', text: { code: 'host.noDuet', title } });
       }
       // Made without words because none were found (stats.lines counts the words found but not placed). A Make again
       // looks them up under the names saved, so the fix is the file's tags and adding it again.
       if (job && m.lyrics === 'none' && !m.stats?.lines) {
-        for (const w of this.byRole('admin')) this.send(w, { type: 'note', text: `${title}: its words weren’t found, so it has no lyrics. Fix its artist or title in the file, then delete the song and add it again.` });
+        for (const w of this.byRole('admin')) this.send(w, { type: 'note', text: { code: 'host.noWords', title } });
       }
       delete this.s.jobs[m.id];
       this.s.wishes = this.s.wishes.filter((w) => w.song !== m.id);
@@ -1936,7 +1953,7 @@ export class Party extends DurableObject {
       if (helper) this.clockTo(helper);
     }
     // Requests its add-ons' gates were deciding won't be answered: the host decides them.
-    if (me?.role === 'helper') for (const g of [...(this.s.gating ?? [])]) this.gated(g, 'host', `${this.titled(g.gates)} didn’t answer: the helper went away`);
+    if (me?.role === 'helper') for (const g of [...(this.s.gating ?? [])]) this.gated(g, 'host', { code: 'gate.left', names: this.titled(g.gates) });
     this.broadcast();
   }
 

@@ -39,7 +39,6 @@ LIGHT = "vocals_mel_band_roformer.ckpt"  # takes out every voice in about half t
 # the joins (seconds) when it is processed once. The lead model is the same in every mode, at the same settings.
 # Shown as High quality, Standard and Fast since 0.2.7 (admin.html MODES); the ids stay as songs and settings know them.
 MODES = {"standard": (VOCALS, OVERLAP, 0), "fast": (LIGHT, OVERLAP, 0), "ultra": (LIGHT, 1, 1.0)}
-LABELS = {"standard": "High quality", "fast": "Standard", "ultra": "Fast"}  # as admin.html names them
 # Standard on a Mac with Apple silicon runs the MLX port of the same models (#92): about 30% faster, the same backing
 # track. Its packages start at macOS 14. PyTorch everywhere else, and for any song MLX fails on.
 MLX = sys.platform == "darwin" and platform.machine() == "arm64" and int(platform.mac_ver()[0].split(".")[0] or 0) >= 14
@@ -64,6 +63,52 @@ TIMING = 2  # saved with each song's lyrics. Raise it when timing improves, and 
 # so songs made before can be offered to be made again.
 AUDIO = 2
 VIDEO_ID = re.compile(r"[\w-]{11}", re.ASCII)
+
+
+@functools.cache
+def english():
+    try:
+        return json.loads((Path(__file__).parent.parent / "public/i18n/en.json").read_text(encoding="utf-8"))
+    except OSError:  # on Modal, which only has this file
+        return {}
+
+
+FAR = "opensing-said:"  # before a sentence sent as its key and values, so no add-on's own text is taken for one
+
+
+class Said(str):
+    """One of OpenSing's own sentences: a key of public/i18n/en.json with its values, so each page can say it in its
+    reader's language (wire). As text it is in English, for the log and for add-ons. Without that file it is the key and
+    values as JSON (FAR), which wire reads too: so a song made on Modal says what happens in every language as well."""
+
+    def __new__(cls, code, **values):
+        said = {"code": code, **values}
+        text = english()[code]["text"] if english() else None
+        fill = lambda m: f"{values[m[1]]:,}" if isinstance(values[m[1]], int) else str(values[m[1]])
+        self = super().__new__(cls, FAR + json.dumps(said) if text is None else re.sub(r"\{(\w+)\}", fill, text))
+        self.wire = said
+        return self
+
+    def __reduce__(self):  # to another computer or program it goes as its text
+        return str, (str(self),)
+
+
+def wire(text):
+    """What the party is sent for words: a key with its values, or an add-on's text as it is. An error's are its own."""
+    if isinstance(text, Exception):
+        text = text.args[0] if text.args else ""
+    if isinstance(text, Said):
+        return text.wire
+    text = str(text)
+    if text.startswith(FAR):
+        with contextlib.suppress(ValueError):
+            return json.loads(text[len(FAR):])
+    return text
+
+
+def in_english(wired):
+    """What wire gave, as text for the log."""
+    return Said(wired["code"], **{k: v for k, v in wired.items() if k != "code"}) if isinstance(wired, dict) else wired
 
 
 class SongError(Exception):
@@ -160,7 +205,7 @@ def ffmpeg(*args):
                        encoding="utf-8", errors="replace")
     if r.returncode:
         logging.error("ffmpeg: %s", r.stderr[-800:])
-        raise SongError("Couldn't read that audio file")
+        raise SongError(Said("song.audio"))
 
 
 _separator = {"name": None, "sep": None}  # name: the model and its settings
@@ -201,7 +246,7 @@ def halved(models, f):
     try:
         p.unlink()
     except OSError as e:  # in use on Windows: never loaded as it is
-        raise SongError("A model file is damaged. Restart OpenSing to fetch it again") from e
+        raise SongError(Said("song.modelDamaged")) from e
     return False
 
 
@@ -363,7 +408,7 @@ def chosen(mode, exact=False):
     here = [m for m in (mode, *MODES)  # each model with its settings file: without it, the library would download it
             if (MODELS / MODES[m][0]).is_file() and (MODELS / MODES[m][0]).with_suffix(".yaml").is_file()]
     if exact and here[:1] != [mode]:
-        raise SongError(f"{LABELS[mode]}’s model was removed. Choose it in Settings to get it back")
+        raise SongError(Said(f"song.noModel.{mode}"))
     return here[0] if here else mode
 
 
@@ -400,7 +445,7 @@ def mlx_models(wav, folder, progress):
     mix = sf.info(str(wav))
     _separator.update(name=None, sep=None)  # PyTorch's model would only take memory from it
     free_gpu()
-    for model, text in ((VOCALS, "Separating all the voices"), (KARAOKE, "Separating the lead vocal")):
+    for model, text in ((VOCALS, Said("making.voices")), (KARAOKE, Said("making.lead"))):
         progress(text)
         half(model)  # at half size, checked, as separate() does
         out = folder / "mlx"
@@ -425,11 +470,11 @@ def two_models(wav, folder, progress, mode="standard", duet=False):
         except Exception as e:  # the whole song again, so its tracks come from one kind of separation
             logging.warning("The Apple-chip separation failed, so this song is made with PyTorch: %s", e)
     use = settings(mode, duet)
-    progress("Separating all the voices")
+    progress(Said("making.voices"))
     model, overlap, fade = use["voices"]
     separate(wav, model, folder, overlap, fade)
     (folder / "vocals.wav").replace(folder / "voices.wav")
-    progress("Separating the lead vocal")
+    progress(Said("making.lead"))
     model, overlap, fade = use["lead"]
     separate(wav, model, folder, overlap, fade)
     (folder / "vocals.wav").replace(folder / "lead.wav")
@@ -457,15 +502,15 @@ def split(wav, folder, progress, step=two_models):
         def stem(name):
             out, out_rate = sf.read(work / name, dtype="float32", always_2d=True)
             if out_rate != rate:
-                raise SongError("The vocal track came back at the wrong sample rate")
+                raise SongError(Said("song.vocalRate"))
             if abs(len(mix) - len(out)) > rate // 10:
-                raise SongError("The vocal track came back with the wrong length")
+                raise SongError(Said("song.vocalLength"))
             if out.shape[1] not in (1, mix.shape[1]) or not np.isfinite(out).all():
-                raise SongError("The vocal track came back with the wrong channels, or broken")
+                raise SongError(Said("song.vocalBroken"))
             return np.broadcast_to(out, (len(out), mix.shape[1])) if out.shape[1] == 1 else out
 
         if not (work / "voices.wav").is_file():
-            raise SongError("The separation wrote no voices.wav")
+            raise SongError(Said("song.noVoices"))
         voices = stem("voices.wav")
         lead = stem("lead.wav") if (work / "lead.wav").is_file() else None
     finally:
@@ -501,14 +546,14 @@ def edit_tracks(step, tracks, song, progress, work):
     note = step(dict(copies), song, progress)
     for entry in work.iterdir():  # no links or junctions: what is encoded must be the copy itself
         if not stat.S_ISREG(os.lstat(entry).st_mode):
-            raise SongError(f"{entry.name} isn't a plain file")
+            raise SongError(Said("song.notPlain", file=entry.name))
     for name, path in tracks.items():
         was, now = sf.info(str(path)), sf.info(str(copies[name]))  # raises for a file that is gone or unreadable
         if (now.samplerate, now.channels) != (was.samplerate, was.channels) or abs(now.frames - was.frames) > was.samplerate // 100:
-            raise SongError(f"{name} came back with a different length, rate or channels")
+            raise SongError(Said("song.trackShape", track=name))
         for b in sf.blocks(str(copies[name]), blocksize=1 << 18, dtype="float32"):
             if not np.isfinite(b).all() or (b.size and np.abs(b).max() > 4.0):  # far too loud breaks the encoder
-                raise SongError(f"{name} came back broken")
+                raise SongError(Said("song.trackBroken", track=name))
     return copies, note if isinstance(note, str) else None
 
 
@@ -635,7 +680,7 @@ def ask_lrclib(path, **params):
     except (requests.RequestException, ValueError) as e:
         logging.warning("LRCLIB: %s", e)
         # Don't save a song without lyrics just because the lyrics site was down.
-        raise SongError("The lyrics site isn't responding. Try again in a few minutes") from e
+        raise SongError(Said("song.lyricsSite")) from e
 
 
 def exact_lyrics(info):
@@ -1408,7 +1453,7 @@ def make(folder, progress, original, info=None, title="", artist="", duet=None, 
     # Uploads can be any length, so stop just past the limit instead of filling the disk.
     ffmpeg("-i", original, "-map", "0:a:0", "-t", MAX_SECONDS + 1, "-ar", 44100, "-ac", 2, "-c:a", "pcm_f32le", wav)
     if wav.stat().st_size > (MAX_SECONDS + 0.5) * 44100 * 8:
-        raise SongError("Songs can be up to 10 minutes long")
+        raise SongError(Said("song.tooLong"))
     lap("audio")
 
     singers, got = None, {}
@@ -1442,6 +1487,7 @@ def make(folder, progress, original, info=None, title="", artist="", duet=None, 
     duration = None
     if "separate" in steps:
         who["separate"], step = steps["separate"]
+        theirs = who["separate"]
         try:
             duration = split(wav, folder, progress, step)
         except Exception as e:  # an add-on's step that fails: OpenSing's own does it, and the details say so
@@ -1449,7 +1495,7 @@ def make(folder, progress, original, info=None, title="", artist="", duet=None, 
             who["separate"] = f"OpenSing ({who['separate']} failed)"
     if duration is None:  # outside the except, so the failed step's memory can go before the models load
         if "separate" in who:
-            progress(f"{who['separate']}: separating it on OpenSing's own")
+            progress(Said("making.own", addon=theirs))
         with making():  # chosen inside it: a mode freed meanwhile (#133) is one that isn't here
             mode = chosen(mode, exact)
             duration = split(wav, folder, progress, functools.partial(two_models, mode=mode, duet=duet))
@@ -1461,18 +1507,18 @@ def make(folder, progress, original, info=None, title="", artist="", duet=None, 
     if words:  # handed over with the audio, by an add-on's file type
         hit, exact, artists = own_entry("\n".join(words), wanted, duration), True, []
     else:
-        progress("Finding the lyrics")
+        progress(Said("making.lyrics"))
         hit, exact, artists = lyrics_for(info, wanted, duration, original)
     lap("lyrics")
 
     lines, timed, checks = [], "none", {}
     if hit:
-        progress("Timing the words")
+        progress(Said("making.timing"))
         # A duet or a group is timed on every voice, because the karaoke model may miss some of the other singers.
         lines, timed, checks = time_song(folder / ("voices.wav" if every_voice else "lead.wav"), wav, hit, exact, duration)
         lap("timing")
         if duet:
-            progress("Finding who sings each line")
+            progress(Said("making.duet"))
             try:
                 checks["duet"] = mark_duet(folder / "voices.wav", lines, force=force_duet)
             except Exception as e:  # the song still works without its parts marked
@@ -1517,7 +1563,7 @@ def make(folder, progress, original, info=None, title="", artist="", duet=None, 
                 who["tracks"] = f"OpenSing ({who['tracks']} failed)"
             lap("tracks")
 
-        progress("Saving the song")
+        progress(Said("making.saving"))
 
         def encode_all(wavs):
             for part, path in wavs.items():
@@ -1906,7 +1952,7 @@ def check():
         assert run({"id": "fClip000000"})[1] == [(0, "Hi there")], "an .mp4 a file type reads is not a karaoke video"
         assert saved["fClip000000", "original"] == clip, "the reader's own mix.wav, as it wrote it"
         done = run({"id": "fGone000000", "where": "elsewhere"})[0]
-        assert done == {"type": "failed", "id": "fGone000000", "error": "The gone file type's audio couldn't be opened", "here": True}, done
+        assert done == {"type": "failed", "id": "fGone000000", "error": {"code": "song.typeAudio", "type": "gone"}, "here": True}, done
         assert looked == [], "songs with their words never look them up"
         # Audio the host uploads comes before the music folder and any store. It is the same song, so it is made with
         # the words saved with it, which stay as they are; a song with none has its words looked up as usual.
@@ -1929,7 +1975,20 @@ def check():
         assert run({"id": "fTimed00000"})[0]["type"] == "done" and looked == ["Tune"] and deleted[-1].endswith("/fTimed00000/words.txt"), deleted
         # A song still listed while its music folder is gone (an unplugged disk) says so.
         h.library.path_of = lambda folder, song: music / "Unplugged.wav"
-        assert run({"id": "fTimed00000"})[0]["error"] == "Its file can't be found: plug in the disk with the music folder"
+        assert run({"id": "fTimed00000"})[0]["error"] == {"code": "song.noFile"}
+        # One of OpenSing's own sentences is text here, and a key with values for the pages: also from a song made on
+        # Modal, which has no words (en.json) and sends it back pickled.
+        import pickle
+        own = Said("files.reading", done=1200, total=3000)
+        assert own == "Reading your music: 1,200 of 3,000 new files" and wire(SongError(own)) == {"code": "files.reading", "done": 1200, "total": 3000}
+        assert wire("An add-on's words") == "An add-on's words" == wire(SongError("An add-on's words")) and pickle.loads(pickle.dumps(own)) == own
+        words, globals()["english"] = english, lambda: {}
+        try:
+            far = pickle.dumps(Said("song.trackShape", track="lead")), str(SongError(Said("song.tooLong")))
+        finally:
+            globals()["english"] = words
+        assert wire('{"code": "BUSY"}') == '{"code": "BUSY"}' and in_english(wire(own)) == own and in_english("Busy") == "Busy"
+        assert wire(pickle.loads(far[0])) == {"code": "song.trackShape", "track": "lead"} and wire(far[1]) == {"code": "song.tooLong"}, far
         h.library.path_of = paths
         looked.clear()
         done = run({"id": "sStore00000", "upload": True})[0]
@@ -1939,10 +1998,10 @@ def check():
         assert done["type"] == "done" and saved["sOrig000000", "original"] == other, done
         # Saved words that are empty, or that can't be fetched, fail it here: they are never looked up instead.
         saved["fTune000000", "words.txt"] = b""
-        assert run({"id": "fTune000000", "remake": True})[0]["error"] == "Its saved words can't be used: it is empty"
+        assert run({"id": "fTune000000", "remake": True})[0]["error"] == {"code": "song.savedWords", "why": "it is empty"}
         broken.add("words.txt")
         done = run({"id": "fTune000000", "remake": True, "where": "elsewhere"})[0]
-        assert done == {"type": "failed", "id": "fTune000000", "error": "Its saved files couldn't be fetched. Try again", "here": True}, done
+        assert done == {"type": "failed", "id": "fTune000000", "error": {"code": "song.savedFetch"}, "here": True}, done
         # A store's copy of a song takes away words saved with an older one.
         assert run({"id": "sStore00000"})[0]["type"] == "done" and deleted[-1].endswith("/sStore00000/words.txt"), deleted
         # A credits step: what it says is used as if the source had said it, a failure or junk changes nothing (and
@@ -1991,7 +2050,7 @@ def check():
 
             def picky(*args):  # an encoder that refuses the step's copies
                 if refuse and any("tracks-" in str(x) for x in args):
-                    raise SongError("Couldn't read that audio file")
+                    raise SongError(Said("song.audio"))
                 return encoder(*args)
             m.ffmpeg, song = picky, tmp / "tracks"
             try:

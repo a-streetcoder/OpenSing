@@ -178,6 +178,7 @@
 import { renderSVG } from '/uqr.js';
 import { $, el, connect, status, mins, hostLink, unlock, second, GELS, moreGels } from '/party.js';
 import { addonPages } from '/frames.js';
+import { speak } from '/i18n.js';
 import { cdg } from '/cdg.js';
 import { soundPlayer } from '/player.js';
 
@@ -630,8 +631,8 @@ function checkLook() {
   sheet.disabled = false;
   const worn = { join: joinShows(), words: wordsShow() };
   const lost = (k) => plain[k].shows && !(worn[k].shows && worn[k].size >= plain[k].size * 0.66);
-  const why = !$('join').hidden && lost('join') ? (worn.join.shows ? 'that one made the join code too small to scan' : 'that one hid the join code')
-    : lost('words') ? (worn.words.shows ? 'that one made the words too small to read' : 'that one covered the words') : '';
+  const why = !$('join').hidden && lost('join') ? (worn.join.shows ? 'small' : 'hid')
+    : lost('words') ? (worn.words.shows ? 'tiny' : 'covered') : '';
   if (!why) return;
   const id = look.id;
   wear({ id: '', css: '', logo: '' });
@@ -652,6 +653,7 @@ const sound = soundPlayer(key, () => { $('soundOn').hidden = sound.phase !== 'wa
 for (const e of ['pointerdown', 'keydown']) addEventListener(e, () => { if (sound.phase === 'waiting') sound.start(); });
 // A page cast to a Chromecast has no pointer, so it hides the full screen button.
 document.documentElement.classList.toggle('cast', !!navigator.presentation?.receiver);
+await speak(['en']); // the host's language with the page's own words (#153)
 refused = unlock($('unlock'), key, () => { party = connect(() => ({ role: preview ? 'admin' : 'screen', key, cast: !!navigator.presentation?.receiver }), receive, linked); });
 show();
 </script>
