@@ -1620,6 +1620,21 @@ try {
     await admin.shot(`admin-${w}`);
   }
   assert.equal(await phone.overflow(), 0);
+  // The helper starts again when the host switches an add-on on or off: what a guest was typing under More stays, while
+  // it is away and when it is back with another card.
+  await phone.js(`document.getElementById('tabMore').click()`);
+  await phone.type('#viewMore input', 'Half a thought');
+  const draft = () => phone.js(`[document.getElementById('viewMore').hidden, document.querySelector('#viewMore input').value, document.querySelectorAll('#viewMore form').length]`);
+  const cards = (await draft())[2];
+  helper.close();
+  await sleep(1500); // the phone has heard
+  assert.deepEqual(await draft(), [false, 'Half a thought', cards], 'the helper is away');
+  const back = new WebSocket(`${BASE.replace('http', 'ws')}/api/party`);
+  await new Promise((r) => { back.onopen = r; });
+  back.send(JSON.stringify({ ...helperHello, guest: [...helperHello.guest, { id: 'newcomer', title: 'New here', fields: [], actions: [{ name: 'go', label: 'Go' }] }] }));
+  await phone.until(`document.querySelectorAll('#viewMore form').length === ${cards + 1}`);
+  assert.deepEqual(await draft(), [false, 'Half a thought', cards + 1], 'back, with one more card');
+  back.close();
   assert.deepEqual(problems, []);
   console.log('All page checks passed');
 } catch (e) {

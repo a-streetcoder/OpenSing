@@ -619,11 +619,14 @@ const pages = addonPages({ box: $('pages'), where: 'guests', send: (m) => party.
 let extrasDrawn = '';
 function showExtras() {
   const extras = state.extras ?? [], more = extras.length + pages.show(state, { name });
+  // The helper starts again when an add-on is switched on or off: the cards stay meanwhile, with what was typed in them.
+  if (!state.helper && $('viewMore').firstElementChild) return;
   $('tabMore').hidden = !more;
   if (!more && $('tabMore').getAttribute('aria-pressed') === 'true') tab('add');
   const drawn = JSON.stringify(extras.map(({ shown, ...card }) => card));
   if (drawn === extrasDrawn) return;
   extrasDrawn = drawn;
+  const typed = Object.fromEntries([...$('viewMore').querySelectorAll('input, select')].map((x) => [x.dataset.key, x.value]));
   $('viewMore').replaceChildren(...extras.map((card) => {
     const form = document.createElement('form'), said = el('p', '', 'said');
     said.id = `said-${card.id}`;
@@ -632,6 +635,8 @@ function showExtras() {
       const box = f.kind === 'choice' ? document.createElement('select') : Object.assign(document.createElement('input'), { maxLength: 300, placeholder: f.placeholder, autocomplete: 'off' });
       if (f.kind === 'choice') box.append(...f.options.map((o) => new Option(o.label, o.value)));
       box.name = f.name;
+      box.dataset.key = `${card.id}.${f.name}`;
+      if (typed[box.dataset.key]) box.value = typed[box.dataset.key];
       const label = el('label', `${f.label} `);
       label.append(box);
       return label;
