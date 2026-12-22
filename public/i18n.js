@@ -92,7 +92,8 @@ function message(key) {
 }
 
 // What came from the party, with a message of OpenSing's own ({ code, ...values }) said in words. The rest is as it was.
-export const said = (v) => (typeof v?.code === 'string' && english && Object.hasOwn(english, v.code) ? t(v.code, v) : v);
+export const said = (v) => (typeof v?.code === 'string' && english && Object.hasOwn(english, v.code)
+  ? t(v.code, Object.fromEntries(Object.entries(v).map(([k, x]) => [k, k === 'code' ? x : said(x)]))) : v);
 
 // The text for a key, with its values filled in. In English if the language hasn't got it, or its message is broken.
 export function t(key, values) {
@@ -105,6 +106,9 @@ export function t(key, values) {
   } catch { /* a translation asking for a value there isn't */ }
   try { return String(inEnglish(key).format(values)); } catch (e) { console.warn(`${key}: ${e.message}`); return key; }
 }
+
+// This language's texts for the app itself, as they are written (app/words.mjs).
+export const appWords = () => Object.fromEntries(Object.entries(words).filter(([key]) => key.startsWith('app.')));
 
 // The same in English, whatever the page speaks: beside a translation that isn't to be relied on.
 export const original = (key, values) => String(inEnglish(key).format(values));

@@ -96,9 +96,9 @@ class Said(str):
 def wire(text):
     """What the party is sent for words: a key with its values, or an add-on's text as it is. An error's are its own."""
     if isinstance(text, Exception):
-        text = text.args[0] if text.args else ""
+        text = next((x for x in text.args[:1] if isinstance(x, Said)), str(text))
     if isinstance(text, Said):
-        return text.wire
+        return {k: wire(v) if isinstance(v, Said) else v for k, v in text.wire.items()}
     text = str(text)
     if text.startswith(FAR):
         with contextlib.suppress(ValueError):
@@ -1981,7 +1981,7 @@ def check():
         import pickle
         own = Said("files.reading", done=1200, total=3000)
         assert own == "Reading your music: 1,200 of 3,000 new files" and wire(SongError(own)) == {"code": "files.reading", "done": 1200, "total": 3000}
-        assert wire("An add-on's words") == "An add-on's words" == wire(SongError("An add-on's words")) and pickle.loads(pickle.dumps(own)) == own
+        assert wire("An add-on's words") == "An add-on's words" == wire(SongError("An add-on's words")) and wire(OSError(28, "Disk full")) == "[Errno 28] Disk full" and pickle.loads(pickle.dumps(own)) == own
         words, globals()["english"] = english, lambda: {}
         try:
             far = pickle.dumps(Said("song.trackShape", track="lead")), str(SongError(Said("song.tooLong")))

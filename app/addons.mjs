@@ -254,7 +254,7 @@ export function addons({ data, root, ipcMain, mine, confirm, runPython, chooseFo
 
   // Before add-ons were folders, one could be added as a single file (helper/addon/banana.py). Whoever has that gets
   // its marketplace and the add-on as it is now, once, and the old file goes.
-  return async function migrate() {
+  const migrate = async () => {
     const old = path.join(data, 'helper/addon/banana.py'), source = 'almoretti/robinsing-builds';
     if (!existsSync(old) || read().installed.banana) return;
     const s = read();
@@ -262,4 +262,5 @@ export function addons({ data, root, ipcMain, mine, confirm, runPython, chooseFo
     await install(source, 'banana');
     rmSync(old, { force: true });
   };
+  return { migrate, strangers };
 }

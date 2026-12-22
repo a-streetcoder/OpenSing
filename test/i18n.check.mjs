@@ -3,17 +3,19 @@
 // node test/i18n.check.mjs <page> lists what is left in one.
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse as parseJs } from 'acorn';
 import { fullAncestor, simple } from 'acorn-walk';
 import { parse as parseHtml, parseFragment } from 'parse5';
 import { IntlMessageFormat } from '../public/intl-messageformat.js';
+import { hostLang, inEnglish, inHosts, keepWords, question, readWords } from '../app/words.mjs';
 import { PLACES, languages, said, speak, suits, t } from '../public/i18n.js';
 
 const PUBLIC = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public');
-const PAGES = ['index.html', 'tv.html', 'cast.html', 'admin.html', 'party.js', 'player.js', 'frames.js'];
+const PAGES = ['index.html', 'tv.html', 'cast.html', 'admin.html', 'party.js', 'player.js', 'frames.js', '../app/loading.html'];
 // Text that is the same in every language.
 const EXCEPT = new Set(['OpenSing', 'OpenSing …', 'Space', 'OpenSing TV', 'Bearer …', 'Escape', 'Enter', 'Backspace', 'Electron', 'Mac', 'Safari', 'Chrome', 'Ctrl+K', '… ms', '…… dB',
   'Dry', 'Karaoke', 'Big hall', 'Long echo', 'Warm voice', 'Retro radio']); // the built-in presets' names in the code: shown through BUILT_IN
@@ -228,6 +230,33 @@ box.innerHTML = \`<p data-i18n="a.g" data-n="\${k}"></p><b>\${x} apples</b>\`; c
   assert.equal(await speak(['it']), 'en', 'without the list of languages, English');
   assert.equal(t('hi', { name: 'Al' }), "It's Al");
   console.warn = warn;
+}
+
+// The app's side (app/words.mjs): what admin handed over, kept for the next start. English for what isn't right.
+{
+  const dir = mkdtempSync(path.join(tmpdir(), 'opensing-words-')), file = path.join(dir, 'words.json');
+  readWords(file);
+  assert.deepEqual([hostLang(), inHosts({ code: 'app.starting' })], ['en', 'Starting the party…'], 'none yet');
+  keepWords(file, { lang: 'it', texts: { 'app.starting': 'Si parte…', 'app.again': 'Di nuovo {x}', 'app.failed': 'BananaSing è giù', 'app.log': '{text} Vedi {where}.', 'app.stopped': 'Ferma', 'guest.cancel': 'No', 'app.nothing': 'x', 'app.ready': 7 } });
+  assert.equal(question({ code: 'app.starting' }), 'Si parte… (Starting the party…)', 'someone else’s translation');
+  const kept = readFileSync(file, 'utf8');
+  keepWords(file, { sure: true, lang: 'it', texts: { 'app.starting': 'Via!', 'app.log': '{text} {text} {where}' } });
+  assert.equal(question({ code: 'app.starting' }), 'Via!');
+  assert.equal(inHosts({ code: 'app.log', text: 'a', where: 'b' }), 'a The full log is in b.', 'a value twice');
+  writeFileSync(file, kept);
+  readWords(file);
+  assert.equal(inHosts({ code: 'app.starting' }), 'Si parte…');
+  assert.equal(inHosts({ code: 'app.log', text: { code: 'app.stopped', number: 3 }, where: 'C:/{a}' }), 'It stopped with code 3. Your songs and queue are safe. Vedi C:/{a}.', 'one in another');
+  assert.deepEqual(['app.again', 'app.failed', 'app.ready', 'guest.cancel'].map((code) => inHosts({ code })), ['Start again', 'OpenSing couldn’t start', 'Getting ready…', 'Cancel'], 'a value there isn’t, the name lost, no text, not the app’s');
+  assert.equal(inEnglish({ code: 'app.starting' }), 'Starting the party…', 'the log stays in English');
+  assert.equal(inHosts('disk full'), 'disk full');
+  keepWords(file, { lang: 'en', texts: {} });
+  assert.equal(inHosts({ code: 'app.starting' }), 'Starting the party…', 'the pack is gone');
+  keepWords(file, { lang: 'it', texts: { 'app.again': 'Di nuovo' } });
+  writeFileSync(file, '{');
+  readWords(file);
+  assert.equal(inHosts({ code: 'app.again' }), 'Start again');
+  rmSync(dir, { recursive: true });
 }
 
 // The files there are, and the pages.
