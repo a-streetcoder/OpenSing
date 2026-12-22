@@ -152,7 +152,7 @@ my-addon/
 | Field | What it is |
 |---|---|
 | `name` | Lower-case letters, digits and hyphens, up to 40. It identifies the add-on, so don't change it. |
-| `title`, `description` | What the host sees. |
+| `title`, `description` | What the host sees, as you write them, up to 60 and 600 characters. |
 | `version` | Any text. A marketplace offers an update when its version differs from the installed one. |
 | `api` | `1`. OpenSing refuses an add-on written for another number, and says so on its card. |
 | `permissions` | What it uses, from 0.2.8: a list, `[]` for nothing. Without it, it can use everything, and the host is told so. See [Permissions](#permissions). |

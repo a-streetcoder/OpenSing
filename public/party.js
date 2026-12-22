@@ -1,5 +1,5 @@
 // Shared by the phone, admin and TV pages.
-import { said, t } from './i18n.js';
+import { builtIn, said, t } from './i18n.js';
 
 export const GELS = [
   { get name() { return t('colour.coral'); }, c: '#ff8463', deep: '#5a1a10', pale: '#ffe3da' },
@@ -120,6 +120,7 @@ export function versions(songs, text, items) {
 // auth: the headers that let this page load the songs (the host key, or a guest's session code).
 // none(text, first): what to say when no saved song matches (first: none saved yet), and what to try. Only name a
 // button the page shows.
+export const listName = (l) => (l.id.startsWith('chart') ? builtIn('list', l.name) : l.name); // a chart keeps its id when the host renames it
 export function songList({ input, chips, list, row, failed, auth, none: noSongs }) {
   const all = { songs: [], lists: [], chosen: '', show, load, setLists, choose };
   let sig = '';
@@ -134,7 +135,7 @@ export function songList({ input, chips, list, row, failed, auth, none: noSongs 
     const hits = matching(from, text);
     chips.hidden = !!text || !all.lists.length;
     chips.replaceChildren(...[{ id: '', name: t('songs.all') }, ...all.lists].map((l) => {
-      const b = button(l.name, () => { choose(l.id); chips.querySelector('[aria-pressed="true"]').focus(); });
+      const b = button(listName(l), () => { choose(l.id); chips.querySelector('[aria-pressed="true"]').focus(); });
       b.setAttribute('aria-pressed', l.id === (picked?.id ?? ''));
       return b;
     }));

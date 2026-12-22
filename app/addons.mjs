@@ -70,7 +70,7 @@ export function addons({ data, root, ipcMain, mine, confirm, runPython, chooseFo
   const about = (folder) => {
     try {
       const a = JSON.parse(readFileSync(path.join(folder, 'addon.json'), 'utf8'));
-      return NAME.test(a.name) ? { name: a.name, title: text(a.title, 60) || a.name, description: text(a.description, 300), version: text(a.version, 20), needs: a.needs, libraries: a.libraries, permissions: a.permissions, pack: a.pack === true, ...(Object.hasOwn(a, 'opensing') && { opensing: a.opensing }) } : null;
+      return NAME.test(a.name) ? { name: a.name, title: text(a.title, 60) || a.name, description: text(a.description, 600), version: text(a.version, 20), needs: a.needs, libraries: a.libraries, permissions: a.permissions, pack: a.pack === true, ...(Object.hasOwn(a, 'opensing') && { opensing: a.opensing }) } : null;
     } catch { return null; }
   };
 
@@ -99,7 +99,7 @@ export function addons({ data, root, ipcMain, mine, confirm, runPython, chooseFo
       addons: list.addons.slice(0, 100).filter((a) => NAME.test(a?.name) && a.files && typeof a.files === 'object'
         && Object.entries(a.files).every(([f, sha]) => FILE.test(f) && SHA.test(sha)) && SHA.test(a.files['addon.json'] ?? '')
         && (a.pack === true ? Object.keys(a.files).length === 1 : SHA.test(a.files['addon.py'] ?? ''))) // a pack is its addon.json alone
-        .map((a) => ({ name: a.name, title: text(a.title, 60) || a.name, description: text(a.description, 300), version: text(a.version, 20),
+        .map((a) => ({ name: a.name, title: text(a.title, 60) || a.name, description: text(a.description, 600), version: text(a.version, 20),
           category: CATEGORIES.includes(text(a.category, 20).toLowerCase()) ? text(a.category, 20).toLowerCase() : 'other', path: text(a.path, 100).replace(/^\/+|\/+$/g, ''), files: a.files, pack: a.pack === true, language: text(a.language, 40),
           uses: uses(a, typeof a.download === 'number' ? a.download : undefined) })) };
     lists.set(source, found);

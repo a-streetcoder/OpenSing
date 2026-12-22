@@ -12,7 +12,7 @@ import { fullAncestor, simple } from 'acorn-walk';
 import { parse as parseHtml, parseFragment } from 'parse5';
 import { IntlMessageFormat } from '../public/intl-messageformat.js';
 import { hostLang, inEnglish, inHosts, keepWords, question, readWords } from '../app/words.mjs';
-import { PLACES, languages, said, speak, suits, t } from '../public/i18n.js';
+import { PLACES, builtIn, languages, said, speak, suits, t } from '../public/i18n.js';
 
 const PUBLIC = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public');
 const PAGES = ['index.html', 'tv.html', 'cast.html', 'admin.html', 'party.js', 'player.js', 'frames.js', '../app/loading.html'];
@@ -186,8 +186,8 @@ box.innerHTML = \`<p data-i18n="a.g" data-n="\${k}"></p><b>\${x} apples</b>\`; c
 // The pages' side (public/i18n.js), with files of its own: which language, falling back, and the pretend one.
 {
   const files = { languages: { it: { name: 'Italiano', stamp: 1 }, 'pt-BR': {}, 'zh-Hans': {}, 'zh-Hant': {}, fil: {}, th: {} },
-    en: { hi: { text: "It's {name}" }, n: { text: '{n, plural, =0 {none} one {# song} other {# songs}}' }, only: { text: 'Only <b> English' }, off: { text: 'Fine {x}' }, brand: { text: 'OpenSing sings' } },
-    it: { hi: 'Ecco {name}', n: '{n, plural, =0 {niente} one {# canzone} many {# di canzoni} other {# canzoni}}', off: 'Male {y}', brand: '{x, select, no {OpenSing} other {BananaSing}}' } };
+    en: { hi: { text: "It's {name}" }, n: { text: '{n, plural, =0 {none} one {# song} other {# songs}}' }, only: { text: 'Only <b> English' }, off: { text: 'Fine {x}' }, brand: { text: 'OpenSing sings' }, 'list.italy': { text: 'Italy' } },
+    it: { hi: 'Ecco {name}', n: '{n, plural, =0 {niente} one {# canzone} many {# di canzoni} other {# canzoni}}', off: 'Male {y}', brand: '{x, select, no {OpenSing} other {BananaSing}}', 'list.italy': 'Italia' } };
   globalThis.fetch = async (url) => { const f = files[path.basename(url.pathname, '.json')]; return { ok: !!f, status: 404, json: async () => f }; };
   globalThis.document = { documentElement: {}, querySelectorAll: () => [] };
   const warned = [], warn = console.warn;
@@ -208,6 +208,7 @@ box.innerHTML = \`<p data-i18n="a.g" data-n="\${k}"></p><b>\${x} apples</b>\`; c
   assert.equal(await speak(['it-IT']), 'it');
   assert.equal(document.documentElement.lang, 'it');
   assert.equal(t('n', { n: 2 }), '2 canzoni');
+  assert.deepEqual(['Italy', 'My Italy', 'Only <b> English'].map((x) => builtIn('list', x)), ['Italia', 'My Italy', 'Only <b> English'], 'only what came with OpenSing');
   assert.equal(t('only'), 'Only <b> English', 'not translated yet');
   assert.equal(t('off', { x: 1 }), 'Fine 1', 'a broken translation is shown in English');
   assert.equal(t('brand', { x: 1 }), 'OpenSing sings', 'OpenSing keeps its name');
@@ -312,6 +313,14 @@ const LIBRARIES = readFileSync(path.join(ROOT, 'helper/libraries.py'), 'utf8');
 for (const k of ['addons.libs.getting', 'addons.libs.noBuild']) if (!LIBRARIES.includes(`"${english[k].text}"`)) wrong.push(`helper/libraries.py doesn't say ${k}`);
 const MODES = ['standard', 'fast', 'ultra'].map((m) => `song.noModel.${m}`); // Said(f"song.noModel.{mode}")
 for (const k of MODES) if (!english[k]) wrong.push(`helper/make.py: "${k}" isn't in en.json`);
-for (const key of Object.keys(english)) if (!MODES.includes(key) && !sources.some((s) => new RegExp(`['"\`]${key.replaceAll('.', '\\.')}['"\`]`).test(s))) wrong.push(`en ${key}: nothing uses it`);
+// Known by their English (public/i18n.js, builtIn): the first lists' names, and what each add-on here does.
+const LISTS = Object.keys(JSON.parse(readFileSync(path.join(ROOT, 'src/lists.json'), 'utf8')));
+const DOES = JSON.parse(readFileSync(path.join(ROOT, 'addons.json'), 'utf8')).addons.map((a) => a.description);
+for (const [kind, texts] of [['list.', LISTS], ['market.', DOES]]) {
+  const keys = Object.keys(english).filter((k) => k.startsWith(kind));
+  for (const x of texts) if (!keys.some((k) => english[k].text === x)) wrong.push(`en.json has no ${kind}* for "${x.slice(0, 60)}"`);
+  for (const k of keys) if (!texts.includes(english[k].text)) wrong.push(`en ${k}: nothing has this text now`);
+}
+for (const key of Object.keys(english)) if (!MODES.includes(key) && !/^(list|market)\./.test(key) && !sources.some((s) => new RegExp(`['"\`]${key.replaceAll('.', '\\.')}['"\`]`).test(s))) wrong.push(`en ${key}: nothing uses it`);
 assert.deepEqual(wrong, []);
 console.log('i18n: ok');
