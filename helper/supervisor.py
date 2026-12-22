@@ -497,6 +497,10 @@ class Program:
         threading.Thread(target=pings, daemon=True, name=f"addon-{self.addon.name}-ping").start()
         proc.wait()
         link.close()
+        try:
+            proc.stdin.close()  # what was still to be written to it is lost: said here, not in the log when Python tidies up
+        except (OSError, ValueError):
+            pass
         if self.stopping or self.addon.closed:
             return
         reason = self.reason or f"its program stopped (exit code {proc.returncode})"
@@ -525,7 +529,7 @@ class Program:
     def _gone(self):
         """Switched off by itself: the party is told what is left, so its cards, buttons and pages go."""
         if self.addons.outbox:
-            self.addons.outbox({"type": "refresh"})
+            self.addons.outbox({"type": "refresh", "sure": True})
 
     def _stuck(self, why):
         warn("The %s add-on: %s; its program is started again", self.addon.title, why)

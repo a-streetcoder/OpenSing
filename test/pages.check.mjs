@@ -1157,6 +1157,15 @@ try {
   for (const p of [tv, phone, admin]) await p.until(`!document.querySelector('#pages iframe, #hostPages iframe')`);
   site.close();
 
+  // A page that never comes is asked for again, with nothing else happening at the party.
+  await phone.js(`(async () => { const { addonPages } = await import('/frames.js'); const was = window.setInterval; window.setInterval = (f, ms) => was(f, ms / 20); window.tries = 0;
+    const box = document.createElement('div'); document.body.append(box); const p = addonPages({ box, where: 'host', send: () => {} });
+    p.show({ pages: [{ id: 'lost', where: 'host', v: 'x', t: 'x', title: 'Lost', height: 200 }], queue: [], current: null }); window.setInterval = was;
+    new PerformanceObserver((l) => { tries += l.getEntries().filter((e) => e.name.includes('/lost/')).length; }).observe({ type: 'resource', buffered: true });
+    window.lost = () => { p.show({ pages: [], queue: [], current: null }); box.remove(); }; })()`);
+  await phone.until(`tries >= 2`);
+  await phone.js(`lost()`);
+
   // The demo add-on's three pages, with a short game: a round played on the phone, its score sent, the answer shown
   // there, and the new scores on the TV and for the host. (helper/addons.py --check tries its Python side.)
   const catching = (f) => readFileSync(path.join(MAIN, 'addons', 'banana-catch', f), 'utf8').replace('DROPS = 30, EVERY = 600', 'DROPS = 5, EVERY = 60');

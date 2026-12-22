@@ -699,6 +699,11 @@ export class Party extends DurableObject {
       this.ctx.storage.kv.put('machine', this.machine);
       // Requests the last helper's gates were deciding won't be answered now: the host decides them.
       for (const g of [...(this.s.gating ?? [])]) this.gated(g, 'host', `${this.titled(g.gates)} didn’t answer: the helper started again`);
+      // A party that began while no helper was there: its add-ons start afresh, before they hear of a song in it, and what they told their pages of
+      // the last one is not taken ('pageData').
+      this.newParty = (this.s.toldSession ?? this.s.session.started) !== this.s.session.started;
+      if (this.newParty) this.tell('party_started', {});
+      this.s.toldSession = this.s.session.started;
       // A helper that starts in the middle of a song is told who is singing, so its add-ons know too.
       if (this.s.current && this.s.playing) this.send(ws, { type: 'event', name: 'song_started', data: this.entry(this.s.current) });
       if (this.s.current && this.clock?.take === this.s.take) this.clockTo(ws); // and where the TV is in it (tellClock)
@@ -706,11 +711,6 @@ export class Party extends DurableObject {
       // not when some is on, or the host stopped it in this break.
       this.send(ws, { type: 'break', id: this.s.between?.id ?? null });
       if (this.s.between && !this.s.music && !this.s.between.stopped) this.send(ws, { type: 'event', name: 'break_started', data: this.breakNow() });
-      // A party that began while no helper was there: its add-ons start afresh now, and what they told their pages of
-      // the last one is not taken ('pageData').
-      this.newParty = (this.s.toldSession ?? this.s.session.started) !== this.s.session.started;
-      if (this.newParty) this.tell('party_started', {});
-      this.s.toldSession = this.s.session.started;
       this.toldQueue = null; // and what is in the queue, by commit() below
       this.send(ws, { type: 'event', name: 'lists_changed', data: { lists: this.ownLists(), hello: true } });
       // Words an add-on is showing stay only while that add-on is there.

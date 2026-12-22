@@ -603,17 +603,20 @@ class Helper:
         finally:
             self.answering -= 1
             if not self.answering and self.rerun:
-                self.rerun = False
-                self.reconnect()
+                sure, self.rerun = self.rerun == "sure", False
+                self.reconnect(sure)
 
-    def reconnect(self):
+    def reconnect(self, sure=False):
         """opensing.refresh(): say hello again, so every card's status and every maker's readiness is asked afresh.
-        On the loop. At most once every 3 s."""
+        On the loop. At most once every 3 s: one too soon is dropped, or with sure (an add-on was switched off by its
+        own crashes) done later."""
         if self.answering:
-            self.rerun = True
+            self.rerun = "sure" if sure or self.rerun == "sure" else True
         elif time.time() - self.refreshed > 3 and self.ws:
             self.refreshed = time.time()
             self.spawn(self.ws.close())
+        elif sure:
+            asyncio.get_running_loop().call_later(3.1, self.reconnect, True)
 
     def spawn(self, coro):
         task = asyncio.create_task(coro)
@@ -776,7 +779,7 @@ class Helper:
                 return asyncio.run_coroutine_threadsafe(self.say(message), loop)
             if message.get("type") != "refresh":
                 return asyncio.run_coroutine_threadsafe(self.send(message), loop)
-            loop.call_soon_threadsafe(self.reconnect)
+            loop.call_soon_threadsafe(self.reconnect, bool(message.get("sure")))
         addons.outbox = outbox
         self.keeps = asyncio.Queue()
         self.spawn(self.keeper())
@@ -979,6 +982,9 @@ def check():
         h.reconnect()
         await asyncio.sleep(0)
         assert order == ["guestDone", "close"], "at most once every 3 s, as before"
+        h.reconnect(True)  # an add-on switched off by its own crashes: too soon, so later, but not dropped
+        await asyncio.sleep(3.4)
+        assert order == ["guestDone", "close", "close"], order
 
     try:
         asyncio.run(run())

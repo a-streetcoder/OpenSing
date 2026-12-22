@@ -26,7 +26,7 @@
       "path": "addons/banana-catch",
       "files": {
         "addon.json": "4b337b776e7291f1b73cb4c19a65868db6b4ae6c10f44fa8c3eb53c8baa30a56",
-        "addon.py": "b8965c6ea0fa9e32589b75069125c0919607b73df55625287fd0e5834004ea65",
+        "addon.py": "fc99f1c5103fef9cf7a1ed3690f38fe52c4ff33191ccfc604b3b0c0e9f888eee",
         "host.html": "8423f1a90cd80dfe1ad0c65cc397238ec4b21b8c9e3b5acbeb8f7e1d559d61a4",
         "phone.html": "2d3db1aecbccfda89d31f3c0a82930f8c1fc82554524675dffe58f1c2fb6ee65",
         "tv.html": "4b5dbd15d3707f12f026d3c48060a3598acfafd732439b207455a85638eefc20"

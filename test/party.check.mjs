@@ -1726,8 +1726,14 @@ try {
   assert.equal(admin2.state.pages, undefined, 'without a helper there is no word on pages');
   admin2.send({ type: 'newSession', code: 'WHILEAWAY' });
   await until(() => admin2.state.session.code === 'WHILEAWAY', 'a new party');
+  admin2.send({ type: 'add', id: B, title: 'Two', artist: 'X', name: 'Ann' });
+  await until(() => admin2.state.current || admin2.state.queue.length, 'a song in it');
+  if (!admin2.state.current) admin2.send({ type: 'next' });
+  await until(() => admin2.state.current, 'and up');
+  admin2.send({ type: 'play', qid: admin2.state.current.qid, on: true });
+  await until(() => admin2.state.playing, 'and playing');
   const h4 = await comes('old scores');
-  assert.ok(h4.log.some((m) => m.type === 'event' && m.name === 'party_started'), 'a helper that missed it is told a new party began');
+  assert.deepEqual(h4.log.filter((m) => m.type === 'event' && ['party_started', 'song_started'].includes(m.name)).map((m) => m.name), ['party_started', 'song_started'], 'a helper that missed it is told a new party began, before the song in it');
   assert.deepEqual(toPages(), ['first'], 'and nothing of the last party comes back');
   h4.ws.close();
   const h5 = await comes('now');

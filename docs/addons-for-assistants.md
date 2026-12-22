@@ -457,7 +457,8 @@ they can't do: a game, a chart, an animation. Example: `addons/banana-catch`.
 - `run(data, guest)`: in the helper. `guest` is `{"name", "id"}`, or `None` for the host. Returns JSON. **Check `data`: a
   guest can send anything.** Not for `"tv"`: a TV page only listens, and `run` there raises `opensing.Problem`.
 - `opensing.page_send(data, where=None)`: any JSON, 4,000 characters and 20 levels deep at most, to this add-on's page there, or to all of them; the latest
-  is kept for pages opened later, until a new party begins (clear your own state on `party_started`). **Guests can read
+  is kept for pages opened later, until a new party begins (clear your own state on `party_started`). Variables in `setup`
+  are lost whenever the host switches any add-on on or off: keep scores in `opensing.settings`. **Guests can read
   what goes to `"guests"` or to all:** send the host's things with `where="host"`.
 - The frame is sealed: no access to the page around it, `localStorage`, cookies, `alert`, pop-ups, navigation or form
   targets. Internet only with the `internet` permission, `https:`/`wss:` only; `<script src>` never loads.

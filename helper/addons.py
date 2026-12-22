@@ -3505,12 +3505,15 @@ def check():
         said, ok = try_out(catch, "page", ["guests", '{"caught": 9999}'])
         assert "It refused" in said[0], said
         assert loaded["banana-catch"]._pages["tv"]["run"] is None
-        assert page_run("banana-catch", "guests", {"caught": 5}, {"name": "Ann", "id": "g1"}) == (True, {"best": 5, "place": 1, "record": True})
+        assert page_run("banana-catch", "host", None, None)[0]  # New round: what was tried above is kept too
+        assert page_run("banana-catch", "guests", {"caught": 5}, {"name": "Ann", "id": "ann"}) == (True, {"best": 5, "place": 1, "record": True})
         sent = page_messages() + page_news()  # and what they were told, as sent before the helper is connected
         assert [m["type"] for m in sent] == ["page"] * 3 + ["pages"] + ["pageData"] * 3 and all(m["internet"] is False for m in sent[:3])
         assert [p["where"] for p in sent[3]["pages"]] == ["guests", "tv", "host"] and "html" not in sent[3]["pages"][0]
         assert [p["v"] for p in sent[3]["pages"]] == [m["v"] for m in sent[:3]]
         assert try_out(catch, "page", ["guests", '{"caught": 30}'])[1] and "It refused" in try_out(catch, "page", ["guests", '{"caught": 31}'])[0][0]
+        assert page_run("banana-catch", "guests", {"caught": 7}, {"name": "Bob", "id": "bob"})[1]["place"] == 2
+        assert [b["score"] for b in loaded["banana-catch"]._told["host"]["top"]] == [30, 7, 5], "scores are kept when it is loaded again"
         loaded["banana-catch"].page_send({"secret": 1}, "host")
         assert [m["where"] for m in page_news() if m["data"] == {"secret": 1}] == ["host"]
         emit("party_started")

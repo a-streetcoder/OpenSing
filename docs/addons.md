@@ -630,6 +630,8 @@ and nothing else. So:
 - A page can send twice a second, 4,000 characters at a time (either way, nested 20 deep at most). **Anyone can send anything from a phone**, so check what
   arrives in `run`: `addons/banana-catch` refuses a score higher than its game can give.
 - What the pages were last told is forgotten when a new party begins: clear your own scores on `party_started`.
+- Every add-on is loaded again when the host switches any of them on or off, so what `setup` keeps in a variable is
+  gone. Keep scores in `opensing.settings`, as `addons/banana-catch` does.
 
 **OpenSing's look stays.** On the phones and in admin, OpenSing draws the title and the add-on's name above the frame,
 and `height` (120 to 600) is the room it gets. The page can look as it likes inside. On the TV it is see-through where

@@ -14,7 +14,7 @@ const told = (state, me) => ({ now: song(state.current) ?? null, playing: !!stat
 
 // box: where the frames go. where: whose pages these are. wrap(page, frame): what OpenSing draws around one.
 export function addonPages({ box, where, send, wrap = (page, frame) => frame }) {
-  const all = new Map(); // by add-on: { v, frame, node, ready, asked, sent }
+  const all = new Map(); // by add-on: { v, frame, node, ready, again, sent }
   const news = new Map(); // by add-on: what it last sent its pages
   const asked = new Map(); // by a number of ours: { p, n, timer }, a page's message waiting for its answer
   let party = null, drawn = '', count = 0;
@@ -31,6 +31,7 @@ export function addonPages({ box, where, send, wrap = (page, frame) => frame }) 
     if (!p || !m || typeof m !== 'object') return;
     if (m.opensing === 'ready') {
       p.ready = true;
+      clearInterval(p.again);
       post(p, { type: 'party', value: party });
       if (news.has(addon)) post(p, { type: 'data', value: news.get(addon) });
     } else if (m.opensing === 'send' && Number.isInteger(m.n)) {
@@ -54,23 +55,22 @@ export function addonPages({ box, where, send, wrap = (page, frame) => frame }) 
       const pages = state.pages?.filter((x) => x.where === where);
       if (pages) for (const [id, p] of all) if (!pages.some((x) => x.id === id && x.v === p.v)) {
         p.node.remove();
+        clearInterval(p.again);
         all.delete(id);
         news.delete(id); // what the page before was told: its own comes after this
         for (const [n, a] of asked) if (a.p === p) { clearTimeout(a.timer); asked.delete(n); }
       }
       for (const page of pages ?? []) {
-        const had = all.get(page.id);
-        if (had) { // one that never came (asked for just as the helper went) is asked for again
-          if (!had.ready && Date.now() - had.asked > 5000) { had.asked = Date.now(); had.frame.src = had.frame.src; }
-          continue;
-        }
+        if (all.has(page.id)) continue;
         const frame = document.createElement('iframe');
         frame.setAttribute('sandbox', 'allow-scripts');
         frame.title = page.title;
         frame.src = `/api/addon-page/${page.id}/${where}?t=${page.t}`;
         if (where !== 'tv') frame.style.height = `${page.height}px`;
         const node = wrap(page, frame);
-        all.set(page.id, { v: page.v, frame, node, ready: false, asked: Date.now(), sent: 0 });
+        // One that never comes (asked for just as the helper went) is asked for again until it does.
+        const again = setInterval(() => { frame.src = frame.src; }, 10_000);
+        all.set(page.id, { v: page.v, frame, node, ready: false, again, sent: 0 });
         box.append(node);
       }
       box.hidden = !all.size;
