@@ -14,9 +14,9 @@ import { PLACES, languages, said, speak, suits, t } from '../public/i18n.js';
 
 const PUBLIC = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public');
 const PAGES = ['index.html', 'tv.html', 'cast.html', 'admin.html', 'party.js', 'player.js', 'frames.js'];
-const MOVED = ['index.html', 'party.js', 'player.js', 'frames.js']; // pages with no text of their own any more
+const MOVED = ['index.html', 'tv.html', 'cast.html', 'party.js', 'player.js', 'frames.js']; // pages with no text of their own any more
 // Text that is the same in every language.
-const EXCEPT = new Set(['OpenSing', 'Bearer …', 'Escape', 'Enter', 'Backspace', 'Electron', 'Mac', 'Safari', 'Chrome']);
+const EXCEPT = new Set(['OpenSing', 'OpenSing TV', 'Bearer …', 'Escape', 'Enter', 'Backspace', 'Electron', 'Mac', 'Safari', 'Chrome']);
 
 // What a message needs: its values, and the forms of each plural.
 export function needs(text, language) {

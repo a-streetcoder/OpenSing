@@ -262,8 +262,8 @@ layouts are used like a code add-on's.
 
 The keys are the ones in `public/i18n/en.json`, and [Translating OpenSing](translating.md) says how to write the texts.
 Phones in that language use it by themselves, and any guest can choose it where they enter their name. A text that is
-missing or broken is shown in English. At most 3,000 texts of 2,000 characters, 500,000 in all. For now it changes the
-guests' phones; the TV and admin follow in 0.2.8.
+missing or broken is shown in English. At most 3,000 texts of 2,000 characters, 500,000 in all. It changes the
+guests' phones, the TV and the casting page; admin follows in 0.2.8.
 
 A pack can only fill in those texts, as plain words. OpenSing's name, logo, colours and layout stay as they are.
 

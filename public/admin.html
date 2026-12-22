@@ -1926,7 +1926,7 @@ function showAddons() {
     store.set(`languageOffered.${pack.language}`, 'yes');
     offered = pack.name;
     $('addonToastTitle').textContent = `A language pack: ${pack.title}`;
-    $('addonToastText').textContent = 'It matches this computer’s language. Add it, and guests whose phones use that language see their page in it. This page and the TV stay in English for now. You can also add it later, in the Add-ons tab.';
+    $('addonToastText').textContent = 'It matches this computer’s language. Add it, and the TV and the phones of guests who use that language show it. This page stays in English for now. You can also add it later, in the Add-ons tab.';
     $('addonToastYes').hidden = false;
     $('addonToastYes').textContent = 'Add it';
     $('addonToastYes').onclick = () => {

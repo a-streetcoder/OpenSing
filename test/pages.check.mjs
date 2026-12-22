@@ -179,6 +179,9 @@ try {
   await cast.until(`document.getElementById('go').hidden && document.getElementById('status').textContent.startsWith('The TV is showing')`);
   tvCast.close();
   await cast.until(`!document.getElementById('go').hidden && document.getElementById('status').textContent.startsWith('The cast stopped')`);
+  // Closing Chrome's list without choosing a TV isn't a problem to report.
+  await cast.js(`PresentationRequest.prototype.start = async () => { throw new DOMException('Dialog closed.', 'NotAllowedError'); }; document.getElementById('go').click()`);
+  await cast.until(`/^(Looking for TVs|A TV is ready|Choose Cast)/.test(document.getElementById('status').textContent)`);
   await cast.cdp('Page.close');
   await admin.until(`document.querySelectorAll('#songs li').length === 5`);
   assert.equal(await admin.js('location.hash'), '', 'the key leaves the address');
@@ -1700,6 +1703,77 @@ try {
   await inApp.js(`document.getElementById('tab-addons').click()`);
   await sleep(500);
   assert.ok(await inApp.js(`document.getElementById('addonToast').hidden`), 'offered once');
+  // The TV and the casting page in the host's language (#153): the computer's, or the one the host chose. A few words of
+  // Thai too, which has no spaces, and the pretend language, whose texts are 40% longer.
+  const asHost = new WebSocket(`${BASE.replace('http', 'ws')}/api/party`);
+  await new Promise((r) => { asHost.onopen = r; });
+  asHost.send(JSON.stringify({ type: 'hello', role: 'admin', key: KEY }));
+  swiss.send(JSON.stringify({ type: 'language', code: 'th', name: 'ไทย', texts: { 'tv.join': 'เข้าร่วม', 'tv.upNext': 'คนต่อไป', 'tv.whoFirst': 'ใครจะร้องเพลงเป็นคนแรกของค่ำคืนนี้กันนะ', 'tv.scan': 'สแกนรหัสนี้ด้วยโทรศัพท์เพื่อเพิ่มเพลงที่คุณอยากร้อง', 'tv.singIn': 'ร้องในอีก {n}', 'tv.warmUp': 'เตรียมเสียงให้พร้อม', 'tv.paused': 'หยุดชั่วคราว' } }));
+  const screen = await page(`${BASE}/tv#key=${KEY}&join=127.0.0.1:8798`, 1920, 1080), casting = await page(`${BASE}/cast#key=${KEY}&join=127.0.0.1:8798`, 900, 700);
+  const tooLong = [];
+  for (const [language, join, castTo] of [['', 'Partecipa', 'Trasmetti su una TV'], ['ja', '参加', 'テレビにキャスト'], ['th', 'เข้าร่วม', 'Cast to a TV'], ['en-XA', '[Jöîñ ~~]', '[Çášt tö á TV ~~~~~]']]) {
+    if (language) asHost.send(JSON.stringify({ type: 'set', language }));
+    await screen.cdp('Page.bringToFront');
+    await screen.until(`document.querySelector('#join strong').textContent === ${JSON.stringify(join)}`);
+    await casting.until(`document.querySelector('h1').textContent === ${JSON.stringify(castTo)}`);
+    const name = language || 'it';
+    if (await casting.overflow()) tooLong.push(`${name}: casting`);
+    // Every text of OpenSing's own on the stage, with the countdown's longest put in its box.
+    tooLong.push(...await screen.js(`import('/i18n.js').then(({ t }) => {
+      const out = [], stage = document.getElementById('stage').className, now = document.getElementById('now').textContent, after = document.getElementById('after').textContent;
+      const check = (what, n) => { const r = n.getBoundingClientRect(); if (n.scrollWidth > n.clientWidth + 1 || n.scrollHeight > n.clientHeight + 6 || r.left < 0 || r.right > innerWidth || r.bottom > innerHeight) out.push('${name}: ' + what + ' ' + n.textContent); };
+      const count = document.getElementById('count'), words = document.getElementById('countText'), was = [count.hidden, words.textContent];
+      count.hidden = false;
+      for (const text of [t('tv.singIn', { n: 88 }), t('tv.paused')]) { words.textContent = text; check('countdown', count); }
+      [count.hidden, words.textContent] = was;
+      document.getElementById('stage').classList.remove('singing');
+      for (const [a, b] of [['tv.whoFirst', 'tv.scan'], ['tv.makingNext', 'tv.soon'], ['tv.noLyrics', 'tv.scan']]) {
+        document.getElementById('now').textContent = t(a); document.getElementById('after').textContent = t(b);
+        check('stage', document.getElementById('now')); check('stage', document.getElementById('after'));
+      }
+      check('join', document.querySelector('#join strong'));
+      if (document.getElementById('joinCode').offsetParent) check('code', document.getElementById('joinCode'));
+      for (const n of document.querySelectorAll('#warm span:first-child')) check('warm up', n);
+      document.getElementById('now').textContent = t('tv.whoFirst'); document.getElementById('after').textContent = t('tv.scan');
+      return out;
+    })`));
+    await screen.shot(`tv-${name}`);
+    await casting.shot(`cast-${name}`);
+  }
+  assert.deepEqual(tooLong, []);
+  // What the party said before the language changed is said again: a song being made, one without lyrics, and the reason
+  // in Chrome's words while casting. With states of our own, so no other comes to put it right.
+  const pretend = await page(null, 1920, 1080);
+  await pretend.cdp('Page.addScriptToEvaluateOnNewDocument', { source: `window.WebSocket = class { static OPEN = 1; static CLOSED = 3; readyState = 1; constructor() { window.ws = this; setTimeout(() => this.onopen()); } send() {} close() {} };
+    const real = window.fetch; window.fetch = (u, ...a) => (String(u).endsWith('/lyrics.json') ? Promise.resolve(new Response('{"lines":[]}')) : real(u, ...a));` });
+  await pretend.cdp('Page.navigate', { url: `${BASE}/tv#key=${KEY}&join=127.0.0.1:8798` });
+  await pretend.until(`window.ws?.onmessage && document.getElementById('now').textContent`);
+  const tongues = await (await fetch(`${BASE}/api/languages`)).json();
+  const says = (language, more) => pretend.js(`ws.onmessage({ data: ${JSON.stringify(JSON.stringify({ type: 'state', language, languages: tongues, queue: [], current: null, helper: true, playing: false, take: 1, rest: null, requests: 'open',
+    set: { sync: 0, screenDelay: 0, requests: 'open', out: 'computer' }, session: { code: 'BANANA' }, ...more }))} }); 1`);
+  const making = [{ qid: 'a', singer: 'Marco', title: 'Respect', artist: '', colour: 1, job: { stage: 'working', step: { code: 'making.lyrics' } } }];
+  await says('en', { queue: making });
+  await pretend.until(`document.getElementById('now').textContent === 'Making Marco’s song'`);
+  const inEnglish = await pretend.text('after');
+  await says('it', { queue: making });
+  await pretend.until(`document.getElementById('now').textContent === 'Sto preparando la canzone di Marco'`);
+  assert.notEqual(await pretend.text('after'), inEnglish);
+  assert.match(await pretend.text('after'), /testo/, 'its step too');
+  const alone = { current: { qid: 'b', song: 'none', singer: 'Marco', title: 'Respect', artist: '', colour: 1 }, player: { take: 1, phase: 'playing', pos: 5, dur: 100 } };
+  await says('it', alone);
+  await pretend.until(`document.getElementById('now').textContent === 'Testo non trovato'`);
+  await says('ja', alone);
+  await pretend.until(`document.getElementById('now').textContent === '歌詞が見つかりません' && document.getElementById('after').textContent === 'Respect'`);
+  // Another language while one is still loading: at once, not after it.
+  await says('it', alone);
+  await says('en', alone);
+  await pretend.until(`document.getElementById('now').textContent === 'No lyrics found'`, 1500);
+  await pretend.cdp('Page.close');
+  asHost.send(JSON.stringify({ type: 'set', language: 'en' }));
+  await screen.until(`document.querySelector('#join strong').textContent === 'Join' && document.documentElement.lang === 'en'`);
+  await screen.cdp('Page.close');
+  await casting.cdp('Page.close');
+  asHost.close();
   // Added another way while it is on offer: the box goes.
   await inApp.js(`localStorage.removeItem('languageOffered.it'); document.getElementById('tab-addons').click()`);
   await inApp.until(`!document.getElementById('addonToast').hidden`);
