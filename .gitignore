@@ -28,3 +28,4 @@ helper/addon-settings/
 helper/addon-libs/
 addons/*/wheels/
 dist-signed/
+translate-*.json

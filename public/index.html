@@ -158,7 +158,7 @@
       <label for="code" data-i18n="guest.code"></label>
       <input id="code" maxlength="16" autocomplete="off" autocapitalize="characters" spellcheck="false" required pattern="\s*([A-Za-z0-9]\s*){4,12}" data-i18n-title="guest.code.rule">
     </div>
-    <div id="languageBox" hidden><label for="language" data-i18n="guest.language"></label><select id="language"></select></div>
+    <div id="languageBox" hidden><label for="language" data-i18n="guest.language"></label><select id="language"></select><p class="note" id="languageAuto" hidden><span data-i18n="language.auto"></span> <a href="https://github.com/a-streetcoder/OpenSing/blob/main/docs/translating.md#helping" target="_blank" rel="noopener" data-i18n="language.help"></a></p></div>
     <button class="big" id="joinGo"></button>
     <button type="button" class="plain cancel" id="joinCancel" hidden data-i18n="guest.cancel"></button>
   </form>
@@ -216,7 +216,8 @@ import { speak, languages, ENGLISH, t } from '/i18n.js';
 // This phone's own language, or the one chosen here, if the host has its pack.
 const speakMine = async () => {
   const now = await speak([...(store.get('language') ? [store.get('language')] : []), ...navigator.languages]);
-  $('language').replaceChildren(new Option(ENGLISH, 'en'), ...Object.entries(languages).map(([code, { name }]) => new Option(name, code)));
+  $('language').replaceChildren(new Option(ENGLISH, 'en'), ...Object.entries(languages).map(([code, { name, beta }]) => new Option(beta ? t('language.beta', { name }) : name, code)));
+  $('languageAuto').hidden = !languages[now]?.beta;
   $('language').value = now;
   $('languageBox').hidden = !Object.keys(languages).length;
 };

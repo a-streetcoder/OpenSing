@@ -1,9 +1,42 @@
 # Translating OpenSing
 
-Every word of the pages is in `public/i18n/en.json`, once. Every other language is a
-[language pack](addons.md#a-language), an add-on with no code. The pages ask for a text by its key. This is being built (0.2.8): the guests' page,
-the TV and the casting page are done, admin still has its text in it. Italian and Japanese are translated by an AI and wait for a
-person's check (`addons/language-italian`, `addons/language-japanese`).
+Every sentence of OpenSing is in `public/i18n/en.json`, once. Every other language is a
+[language pack](addons.md#a-language), an add-on with no code: Italian and Japanese are in `addons/language-italian` and
+`addons/language-japanese`.
+
+## Helping
+
+A language says **Beta** in the menus while a native speaker hasn't checked it: an AI translated it. You can help
+without knowing how to program.
+
+- **One sentence is off?** [Open an issue](https://github.com/a-streetcoder/OpenSing/issues/new) with the sentence as you
+  see it, the better one, and where it is.
+- **You'd like to check a whole language?** Open an issue and say which. You get a file with every sentence: the English, where
+  it is, and the translation. Write the better one where it needs it, and leave the rest empty.
+
+## The commands
+
+```
+npm run translate                      how far each language is
+npm run translate -- it                writes translate-it.json: what is missing or out of date
+npm run translate -- it --all          the same with every sentence, for a check of the whole language
+npm run translate -- it translate-it.json            puts the filled-in file in the pack
+npm run translate -- it translate-it.json --person   the same, when a person wrote or checked it
+npm run translate -- ko --new Korean 한국어          starts a pack for a new language
+```
+
+The file has all a translator needs, an AI or a person: the rules, the pack's own words for things that must be the same
+everywhere (`terms`), and for each sentence the English, a note and the old translation. Give the whole file to the
+translator and put back what they return. A mistake, such as a lost `{value}` or a missing plural form, is refused and
+nothing changes. No service or key is needed.
+
+- With `--person`, a sentence left empty was right as it was, and is marked as checked.
+- A person's translation is only replaced by another person's, or when its English has changed.
+- After putting a file in, run `node addons/market.mjs`. A new pack's description also goes in `en.json`, as
+  `market.<its name>`: the check says so.
+
+A language loses **Beta** when no more than a tenth of its sentences are waiting for a person's check, missing, or out of
+date. It gets it back when more than that are.
 
 ## The files
 

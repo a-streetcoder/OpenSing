@@ -358,26 +358,26 @@
       "name": "language-italian",
       "title": "Italiano",
       "description": "Italian for admin, the TV and the guests' phones. Translated by an AI, not yet checked by a person.",
-      "version": "1.6.0",
+      "version": "1.7.0",
       "category": "languages",
       "pack": true,
       "language": "it",
       "path": "addons/language-italian",
       "files": {
-        "addon.json": "781233217600a5186fe819dd0e8ed71ed20e9ac6f706ba44cfc2ec38c933a2b7"
+        "addon.json": "7eecd4ab5a5c7f91d16c6a8520ff09280b0084f424ee5d8278ad397d04f868f6"
       }
     },
     {
       "name": "language-japanese",
       "title": "日本語 (Japanese)",
       "description": "Japanese for admin, the TV and the guests' phones. Translated by an AI, not yet checked by a native speaker.",
-      "version": "1.6.0",
+      "version": "1.7.0",
       "category": "languages",
       "pack": true,
       "language": "ja",
       "path": "addons/language-japanese",
       "files": {
-        "addon.json": "4e57f82e4aaa153668288c1b425b7cbd2cb576e7c1e6665ae4f379e1d534fe90"
+        "addon.json": "160faabe7c7a91df0449f216c7e8a016813db4d39e5e4b3c5dd891ad8f1c3007"
       }
     },
     {

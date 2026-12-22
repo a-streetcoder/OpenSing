@@ -2,7 +2,6 @@
 // English is written straight into a page.
 // node test/i18n.check.mjs <page> lists what is left in one.
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -10,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { parse as parseJs } from 'acorn';
 import { fullAncestor, simple } from 'acorn-walk';
 import { parse as parseHtml, parseFragment } from 'parse5';
-import { IntlMessageFormat } from '../public/intl-messageformat.js';
+import { checkLanguage, fillIn, fingerprint, needs, todo } from '../addons/translate.mjs';
 import { hostLang, inEnglish, inHosts, keepWords, question, readWords } from '../app/words.mjs';
 import { PLACES, builtIn, languages, said, speak, suits, t } from '../public/i18n.js';
 
@@ -19,51 +18,6 @@ const PAGES = ['index.html', 'tv.html', 'cast.html', 'admin.html', 'party.js', '
 // Text that is the same in every language.
 const EXCEPT = new Set(['OpenSing', 'OpenSing …', 'Space', 'OpenSing TV', 'Bearer …', 'Escape', 'Enter', 'Backspace', 'Electron', 'Mac', 'Safari', 'Chrome', 'Ctrl+K', '… ms', '…… dB',
   'Dry', 'Karaoke', 'Big hall', 'Long echo', 'Warm voice', 'Retro radio']); // the built-in presets' names in the code: shown through BUILT_IN
-
-// What a message needs: its values, and the forms of each plural.
-export function needs(text, language) {
-  const values = new Map(), wrong = [];
-  const look = (parts) => {
-    for (const p of parts) {
-      if (p.type === 0 || p.type === 7) continue; // plain text, and # in a plural
-      if (!values.has(p.value) || values.get(p.value) === 'value') values.set(p.value, p.type === 6 ? 'plural' : p.type === 5 ? `select ${Object.keys(p.options).sort()}` : 'value');
-      if (p.type === 6) {
-        const forms = new Intl.PluralRules(language, { type: p.pluralType }).resolvedOptions().pluralCategories;
-        for (const f of forms) if (!p.options[f]) wrong.push(`{${p.value}} has no form "${f}"`);
-        for (const f of Object.keys(p.options)) if (!f.startsWith('=') && !forms.includes(f)) wrong.push(`{${p.value}} has a form "${f}" that ${language} doesn't use`);
-      }
-      if (p.options) for (const o of Object.values(p.options)) look(o.value);
-    }
-  };
-  look(new IntlMessageFormat(text, language, undefined, { ignoreTag: true }).getAst());
-  return { values, wrong };
-}
-
-// The English a translation was made from: with its note, as a new note can change the right translation.
-export const fingerprint = ({ text, note = '' }) => createHash('sha256').update(`${text}\n${note}`).digest('hex').slice(0, 8);
-
-// Everything wrong with a language's file, and which of its texts are to be translated (again).
-export function checkLanguage(code, words, english) {
-  const wrong = [], stale = Object.keys(english).filter((k) => !words[k]);
-  for (const [key, w] of Object.entries(words)) {
-    const say = (text) => wrong.push(`${code} ${key}: ${text}`);
-    if (!english[key]) { say('not in en.json'); continue; }
-    if (typeof w.text !== 'string' || !w.text) { say('no text'); continue; }
-    if (!['ai', 'person'].includes(w.by)) say('"by" says who translated it: "ai" or "person"');
-    if (!/^[0-9a-f]{8}$/.test(w.of)) say('"of" is the fingerprint of its English');
-    if (english[key].text.includes('OpenSing') && !w.text.includes('OpenSing')) say('OpenSing keeps its name');
-    try {
-      const mine = needs(w.text, code), theirs = needs(english[key].text, 'en');
-      for (const x of mine.wrong) say(x);
-      if (w.of !== fingerprint(english[key])) { stale.push(key); continue; } // the English changed: its values may have too
-      for (const [v, kind] of theirs.values) if (!mine.values.has(v)) say(`{${v}} is missing`);
-        else if (kind === 'plural' && mine.values.get(v) !== kind && new Intl.PluralRules(code).resolvedOptions().pluralCategories.length > 1) say(`{${v}} is a plural in English`);
-        else if (kind.startsWith('select') && mine.values.get(v) !== kind) say(`{${v}} has other choices than in English`);
-      for (const v of mine.values.keys()) if (!theirs.values.has(v)) say(`{${v}} isn't in the English`);
-    } catch (e) { say(e.message); }
-  }
-  return { wrong, stale };
-}
 
 // The text in a page that someone would read or hear, and the keys it uses.
 const readable = (s) => /\p{L}{2}/u.test(s) && !s.startsWith('<svg ') && !/^[…-]+(Out|Doing|Panel)$/.test(s) && !EXCEPT.has(s.trim());
@@ -180,6 +134,23 @@ box.innerHTML = \`<p data-i18n="a.g" data-n="\${k}"></p><b>\${x} apples</b>\`; c
   assert.match(say('ja', '{n, plural, one {#} other {#}}').wrong.join(), /form "one" that ja doesn't use.*\{who\} is missing/);
   assert.equal(say('it', '{n, plural, one {# di {who}').wrong.length, 1, 'broken');
   assert.deepEqual(say('it', 'vecchia', { of: '00000000', by: 'person' }), { wrong: [], stale: ['a.c', 'a.b'] }, 'a person’s translation is kept, and marked');
+  // The translator's file, and putting it back (addons/translate.mjs).
+  const [by, old] = [en['a.b'], { code: 'ja', name: '日本語', texts: { 'a.b': { text: '{who}の{n}曲', of: '00000000', by: 'person' }, 'a.c': { text: '検索', of: fingerprint(en['a.c']), by: 'person' }, 'a.gone': { text: 'x', of, by: 'ai' } } }];
+  const file = todo(old, en);
+  assert.deepEqual(file.texts, { 'a.b': { en: by.text, was: '{who}の{n}曲', of, text: '' } }, 'only what is out of date');
+  assert.deepEqual(Object.keys(todo(old, en, true).texts), ['a.b', 'a.c'], 'or all of it');
+  assert.deepEqual(fillIn(old, file, en).language.texts, { 'a.b': old.texts['a.b'], 'a.c': old.texts['a.c'] }, 'nothing filled in: nothing changed, and what nothing says goes');
+  file.texts['a.b'].text = '{who}さんの{n}曲';
+  assert.deepEqual(fillIn(old, file, en).language.texts['a.b'], { text: '{who}さんの{n}曲', of, by: 'ai' });
+  const again = { code: 'ja', texts: { 'a.c': { text: 'さがす', was: '検索', of: fingerprint(en['a.c']) } } };
+  assert.deepEqual([fillIn(old, again, en).kept, fillIn(old, again, en).language.texts['a.c'].text], [['a.c'], '検索'], 'a person’s text isn’t written over by an AI’s');
+  assert.equal(fillIn(old, again, en, true).language.texts['a.c'].text, 'さがす', 'a person may');
+  again.texts['a.c'].text = '';
+  assert.equal(fillIn({ ...old, texts: { 'a.c': { ...old.texts['a.c'], by: 'ai' } } }, again, en, true).language.texts['a.c'].by, 'person', 'left empty by a person: it was right');
+  file.texts['a.b'].text = '{who}の曲';
+  assert.match(fillIn(old, file, en).wrong.join(), /\{n\} is missing/);
+  assert.match(fillIn(old, { ...file, code: 'it' }, en).wrong.join(), /this is for it/);
+  assert.match(fillIn(old, { code: 'ja', texts: { 'a.c': { text: 'x', of: '00000000' } } }, en).wrong.join(), /English changed/);
   assert.notEqual(fingerprint({ text: 'Up', note: 'your turn' }), fingerprint({ text: 'Up' }));
 }
 

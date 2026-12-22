@@ -793,7 +793,7 @@ export class Party extends DurableObject {
     return (page && this.ctx.storage.kv.get(`page:${id}:${where}`)) || null;
   }
 
-  // The language packs there are, { it: { name, stamp } }, or the texts of one. Kept while the helper is away.
+  // The language packs there are, { it: { name, stamp, beta: not checked by a person yet } }, or the texts of one. Kept while the helper is away.
   languages(code) {
     const all = (this.tongues ??= this.ctx.storage.kv.get('languages') ?? {});
     return code === undefined ? all : Object.hasOwn(all, code) ? this.ctx.storage.kv.get(`language:${code}`) : null;
@@ -1817,11 +1817,11 @@ export class Party extends DurableObject {
     // The stamp changes with them, and a page loads them again.
     if (m.type === 'language' && isLanguage(m.code) && !/^en(-xa)?$/i.test(m.code) && m.texts && typeof m.texts === 'object') {
       const texts = Object.fromEntries(Object.entries(m.texts).filter(([k, w]) => /^[a-z]\w*(\.\w+)+$/.test(k) && typeof w === 'string' && w && w.length <= 2000).slice(0, 3000));
-      const had = this.languages(), name = clean(m.name, 40) || m.code, key = `language:${m.code}`;
-      if (had[m.code]?.name === name && JSON.stringify(this.ctx.storage.kv.get(key)) === JSON.stringify(texts)) return;
+      const had = this.languages(), name = clean(m.name, 40) || m.code, key = `language:${m.code}`, beta = m.beta === true;
+      if (had[m.code]?.name === name && !!had[m.code].beta === beta && JSON.stringify(this.ctx.storage.kv.get(key)) === JSON.stringify(texts)) return;
       if (!had[m.code] && Object.keys(had).length >= 40) return;
       this.ctx.storage.kv.put(key, texts);
-      this.tongues = { ...had, [m.code]: { name, stamp: Date.now() } };
+      this.tongues = { ...had, [m.code]: { name, stamp: Date.now(), ...(beta && { beta }) } };
       this.ctx.storage.kv.put('languages', this.tongues);
       return this.commit();
     }

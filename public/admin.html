@@ -691,6 +691,7 @@
   <div class="card">
     <h2 id="languageTitle" data-i18n="set.language"></h2>
     <select id="language" class="dropdown" aria-labelledby="languageTitle"></select>
+    <p class="note" id="languageAuto" hidden><span data-i18n="language.auto"></span> <a href="https://github.com/a-streetcoder/OpenSing/blob/main/docs/translating.md#helping" target="_blank" rel="noopener" data-i18n="language.help"></a></p>
     <p class="note" data-i18n="set.language.what"></p>
   </div>
 
@@ -1865,13 +1866,14 @@ async function appTask(note, buttons, waiting, run, say) {
 // The language of this page and the TV: the computer's, or one there is a pack for. Each is named as it calls itself.
 function showLanguage() {
   const packs = state.languages ?? {}, chosen = state.set.language ?? '';
-  const all = [['', t('set.language.computer')], ['en', ENGLISH], ...Object.entries(packs).map(([code, p]) => [code, p.name])];
+  const all = [['', t('set.language.computer')], ['en', ENGLISH], ...Object.entries(packs).map(([code, p]) => [code, p.beta ? t('language.beta', { name: p.name }) : p.name])];
   if (!all.some(([code]) => code === chosen)) all.push([chosen, t('set.language.gone', { code: chosen })]); // its pack was removed
   if ($('language').dataset.list !== JSON.stringify(all)) {
     $('language').dataset.list = JSON.stringify(all);
     $('language').replaceChildren(...all.map(([code, name]) => new Option(name, code)));
   }
   $('language').value = chosen;
+  $('languageAuto').hidden = !packs[document.documentElement.lang]?.beta;
 }
 $('language').onchange = () => send({ type: 'set', language: $('language').value });
 function showSettings() {
