@@ -24,7 +24,7 @@ export function needs(text, language) {
   const look = (parts) => {
     for (const p of parts) {
       if (p.type === 0 || p.type === 7) continue; // plain text, and # in a plural
-      values.set(p.value, p.type === 6 ? 'plural' : p.type === 5 ? `select ${Object.keys(p.options).sort()}` : 'value');
+      if (!values.has(p.value) || values.get(p.value) === 'value') values.set(p.value, p.type === 6 ? 'plural' : p.type === 5 ? `select ${Object.keys(p.options).sort()}` : 'value');
       if (p.type === 6) {
         const forms = new Intl.PluralRules(language, { type: p.pluralType }).resolvedOptions().pluralCategories;
         for (const f of forms) if (!p.options[f]) wrong.push(`{${p.value}} has no form "${f}"`);
@@ -91,6 +91,7 @@ export function readPage(source, html) {
       else if (n.type === 'LogicalExpression') { if (n.operator !== '&&') each(n.left); each(n.right); }
       else if (n.type === 'BinaryExpression' && n.operator === '+') { each(n.left); each(n.right); }
       else if (n.type === 'ArrayExpression') n.elements.forEach(each);
+      else if (n.type === 'MemberExpression' && n.object.type === 'ObjectExpression') n.object.properties.forEach((p) => each(p.value)); // { a: 'x', b: 'y' }[which]
     };
     const name = (n) => n.type === 'Identifier' ? n.name : n.type === 'MemberExpression' && !n.computed ? n.property.name : '';
     simple(tree, {
@@ -152,13 +153,13 @@ if (process.argv[2]) {
   const { text, uses } = readPage(`<p data-i18n="a.b">Old</p><p>Hello</p><input placeholder="Search" data-i18n-placeholder="a.c"><button aria-label="Close" data-tip="Go">×</button><style>p { color: red }</style>
 <script>
 const n = el('p', busy ? 'Working' : \`\${n} songs\`, 'note'); n.className = 'plain'; n.textContent = t('a.b', { n: 1 });
-b.setAttribute('aria-label', 'Next' + x); b.setAttribute('role', 'button'); row.append('or', el('b', t(way === 'up' ? 'a.d' : 'a.e')));
+b.setAttribute('aria-label', 'Next' + x); b.setAttribute('role', 'button'); row.append('or', el('b', t(way === 'up' ? 'a.d' : 'a.e'), t({ on: 'a.f' }[way])));
 console.warn('not for people'); Object.assign(b, { title: name || 'No name' }); location.hash = 'tab';
 const why = up ? 'Up next' : 'plain-id'; const STEPS = { a: 'Getting the audio' }; document.querySelector('#Big kbd one'); n.className = 'note wide'; b.type = 'ArrowDown';
 </script>`, true);
   assert.deepEqual(text.map((x) => x.text).sort(), ['Hello', 'Close', 'Go', 'Working', '… songs', 'Next', 'or', 'No name', 'Up next', 'Getting the audio'].sort());
   assert.deepEqual(text.find((x) => x.text === 'Next').line, 4, 'where it is in the file');
-  assert.deepEqual(uses.map((x) => x.key).sort(), ['a.b', 'a.b', 'a.c', 'a.d', 'a.e']);
+  assert.deepEqual(uses.map((x) => x.key).sort(), ['a.b', 'a.b', 'a.c', 'a.d', 'a.e', 'a.f']);
   const en = { 'a.b': { text: '{n, plural, one {# song} other {# songs}} by {who}' }, 'a.c': { text: 'Search' } };
   assert.deepEqual(checkUses('p', [{ line: 1, key: 'a.b', given: ['n', 'x'] }, { line: 2, key: 'no', given: [] }, { line: 3, key: 'a.b', given: null }], en),
     ['p:1 "a.b" needs {who}', 'p:1 "a.b" has no {x}', 'p:2 "no" isn\'t in en.json']);
@@ -168,6 +169,7 @@ const why = up ? 'Up next' : 'plain-id'; const STEPS = { a: 'Getting the audio' 
   assert.match(say('it', '{n, plural, other {# canzoni}} di {who}').wrong.join(), /no form "one"/);
   assert.deepEqual(say('it', '{n} canzoni di {who}').wrong, ['it a.b: {n} is a plural in English']);
   assert.deepEqual(say('ja', '{who}の{n}曲').wrong, []);
+  assert.equal(needs('{n, plural, one {{n} song} other {{n} songs}}', 'en').values.get('n'), 'plural', 'also when it is used again inside');
   assert.equal(say('it', '{n', { of: '00000000' }).wrong.length, 1, 'broken, and out of date');
   assert.match(say('it', 'x', { of: '' }).wrong.join(), /fingerprint/);
   assert.match(say('ja', '{n, plural, one {#} other {#}}').wrong.join(), /form "one" that ja doesn't use.*\{who\} is missing/);
@@ -233,14 +235,14 @@ for (const code of Object.keys(languages)) {
   wrong.push(...its.wrong);
   if (its.stale.length) console.log(`${code}: ${its.stale.length} to translate`);
 }
-const left = [], used = new Set();
+const left = [], sources = [];
 for (const f of PAGES) {
-  const { text, uses } = readPage(readFileSync(path.join(PUBLIC, f), 'utf8'), f.endsWith('.html'));
-  for (const u of uses) used.add(u.key);
+  const source = readFileSync(path.join(PUBLIC, f), 'utf8'), { text, uses } = readPage(source, f.endsWith('.html'));
+  sources.push(source);
   wrong.push(...checkUses(`public/${f}`, uses, english));
   if (MOVED.includes(f)) wrong.push(...text.map((x) => `public/${f}:${x.line} "${x.text}" is written in the page: put it in en.json`));
   else left.push(`${f} ${text.length}`);
 }
-for (const key of Object.keys(english)) if (!used.has(key)) wrong.push(`en ${key}: no page uses it`);
+for (const key of Object.keys(english)) if (!sources.some((s) => new RegExp(`['"\`]${key.replaceAll('.', '\\.')}['"\`]`).test(s))) wrong.push(`en ${key}: no page uses it`);
 assert.deepEqual(wrong, []);
 console.log(`i18n: ok. Text still written in the pages: ${left.join(', ')}`);
