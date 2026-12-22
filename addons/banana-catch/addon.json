@@ -1,0 +1,10 @@
+{
+  "name": "banana-catch",
+  "title": "Banana catch",
+  "description": "Needs OpenSing 0.2.8. A game for guests waiting to sing: catch the falling bananas, on the phone, under More. The best three show on the TV, and you can start a new round from the Live tab. An example of an add-on with pages of its own.",
+  "version": "1.0.0",
+  "opensing": "0.2.8",
+  "category": "examples",
+  "permissions": [],
+  "api": 1
+}

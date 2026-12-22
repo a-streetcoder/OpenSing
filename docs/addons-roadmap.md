@@ -185,8 +185,8 @@ becomes part of `opensing`, with the same promise as the rest.
 The two places add-ons can't reach yet.
 
 - **A box for page code.** An add-on's page code runs in a frame of its own. It gets the party's state as messages and
-  can ask for a small set of things. It can't read the host's key, other add-ons, or the rest of the page. Overlays,
-  tabs and panels are built on that.
+  can ask for a small set of things. It can't read the host's key, other add-ons, or the rest of the page. Built in
+  0.2.8 as `opensing.page`: on the TV, on the phones and for the host (`addons/banana-catch`).
 - **Party rules.** A rule is a small function that answers one question (whose turn is next? may this guest ask for a
   song?) from the state it is handed, and can't do anything else. It runs with the party, boxed in the same way.
   A request rule sees each request before it is queued, and can let it in, send it to the host, or turn it down

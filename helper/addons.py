@@ -34,6 +34,8 @@ add-on as it starts and calls its setup(opensing) once. There the add-on says wh
     opensing.song_button(label, run, guests)     a button on each saved song and each song played, in admin; guests too if asked
     opensing.update_song(id, title, artist)      changes a saved song's title and artist
     opensing.host_card(title, note, fields, actions)  a card for the host on the Live tab, also on their phone
+    opensing.page(where, html, title, run, height)  a page of its own, in a sealed frame: on the TV, the phones, or for the host
+    opensing.page_send(data)                     something for its own pages: scores, a new round
     opensing.show(where, text)                   words for everybody: "guests", "tv", or "host"
     opensing.burst(text, by)                     something that floats up the TV and fades: a reaction
     opensing.break_music(file, loop)             music on the TV between songs, from a file it brings; None stops it
@@ -286,6 +288,7 @@ class Addon:
         self._host_button, self._host_card, self._now, self._song_button, self._gate = None, None, None, None, None
         self._switch, self._now_on = None, None   # what it last said: sent with every hello, so a restart or reconnect keeps it
         self._deciding = []   # when each call of its request gate still running began (time.monotonic())
+        self._pages = {}   # page(): its own pages, by where they are shown
         self._song_effect = None   # song_effect(): its label, choices and render
         self._music = None   # the digest of the music it last put on the server (break_music), so the same file isn't sent again
         self._pressing = __import__("threading").Lock()   # one switch press at a time, so its side matches what ran
@@ -588,6 +591,36 @@ class Addon:
             raise Problem('burst() goes "right", "left" or "across"')
         if outbox:
             outbox({"type": "burst", "addon": self.name, "text": str(text)[:8], "by": str(by or "")[:14], "where": where, "phones": bool(phones)})
+
+    def page(self, where, html, title="", run=None, height=320):
+        """A page of this add-on's own, with its own code: a game, an animation, a chart. (Since 0.2.8.)
+        where: "tv": over the whole TV, under the words and the join code, see-through where it draws nothing;
+               "guests": on the guests' phones, under More; "host": in admin, on the Live tab.
+        html: the page, 300,000 characters at most, with its styles and scripts in it. It runs in a sealed frame: it
+        can't read or change the page around it, OpenSing's keys, or another add-on's page, and it reaches the internet
+        (secure addresses, no scripts) only if "permissions" in addon.json has "internet". On the phones and in admin
+        OpenSing draws the title above it, and height (120 to 600) is how tall it is.
+        In the page: opensing.on("party", f) is told {now, playing, next, waiting, me}, at once and on every change;
+        opensing.on("data", f) what page_send last sent; await opensing.send(data) calls run here and gives its answer.
+        run(data, guest) is called in the helper, guest as for guest_card, or None for the host. It returns the
+        answer, or raises opensing.Problem. A page on the TV only listens. Don't trust what a guest's page sends:
+        anyone can send anything. One page in each place; a second call replaces it."""
+        if where not in ("tv", "guests", "host"):
+            raise Problem('page() goes on "tv", "guests" or "host"')
+        if not isinstance(html, str) or len(html) > 300_000:
+            raise Problem("A page must be text, 300,000 characters at most")
+        if where == "tv" and run:
+            raise Problem("A page on the TV only listens, so it takes no run")
+        self._pages[where] = {"html": html, "title": str(title or self.title)[:40], "run": run, "height": int(height)}
+
+    def page_send(self, data):
+        """Something for this add-on's own pages, wherever they are open: scores, a new round. Any JSON, 4,000
+        characters at most. The latest is kept, so a page opened later gets it too. From anywhere in the helper, once
+        it is ready; a few times a second at most."""
+        if len(json.dumps(data, ensure_ascii=False)) > 4000:
+            raise Problem("page_send takes 4,000 characters at most")
+        if outbox:
+            outbox({"type": "pageData", "addon": self.name, "data": data})
 
     def break_music(self, file, loop=False):
         """Plays an audio file on the TV, wherever the sound plays, during this break between songs: a file in the
@@ -1036,7 +1069,7 @@ def forget(addon):
     addon._handlers, addon._formats, addon._lyrics, addon._finish, addon._effects, addon._presets = {}, [], [], [], [], {}
     addon._steps = {}
     addon._makers, addon._cards, addon._looks, addon._guest, addon._request, addon._colours, addon._queue = [], [], [], None, [], [], None
-    addon._styles, addon._lists = [], []
+    addon._styles, addon._lists, addon._pages = [], [], {}
     addon._host_button, addon._host_card, addon._now, addon._song_button, addon._gate = None, None, None, None, None
     addon._switch, addon._now_on, addon._song_effect = None, None, None
     addon._drivers, addon._listeners, addon._outputs = [], [], []
@@ -1549,6 +1582,37 @@ def guest_run(name, action, values, guest):
         return False, "That didn't work."
 
 
+def page_messages():
+    """Add-ons' own pages for the party: each page in a message of its own, then which are on. v changes with the
+    page, so one that is open is loaded again only then."""
+    pages = [{"id": name, "where": where, "title": p["title"], "from": a.title, "height": p["height"], "html": p["html"],
+              "internet": a.permissions is None or "internet" in a.permissions}
+             for name, a in loaded.items() for where, p in a._pages.items()]
+    v = lambda p: hashlib.sha256(f"{p['internet']}{p['html']}".encode()).hexdigest()[:12]
+    return [{"type": "page", **{k: p[k] for k in ("id", "where", "html", "internet")}} for p in pages] \
+        + [{"type": "pages", "pages": [{"v": v(p), **{k: p[k] for k in ("id", "where", "title", "from", "height")}} for p in pages]}]
+
+
+def page_run(name, where, data, guest):
+    """An add-on's own page sent something: a guest's, or the host's (guest None). Returns (whether it worked, the answer)."""
+    addon = loaded.get(name)
+    run = (addon._pages.get(where) or {}).get("run") if addon else None
+    if not run:
+        return False, "This page has nobody to send to."
+    try:
+        said = run(data, guest)
+        if len(json.dumps(said)) > 24_000:
+            raise ValueError("its answer is too long")
+        return True, said
+    except Problem as e:
+        return False, str(e)[:300]
+    except Exception as e:
+        logging.warning("%s: its page's message failed: %s", addon.title, e)
+        if TRY:
+            faulted.append(f"it failed: {e!r}")
+        return False, "That didn't work."
+
+
 TRY = False  # under `try`, what would be shown is printed and nothing waits
 faulted = []  # under `try`, a press that failed or was never there, as opposed to a refusal with opensing.Problem
 
@@ -1727,7 +1791,8 @@ def adds(a):
         + ([f"a {a._song_button['label']} button on each saved song" + (", for you and the guests" if a._song_button["guests"] else ", for you")] if a._song_button else []) \
         + ([f"{a._now['title'] or 'buttons'} on the song being sung, on the guests' phones ({', '.join(a._now['labels'])})"] if a._now else []) \
         + ([f"{a._song_effect['label']} ({', '.join(a._song_effect['choices'])}), a choice for you on each song in the queue"] if a._song_effect else []) \
-        + ([f"{a._host_card['title']}, a card for you on the Live tab"] if a._host_card else []) + [f"the effect {e['label']} (in the Sound tab, " + ("under Whole mix)" if e["mix"] else "under each microphone's Effects)") for e in a._effects] \
+        + ([f"{a._host_card['title']}, a card for you on the Live tab"] if a._host_card else []) \
+        + [f"{p['title']}, a page of its own " + {"tv": "on the TV", "guests": "on the guests' phones (under More)", "host": "for you on the Live tab"}[w] for w, p in a._pages.items()] + [f"the effect {e['label']} (in the Sound tab, " + ("under Whole mix)" if e["mix"] else "under each microphone's Effects)") for e in a._effects] \
         + [f"the listener {e['label']} (switch it on in the Sound tab)" for e in a._listeners] \
         + [f"the output {e['label']} (switch it on in the Sound tab)" for e in a._outputs] \
         + ([f"the preset{'s' if len(a._presets) > 1 else ''} {', '.join(a._presets)} (in the Sound tab's preset list)" if len(a._presets) <= 3
@@ -2158,7 +2223,7 @@ def try_out(folder, what=None, arg=None, again=False, out=None):
         for m in maker_list():  # whether each maker can be used now, as admin would be told
             out.append(f"The maker {m['label']} says it is ready." if m["ready"] else f"The maker {m['label']} says it isn't ready: {m['why']}")
         out.append("Try: " + ", ".join((["search <text>", "get <id>"] if addon._source else []) + (["find <text>", "fetch <id>"] if addon._store else []) + (["browse [page]"] if addon._store and addon._store.get("browse") else [])
-                                        + (["guest", "guest <action> field=value [as=Name]"] if addon._guest else []) + (["host", "host <action> field=value"] if addon._host_card else []) \
+                                        + (["guest", "guest <action> field=value [as=Name]"] if addon._guest else []) + (["host", "host <action> field=value"] if addon._host_card else []) + ([f"page {w}" + (" <json>" if p["run"] else "") for w, p in addon._pages.items()]) \
             + (["now <choice> [singer=Name] [qid=2] [as=Name]"] if addon._now else []) + (["queue [singer=Name] [qid=2] [as=Name]"] if addon._queue else []) \
             + (["host-button [singer=Name] [qid=2]"] if addon._host_button else []) + (["gate title=Name singer=Name [queue=Title,Title] [sung=Title,Title]"] if addon._gate else []) + (["song-button [title=Name] [artist=Name] [as=Name]"] if addon._song_button else []) + (["move qid=2 to=0 [ask]"] if "move_answered" in addon._handlers else []) + [f"event {e} [singer=Name] " + ("[songs=3]" if e == "queue_changed" else "[qid=2]") for e in addon._handlers] + (["look"] if addon._looks else []) + (["make <audio file>"] if addon._makers else []) + (["read <file>"] if addon._formats else []) + (["lyrics <audio file>"] if addon._lyrics else []) + (["credits [title=Name] [artist=Name] [singers=Name,Name] [duet=yes|no]"] if "credits" in addon._steps else []) + (["separate <audio file>"] if "separate" in addon._steps else []) + (["tracks [audio file]"] if "tracks" in addon._steps else []) + ([f"song-effect [{'|'.join(addon._song_effect['choices'])}] [audio file]"] if addon._song_effect else []) + (["effect"] if addon._effects else []) + (["listener [singers=Name,Name] [recording] [guide]"] if addon._listeners else []) + (["output [recording]"] if addon._outputs else []) + (["card"] + [f"{a} [field=value ...]" for a in actions] if addon._card else [])))
     elif what in ("search", "find"):
@@ -2289,9 +2354,10 @@ def try_out(folder, what=None, arg=None, again=False, out=None):
         elif words[0] == "move_answered":  # the host's answer to a move it asked for: accepted=no turns it down
             no = more.get("accepted") in ("no", "false")
             data = {"qid": more.get("qid", 1), "to": int(more.get("to", 0)), "accepted": not no, "why": "turned down" if no else "accepted"}
-        elif words[0] in ("break_started", "break_ended"):  # seconds=30 left in the countdown
+        elif words[0] in ("break_started", "break_ended"):  # seconds=30 left in the countdown; title= and artist= of the next song
             between = 1 if words[0] == "break_started" else None
-            data = {"next": {**entry, "singer_id": "g-" + str(more.get("singer", entry["singer"])).lower(), "singer": more.get("singer", entry["singer"])}}
+            data = {"next": {**entry, "singer_id": "g-" + str(more.get("singer", entry["singer"])).lower(), "singer": more.get("singer", entry["singer"]),
+                             **{k: more[k] for k in ("title", "artist") if k in more}}}
             if between:
                 data = {"id": 1, **data, "seconds": int(more["seconds"]) if str(more.get("seconds", "")).isdigit() else 60}
         else:
@@ -2310,6 +2376,19 @@ def try_out(folder, what=None, arg=None, again=False, out=None):
         else:
             ok, said = guest_run(addon.name, words[0], values_from(words[1:]), who)
             out.append(("It answered: " if ok else "It refused, in its own words: ") + said)
+    elif what == "page":  # page guests '{"score": 3}' [as=Name]: as if its page sent that
+        where, rest = (words[0] if words else ""), [w for w in words[1:] if not w.startswith("as=")]
+        if where not in addon._pages:
+            return [f"It has pages on: {', '.join(addon._pages) or 'nothing'}"], False
+        if not rest:
+            out.append(f"Its page on {where}: {len(addon._pages[where]['html']):,} characters. How it looks can only be seen in OpenSing.")
+        else:
+            try:
+                data = json.loads(" ".join(rest))
+            except ValueError:
+                return ["What the page sends must be JSON, for example '{\"score\": 3}'"], False
+            ok, said = page_run(addon.name, where, data, who if where == "guests" else None)
+            out.append(("It answered: " if ok else "It refused, in its own words: ") + json.dumps(said, ensure_ascii=False))
     elif what == "look":
         if not addon._looks:
             return ["This add-on has no look for the TV"], False
@@ -3380,6 +3459,24 @@ def check():
         assert guest_run("vote", "cheer", {"for": "Nonna"}, {"name": "Ale"}) == (True, "Ale cheers for Nonna")
         assert guest_run("vote", "cheer", {}, {"name": "Ale"}) == (False, "Say who for.") and guest_run("vote", "nope", {}, {})[0] is False
         assert try_out(tmp / "addons" / "vote", "guest", ["cheer", "for=Nonna"])[0] == ["It answered: A guest cheers for Nonna", "That has the right shape."]
+        # A break before a song of your choice, so an add-on that says something about it can be tried.
+        assert '"artist": "Nonna"' in " ".join(try_out(Path(__file__).resolve().parent.parent / "addons" / "banana-lounge", "event", ["break_started", "artist=Nonna"])[0])
+        # A page of its own: the demo's game sends a score, all its pages are told, and one that can't be is refused.
+        catch = Path(__file__).resolve().parent.parent / "addons" / "banana-catch"
+        said, ok = try_out(catch, "page", ["guests", '{"caught": 12}', "as=Ann"])
+        assert ok and any('"best": 12, "place": 1' in x for x in said), said
+        said, ok = try_out(catch, "page", ["guests", '{"caught": 9999}'])
+        assert "It refused" in said[0], said
+        assert loaded["banana-catch"]._pages["tv"]["run"] is None
+        sent = page_messages()
+        assert [m["type"] for m in sent] == ["page"] * 3 + ["pages"] and all(m["internet"] is False for m in sent[:3])
+        assert [p["where"] for p in sent[-1]["pages"]] == ["guests", "tv", "host"] and "html" not in sent[-1]["pages"][0]
+        for bad in (lambda a: a.page("side", ""), lambda a: a.page("tv", "", run=print), lambda a: a.page("tv", "x" * 300_001), lambda a: a.page_send("x" * 4000)):
+            try:
+                bad(loaded["banana-catch"])
+                raise AssertionError("a page that can't be was taken")
+            except Problem:
+                pass
         # Places on the guests' page: more to fill in with a request, and more colours.
         (tmp / "addons" / "extras").mkdir()
         (tmp / "addons" / "extras" / "addon.json").write_text('{"name": "extras", "title": "Extras", "api": 1}')

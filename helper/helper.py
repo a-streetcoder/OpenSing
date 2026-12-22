@@ -636,6 +636,9 @@ class Helper:
 
     async def guest(self, m):
         who = {"name": str(m.get("name") or ""), "id": str(m.get("id") or "")}
+        if m.get("page"):  # from an add-on's own page: its answer goes back to that page
+            ok, data = await asyncio.to_thread(addons.page_run, str(m.get("addon")), m["page"], m.get("data"), who if m["page"] == "guests" else None)
+            return await self.send({"type": "pageDone", "rid": m["rid"], "n": m.get("n"), "addon": m.get("addon"), "ok": ok, "data": data})
         if m.get("song"):  # a button on a saved song: the host's, or a guest's
             ok, text = await asyncio.to_thread(addons.song_run, str(m.get("addon")), m["song"], None if m.get("host") else who)
         elif m.get("now"):  # a choice on the song being sung
@@ -793,6 +796,8 @@ class Helper:
                     self.ws = ws
                     wait = 1
                     await ws.send(json.dumps({"type": "looks", "looks": addons.worn()}))  # what the TV's looks are made of
+                    for page in addons.page_messages():  # and add-ons' own pages
+                        await ws.send(json.dumps(page))
                     await ws.send(json.dumps(addons.pack_lists()))  # packs' song lists, apart: the hello has no room for them
                     print("Connected to the party", flush=True)
                     if not self.rechecking:

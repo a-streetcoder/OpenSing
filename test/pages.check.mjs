@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import { spawn, execFileSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { readFileSync, writeFileSync, rmSync, cpSync, mkdirSync } from 'node:fs';
+import { createServer } from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -931,7 +932,7 @@ try {
   // goes to the helper's add-on, and its answer comes back to that phone.
   helper.addEventListener('message', (e) => {
     const m = JSON.parse(e.data);
-    if (m.type === 'guest') helper.send(JSON.stringify({ type: 'guestDone', rid: m.rid, addon: m.addon, ok: true, text: `${m.name} cheers for ${m.values.for}!` }));
+    if (m.type === 'guest' && !m.page) helper.send(JSON.stringify({ type: 'guestDone', rid: m.rid, addon: m.addon, ok: true, text: `${m.name} cheers for ${m.values.for}!` }));
   });
   await phone.until(`!document.getElementById('tabMore').hidden`);
   await phone.click(`document.getElementById('tabMore')`);
@@ -1068,6 +1069,82 @@ try {
   }
   wear('#logo { color: rgb(1, 2, 3); }'); // the add-on was mended: it is tried again
   await tv.until(`getComputedStyle(document.getElementById('logo')).color === 'rgb(1, 2, 3)'`, 20000);
+  // An add-on's own page (opensing.page), here one that tries everything it shouldn't be able to do. What it reaches is
+  // written down by a site of its own, on another port: nothing must arrive there, from it or from a look.
+  const reached = [], elsewhere = 'http://127.0.0.1:8796';
+  const site = createServer((req, res) => { reached.push(req.url); res.writeHead(200, { 'Access-Control-Allow-Origin': '*' }); res.end('hi'); });
+  await new Promise((r) => { site.listen(8796, '127.0.0.1', r); });
+  const nasty = `<style>@import url(${elsewhere}/css); body { background: url(${elsewhere}/background); }</style><img src="${elsewhere}/img"><p id="p">here</p><script src="${elsewhere}/js"></script><script>
+    const tries = { parent: () => parent.document.title, key: () => parent.localStorage.length, own: () => localStorage.length, cookie: () => document.cookie, top: () => { top.location = '${elsewhere}/top'; }, popup: () => { if (!open('${elsewhere}/popup')) throw 0; },
+      songs: async () => (await fetch('/api/songs')).status, fetch: () => fetch('${elsewhere}/fetch'), socket: () => new Promise((ok, no) => { const w = new WebSocket('${elsewhere.replace('http', 'ws')}/socket'); w.onopen = ok; w.onerror = no; }), rtc: () => new RTCPeerConnection() };
+    (async () => { const got = []; for (const [k, f] of Object.entries(tries)) { try { await f(); got.push(k); } catch { /* as it should be */ } } opensing.on('data', (d) => { if (d === 'leave') location = '${elsewhere}/leave?' + got; }); opensing.on('party', (p) => { document.getElementById('p').textContent = p.waiting; }); opensing.send({ got }).then(() => {}, () => {}); addEventListener('pointerdown', () => opensing.send('tapped')); document.documentElement.style.height = '100%'; })();
+  </script>`;
+  const V = (c) => c.repeat(12);
+  const heardPages = [];
+  helper.addEventListener('message', (e) => {
+    const m = JSON.parse(e.data);
+    if (m.type !== 'guest' || !m.page) return;
+    heardPages.push(m);
+    helper.send(JSON.stringify({ type: 'pageDone', rid: m.rid, n: m.n, addon: m.addon, ok: true, data: { hello: m.name ?? 'host' } }));
+  });
+  const pagesOn = (...on) => helper.send(JSON.stringify({ type: 'pages', pages: on.map((where) => ({ id: 'hello', where, v: V('a'), title: 'Nasty', from: 'Hello', height: 200 })) }));
+  for (const where of ['tv', 'guests', 'host']) helper.send(JSON.stringify({ type: 'page', id: 'hello', where, html: nasty + ' '.repeat(100_000), internet: false }));
+  pagesOn('tv', 'guests', 'host');
+  for (const p of [tv, phone, admin]) await p.until(`document.querySelector('#pages iframe, #hostPages iframe')`);
+  for (let i = 0; i < 100 && !['guests', 'host'].every((w) => heardPages.some((m) => m.page === w)); i++) await sleep(100);
+  for (const w of ['guests', 'host']) assert.deepEqual(heardPages.find((m) => m.page === w)?.data, { got: [] }, `the ${w} page gets out nowhere`);
+  assert.ok(heardPages.find((m) => m.page === 'guests').name && !heardPages.find((m) => m.page === 'host').name, 'the add-on is told which guest, and nothing for the host');
+  assert.equal(heardPages.some((m) => m.page === 'tv'), false, 'a page on the TV only listens');
+  assert.equal(await phone.js(`document.querySelector('#pages .addonPage h2').textContent`), 'Nasty', 'OpenSing draws its title');
+  assert.equal(await phone.js(`(() => { try { return document.querySelector('#pages iframe').contentDocument === null; } catch { return true; } })()`), true, 'and the page around it is another site to it');
+  await phone.js(`document.getElementById('tabMore').click()`);
+  await phone.cdp('Page.bringToFront');
+  await phone.js(`document.querySelector('#pages iframe').scrollIntoView({ block: 'center' })`);
+  await sleep(600); // more than the wait between two messages from a page, and drawn where it now is
+  const middle = await phone.js(`(() => { const r = document.querySelector('#pages iframe').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
+  for (const type of ['mousePressed', 'mouseReleased']) await phone.cdp('Input.dispatchMouseEvent', { type, ...middle, button: 'left', clickCount: 1 });
+  for (let i = 0; i < 50 && !heardPages.some((m) => m.data === 'tapped'); i++) await sleep(100);
+  assert.ok(heardPages.some((m) => m.data === 'tapped'), 'a tap on a phone reaches the page');
+  helper.send(JSON.stringify({ type: 'pageData', addon: 'hello', data: 'leave' }));
+  wear(`#logo { background: url(${elsewhere}/look); } @font-face { font-family: X; src: url(${elsewhere}/font); } #song { font-family: X; } /* ${'x'.repeat(200_000)} */`, 'Long look'); // and longer than most messages may be
+  await tv.until(`document.getElementById('logo').textContent === 'Long look'`);
+  await sleep(1500);
+  assert.deepEqual(reached, [], 'nothing left the pages');
+  const rules = async (where) => (await fetch(`${BASE}/api/addon-page/hello/${where}`)).headers.get('content-security-policy');
+  assert.match(await rules('tv'), /^sandbox allow-scripts; default-src 'none';.*connect-src 'none'/);
+  helper.send(JSON.stringify({ type: 'page', id: 'hello', where: 'tv', html: 'hi', internet: true }));
+  await sleep(300);
+  assert.match(await rules('tv'), /connect-src https: wss:/, 'one allowed the internet reaches secure addresses');
+  assert.doesNotMatch(await rules('tv'), /script-src[^;]*https/, 'but brings no code from there');
+  pagesOn();
+  for (const p of [tv, phone, admin]) await p.until(`!document.querySelector('#pages iframe, #hostPages iframe')`);
+  assert.equal((await fetch(`${BASE}/api/addon-page/hello/tv`)).status, 404, 'and with the add-on gone, so are its pages');
+  site.close();
+
+  // The demo add-on's three pages, as they are: a game on the phone, whose score reaches the TV and the host.
+  const catching = (f) => readFileSync(path.join(MAIN, 'addons', 'banana-catch', f), 'utf8');
+  for (const [where, f] of [['guests', 'phone.html'], ['tv', 'tv.html'], ['host', 'host.html']]) helper.send(JSON.stringify({ type: 'page', id: 'hello', where, html: catching(f), internet: false }));
+  helper.send(JSON.stringify({ type: 'pages', pages: [['guests', 440], ['tv', 0], ['host', 220]].map(([where, height]) => ({ id: 'hello', where, v: V('b'), title: 'Banana catch', from: 'Banana catch', height })) }));
+  helper.send(JSON.stringify({ type: 'pageData', addon: 'hello', data: { top: [], caught: 0 } }));
+  await tab(admin, 'live');
+  await phone.js(`document.getElementById('tabMore').click()`);
+  await phone.cdp('Page.bringToFront');
+  await sleep(1000);
+  await phone.js(`document.querySelector('#pages iframe').scrollIntoView({ block: 'center' })`);
+  await sleep(500);
+  const at = await phone.js(`(() => { const r = document.querySelector('#pages iframe').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 + 20 }; })()`);
+  await phone.cdp('Page.bringToFront');
+  for (const type of ['mousePressed', 'mouseReleased']) await phone.cdp('Input.dispatchMouseEvent', { type, ...at, button: 'left', clickCount: 1 });
+  await sleep(2500);
+  await phone.shot('page-phone');
+  assert.equal(await phone.overflow(), 0);
+  helper.send(JSON.stringify({ type: 'pageData', addon: 'hello', data: { top: [{ name: 'Nonna', score: 24 }, { name: 'Ale', score: 19 }, { name: 'Bob', score: 7 }], caught: 24 } }));
+  await tv.cdp('Page.bringToFront');
+  await sleep(2200);
+  await tv.shot('page-tv');
+  await admin.js(`document.querySelector('#hostPages iframe').scrollIntoView({ block: 'center' })`);
+  await admin.shot('page-host');
+  pagesOn();
   // An add-on's own animation: OpenSing puts an empty layer on the TV for a few seconds, and the add-on's styles draw
   // it. Bursts float where the add-on says. A scene that covers the join code takes the add-on's styles off.
   wear('.scene-fireworks i { width: 10px; height: 10px; background: rgb(255, 0, 0); } .scene-cover { background: #000; z-index: 99 !important; }');

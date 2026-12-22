@@ -17,6 +17,22 @@
       }
     },
     {
+      "name": "banana-catch",
+      "title": "Banana catch",
+      "description": "Needs OpenSing 0.2.8. A game for guests waiting to sing: catch the falling bananas, on the phone, under More. The best three show on the TV, and you can start a new round from the Live tab. An example of an add-on with pages of its own.",
+      "version": "1.0.0",
+      "category": "examples",
+      "permissions": [],
+      "path": "addons/banana-catch",
+      "files": {
+        "addon.json": "4b337b776e7291f1b73cb4c19a65868db6b4ae6c10f44fa8c3eb53c8baa30a56",
+        "addon.py": "a27c39120531613a64aeb804f5910b6bd35d763ba1963cb32586edda22518259",
+        "host.html": "8423f1a90cd80dfe1ad0c65cc397238ec4b21b8c9e3b5acbeb8f7e1d559d61a4",
+        "phone.html": "2d3db1aecbccfda89d31f3c0a82930f8c1fc82554524675dffe58f1c2fb6ee65",
+        "tv.html": "d40b4134bbe46f3709b49ddbfc27d0b8d7086d9ab1f64a672ff89a93facb3a6e"
+      }
+    },
+    {
       "name": "banana-crate",
       "title": "Banana crate",
       "description": "Needs OpenSing 0.2.7. A crate of finished songs in a folder you pick: Put in crate on a saved song packs it in, and Add a song finds and browses the crate. Point two computers at one shared folder to swap bananas.",
@@ -220,6 +236,21 @@
       "files": {
         "addon.json": "8a67f4bdfcc482b965f77576cb7facf5aeef699299ff85b49e82765b4a326e51",
         "addon.py": "df63e205e2635b7c043f6fc58588feb30a4aa1e038416261e9ee167f3d03a0d8"
+      }
+    },
+    {
+      "name": "banana-trivia",
+      "title": "Banana trivia",
+      "description": "Needs OpenSing 0.2.8. Between songs, the TV says something about the next song's artist, from Wikipedia. It sends Wikipedia the artist's name and nothing else. An example of an add-on that asks for a permission: the internet.",
+      "version": "1.0.0",
+      "category": "examples",
+      "permissions": [
+        "internet"
+      ],
+      "path": "addons/banana-trivia",
+      "files": {
+        "addon.json": "d5f912eb3eac8ad3002893ccb21dc61d18a8163b710ad73debe5d682703db1cf",
+        "addon.py": "464a7406bb69c0482e838827e58820dbc0f8ca4dea7064bae9356f375d54acc0"
       }
     },
     {

@@ -79,6 +79,32 @@ const newCode = () => [...crypto.getRandomValues(new Uint8Array(6))].map((b) => 
 // Guests can see and remove songs they're singing (gid) and songs they added for someone else (by).
 const belongs = (q, gid) => !!gid && (q.gid === gid || q.by === gid);
 
+// An add-on's own page (opensing.page), as its frame gets it. The rules go with it, so they hold however it is opened:
+// no address of its own (so nothing this site stores is in its reach), and nothing loaded or reached but what it brings.
+// An add-on allowed the internet reaches secure addresses elsewhere, for data and pictures, never for more code.
+// The script before it is all it has to talk with: opensing.on("party" | "data", f) and opensing.send(data).
+const PAGE_ID = /^[a-z0-9][a-z0-9-]{0,39}$/;
+const PAGE_WHERE = ['tv', 'guests', 'host'];
+const pageRules = (net) => `sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:${net ? ' https:' : ''}; font-src data:${net ? ' https:' : ''}; media-src data: blob:${net ? ' https:' : ''}; connect-src ${net ? 'https: wss:' : "'none'"}; form-action 'none'; base-uri 'none'; frame-ancestors 'self'`;
+const PAGE_START = `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><style>:root { color-scheme: dark; } body { margin: 0; color: #eef5f2; font: 16px/1.4 "Segoe UI", system-ui, sans-serif; }</style><script>
+(() => {
+  for (const x of ['RTCPeerConnection', 'webkitRTCPeerConnection']) delete window[x]; // calls between browsers aren't held by the rules
+  const told = { party: [], data: [] }, last = {}, waiting = {};
+  let n = 0;
+  addEventListener('message', ({ source, data: m }) => {
+    if (source !== parent || !m) return;
+    if (m.type === 'answer') { waiting[m.n]?.[m.ok ? 0 : 1](m.ok ? m.data : new Error(m.data)); delete waiting[m.n]; }
+    else if (told[m.type]) { last[m.type] = m.value; for (const f of told[m.type]) f(m.value); }
+  });
+  window.opensing = {
+    on(what, f) { told[what].push(f); if (what in last) f(last[what]); },
+    send: (data) => new Promise((ok, no) => { waiting[++n] = [ok, no]; parent.postMessage({ opensing: 'send', n, data }, '*'); }),
+  };
+  parent.postMessage({ opensing: 'ready' }, '*');
+})();
+</script>
+`;
+
 // Where a request came from. The relay in front (relay.mjs) sets this to the device's real address, so it can be
 // trusted: only this computer may use the host key, even if another device has it.
 const LOOPBACK = new Set(['127.0.0.1', '::1']);
@@ -190,6 +216,16 @@ export default {
       const body = await request.json().catch(() => ({}));
       const { status, line } = await env.PARTY.getByName('main').moveFor(moving[1], body ?? {});
       return status === 200 ? Response.json({ line }) : new Response(null, { status });
+    }
+
+    // opensing.page(): an add-on's own page, for the frame it is shown in (public/frames.js). No key: it holds nothing
+    // of the party, and guests' phones ask for it too.
+    const page = url.pathname.match(/^\/api\/addon-page\/([a-z0-9][a-z0-9-]{0,39})\/(tv|guests|host)$/);
+    if (page) {
+      if (request.method !== 'GET') return new Response('Method not allowed', { status: 405 });
+      const got = await env.PARTY.getByName('main').addonPage(page[1], page[2]);
+      if (!got) return new Response('Not found', { status: 404 });
+      return new Response(PAGE_START + got.html, { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': pageRules(got.internet), 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer', 'X-Content-Type-Options': 'nosniff' } });
     }
 
     // opensing.break_music(): the helper puts in an add-on's music, one file per add-on, replaced each time. The page
@@ -434,6 +470,7 @@ export class Party extends DurableObject {
       };
       if (role === 'admin' || role === 'guest') msg.lists = [...this.s.lists, ...this.packs().lists.map((l) => ({ ...l, hidden: !!this.s.packHidden?.[l.id] }))].filter((l) => role === 'admin' || (!l.hidden && l.songs.length));
       if (role === 'screen') msg.player = this.player();
+      msg.pages = (this.s.pages ?? []).filter((p) => (p.where === 'guests') === (role === 'guest')); // add-ons' own pages; admin's TV preview shows the TV's
       if (role === 'guest') {
         msg.pending = pending.filter((q) => belongs(q, gid)).map((q) => this.view(q, gid));
         msg.colour = singers[gid].colour;
@@ -544,7 +581,8 @@ export class Party extends DurableObject {
   }
 
   async webSocketMessage(ws, raw) {
-    if (typeof raw !== 'string' || raw.length > 32_000) return;
+    // The helper's may be long once it has said hello with the host key: a TV look or a page with pictures in it.
+    if (typeof raw !== 'string' || raw.length > (this.who(ws)?.role === 'helper' ? 1_500_000 : 32_000)) return;
     let m;
     try {
       m = JSON.parse(raw);
@@ -566,6 +604,7 @@ export class Party extends DurableObject {
       if (n === BURST + 1) this.send(ws, { type: 'error', text: 'You’re going too fast. Wait a few seconds, then try again.' });
       if (n > BURST) return;
     }
+    if (m.type === 'pageReady' || m.type === 'pageSend') return this.fromPage(ws, me, m);
     if (me.role === 'guest') await this.guest(ws, me, m);
     else if (me.role === 'tv') this.tv(ws, me, m);
     else if (me.role === 'admin') await this.admin(ws, me, m);
@@ -691,6 +730,27 @@ export class Party extends DurableObject {
       }
     }
     this.commit();
+  }
+
+  addonPage(id, where) {
+    return this.ctx.storage.kv.get(`page:${id}:${where}`) ?? null;
+  }
+
+  // From an add-on's own page, through the page around it: it has loaded, and gets what the add-on last sent its pages;
+  // or it sends its add-on something, whose answer comes back to it alone (pageDone).
+  fromPage(ws, me, m) {
+    if (m.type === 'pageReady') {
+      const data = PAGE_ID.test(m.addon) ? this.s.pageData?.[m.addon] : undefined;
+      return data !== undefined && this.send(ws, { type: 'pageData', addon: m.addon, data });
+    }
+    const where = { guest: 'guests', admin: 'host' }[me.role];
+    if (!Number.isInteger(m.n) || !this.s.pages?.some((p) => p.id === m.addon && p.where === where)) return;
+    if (me.role === 'guest' && !this.s.singers[me.gid]) return;
+    const helper = this.helper();
+    if (!helper || JSON.stringify(m.data ?? null).length > 4000) return this.send(ws, { type: 'pageAnswer', addon: m.addon, n: m.n, ok: false, data: helper ? 'Too much to send.' : 'The add-on isn’t running right now.' });
+    const pid = me.pid ?? crypto.randomUUID();
+    if (!me.pid) ws.serializeAttachment({ ...me, pid });
+    this.send(helper, { type: 'guest', rid: pid, n: m.n, addon: m.addon, page: where, data: m.data ?? null, ...(me.role === 'guest' && { name: this.s.singers[me.gid].name, id: guestId(me.gid) }) });
   }
 
   search(ws, me, m) {
@@ -1624,6 +1684,28 @@ export class Party extends DurableObject {
     if (m.type === 'guestDone') {
       const ws = [...this.byRole('guest'), ...this.byRole('admin')].find((w) => this.who(w).xid === m.rid);
       return ws && this.send(ws, { type: 'extra', addon: clean(m.addon, 40), ok: m.ok === true, text: clean(m.text, 300), toast: m.toast === true });
+    }
+    if (m.type === 'pageDone') { // an add-on's answer to its page
+      const ws = [...this.byRole('guest'), ...this.byRole('admin')].find((w) => this.who(w).pid === m.rid);
+      return ws && this.send(ws, { type: 'pageAnswer', addon: m.addon, n: m.n, ok: m.ok === true, data: m.data ?? null });
+    }
+    if (m.type === 'page') { // an add-on's own page, one message each because they are big; which of them are on comes after ('pages')
+      if (PAGE_ID.test(m.id) && PAGE_WHERE.includes(m.where) && typeof m.html === 'string' && m.html.length <= 300_000) this.ctx.storage.kv.put(`page:${m.id}:${m.where}`, { html: m.html, internet: m.internet === true });
+      return;
+    }
+    if (m.type === 'pages') {
+      this.s.pages = (Array.isArray(m.pages) ? m.pages : []).slice(0, 24).filter((p) => PAGE_ID.test(p?.id) && PAGE_WHERE.includes(p.where) && /^[0-9a-f]{12}$/.test(p.v))
+        .map((p) => ({ id: p.id, where: p.where, v: p.v, title: clean(p.title, 40) || p.id, from: clean(p.from, 60) || p.id, height: Math.max(120, Math.min(600, Math.round(+p.height) || 320)) }));
+      const on = new Set(this.s.pages.map((p) => `page:${p.id}:${p.where}`));
+      for (const [k] of [...this.ctx.storage.kv.list({ prefix: 'page:' })]) if (!on.has(k)) this.ctx.storage.kv.delete(k);
+      this.s.pageData = Object.fromEntries(Object.entries(this.s.pageData ?? {}).filter(([id]) => this.s.pages.some((p) => p.id === id)));
+      return this.commit();
+    }
+    if (m.type === 'pageData') { // opensing.page_send(): to all its pages open now, and kept for one that opens later
+      if (!this.s.pages?.some((p) => p.id === m.addon) || JSON.stringify(m.data ?? null).length > 4000) return;
+      this.s.pageData = { ...this.s.pageData, [m.addon]: m.data ?? null }; // written with the party's next change
+      for (const ws of ['tv', 'screen', 'admin', 'guest'].flatMap((r) => this.byRole(r))) this.send(ws, { type: 'pageData', addon: m.addon, data: m.data ?? null });
+      return;
     }
     if (m.type === 'join') { // an add-on's way in: where guests join, in place of this computer's own address
       const addon = clean(m.addon, 40), url = clean(m.url, 200);

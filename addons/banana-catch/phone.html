@@ -1,0 +1,41 @@
+<style>
+  html, body { height: 100%; overflow: hidden; touch-action: manipulation; user-select: none; -webkit-user-select: none; }
+  body { display: grid; grid-template-rows: auto 1fr; }
+  p { margin: 0; padding: 10px 14px; min-height: 1.4em; font-weight: 600; }
+  #field { position: relative; overflow: hidden; }
+  #go { position: absolute; inset: 0; margin: auto; width: 180px; height: 56px; border: 0; border-radius: 4px; background: #ffd23f; color: #101b17; font: inherit; font-weight: 700; }
+  .b { position: absolute; top: -70px; width: 64px; height: 64px; padding: 0; border: 0; background: none; font-size: 44px; line-height: 64px; }
+</style>
+<p id="says" role="status">Tap the bananas before they hit the floor.</p>
+<div id="field"><button id="go">Play</button></div>
+<script>
+const field = document.getElementById('field'), says = document.getElementById('says'), go = document.getElementById('go');
+const DROPS = 30, EVERY = 600;
+go.onclick = () => {
+  let caught = 0, dropped = 0, gone = 0;
+  go.hidden = true;
+  says.textContent = 'Caught 0';
+  const over = async () => {
+    says.textContent = `Caught ${caught} of ${DROPS}…`;
+    try {
+      const r = await opensing.send({ caught });
+      says.textContent = `Caught ${caught} of ${DROPS}. ${r.record ? 'Your best yet!' : `Your best is ${r.best}.`} You’re number ${r.place}.`;
+    } catch (e) { says.textContent = `Caught ${caught} of ${DROPS}. ${e.message}`; }
+    go.textContent = 'Play again';
+    go.hidden = false;
+  };
+  const end = (b) => { b.remove(); if (++gone === DROPS) over(); };
+  const timer = setInterval(() => {
+    if (++dropped === DROPS) clearInterval(timer);
+    const b = document.createElement('button');
+    b.className = 'b';
+    b.textContent = '🍌';
+    b.setAttribute('aria-label', 'Banana');
+    b.style.left = `${Math.random() * Math.max(0, field.clientWidth - 64)}px`;
+    field.append(b);
+    const fall = b.animate([{ transform: 'none' }, { transform: `translateY(${field.clientHeight + 70}px) rotate(${Math.random() * 360 - 180}deg)` }], { duration: 2600 - dropped * 40, easing: 'ease-in' });
+    fall.onfinish = () => end(b);
+    b.onpointerdown = () => { fall.onfinish = null; fall.cancel(); says.textContent = `Caught ${++caught}`; end(b); };
+  }, EVERY);
+};
+</script>

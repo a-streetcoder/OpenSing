@@ -438,10 +438,30 @@ the css from them in `setup`. Only the TV page can be restyled: never the admin 
 - **Never hide, cover, fade, filter, clip or shrink `#qr` or `#join`.** The TV checks: if the QR code stops being
   clearly visible, or gets a third smaller than without the look, the look is removed and the host is told. The QR
   code's own squares can't be styled.
-- No scripts: only CSS. Don't load anything from the internet in it (fonts, pictures): the TV may be offline. Embed
-  pictures with `opensing.image`.
+- No scripts: only CSS. Nothing in it can come from the internet (fonts, pictures): the TV loads none (since 0.2.8).
+  Embed pictures with `opensing.image`.
 - `try <folder> look` checks the css is there; how it looks can only be seen on the TV page, with the add-on added
   in OpenSing. A problem with the join code shows on the add-on's row in the Add-ons tab.
+
+### `opensing.page(where, html, title="", run=None, height=320)`: a page of your own, with its own code
+
+Since 0.2.8. `where`: `"guests"` (phones, under More), `"host"` (admin's Live tab), `"tv"` (over the whole TV, see-through,
+under the lyrics and the join code). One page in each place. Prefer the parts OpenSing draws (below); use a page for what
+they can't do: a game, a chart, an animation. Example: `addons/banana-catch`.
+
+- `html`: text, 300,000 characters at most. Everything is inline: `<style>`, `<script>`, pictures as `data:` addresses.
+  No `<script src>`, no CDN, no imports. Keep it in a file of the add-on's folder and read it with `opensing.folder`.
+- In the page: `opensing.on("party", f)`: `{now: {title, artist, singer} or null, playing, next: [up to 5], waiting, me: {name} on phones}`;
+  `opensing.on("data", f)`: the latest `page_send`; `await opensing.send(data)`: calls `run`, gives its answer, throws an
+  `Error` with the words of an `opensing.Problem`. Twice a second at most, 4,000 characters of JSON.
+- `run(data, guest)`: in the helper. `guest` is `{"name", "id"}`, or `None` for the host. Returns JSON. **Check `data`: a
+  guest can send anything.** Not for `"tv"`: a TV page only listens, and `run` there raises `opensing.Problem`.
+- `opensing.page_send(data)`: any JSON, 4,000 characters, to all of this add-on's pages; the latest is kept for pages opened later.
+- The frame is sealed: no access to the page around it, `localStorage`, cookies, `alert`, pop-ups, navigation or form
+  targets. Internet only with the `internet` permission, `https:`/`wss:` only, never scripts.
+- Phones and admin: OpenSing draws the title and the add-on's name; `height` is 120 to 600 pixels. Text is pale on dark by default.
+- TV: no clicks or keys reach it. Keep it still while `playing` is true, so the words can be read.
+- `try <folder> page guests '{"score": 3}' as=Ann` calls `run`; how it looks can only be seen in OpenSing.
 
 ### Places inside the guests' page and admin
 
@@ -891,7 +911,7 @@ python helper/addons.py try <your folder> host-button singer=Ann                
 python helper/addons.py try <your folder> song-button title=Hello artist=Ann     its button on a saved song, as the host
 python helper/addons.py try <your folder> song-button title=Hello as=Bob         ... as the guest Bob
 python helper/addons.py try <your folder> event song_started singer=Ann qid=2    as if it happened (any event it listens for)
-python helper/addons.py try <your folder> event break_started seconds=30          a break, so break_music can play
+python helper/addons.py try <your folder> event break_started seconds=30          a break, so break_music can play (artist=, title=: the next song's)
 python helper/addons.py try <your folder> event queue_changed songs=3 singer=Ann  three songs waiting, all Ann's
 python helper/addons.py try <your folder> gate title=Respect singer=Ann queue=Hello,Respect:Bob sung=Other
                                           its request gate on a request; queue= and sung= (a minute ago) are titles, Title:Name for another singer
