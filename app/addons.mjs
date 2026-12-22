@@ -99,7 +99,7 @@ export function addons({ data, root, ipcMain, mine, confirm, runPython, chooseFo
         && Object.entries(a.files).every(([f, sha]) => FILE.test(f) && SHA.test(sha)) && SHA.test(a.files['addon.json'] ?? '')
         && (a.pack === true ? Object.keys(a.files).length === 1 : SHA.test(a.files['addon.py'] ?? ''))) // a pack is its addon.json alone
         .map((a) => ({ name: a.name, title: text(a.title, 60) || a.name, description: text(a.description, 300), version: text(a.version, 20),
-          category: CATEGORIES.includes(text(a.category, 20).toLowerCase()) ? text(a.category, 20).toLowerCase() : 'other', path: text(a.path, 100).replace(/^\/+|\/+$/g, ''), files: a.files, pack: a.pack === true,
+          category: CATEGORIES.includes(text(a.category, 20).toLowerCase()) ? text(a.category, 20).toLowerCase() : 'other', path: text(a.path, 100).replace(/^\/+|\/+$/g, ''), files: a.files, pack: a.pack === true, language: text(a.language, 40),
           uses: uses(a, typeof a.download === 'number' ? a.download : undefined) })) };
     lists.set(source, found);
     return found;
@@ -189,7 +189,7 @@ export function addons({ data, root, ipcMain, mine, confirm, runPython, chooseFo
     const markets = await Promise.all(s.sources.map(async (source) => {
       try {
         const m = await market(source);
-        return { source, name: m.name, addons: m.addons.map(({ name, title, description, version, category, pack, uses }) => ({ name, title, description, version, category, pack, uses })) };
+        return { source, name: m.name, addons: m.addons.map(({ name, title, description, version, category, pack, language, uses }) => ({ name, title, description, version, category, pack, language, uses })) };
       } catch (err) { return { source, name: source, error: err.message, addons: [] }; }
     }));
     return { here, markets, ...(official && { official }) }; // official: so the tab can offer it back once removed

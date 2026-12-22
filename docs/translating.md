@@ -1,7 +1,9 @@
 # Translating OpenSing
 
 Every word of the pages is in `public/i18n/en.json`, once. Every other language is a
-[language pack](addons.md#a-language), an add-on with no code. The pages ask for a text by its key. This is being built (0.2.8): the pages still have most of their text in them, and no language is ready yet.
+[language pack](addons.md#a-language), an add-on with no code. The pages ask for a text by its key. This is being built (0.2.8): the guests' page is
+done, the TV and admin still have their text in them. Italian and Japanese are translated by an AI and wait for a
+person's check (`addons/language-italian`, `addons/language-japanese`).
 
 ## The files
 

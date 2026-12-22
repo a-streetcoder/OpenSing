@@ -4,6 +4,7 @@
 // The messages are ICU MessageFormat: "{n, plural, one {# song} other {# songs}}".
 import { IntlMessageFormat } from './intl-messageformat.js';
 
+export const ENGLISH = 'English'; // as it calls itself, so the same in every language
 const PRETEND = 'en-XA'; // English with accents, 40% longer: shows text that isn't in the catalog, and what doesn't fit
 const file = async (name) => {
   const r = await fetch(new URL(name, import.meta.url));

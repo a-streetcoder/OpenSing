@@ -1297,7 +1297,8 @@ try {
           markets: [{ source: 'someone/addons', name: 'Someone’s add-ons', addons: [{ name: 'hello', title: 'Hello', description: 'An example.', version: '1.1.0' },
             { name: 'other', title: 'Other', description: 'Another one.', version: '2.0.0', category: 'core' },
             { name: 'peel', title: 'Peel', description: 'An example banana.', version: '1.0.0', category: 'examples' },
-            { name: 'odd', title: 'Odd', description: 'A banana from nowhere.', version: '1.0.0', category: 'other' }] }], official: 'a-streetcoder/OpenSing' }) } };
+            { name: 'odd', title: 'Odd', description: 'A banana from nowhere.', version: '1.0.0', category: 'other' }] },
+            ...(window.withPacks ? [{ source: 'a-streetcoder/OpenSing', name: 'OpenSing', addons: [{ name: 'language-italian', title: 'Italiano', description: '', version: '1.0.0', category: 'languages', language: 'it' }] }] : [])], official: 'a-streetcoder/OpenSing' }) } };
   })()` });
   await inApp.cdp('Page.navigate', { url: `${BASE}/admin#key=${KEY}&join=127.0.0.1:8798` });
   // The page's own script has run (it writes the join address) and the party has said hello, so a click is heard.
@@ -1634,7 +1635,72 @@ try {
   back.send(JSON.stringify({ ...helperHello, guest: [...helperHello.guest, { id: 'newcomer', title: 'New here', fields: [], actions: [{ name: 'go', label: 'Go' }] }] }));
   await phone.until(`document.querySelectorAll('#viewMore form').length === ${cards + 1}`);
   assert.deepEqual(await draft(), [false, 'Half a thought', cards + 1], 'back, with one more card');
+  // The guests' page in OpenSing's own packs: a phone set to that language has it by itself, all of it, and it fits.
+  const amiss = []; // all of it at once
+  for (const [pack, wants, title, english] of [['italian', 'it-IT', 'Pronte da cantare', /\b(song|songs|host|queue|add|more|your|ready|search)\b/i], ['japanese', 'ja-JP', 'すぐに歌える曲', /\b[a-z]{3,} [a-z]{2,}/]]) {
+    const { language } = JSON.parse(readFileSync(new URL(`../addons/language-${pack}/addon.json`, import.meta.url), 'utf8'));
+    back.send(JSON.stringify({ type: 'language', code: language.code, name: language.name, texts: Object.fromEntries(Object.entries(language.texts).map(([k, w]) => [k, w.text])) }));
+    for (let i = 0; i < 50 && !(await (await fetch(`${BASE}/api/languages`)).json())[language.code]; i++) await sleep(100);
+    const abroad = await page(null, 360, 740, true);
+    await abroad.cdp('Emulation.setUserAgentOverride', { userAgent: 'Mozilla/5.0 Chrome/140 Mobile', acceptLanguage: wants });
+    await abroad.cdp('Page.addScriptToEvaluateOnNewDocument', { source: `if (!sessionStorage.fresh) { sessionStorage.fresh = 1; localStorage.clear(); }` });
+    await abroad.cdp('Page.navigate', { url: `${BASE}/?${pack}` });
+    await abroad.until(`document.documentElement.lang === '${language.code}' && !document.getElementById('join').hidden`);
+    // What the page itself says, without what the songs, singers and add-ons are called.
+    const own = () => abroad.js(`[...document.querySelectorAll('label, legend, h2, nav button, form > button, .acts button, #turnTitle, #turnText, #closed, #folder > p, #songs button, #queue .note, #chips button:first-child')].filter((n) => n.offsetParent && !n.closest('#viewMore, #viewPages, #askMore') && n.id !== 'askTitle').map((n) => n.textContent).join(' | ')`);
+    const fits = async (where) => {
+      if (await abroad.overflow()) amiss.push(`${pack}: ${where} is too wide`);
+      const cut = await abroad.js(`[...document.querySelectorAll('nav button, form > button, .acts button')].filter((b) => b.offsetParent && b.scrollWidth > b.clientWidth).map((b) => b.textContent)`);
+      if (cut.length) amiss.push(`${pack}: ${where}, cut off: ${cut}`);
+      const said = (await own()).replaceAll('OpenSing', '');
+      const left = said.split(' | ').filter((x) => english.test(x.replace(/l’host/gi, '')));
+      if (left.length) amiss.push(`${pack}: ${where}, in English: ${left.join(' | ')}`);
+      await abroad.shot(`${pack}-${where}`);
+    };
+    await fits('join');
+    await abroad.type('#name', 'Gina');
+    await abroad.type('#code', await admin.text('code'));
+    await abroad.click(`document.getElementById('joinGo')`);
+    await abroad.until(`document.getElementById('songsTitle').textContent === '${title}' && document.querySelectorAll('#songs li button').length`);
+    await fits('songs');
+    await abroad.click(`[...document.querySelectorAll('#songs li button')].at(-1)`);
+    await abroad.until(`document.getElementById('ask').open`);
+    await fits('ask');
+    await abroad.click(`document.getElementById('askCancel')`);
+    await abroad.click(`document.getElementById('tabQueue')`);
+    await fits('queue');
+    await abroad.cdp('Page.close');
+  }
+  assert.deepEqual(amiss, []);
+  // Admin offers the pack for this computer's language, once.
+  await inApp.js(`window.withPacks = true; document.getElementById('addonToast').hidden = true; 1`);
   back.close();
+  const swiss = new WebSocket(`${BASE.replace('http', 'ws')}/api/party`);
+  await new Promise((r) => { swiss.onopen = r; });
+  swiss.send(JSON.stringify({ ...helperHello, language: 'it-CH' }));
+  await sleep(1000);
+  await inApp.js(`document.getElementById('tab-addons').click()`);
+  await inApp.until(`!document.getElementById('addonToast').hidden && document.getElementById('addonToastTitle').textContent.includes('Italiano')`);
+  await inApp.shot('admin-language-offer');
+  await inApp.js(`document.getElementById('addonToastNo').click()`);
+  await inApp.js(`document.getElementById('tab-addons').click()`);
+  await sleep(500);
+  assert.ok(await inApp.js(`document.getElementById('addonToast').hidden`), 'offered once');
+  // Added another way while it is on offer: the box goes.
+  await inApp.js(`localStorage.removeItem('languageOffered.it'); document.getElementById('tab-addons').click()`);
+  await inApp.until(`!document.getElementById('addonToast').hidden`);
+  await inApp.js(`(() => { const was = window.opensing.addons.list; window.opensing.addons.list = async () => { const l = await was(); return { ...l, here: [...l.here, { name: 'language-italian', title: 'Italiano', description: '', version: '1.0.0', source: 'a-streetcoder/OpenSing', off: false }] }; }; document.getElementById('tab-addons').click(); })()`);
+  await inApp.until(`document.getElementById('addonToast').hidden`);
+  // Folder results on screen follow a change of language too. An English phone stays in English, so this one has chosen it.
+  await phone.cdp('Page.bringToFront');
+  await phone.js(`document.getElementById('tabAdd').click()`);
+  await phone.js(`(() => { const q = document.getElementById('q'); q.value = 'zzzz'; q.dispatchEvent(new Event('input')); })()`);
+  await sleep(600);
+  await phone.js(`localStorage.setItem('language', 'en-x-banana')`);
+  swiss.send(JSON.stringify({ type: 'language', code: 'en-x-banana', name: 'Test', texts: { 'guest.songs.found': 'FOUND', 'guest.folder': 'FOLDER' } }));
+  await phone.until(`document.documentElement.lang === 'en-x-banana' && document.getElementById('songsTitle').textContent === 'FOUND' && document.getElementById('folderTitle').textContent === 'FOLDER'`).catch(async (e) => { throw new Error(`${e.message}: ${await phone.js(`JSON.stringify([document.documentElement.lang, localStorage.language, document.getElementById('songsTitle').textContent, document.getElementById('folderTitle').textContent, document.getElementById('q').value])`)} ${await (await fetch(`${BASE}/api/languages`)).text()}`); });
+  assert.equal(await phone.js(`document.getElementById('q').value`), 'zzzz');
+  swiss.close();
   assert.deepEqual(problems, []);
   console.log('All page checks passed');
 } catch (e) {

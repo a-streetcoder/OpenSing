@@ -144,22 +144,22 @@
 <main>
   <header>
     <h1 class="box">OpenSing</h1>
-    <button type="button" id="me" hidden><b></b><span>Edit</span></button>
+    <button type="button" id="me" hidden><b></b><span data-i18n="guest.edit"></span></button>
   </header>
 
   <form id="join" hidden><!-- shown once the page has its words -->
     <div>
-      <label for="name">Your name</label>
-      <input id="name" name="who" maxlength="24" autocomplete="given-name" required pattern=".*\S.*" title="Enter a name">
+      <label for="name" data-i18n="guest.name"></label>
+      <input id="name" name="who" maxlength="24" autocomplete="given-name" required pattern=".*\S.*" data-i18n-title="guest.name.enter">
     </div>
-    <fieldset class="colours"><legend>Your colour</legend></fieldset>
+    <fieldset class="colours"><legend data-i18n="guest.colour"></legend></fieldset>
     <div id="codeBox">
-      <label for="code">Code from the TV</label>
-      <input id="code" maxlength="16" autocomplete="off" autocapitalize="characters" spellcheck="false" required pattern="\s*([A-Za-z0-9]\s*){4,12}" title="4 to 12 letters or numbers">
+      <label for="code" data-i18n="guest.code"></label>
+      <input id="code" maxlength="16" autocomplete="off" autocapitalize="characters" spellcheck="false" required pattern="\s*([A-Za-z0-9]\s*){4,12}" data-i18n-title="guest.code.rule">
     </div>
     <div id="languageBox" hidden><label for="language" data-i18n="guest.language"></label><select id="language"></select></div>
-    <button class="big" id="joinGo">Join the party</button>
-    <button type="button" class="plain cancel" id="joinCancel" hidden>Cancel</button>
+    <button class="big" id="joinGo"></button>
+    <button type="button" class="plain cancel" id="joinCancel" hidden data-i18n="guest.cancel"></button>
   </form>
 
   <div id="app" hidden>
@@ -168,24 +168,24 @@
     <div id="nowBar" hidden></div><!-- choices from the host's add-ons on the song being sung: a rating -->
 
     <section id="viewAdd">
-      <p id="closed" hidden>The host isn’t taking requests right now. You can still look through the songs.</p>
+      <p id="closed" hidden data-i18n="guest.closed.look"></p>
       <form id="search">
-        <input id="q" type="search" maxlength="120" autocomplete="off" enterkeyhint="search" aria-label="Song or artist" placeholder="Song or artist">
+        <input id="q" type="search" maxlength="120" autocomplete="off" enterkeyhint="search" data-i18n-aria="guest.search.box" data-i18n-placeholder="guest.search.box">
       </form>
-      <section><h2 id="songsTitle">Ready to sing</h2><div id="chips" role="group" aria-label="Song lists" hidden></div><ul id="songs"></ul></section>
-      <section id="folder" hidden><h2 id="folderTitle">In the host’s music folder</h2><p>A new song takes a few minutes to make, and keeps its place in the queue.</p><ul id="files"></ul></section>
-      <button form="search" id="go" hidden>Search externally</button>
-      <section id="found" hidden><h2 id="foundTitle"></h2><p>A new song takes a few minutes to make, and keeps its place in the queue.</p><ul id="results"></ul></section>
+      <section><h2 id="songsTitle"></h2><div id="chips" role="group" data-i18n-aria="guest.songs.lists" hidden></div><ul id="songs"></ul></section>
+      <section id="folder" hidden><h2 id="folderTitle"></h2><p data-i18n="guest.folder.time"></p><ul id="files"></ul></section>
+      <button form="search" id="go" hidden></button>
+      <section id="found" hidden><h2 id="foundTitle"></h2><p data-i18n="guest.folder.time"></p><ul id="results"></ul></section>
     </section>
 
     <section id="viewQueue" hidden><ul id="queue"></ul></section>
     <section id="viewMore" hidden></section>
     <section id="viewPages" hidden><div id="pages"></div></section><!-- the host's add-ons' own pages, each in a frame, under More too -->
 
-    <nav aria-label="View">
-      <button type="button" id="tabAdd" aria-pressed="true">Add a song</button>
-      <button type="button" id="tabQueue" aria-pressed="false">Queue</button>
-      <button type="button" id="tabMore" aria-pressed="false" hidden>More</button>
+    <nav data-i18n-aria="guest.view">
+      <button type="button" id="tabAdd" aria-pressed="true" data-i18n="guest.tab.add"></button>
+      <button type="button" id="tabQueue" aria-pressed="false"></button>
+      <button type="button" id="tabMore" aria-pressed="false" hidden data-i18n="guest.tab.more"></button>
     </nav>
   </div>
 </main>
@@ -194,13 +194,13 @@
   <form id="askForm">
     <div><h2 id="askTitle"></h2><p id="askArtist"></p></div>
     <div>
-      <label for="askName">Who’s singing?</label>
-      <input id="askName" name="who" maxlength="24" autocomplete="off" required pattern=".*\S.*" title="Enter a name">
+      <label for="askName" data-i18n="guest.ask.who"></label>
+      <input id="askName" name="who" maxlength="24" autocomplete="off" required pattern=".*\S.*" data-i18n-title="guest.name.enter">
     </div>
-    <fieldset class="colours"><legend>Colour on the TV</legend></fieldset>
+    <fieldset class="colours"><legend data-i18n="guest.ask.colour"></legend></fieldset>
     <div id="askMore"></div><!-- more to fill in, from the host's add-ons -->
     <div class="acts">
-      <button type="button" class="plain big cancel" id="askCancel">Cancel</button>
+      <button type="button" class="plain big cancel" id="askCancel" data-i18n="guest.cancel"></button>
       <button class="big" id="askGo" autofocus></button>
     </div>
   </form>
@@ -210,12 +210,12 @@
 <script type="module">
 import { $, el, button, connect, status, store, mins, songList, versions, GELS, moreGels } from '/party.js';
 import { addonPages } from '/frames.js';
-import { speak, languages, t } from '/i18n.js';
+import { speak, languages, ENGLISH, t } from '/i18n.js';
 
 // This phone's own language, or the one chosen here, if the host has its pack.
 const speakMine = async () => {
   const now = await speak([...(store.get('language') ? [store.get('language')] : []), ...navigator.languages]);
-  $('language').replaceChildren(new Option('English', 'en'), ...Object.entries(languages).map(([code, { name }]) => new Option(name, code)));
+  $('language').replaceChildren(new Option(ENGLISH, 'en'), ...Object.entries(languages).map(([code, { name }]) => new Option(name, code)));
   $('language').value = now;
   $('languageBox').hidden = !Object.keys(languages).length;
 };
@@ -227,8 +227,10 @@ const keepUp = async () => {
   speaking = true;
   await speakMine();
   party?.again();
+  labels();
   saved.show();
-  showBrowse(null);
+  if ($('q').value.trim()) showFiles(filesShown); else showBrowse(null);
+  if (!$('found').hidden) showFound(foundItems);
   for (const p of document.querySelectorAll('[data-from]')) p.textContent = t('guest.addonPage.from', { name: p.dataset.from });
   setTimeout(() => { speaking = false; keepUp(); }, 3000);
 };
@@ -248,7 +250,7 @@ let colour = /^[0-5]$/.test(store.get('colour')) ? Number(store.get('colour')) :
 
 // Messages go inside the window when it's open, because it covers the page.
 const place = () => ($('ask').open ? $('ask') : document.body).append($('status'));
-const askLabel = () => { $('askGo').textContent = state.requests === 'ask' ? 'Ask the host' : 'Add song'; };
+const askLabel = () => { $('askGo').textContent = state.requests === 'ask' ? t('guest.ask.host') : t('guest.ask.add'); };
 // Closing the window drops a song still waiting to be resent. Cancel does it at once, as a state could arrive
 // before the close event and send it.
 const dropAdd = () => {
@@ -266,7 +268,7 @@ function sendAdd() {
   if (!pendingAdd || !letIn) return;
   pendingAdd.sent = party.send(pendingAdd.payload);
   if (!pendingAdd.sent) return; // the next connection's first state sends it
-  $('askGo').textContent = 'Adding…';
+  $('askGo').textContent = t('guest.ask.adding');
   addTimer = setTimeout(sendAdd, 5000);
 }
 // The answer to the request waiting, if this is it: the server sends every answer to a request with its id. Others,
@@ -285,7 +287,7 @@ function say(text, keep, waiting = false) {
   clearTimeout(sayTimer);
   if (text && !keep) sayTimer = setTimeout(() => say(''), 5000);
 }
-const offline = () => say('You’re offline. Try again when you’ve reconnected.');
+const offline = () => say(t('guest.offline'));
 
 /* ---- colours: OpenSing's six, and any that the host's add-ons bring ---- */
 function colourBoxes() {
@@ -313,6 +315,15 @@ function fill(form, node, n) {
   form.onchange = () => paint(node, Number(form.elements.colour.value));
 }
 
+// What depends on more than the language, said again when that changes.
+function labels() {
+  $('joinGo').textContent = party ? t('guest.save') : t('guest.join');
+  $('me').setAttribute('aria-label', t('guest.editNamed', { name }));
+  $('go').textContent = searching ? t('guest.search.going') : t('guest.search.go');
+  $('songsTitle').textContent = $('q').value.trim() ? t('guest.songs.found') : t('guest.songs.ready');
+  colourBoxes();
+}
+
 /* ---- joining, and changing your name or colour ---- */
 function profile() {
   fill($('join'), document.documentElement, colour ?? Math.floor(Math.random() * GELS.length));
@@ -321,7 +332,7 @@ function profile() {
   $('joinCancel').hidden = !party;
   $('codeBox').hidden = $('code').disabled = !!party; // only when joining
   $('code').value = store.get('code') || '';
-  $('joinGo').textContent = party ? 'Save' : 'Join the party';
+  labels();
   scrollTo(0, 0);
 }
 
@@ -329,7 +340,7 @@ function enter() {
   $('join').hidden = true;
   $('app').hidden = $('me').hidden = false;
   $('me').firstElementChild.textContent = name;
-  $('me').setAttribute('aria-label', `${name}: edit your name or colour`);
+  labels();
   if (colour !== null) paint(document.documentElement, colour);
   show();
   party ??= connect(() => ({ role: 'guest', gid, name, colour, code: store.get('code') || '' }), receive, (up, closed) => {
@@ -340,7 +351,7 @@ function enter() {
       // A song waiting to be resent belongs to the old session: drop it with its window.
       pendingAdd = null;
       if ($('ask').open) $('ask').close();
-      if (closed === 4003) { store.set('code', ''); say('The host has started a new session. Enter its code from the TV.', true); }
+      if (closed === 4003) { store.set('code', ''); say(t('guest.newSession'), true); }
       return profile();
     }
     // A request that hasn't been answered goes again on the next state, and the phone keeps saying so meanwhile.
@@ -408,7 +419,7 @@ const songInfo = (s, kind) => t('guest.song.info', { kind, duration: mins(s.dura
 const saved = songList({
   input: $('q'), chips: $('chips'), list: $('songs'), failed: (text) => say(text, true),
   auth: () => ({ 'X-Session-Code': store.get('code') || '' }),
-  row: (s) => row(s, songInfo(s, s.lyrics === 'none' ? 'noLyrics' : 'plain'), 'Add', true),
+  row: (s) => row(s, songInfo(s, s.lyrics === 'none' ? 'noLyrics' : 'plain'), t('guest.song.add'), true),
   // The same rules as type() uses to show the button and the music folder (#188).
   none: (text, first) => t(first ? 'guest.songs.none' : 'guest.songs.noMatch', { then: text.length < 2 ? 'nothing' : state?.external ? 'search' : state?.folder ? 'folder' : 'nothing' }),
 });
@@ -417,7 +428,7 @@ function endSearch() {
   clearTimeout(searching);
   searching = null;
   $('go').disabled = false;
-  $('go').textContent = 'Search externally';
+  $('go').textContent = t('guest.search.go');
 }
 
 function type() { // the search has changed, so the external results no longer match it
@@ -427,7 +438,7 @@ function type() { // the search has changed, so the external results no longer m
   endSearch();
   $('found').hidden = true;
   $('results').replaceChildren();
-  $('songsTitle').textContent = q ? 'In the database' : 'Ready to sing';
+  $('songsTitle').textContent = q ? t('guest.songs.found') : t('guest.songs.ready');
   $('go').hidden = q.length < 2 || !state?.external; // searching elsewhere is the host's secret
   // The host's music folder, searched as they type.
   clearTimeout(filesTimer);
@@ -435,16 +446,17 @@ function type() { // the search has changed, so the external results no longer m
   if (q.length < 2 || !state?.folder) return showFiles(null);
   filesTimer = setTimeout(() => party.send({ type: 'files', q }), 250);
 }
-let filesTimer;
+let filesTimer, filesShown = null;
 function showFiles(m) {
   const q = $('q').value.trim();
   if (m && m.q !== q) return; // the search has changed since
+  filesShown = m;
   const items = m?.items ?? [];
   $('folder').hidden = !m;
-  $('folderTitle').textContent = 'In the host’s music folder';
+  $('folderTitle').textContent = t('guest.folder');
   $('files').replaceChildren(...(items.length
     ? items.map(fileRow)
-    : [Object.assign(document.createElement('li'), { className: 'note', textContent: m?.reading ? `${m.reading}…` : m?.items ? 'No songs in the music folder match.' : 'The host’s music folder can’t be read right now.' })]));
+    : [Object.assign(document.createElement('li'), { className: 'note', textContent: m?.reading ? `${m.reading}…` : m?.items ? t('guest.folder.noMatch') : t('guest.folder.broken') })]));
   // The music folder still being read: the same search again in a moment, with what has been read by then.
   again(m?.reading && (() => { if ($('q').value.trim() === m.q) party.send({ type: 'files', q: m.q }); }));
 }
@@ -465,7 +477,7 @@ function askAgain() {
 document.addEventListener('visibilitychange', askAgain);
 function fileRow(s) {
   const have = saved.songs.some((x) => x.id === s.id);
-  return row(s, songInfo(s, s.store ? (have ? 'storeSaved' : 'store') : have ? 'saved' : 'plain'), have ? 'Add' : 'Make it');
+  return row(s, songInfo(s, s.store ? (have ? 'storeSaved' : 'store') : have ? 'saved' : 'plain'), have ? t('guest.song.add') : t('guest.song.make'));
 }
 $('q').addEventListener('input', type);
 
@@ -485,16 +497,26 @@ function showBrowse(m) {
   // The music folder still being read: the same page again in a moment.
   if (m) again(m.reading && store && (() => { if (browsing?.got === m && !$('q').value.trim()) party.send({ type: 'files', browse: m.browse, page: m.page }); }));
   $('folder').hidden = !stores.length;
-  $('folderTitle').textContent = 'Look through the host’s songs';
-  if (!store) return $('files').replaceChildren(...stores.map((b) => { const li = el('li'); li.append(el('b', b.title), button('Browse', () => browse(b.id, 0), `Browse ${b.title}`)); return li; }));
-  const { page, got } = browsing, top = el('li'), prev = button('Previous', () => browse(store.id, page - 1)), next = button('Next', () => browse(store.id, page + 1));
+  $('folderTitle').textContent = t('guest.browse');
+  if (!store) return $('files').replaceChildren(...stores.map((b) => { const li = el('li'); li.append(el('b', b.title), button(t('guest.browse.open'), () => browse(b.id, 0), t('guest.browse.openNamed', { name: b.title }))); return li; }));
+  const { page, got } = browsing, top = el('li'), prev = button(t('guest.browse.previous'), () => browse(store.id, page - 1)), next = button(t('guest.browse.next'), () => browse(store.id, page + 1));
   prev.disabled = !page;
   next.disabled = !got?.more;
   const text = el('div'), pager = el('div', null, 'pager');
-  text.append(el('b', t('guest.browse.page', { name: store.title, n: page + 1 })), el('small', got ? got.error || (got.reading ? `${got.reading}…` : '') || (got.items.length ? '' : 'No songs on this page.') : 'Loading…'));
-  pager.append(prev, next, button('Close', () => { browsing = null; showBrowse(null); }));
+  text.append(el('b', t('guest.browse.page', { name: store.title, n: page + 1 })), el('small', got ? got.error || (got.reading ? `${got.reading}…` : '') || (got.items.length ? '' : t('guest.browse.none')) : t('guest.browse.loading')));
+  pager.append(prev, next, button(t('guest.browse.close'), () => { browsing = null; showBrowse(null); }));
   top.append(text, pager);
   $('files').replaceChildren(top, ...(got?.items ?? []).map(fileRow));
+}
+
+let foundItems = [];
+function showFound(all) {
+  foundItems = all;
+  const have = new Set(saved.songs.map((s) => s.id)), { title, none, items } = versions(saved.songs, asked, all);
+  $('found').hidden = !items.length;
+  $('foundTitle').textContent = title;
+  $('results').replaceChildren(...items.map((s) => row(s, songInfo(s, have.has(s.id) ? 'saved' : 'plain'), have.has(s.id) ? t('guest.song.add') : t('guest.song.make'))));
+  return { none, items };
 }
 
 function receive(m) {
@@ -517,7 +539,7 @@ function receive(m) {
     if (pendingAdd && pendingAdd.session !== m.sessionStarted) {
       dropAdd();
       $('ask').close();
-      say('The host has started a new session. Ask for your song again.');
+      say(t('guest.newSession.song'));
     } else if (pendingAdd && !pendingAdd.sent) sendAdd();
     if (colour === null) {
       colour = m.colour;
@@ -564,10 +586,7 @@ function receive(m) {
   else if (m.type === 'results') {
     if (!searching || $('q').value.trim() !== asked) return; // the search has changed since
     endSearch();
-    const have = new Set(saved.songs.map((s) => s.id)), { title, none, items } = versions(saved.songs, asked, m.items);
-    $('found').hidden = !items.length;
-    $('foundTitle').textContent = title;
-    $('results').replaceChildren(...items.map((s) => row(s, songInfo(s, have.has(s.id) ? 'saved' : 'plain'), have.has(s.id) ? 'Add' : 'Make it')));
+    const { none, items } = showFound(m.items);
     say(m.error || (items.length ? '' : none));
     if (items.length) $('found').scrollIntoView();
   }
@@ -594,16 +613,16 @@ function show() {
     li.append(text);
     // A button from each of the host's add-ons that wants one on the songs still waiting: a vote, say.
     if (queue.includes(q)) for (const b of state.queueButtons ?? []) li.append(button(b.label, () => { if (!party.send({ type: 'queueButton', addon: b.id, qid: q.qid })) offline(); }, `${b.label}: ${q.singer}, ${q.title}`));
-    if (q.mine && q !== current) li.append(button('Remove', () => { if (!party.send({ type: 'remove', qid: q.qid })) offline(); }, `Remove ${q.title}`));
+    if (q.mine && q !== current) li.append(button(t('guest.queue.remove'), () => { if (!party.send({ type: 'remove', qid: q.qid })) offline(); }, t('guest.queue.removeSong', { title: q.title })));
     return li;
   };
   const items = [
-    ...(current ? [entry(current, state.rest ? 'Up next' : 'Singing now')] : []),
+    ...(current ? [entry(current, state.rest ? t('guest.queue.upNext') : t('guest.queue.now'))] : []),
     ...queue.map((q) => entry(q, status(q))),
-    ...pending.map((q) => entry(q, 'Waiting for the host to say yes')),
+    ...pending.map((q) => entry(q, t('guest.queue.asked'))),
   ];
-  if (party && !state.helper && Date.now() - upAt >= 20000) items.unshift(el('li', 'The host’s helper is off. Saved songs still work, and new ones will wait.', 'note'));
-  if (!queue.length && !pending.length) items.push(el('li', 'The queue is empty.', 'note'));
+  if (party && !state.helper && Date.now() - upAt >= 20000) items.unshift(el('li', t('guest.queue.helperOff'), 'note'));
+  if (!queue.length && !pending.length) items.push(el('li', t('guest.queue.empty'), 'note'));
   $('queue').replaceChildren(...items);
 }
 
@@ -677,16 +696,16 @@ $('tabMore').onclick = () => tab('more');
 $('search').onsubmit = (e) => {
   e.preventDefault();
   const q = $('q').value.trim();
-  if (q.length < 2) return say('Type a song or artist first.');
+  if (q.length < 2) return say(t('guest.search.short'));
   if (!state?.external) return;
   if (!party.send({ type: 'search', q })) return offline();
   asked = q;
-  say('Looking for official audio. This takes about 10 seconds.', true);
+  say(t('guest.search.looking'), true);
   $('found').hidden = true;
   $('go').disabled = true;
-  $('go').textContent = 'Searching…';
+  $('go').textContent = t('guest.search.going');
   clearTimeout(searching);
-  searching = setTimeout(() => { endSearch(); say('The search took too long. Try again.'); }, 30000);
+  searching = setTimeout(() => { endSearch(); say(t('guest.search.slow')); }, 30000);
 };
 $('join').onsubmit = (e) => {
   e.preventDefault();
@@ -701,7 +720,7 @@ $('join').onsubmit = (e) => {
 $('me').onclick = profile;
 // Another language: the page starts again with it, as much of what it shows came as words. Not while joining, when
 // what was typed would be lost.
-$('language').onchange = () => { store.set('language', $('language').value); if (party) location.reload(); else speakMine(); };
+$('language').onchange = () => { store.set('language', $('language').value); if (party) location.reload(); else speakMine().then(() => { labels(); say(''); }); };
 $('joinCancel').onclick = enter;
 if (name && store.get('code')) enter(); else profile();
 </script>

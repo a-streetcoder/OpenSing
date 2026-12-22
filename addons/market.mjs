@@ -42,7 +42,7 @@ const list = readdirSync(here).filter((name) => statSync(path.join(here, name)).
   if (about.pack !== true && !Array.isArray(about.permissions)) throw new Error(`${name}/addon.json needs "permissions": [] with what it uses`);
   // A pack says so in the list: an app older than packs skips it, as it has no addon.py.
   return { name: about.name, title: about.title, description: about.description, version: about.version, category: about.category,
-    ...(about.pack !== true && { permissions: about.permissions }), ...(about.needs && { needs: about.needs }), ...(about.libraries && { libraries: about.libraries, download: weighed[about.name] }), ...(about.pack === true && { pack: true }), path: `addons/${name}`, files };
+    ...(about.pack !== true && { permissions: about.permissions }), ...(about.needs && { needs: about.needs }), ...(about.libraries && { libraries: about.libraries, download: weighed[about.name] }), ...(about.pack === true && { pack: true }), ...(about.language && { language: about.language.code }), path: `addons/${name}`, files };
 });
 const text = `${JSON.stringify({ name: 'OpenSing', addons: list }, null, 2)}\n`;
 if (process.argv.includes('--check')) {

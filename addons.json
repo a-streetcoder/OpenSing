@@ -102,12 +102,13 @@
       "name": "banana-language",
       "title": "Banana language",
       "description": "The guests' phones in banana-speak. Guests choose it where they enter their name. No code, only words: copy it to add a language of your own.",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "category": "languages",
       "pack": true,
+      "language": "en-x-banana",
       "path": "addons/banana-language",
       "files": {
-        "addon.json": "0379b22a61e1e2e6cca254e78cdc45dc421a5d9298b604b07ce0e34331a64e23"
+        "addon.json": "c3e8f6b4e3c7f6798c3b6b9d2846ced70db5b026943e8bfaabefceb2c7f4beb3"
       }
     },
     {
@@ -351,6 +352,32 @@
       "files": {
         "addon.json": "ad778a7fc1be7b91d7cd5ea077f9967c1d3fca95132e106d1ff22c90b7481ce1",
         "addon.py": "553ea1e204a2f82fb8c06bed6218cedf3833e5783fe5a16a0bf4baa4083452ec"
+      }
+    },
+    {
+      "name": "language-italian",
+      "title": "Italiano",
+      "description": "Italian for the guests' phones. Translated by an AI, not yet checked by a person.",
+      "version": "1.0.0",
+      "category": "languages",
+      "pack": true,
+      "language": "it",
+      "path": "addons/language-italian",
+      "files": {
+        "addon.json": "bc23ff4efb33107ec33ff13069e5850993ca2d5a8e0104079aa9b06342c7fb07"
+      }
+    },
+    {
+      "name": "language-japanese",
+      "title": "日本語 (Japanese)",
+      "description": "Japanese for the guests' phones. Translated by an AI, not yet checked by a native speaker.",
+      "version": "1.0.0",
+      "category": "languages",
+      "pack": true,
+      "language": "ja",
+      "path": "addons/language-japanese",
+      "files": {
+        "addon.json": "2ae05e1dec9e8fae74c26b82a4ca539f2cf9af3be1ee28e676c8d3aaff03227a"
       }
     },
     {
