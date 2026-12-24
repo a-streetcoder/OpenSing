@@ -981,6 +981,7 @@ try {
   assert.equal(await phone.overflow(), 0, 'the More tab fits a phone');
   await phone.shot('phone-more');
   // An answer with a page to open: the guest sees which site, and opens it in a tab of its own.
+  await phone.js(`document.querySelector('#viewMore input').value = ''; 1`);
   await phone.type('#viewMore input', 'Pay');
   await phone.click(`[...document.querySelectorAll('#viewMore button')].find((b) => b.textContent === 'Cheer')`);
   await phone.until(`document.getElementById('out').open`);

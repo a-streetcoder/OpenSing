@@ -1843,18 +1843,23 @@ def check_skip():
 
     def stripe(method, url, data=None, auth=None, timeout=None):
         assert auth[0] == "sk_test_1" and url.startswith("https://api.stripe.com/v1/checkout/sessions")
-        if down:
+        if down and down != ["early"]:
             raise OSError("no internet")
         sid = url.split("/")[6] if url.count("/") > 5 else f"cs_test_{len(sessions)}"
         if method == "POST" and url.endswith("/expire"):
             sessions[sid]["status"] = "expired"
         elif method == "POST":
             sessions[sid] = {"id": sid, "url": f"https://checkout.stripe.com/c/pay/{sid}", "status": "open", "payment_status": "unpaid", "livemode": bool(keys.get("live")), "data": data}
-        return types.SimpleNamespace(raise_for_status=lambda: None, json=lambda: dict(sessions[sid]))
+        def ok():
+            if sid not in sessions:  # another account's
+                e = OSError("404")
+                e.response = types.SimpleNamespace(status_code=404)
+                raise e
+        return types.SimpleNamespace(raise_for_status=ok, json=lambda: dict(sessions[sid]))
 
     def move(qid, to, ask=False):
-        if qid == 404:
-            raise Problem("There's no song waiting in the queue with that qid.")
+        if "early" in down:
+            raise Problem("This add-on isn't on.")
         moved.append((qid, to, ask))
     settings, party = Kept(), Kept()
 
@@ -1880,6 +1885,8 @@ def check_skip():
         while not good():
             assert time.monotonic() < end, (why, moved, told, sessions)
             time.sleep(0.01)
+    asks = json.loads((Path(skip.__file__).parent / "addon.json").read_text(encoding="utf-8"))["permissions"]
+    assert set(asks) == {"internet", "party", "keychain"}, "what it uses here without being held to it"
     with mock.patch("requests.request", stripe):
         start()
         refused(lambda: press(2), "hasn't set this up")
@@ -1893,6 +1900,8 @@ def check_skip():
         assert "next already" in press(1) and not sessions
         a = press(2)
         assert a["link"].startswith("https://checkout.stripe.com/") and "1.50 GBP" in a["text"] and press(2) == a and len(sessions) == 1, "pressed twice: one payment"
+        parts["save"]({"price": "5", "currency": "eur"})
+        assert press(2) == a, "its page says the price from before, and so does the phone"
         assert sessions["cs_test_0"]["data"]["line_items[0][price_data][unit_amount]"] == 150
         time.sleep(0.1)
         assert not moved, "not paid: nothing moves"
@@ -1906,17 +1915,40 @@ def check_skip():
         press(3)
         waiting(1, 2, 4)  # its song was taken out: its page is closed
         until(lambda: sessions["cs_test_1"]["status"] == "expired" and not party.get("payments"), "closed")
+        waiting(1, 3, 4)
+        press(3)
+        waiting(3, 4)  # it is next up by itself: nothing left to pay for
+        until(lambda: not party.get("payments"), "closed as well")
+        waiting(1, 2, 4)
         press(4)
+        last = list(sessions)[-1]
         on["party_started"]()  # paid in the last seconds of a party that is over
-        sessions["cs_test_2"]["payment_status"] = "paid"
-        until(lambda: "Refund it in Stripe" in told[-1] or sessions["cs_test_2"]["status"] == "expired", "an old party's")
+        sessions[last]["payment_status"] = "paid"
+        until(lambda: "Refund it in Stripe" in told[-1] or sessions[last]["status"] == "expired", "an old party's")
         until(lambda: not party.get("payments"), "forgotten")
         settings.set("ask", True)
         party.set("payments", {"cs_test_9": {"qid": 5, "title": "T", "singer": "Bob", "url": "", "paid": True}, "cs_test_8": {"qid": 404, "title": "Gone", "singer": "Cat", "url": "", "paid": True}})
         start()
+        down.append("early")
         on["ready"]()  # it stopped between the payment and the move
-        until(lambda: not party.get("payments"), "after a restart")
-        assert moved == [(2, 0, False), (5, 0, True)] and any("Cat paid for Gone, but it has left" in t for t in told)
+        time.sleep(0.1)
+        assert len(party.get("payments")) == 2 and len(moved) == 1, "the queue isn't known yet: nothing is lost"
+        waiting(1, 5)
+        until(lambda: len(party.get("payments")) == 1 and any("Cat paid for Gone, but it has left" in t for t in told), "one has left")
+        time.sleep(0.1)
+        assert len(moved) == 1 and party.get("payments"), "a move that fails is tried again"
+        down.clear()
+        until(lambda: len(moved) == 2, "after a restart")
+        time.sleep(0.1)
+        assert moved[1:] == [(5, 0, True)] and "last word" in press(5), "the host is asked once, and it isn't paid twice"
+        on["move_answered"]({"qid": 5, "to": 0, "accepted": False, "why": "turned down"})
+        assert not party.get("payments") and "Bob paid for T, but you turned it down" in told[-1]
+        settings.set("ask", False)
+        party.set("payments", {"cs_other": {"qid": 5, "title": "T", "singer": "Bob", "url": "", "price": "1", "paid": False}})
+        start()
+        on["ready"]()
+        until(lambda: not party.get("payments"), "another account's")
+        assert "another Stripe account" in told[-1]
         keys["live"] = "yes"
         refused(lambda: press(4), "can't be reached")  # Stripe says it's real money: not used
         assert not party.get("payments")

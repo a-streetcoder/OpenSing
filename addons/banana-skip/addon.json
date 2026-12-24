@@ -5,6 +5,6 @@
   "version": "1.0.0",
   "opensing": "0.2.8",
   "category": "examples",
-  "permissions": ["internet", "party"],
+  "permissions": ["internet", "party", "keychain"],
   "api": 1
 }

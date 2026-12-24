@@ -1829,6 +1829,7 @@ export class Party extends DurableObject {
       return this.commit();
     }
     if (m.type === 'guestDone') {
+      if (typeof m.rid !== 'string') return; // it would match a phone that asked nothing
       if (m.pin === true) {
         const ws = this.byRole('guest').find((w) => this.who(w).pinId === m.rid);
         if (!ws) return;

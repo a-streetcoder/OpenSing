@@ -246,12 +246,13 @@
       "category": "examples",
       "permissions": [
         "internet",
-        "party"
+        "party",
+        "keychain"
       ],
       "path": "addons/banana-skip",
       "files": {
-        "addon.json": "f2911f5b5cb4c3596764ee68f910d9a1b72a94ac94f6d278d8a6173939714b4a",
-        "addon.py": "0e9faecdae001b55acf09c43ad99832aa715de587b3667caba4b1b23e9bd2992"
+        "addon.json": "f37a8872bf0d3b7d2ebd327ee64be75eb8430f4703b71943721530383efb8a14",
+        "addon.py": "1124f441a5491dc006bcd7fca8dcaedc218a71f73f6189140fb1278e57598e68"
       }
     },
     {

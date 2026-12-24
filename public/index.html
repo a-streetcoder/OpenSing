@@ -375,6 +375,7 @@ function enter() {
       // A song waiting to be resent belongs to the old session: drop it with its window.
       pendingAdd = null;
       if ($('ask').open) $('ask').close();
+      if ($('out').open) $('out').close(); // a page to pay on was for a song of that party
       if (closed === 4003) { store.set('code', ''); say(t('guest.newSession'), true); }
       return profile();
     }
