@@ -2,7 +2,7 @@
   "name": "language-turkish",
   "title": "Türkçe",
   "description": "Turkish for admin, the TV and the guests' phones. Translated by an AI, not yet checked by a native speaker.",
-  "version": "0.13.0",
+  "version": "0.14.0",
   "category": "languages",
   "api": 1,
   "opensing": "0.2.8",
@@ -988,7 +988,9 @@
       "guest.pin.open": {"text": "Aç", "of": "2ded3f6f", "by": "ai"},
       "guest.pin.wrong": {"text": "PIN bu değil.", "of": "0ff3974c", "by": "ai"},
       "guest.pin.again": {"text": "Bu kart için PIN yeniden gerekiyor.", "of": "306f62aa", "by": "ai"},
-      "market.bananaBar": {"text": "OpenSing 0.2.8 gerekir. Misafirler şarkılarıyla birlikte muz barından bir şey sipariş eder ve her zamanki siparişleri hazır doldurulmuş gelir. Barın başındaki kişi siparişleri kendi telefonunda, bu eklentinin kartında yazan PIN ile açar.", "of": "d7f52f69", "by": "ai"}
+      "market.bananaBar": {"text": "OpenSing 0.2.8 gerekir. Misafirler şarkılarıyla birlikte muz barından bir şey sipariş eder ve her zamanki siparişleri hazır doldurulmuş gelir. Barın başındaki kişi siparişleri kendi telefonunda, bu eklentinin kartında yazan PIN ile açar.", "of": "d7f52f69", "by": "ai"},
+      "guest.link.open": {"text": "{site} sayfasını aç", "of": "4869e76a", "by": "ai"},
+      "market.bananaSkip": {"text": "OpenSing 0.2.8 gerekir. Bir ödeme demosu: konuk, bekleyen kendi şarkısını sıradaki yapmak için Stripe'ın sayfasında ödeme yapar. Yalnızca Stripe test anahtarlarını kabul eder, yani gerçek para harcanmaz.", "of": "51cd657a", "by": "ai"}
     }
   }
 }

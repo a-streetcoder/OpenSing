@@ -2,7 +2,7 @@
   "name": "language-malay",
   "title": "Bahasa Melayu",
   "description": "Malay for admin, the TV and the guests' phones. Translated by an AI, not yet checked by a native speaker.",
-  "version": "0.13.0",
+  "version": "0.14.0",
   "category": "languages",
   "api": 1,
   "opensing": "0.2.8",
@@ -988,7 +988,9 @@
       "guest.pin.open": {"text": "Buka", "of": "2ded3f6f", "by": "ai"},
       "guest.pin.wrong": {"text": "Itu bukan PIN yang betul.", "of": "0ff3974c", "by": "ai"},
       "guest.pin.again": {"text": "Kad ini memerlukan PIN sekali lagi.", "of": "306f62aa", "by": "ai"},
-      "market.bananaBar": {"text": "Memerlukan OpenSing 0.2.8. Tetamu memesan sesuatu dari bar pisang bersama lagu mereka, dan pesanan biasa mereka sudah diisi. Penjaga bar membuka pesanan pada telefon sendiri dengan PIN yang ada pada kad alat tambah ini.", "of": "d7f52f69", "by": "ai"}
+      "market.bananaBar": {"text": "Memerlukan OpenSing 0.2.8. Tetamu memesan sesuatu dari bar pisang bersama lagu mereka, dan pesanan biasa mereka sudah diisi. Penjaga bar membuka pesanan pada telefon sendiri dengan PIN yang ada pada kad alat tambah ini.", "of": "d7f52f69", "by": "ai"},
+      "guest.link.open": {"text": "Buka {site}", "of": "4869e76a", "by": "ai"},
+      "market.bananaSkip": {"text": "Perlukan OpenSing 0.2.8. Demo pembayaran: tetamu membayar di halaman Stripe supaya lagu sendiri yang sedang menunggu menjadi yang seterusnya. Hanya kunci ujian Stripe diterima, jadi tiada wang sebenar yang bergerak.", "of": "51cd657a", "by": "ai"}
     }
   }
 }

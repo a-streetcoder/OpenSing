@@ -2,7 +2,7 @@
   "name": "language-russian",
   "title": "Русский (Russian)",
   "description": "Russian for admin, the TV and the guests' phones. Translated by an AI, not yet checked by a native speaker.",
-  "version": "0.14.0",
+  "version": "0.15.0",
   "category": "languages",
   "api": 1,
   "opensing": "0.2.8",
@@ -988,7 +988,9 @@
       "guest.pin.open": {"text": "Открыть", "of": "2ded3f6f", "by": "ai"},
       "guest.pin.wrong": {"text": "PIN-код неверный.", "of": "0ff3974c", "by": "ai"},
       "guest.pin.again": {"text": "Для этой карточки снова нужен PIN-код.", "of": "306f62aa", "by": "ai"},
-      "market.bananaBar": {"text": "Нужен OpenSing 0.2.8. Гости заказывают что-нибудь в банановом баре вместе с песней, а их обычный заказ уже вписан. Тот, кто стоит за баром, открывает заказы на своём телефоне с помощью PIN-кода. Он указан на карточке этого дополнения.", "of": "d7f52f69", "by": "ai"}
+      "market.bananaBar": {"text": "Нужен OpenSing 0.2.8. Гости заказывают что-нибудь в банановом баре вместе с песней, а их обычный заказ уже вписан. Тот, кто стоит за баром, открывает заказы на своём телефоне с помощью PIN-кода. Он указан на карточке этого дополнения.", "of": "d7f52f69", "by": "ai"},
+      "guest.link.open": {"text": "Открыть {site}", "of": "4869e76a", "by": "ai"},
+      "market.bananaSkip": {"text": "Нужен OpenSing 0.2.8. Демо оплаты: гость платит на странице Stripe, и его песня из очереди становится следующей. Подходят только тестовые ключи Stripe, так что настоящие деньги не списываются.", "of": "51cd657a", "by": "ai"}
     }
   }
 }

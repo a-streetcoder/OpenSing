@@ -2,7 +2,7 @@
   "name": "language-brazilian-portuguese",
   "title": "Português (Brasil)",
   "description": "Brazilian Portuguese for admin, the TV and the guests' phones. Translated by an AI, not yet checked by a native speaker.",
-  "version": "0.15.0",
+  "version": "0.16.0",
   "category": "languages",
   "api": 1,
   "opensing": "0.2.8",
@@ -988,7 +988,9 @@
       "guest.pin.open": {"text": "Abrir", "of": "2ded3f6f", "by": "ai"},
       "guest.pin.wrong": {"text": "Esse não é o PIN.", "of": "0ff3974c", "by": "ai"},
       "guest.pin.again": {"text": "Este cartão precisa do PIN de novo.", "of": "306f62aa", "by": "ai"},
-      "market.bananaBar": {"text": "Precisa do OpenSing 0.2.8. Os convidados pedem algo do bar de bananas junto com a música, e o pedido de sempre já vem preenchido. Quem está no bar abre os pedidos no próprio celular com um PIN, que fica no cartão deste complemento.", "of": "d7f52f69", "by": "ai"}
+      "market.bananaBar": {"text": "Precisa do OpenSing 0.2.8. Os convidados pedem algo do bar de bananas junto com a música, e o pedido de sempre já vem preenchido. Quem está no bar abre os pedidos no próprio celular com um PIN, que fica no cartão deste complemento.", "of": "d7f52f69", "by": "ai"},
+      "guest.link.open": {"text": "Abrir {site}", "of": "4869e76a", "by": "ai"},
+      "market.bananaSkip": {"text": "Precisa do OpenSing 0.2.8. Uma demonstração de pagamentos: o convidado paga, na página da Stripe, para a música dele ser a próxima. Só aceita chaves de teste da Stripe, então nenhum dinheiro de verdade é cobrado.", "of": "51cd657a", "by": "ai"}
     }
   }
 }

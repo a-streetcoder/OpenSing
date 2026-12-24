@@ -970,7 +970,7 @@ try {
   // goes to the helper's add-on, and its answer comes back to that phone.
   helper.addEventListener('message', (e) => {
     const m = JSON.parse(e.data);
-    if (m.type === 'guest' && !m.page && !('pin' in m)) helper.send(JSON.stringify({ type: 'guestDone', rid: m.rid, addon: m.addon, ok: true, text: `${m.name} cheers for ${m.values.for}!` }));
+    if (m.type === 'guest' && !m.page && !('pin' in m)) helper.send(JSON.stringify({ type: 'guestDone', rid: m.rid, addon: m.addon, ok: true, text: `${m.name} cheers for ${m.values.for}!`, ...(m.values.for === 'Pay' && { link: 'https://pay.example/c?x=1' }) }));
   });
   await phone.until(`!document.getElementById('tabMore').hidden`);
   await phone.click(`document.getElementById('tabMore')`);
@@ -980,6 +980,15 @@ try {
   await phone.until(`/ cheers for Nonna!$/.test(document.getElementById('said-vote').textContent)`);
   assert.equal(await phone.overflow(), 0, 'the More tab fits a phone');
   await phone.shot('phone-more');
+  // An answer with a page to open: the guest sees which site, and opens it in a tab of its own.
+  await phone.type('#viewMore input', 'Pay');
+  await phone.click(`[...document.querySelectorAll('#viewMore button')].find((b) => b.textContent === 'Cheer')`);
+  await phone.until(`document.getElementById('out').open`);
+  assert.deepEqual(await phone.js(`(({ textContent, href, target, rel }) => [textContent, href, target, rel])(document.getElementById('outGo'))`), ['Open pay.example', 'https://pay.example/c?x=1', '_blank', 'noopener noreferrer']);
+  assert.equal(await phone.overflow(), 0, 'it fits a phone');
+  await phone.shot('phone-link');
+  await phone.click(`document.getElementById('outNo')`);
+  await phone.until(`!document.getElementById('out').open`);
   // A card behind a PIN shows its title and note and a box for it, until the right one is typed.
   const pinCard = `[...document.querySelectorAll('#viewMore section')].find((s) => s.querySelector('h2').textContent === 'Bar')`;
   assert.match(await phone.js(`${pinCard}.innerText`), /^Bar\s+For whoever is behind the bar\.\s+PIN\s+Open$/);

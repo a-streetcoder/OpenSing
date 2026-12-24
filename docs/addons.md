@@ -54,6 +54,7 @@ Each of these is a complete add-on:
 | `addons/banana-key` | An effect on one song in the queue: `song_effect` |
 | `addons/banana-bouncer` | A party rule for requests: `request_gate` |
 | `addons/banana-bar` | A request field that fills itself in with the singer's usual, and a card behind a PIN: `request_fields` with `fill`, `guest_card` with `pin` |
+| `addons/banana-skip` | A demo of taking payments, in test money: a guest pays on Stripe's page to put their song next up. [A page for one guest to open](#a-page-for-one-guest-to-open), `queue_button`, `move_queue` and `opensing.secrets` |
 | `addons/banana-votes` | A vote button on waiting songs that moves the winner up: `queue_button`, `move_queue`, `move_answered`. In English, Italian and Japanese: [your words in other languages](#your-words-in-other-languages) |
 | `addons/banana-twins` | [Libraries of its own](#libraries-of-its-own): finds songs saved twice with `xxhash`, which OpenSing doesn't have |
 | `addons/banana-trivia` | [Permissions](#permissions): something about the next song's artist on the TV, looked up on Wikipedia, and again when another song is up next (`break_changed`). Guests say if they knew: [choices](#choices-in-another-language) with a value and a label |
@@ -1069,6 +1070,22 @@ closed. Until the PIN is typed, a phone is only sent the title and the note: not
 or another PIN; after changing it from the helper, call `opensing.refresh()` so the card closes at once. After five wrong ones a phone waits up to ten minutes. The note is for everyone, so keep secrets out of
 it, and `opensing.show("guests", ...)` still goes to every guest. `addons/banana-bar` uses both. Try it with
 `python helper/addons.py try <folder> pin 2468`.
+
+### A page for one guest to open
+
+A press on a guest card's button, or on a `queue_button`, can answer with a page for that guest to open, such as where to
+pay (from 0.2.8, with the `internet` permission):
+
+```python
+def skip(entry, guest):
+    payment = create_payment(entry["title"])          # yours to write: ask the payment service for one
+    return {"text": "Next up for 1.00 EUR.", "link": payment["url"]}
+```
+
+Only that guest gets it. Their phone shows your line and a button that says which site it opens, in a tab of its own, so
+the party stays where it was. The link must be a whole `https` address. The page can't tell OpenSing anything: ask the
+service itself how it went, every few seconds, and act once. Never ask for card details in a field of OpenSing's.
+`addons/banana-skip` does all of this with Stripe's test keys.
 
 ### Another way in for guests
 

@@ -2,7 +2,7 @@
   "name": "language-thai",
   "title": "ไทย (Thai)",
   "description": "Thai for admin, the TV and the guests' phones. Translated by an AI, not yet checked by a native speaker.",
-  "version": "0.15.0",
+  "version": "0.16.0",
   "category": "languages",
   "api": 1,
   "opensing": "0.2.8",
@@ -988,7 +988,9 @@
       "guest.pin.open": {"text": "เปิด", "of": "2ded3f6f", "by": "ai"},
       "guest.pin.wrong": {"text": "PIN ไม่ถูกต้อง", "of": "0ff3974c", "by": "ai"},
       "guest.pin.again": {"text": "การ์ดนี้ต้องใส่ PIN อีกครั้ง", "of": "306f62aa", "by": "ai"},
-      "market.bananaBar": {"text": "ต้องใช้ OpenSing 0.2.8 ขึ้นไป แขกสั่งของจากบาร์กล้วยพร้อมกับเพลงได้ และเมนูที่สั่งประจำจะกรอกไว้ให้แล้ว คนที่ดูแลบาร์เปิดดูรายการสั่งบนมือถือของตัวเองด้วย PIN ซึ่งอยู่บนการ์ดของส่วนเสริมนี้", "of": "d7f52f69", "by": "ai"}
+      "market.bananaBar": {"text": "ต้องใช้ OpenSing 0.2.8 ขึ้นไป แขกสั่งของจากบาร์กล้วยพร้อมกับเพลงได้ และเมนูที่สั่งประจำจะกรอกไว้ให้แล้ว คนที่ดูแลบาร์เปิดดูรายการสั่งบนมือถือของตัวเองด้วย PIN ซึ่งอยู่บนการ์ดของส่วนเสริมนี้", "of": "d7f52f69", "by": "ai"},
+      "guest.link.open": {"text": "เปิด {site}", "of": "4869e76a", "by": "ai"},
+      "market.bananaSkip": {"text": "ต้องใช้ OpenSing 0.2.8 ตัวอย่างการรับชำระเงิน: แขกจ่ายเงินบนหน้าของ Stripe เพื่อให้เพลงของตัวเองที่รออยู่ได้เป็นเพลงถัดไป รับเฉพาะคีย์ทดสอบของ Stripe จึงไม่มีการใช้เงินจริง", "of": "51cd657a", "by": "ai"}
     }
   }
 }

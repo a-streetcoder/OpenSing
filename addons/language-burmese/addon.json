@@ -2,7 +2,7 @@
   "name": "language-burmese",
   "title": "မြန်မာ (Burmese)",
   "description": "Burmese for admin, the TV and the guests' phones. Translated by an AI, not yet checked by a native speaker.",
-  "version": "0.12.0",
+  "version": "0.13.0",
   "category": "languages",
   "api": 1,
   "opensing": "0.2.8",
@@ -988,7 +988,9 @@
       "guest.pin.open": {"text": "ဖွင့်မယ်", "of": "2ded3f6f", "by": "ai"},
       "guest.pin.wrong": {"text": "PIN မမှန်ပါဘူး။", "of": "0ff3974c", "by": "ai"},
       "guest.pin.again": {"text": "ဒီကတ်အတွက် PIN ကို ထပ်ထည့်ဖို့ လိုပါတယ်။", "of": "306f62aa", "by": "ai"},
-      "market.bananaBar": {"text": "OpenSing 0.2.8 လိုပါတယ်။ ဧည့်သည်တွေက သီချင်းနဲ့အတူ ငှက်ပျောသီးဘားကနေ တစ်ခုခု မှာနိုင်ပြီး မှာနေကျကို ကြိုဖြည့်ပေးထားပါတယ်။ ဘားမှာ တာဝန်ကျသူက ဒီအက်ဒ်အွန်ရဲ့ ကတ်ပေါ်က PIN နဲ့ မှာထားတာတွေကို ကိုယ့်ဖုန်းမှာ ဖွင့်ကြည့်နိုင်ပါတယ်။", "of": "d7f52f69", "by": "ai"}
+      "market.bananaBar": {"text": "OpenSing 0.2.8 လိုပါတယ်။ ဧည့်သည်တွေက သီချင်းနဲ့အတူ ငှက်ပျောသီးဘားကနေ တစ်ခုခု မှာနိုင်ပြီး မှာနေကျကို ကြိုဖြည့်ပေးထားပါတယ်။ ဘားမှာ တာဝန်ကျသူက ဒီအက်ဒ်အွန်ရဲ့ ကတ်ပေါ်က PIN နဲ့ မှာထားတာတွေကို ကိုယ့်ဖုန်းမှာ ဖွင့်ကြည့်နိုင်ပါတယ်။", "of": "d7f52f69", "by": "ai"},
+      "guest.link.open": {"text": "{site} ကို ဖွင့်ရန်", "of": "4869e76a", "by": "ai"},
+      "market.bananaSkip": {"text": "OpenSing 0.2.8 လိုအပ်သည်။ ငွေပေးချေမှု နမူနာ- ဧည့်သည်က Stripe စာမျက်နှာတွင် ငွေပေးပြီး စောင့်နေသော မိမိသီချင်းကို နောက်တစ်ပုဒ်အဖြစ် ရွှေ့နိုင်သည်။ Stripe ၏ စမ်းသပ်ကီးများကိုသာ လက်ခံသောကြောင့် ငွေအစစ် မကုန်ပါ။", "of": "51cd657a", "by": "ai"}
     }
   }
 }

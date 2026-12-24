@@ -2,7 +2,7 @@
   "name": "language-dutch",
   "title": "Nederlands",
   "description": "Dutch for admin, the TV and the guests' phones. Translated by an AI, not yet checked by a native speaker.",
-  "version": "0.14.0",
+  "version": "0.15.0",
   "category": "languages",
   "api": 1,
   "opensing": "0.2.8",
@@ -988,7 +988,9 @@
       "guest.pin.open": {"text": "Openen", "of": "2ded3f6f", "by": "ai"},
       "guest.pin.wrong": {"text": "Dat is niet de pincode.", "of": "0ff3974c", "by": "ai"},
       "guest.pin.again": {"text": "Voor deze kaart is de pincode opnieuw nodig.", "of": "306f62aa", "by": "ai"},
-      "market.bananaBar": {"text": "Vereist OpenSing 0.2.8. Gasten bestellen bij hun nummer iets van de bananenbar, en hun vaste bestelling is al ingevuld. Wie achter de bar staat, opent de bestellingen op de eigen telefoon met een pincode. Die staat op de kaart van deze add-on.", "of": "d7f52f69", "by": "ai"}
+      "market.bananaBar": {"text": "Vereist OpenSing 0.2.8. Gasten bestellen bij hun nummer iets van de bananenbar, en hun vaste bestelling is al ingevuld. Wie achter de bar staat, opent de bestellingen op de eigen telefoon met een pincode. Die staat op de kaart van deze add-on.", "of": "d7f52f69", "by": "ai"},
+      "guest.link.open": {"text": "{site} openen", "of": "4869e76a", "by": "ai"},
+      "market.bananaSkip": {"text": "Vereist OpenSing 0.2.8. Een demo van betalen: een gast betaalt op de pagina van Stripe om het eigen wachtende nummer als volgende te zetten. Alleen testsleutels van Stripe werken, dus er gaat geen echt geld om.", "of": "51cd657a", "by": "ai"}
     }
   }
 }

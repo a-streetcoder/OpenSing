@@ -648,6 +648,7 @@ class Helper:
         if "pin" in m:  # what a guest typed for a card's PIN
             opened = await asyncio.to_thread(addons.guest_open, str(m.get("addon")), str(m["pin"]))
             return await self.send({"type": "guestDone", "rid": m["rid"], "addon": m.get("addon"), "ok": bool(opened), "pin": True, "opened": opened})
+        link = []  # a page for this guest to open (addons.guest_answer)
         if m.get("song"):  # a button on a saved song: the host's, or a guest's
             ok, text = await asyncio.to_thread(addons.song_run, str(m.get("addon")), m["song"], None if m.get("host") else who)
         elif m.get("now"):  # a choice on the song being sung
@@ -655,10 +656,10 @@ class Helper:
         elif m.get("host"):  # the host's own press: a button on a song, or on an add-on's card on the Live tab
             ok, text = await asyncio.to_thread(addons.host_run, str(m.get("addon")), str(m.get("action")), m.get("values") or {}, m.get("entry"))
         elif m.get("entry"):  # a button on a song in the queue
-            ok, text = await asyncio.to_thread(addons.queue_run, str(m.get("addon")), m["entry"], who)
+            ok, text, *link = await asyncio.to_thread(addons.queue_run, str(m.get("addon")), m["entry"], who)
         else:  # a button on an add-on's card
-            ok, text = await asyncio.to_thread(addons.guest_run, str(m.get("addon")), str(m.get("action")), m.get("values") or {}, who)
-        await self.send({"type": "guestDone", "rid": m["rid"], "addon": m.get("addon"), "ok": ok, "text": wire(text), "toast": bool(m.get("entry") or m.get("host") or m.get("now") or m.get("song"))})
+            ok, text, *link = await asyncio.to_thread(addons.guest_run, str(m.get("addon")), str(m.get("action")), m.get("values") or {}, who)
+        await self.send({"type": "guestDone", "rid": m["rid"], "addon": m.get("addon"), "ok": ok, "text": wire(text), "toast": bool(m.get("entry") or m.get("host") or m.get("now") or m.get("song")), **({"link": link[0]} if link else {})})
 
     async def gate(self, m):
         """Every add-on's request gate on a guest's request: in, to the host, or no with a reason (addons.gate_answer)."""

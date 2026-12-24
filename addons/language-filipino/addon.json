@@ -2,7 +2,7 @@
   "name": "language-filipino",
   "title": "Filipino",
   "description": "Filipino for admin, the TV and the guests' phones. Translated by an AI, not yet checked by a native speaker.",
-  "version": "0.15.0",
+  "version": "0.16.0",
   "category": "languages",
   "api": 1,
   "opensing": "0.2.8",
@@ -988,7 +988,9 @@
       "guest.pin.open": {"text": "Buksan", "of": "2ded3f6f", "by": "ai"},
       "guest.pin.wrong": {"text": "Hindi iyan ang PIN.", "of": "0ff3974c", "by": "ai"},
       "guest.pin.again": {"text": "Kailangan ulit ng PIN ang card na ito.", "of": "306f62aa", "by": "ai"},
-      "market.bananaBar": {"text": "Kailangan ang OpenSing 0.2.8. Umo-order ang mga guest sa banana bar kasabay ng kanta nila, at nakalagay na ang lagi nilang order. Binubuksan ng nasa bar ang mga order sa sarili niyang phone gamit ang PIN na nasa card ng add-on na ito.", "of": "d7f52f69", "by": "ai"}
+      "market.bananaBar": {"text": "Kailangan ang OpenSing 0.2.8. Umo-order ang mga guest sa banana bar kasabay ng kanta nila, at nakalagay na ang lagi nilang order. Binubuksan ng nasa bar ang mga order sa sarili niyang phone gamit ang PIN na nasa card ng add-on na ito.", "of": "d7f52f69", "by": "ai"},
+      "guest.link.open": {"text": "Buksan ang {site}", "of": "4869e76a", "by": "ai"},
+      "market.bananaSkip": {"text": "Kailangan ang OpenSing 0.2.8. Demo ng pagbabayad: nagbabayad ang bisita sa page ng Stripe para maging susunod ang sarili niyang kantang naghihintay. Test key lang ng Stripe ang tinatanggap, kaya walang totoong perang gagalaw.", "of": "51cd657a", "by": "ai"}
     }
   }
 }

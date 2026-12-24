@@ -2,7 +2,7 @@
   "name": "language-mongolian",
   "title": "Монгол (Mongolian)",
   "description": "Mongolian for admin, the TV and the guests' phones. Translated by an AI, not yet checked by a native speaker.",
-  "version": "0.13.0",
+  "version": "0.14.0",
   "category": "languages",
   "api": 1,
   "opensing": "0.2.8",
@@ -988,7 +988,9 @@
       "guest.pin.open": {"text": "Нээх", "of": "2ded3f6f", "by": "ai"},
       "guest.pin.wrong": {"text": "PIN буруу байна.", "of": "0ff3974c", "by": "ai"},
       "guest.pin.again": {"text": "Энэ картад PIN-ийг дахин оруулах хэрэгтэй.", "of": "306f62aa", "by": "ai"},
-      "market.bananaBar": {"text": "OpenSing 0.2.8 хэрэгтэй. Зочид дуутайгаа хамт бананын баарнаас юм захиалж болох бөгөөд байнга авдаг захиалга нь урьдчилан бөглөгдсөн байна. Баарны ажилтан энэ нэмэлтийн карт дээрх PIN-ээр захиалгуудыг өөрийн утсан дээр нээнэ.", "of": "d7f52f69", "by": "ai"}
+      "market.bananaBar": {"text": "OpenSing 0.2.8 хэрэгтэй. Зочид дуутайгаа хамт бананын баарнаас юм захиалж болох бөгөөд байнга авдаг захиалга нь урьдчилан бөглөгдсөн байна. Баарны ажилтан энэ нэмэлтийн карт дээрх PIN-ээр захиалгуудыг өөрийн утсан дээр нээнэ.", "of": "d7f52f69", "by": "ai"},
+      "guest.link.open": {"text": "{site} нээх", "of": "4869e76a", "by": "ai"},
+      "market.bananaSkip": {"text": "OpenSing 0.2.8 хэрэгтэй. Төлбөр авах жишээ: зочин Stripe-ийн хуудсанд төлбөр төлж, хүлээж байгаа өөрийн дуугаа дараагийнх болгоно. Зөвхөн Stripe-ийн туршилтын түлхүүр авдаг тул жинхэнэ мөнгө шилжихгүй.", "of": "51cd657a", "by": "ai"}
     }
   }
 }

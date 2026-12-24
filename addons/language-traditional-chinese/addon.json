@@ -2,7 +2,7 @@
   "name": "language-traditional-chinese",
   "title": "繁體中文 (Traditional Chinese)",
   "description": "Traditional Chinese for admin, the TV and the guests' phones. Translated by an AI, not yet checked by a native speaker.",
-  "version": "0.15.0",
+  "version": "0.16.0",
   "category": "languages",
   "api": 1,
   "opensing": "0.2.8",
@@ -988,7 +988,9 @@
       "guest.pin.open": {"text": "開啟", "of": "2ded3f6f", "by": "ai"},
       "guest.pin.wrong": {"text": "PIN 碼不對。", "of": "0ff3974c", "by": "ai"},
       "guest.pin.again": {"text": "這張卡片需要重新輸入 PIN 碼。", "of": "306f62aa", "by": "ai"},
-      "market.bananaBar": {"text": "需要 OpenSing 0.2.8。來賓點歌時可以順便在香蕉吧點東西，常點的會自動填好。負責吧台的人用 PIN 碼在自己的手機上開啟訂單，PIN 碼就在這個附加元件的卡片上。", "of": "d7f52f69", "by": "ai"}
+      "market.bananaBar": {"text": "需要 OpenSing 0.2.8。來賓點歌時可以順便在香蕉吧點東西，常點的會自動填好。負責吧台的人用 PIN 碼在自己的手機上開啟訂單，PIN 碼就在這個附加元件的卡片上。", "of": "d7f52f69", "by": "ai"},
+      "guest.link.open": {"text": "開啟 {site}", "of": "4869e76a", "by": "ai"},
+      "market.bananaSkip": {"text": "需要 OpenSing 0.2.8。收款示範：客人在 Stripe 的頁面付款，讓自己正在排隊的歌成為下一首。只接受 Stripe 的測試金鑰，所以不會動用真錢。", "of": "51cd657a", "by": "ai"}
     }
   }
 }

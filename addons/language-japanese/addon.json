@@ -2,7 +2,7 @@
   "name": "language-japanese",
   "title": "日本語 (Japanese)",
   "description": "Japanese for admin, the TV and the guests' phones. Translated by an AI, not yet checked by a native speaker.",
-  "version": "1.13.0",
+  "version": "1.14.0",
   "category": "languages",
   "api": 1,
   "opensing": "0.2.8",
@@ -988,7 +988,9 @@
       "guest.pin.open": {"text": "開く", "of": "2ded3f6f", "by": "ai"},
       "guest.pin.wrong": {"text": "PINが違います。", "of": "0ff3974c", "by": "ai"},
       "guest.pin.again": {"text": "このカードにはもう一度PINが必要です。", "of": "306f62aa", "by": "ai"},
-      "market.bananaBar": {"text": "OpenSing 0.2.8が必要です。ゲストは曲と一緒にバナナバーで注文できます。いつもの注文は最初から入っています。バーの担当者は、このアドオンのカードにあるPINを使って、自分のスマホで注文を開きます。", "of": "d7f52f69", "by": "ai"}
+      "market.bananaBar": {"text": "OpenSing 0.2.8が必要です。ゲストは曲と一緒にバナナバーで注文できます。いつもの注文は最初から入っています。バーの担当者は、このアドオンのカードにあるPINを使って、自分のスマホで注文を開きます。", "of": "d7f52f69", "by": "ai"},
+      "guest.link.open": {"text": "{site} を開く", "of": "4869e76a", "by": "ai"},
+      "market.bananaSkip": {"text": "OpenSing 0.2.8 が必要です。支払いのデモです。ゲストが Stripe のページで支払うと、待っている自分の曲が次になります。使えるのは Stripe のテスト用キーだけなので、本物のお金は動きません。", "of": "51cd657a", "by": "ai"}
     }
   }
 }

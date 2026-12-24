@@ -2,7 +2,7 @@
   "name": "language-polish",
   "title": "Polski",
   "description": "Polish for admin, the TV and the guests' phones. Translated by an AI, not yet checked by a native speaker.",
-  "version": "0.13.0",
+  "version": "0.14.0",
   "category": "languages",
   "api": 1,
   "opensing": "0.2.8",
@@ -988,7 +988,9 @@
       "guest.pin.open": {"text": "Otwórz", "of": "2ded3f6f", "by": "ai"},
       "guest.pin.wrong": {"text": "To nie ten PIN.", "of": "0ff3974c", "by": "ai"},
       "guest.pin.again": {"text": "Ta karta znów wymaga kodu PIN.", "of": "306f62aa", "by": "ai"},
-      "market.bananaBar": {"text": "Wymaga OpenSing 0.2.8. Goście zamawiają coś z bananowego baru razem z piosenką, a ich stałe zamówienie jest już wpisane. Osoba za barem otwiera zamówienia na swoim telefonie kodem PIN, który jest na karcie tego dodatku.", "of": "d7f52f69", "by": "ai"}
+      "market.bananaBar": {"text": "Wymaga OpenSing 0.2.8. Goście zamawiają coś z bananowego baru razem z piosenką, a ich stałe zamówienie jest już wpisane. Osoba za barem otwiera zamówienia na swoim telefonie kodem PIN, który jest na karcie tego dodatku.", "of": "d7f52f69", "by": "ai"},
+      "guest.link.open": {"text": "Otwórz {site}", "of": "4869e76a", "by": "ai"},
+      "market.bananaSkip": {"text": "Wymaga OpenSing 0.2.8. Pokaz płatności: gość płaci na stronie Stripe, żeby jego własna czekająca piosenka była następna. Przyjmuje tylko klucze testowe Stripe, więc prawdziwe pieniądze nie krążą.", "of": "51cd657a", "by": "ai"}
     }
   }
 }

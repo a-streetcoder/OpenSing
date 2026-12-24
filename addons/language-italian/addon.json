@@ -2,7 +2,7 @@
   "name": "language-italian",
   "title": "Italiano",
   "description": "Italian for admin, the TV and the guests' phones. Translated by an AI, not yet checked by a person.",
-  "version": "1.14.0",
+  "version": "1.15.0",
   "category": "languages",
   "api": 1,
   "opensing": "0.2.8",
@@ -988,7 +988,9 @@
       "guest.pin.open": {"text": "Apri", "of": "2ded3f6f", "by": "ai"},
       "guest.pin.wrong": {"text": "Non è il PIN giusto.", "of": "0ff3974c", "by": "ai"},
       "guest.pin.again": {"text": "Per questa scheda serve di nuovo il PIN.", "of": "306f62aa", "by": "ai"},
-      "market.bananaBar": {"text": "Richiede OpenSing 0.2.8. Gli ospiti ordinano qualcosa al bar delle banane insieme alla canzone, e il loro solito è già compilato. Chi sta dietro al bancone apre gli ordini sul proprio telefono con un PIN, che si trova sulla scheda di questo componente aggiuntivo.", "of": "d7f52f69", "by": "ai"}
+      "market.bananaBar": {"text": "Richiede OpenSing 0.2.8. Gli ospiti ordinano qualcosa al bar delle banane insieme alla canzone, e il loro solito è già compilato. Chi sta dietro al bancone apre gli ordini sul proprio telefono con un PIN, che si trova sulla scheda di questo componente aggiuntivo.", "of": "d7f52f69", "by": "ai"},
+      "guest.link.open": {"text": "Apri {site}", "of": "4869e76a", "by": "ai"},
+      "market.bananaSkip": {"text": "Richiede OpenSing 0.2.8. Una demo dei pagamenti: un ospite paga sulla pagina di Stripe per far passare come prossima la propria canzone in coda. Accetta solo le chiavi di prova di Stripe, quindi non gira denaro vero.", "of": "51cd657a", "by": "ai"}
     }
   }
 }
