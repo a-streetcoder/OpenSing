@@ -1069,6 +1069,16 @@ def check(tmp):
             late = wake([c], 0.1)
             assert late == [c] and addons.report(late)["sup"]["status"]["text"] != "here"
             assert addons.report()["sup"]["status"]["text"] == "here" and wake([c]) == []
+            # Its new settings: it alone starts again, in its place, and the others aren't touched (addons.reload_one).
+            c = fresh("def setup(o):\n    o.card('x', status=lambda: {'text': word})\n    word = o.settings.get('word', 'none')\n")
+            others = {k: v for k, v in addons.loaded.items() if k != "sup"}
+            addons.loaded["last"] = last = addons.Addon(folder, {"name": "last"}, built=True)
+            order, before = list(addons.loaded), c._program
+            c.settings.set("word", "ripe")
+            addons.reload_one("sup")
+            c, _ = addons.loaded["sup"], addons.loaded.pop("last")
+            assert [*addons.loaded, "last"] == order and not last.closed and all(addons.loaded[k] is v for k, v in others.items())
+            assert c._program is not before and before.proc.poll() is not None and addons.report()["sup"]["status"]["text"] == "ripe"
             c = fresh(code)
             p = c._program
             old = p.proc

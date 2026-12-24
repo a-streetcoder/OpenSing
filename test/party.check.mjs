@@ -573,6 +573,17 @@ try {
     assert.equal(bob.log.filter((m) => m.type === 'extra').at(-1).link, fine ? link : undefined, String(link));
   }
   assert.ok(!ann.log.some((m) => m.link), 'only the guest who pressed');
+  // A save on one add-on's card: only that one is named to the helper, which says hello again. The cards in admin stay meanwhile.
+  admin.send({ type: 'reloadHelper', addon: 'vote' });
+  await until(() => newer.log.findLast((m) => m.type === 'reload')?.addon === 'vote', 'the helper is told which');
+  const hostStates = admin.log.length;
+  newer.ws.close();
+  await until(() => admin.state.helper === false, 'the helper is away');
+  admin.send({ type: 'reloadHelper', addon: 'quiz' }); // another save, just then
+  await rehello({ busy: A });
+  await until(() => admin.state.helper, 'and back');
+  await until(() => newer.log.findLast((m) => m.type === 'reload')?.addon === 'quiz', 'told when it is back');
+  assert.ok(admin.log.slice(hostStates).every((m) => m.type !== 'state' || (m.machine?.addons.quiz && m.hostCards.length)), 'the host’s cards stay');
   // An add-on's button on each saved song: the host's on every one, a guest's only where the add-on lets them. A press
   // reaches the helper with the song as it is saved.
   assert.deepEqual(admin.state.songButtons, [{ id: 'quiz', label: 'Peel', guests: false }, { id: 'votes', label: 'Like', guests: true }]);
@@ -1230,8 +1241,10 @@ try {
   newer.ws.close();
   await until(() => admin.state.pending.some((q) => q.why?.code === 'gate.left' && q.why.names === 'bouncer'), 'the helper went away');
   // With the helper away, its gates can't check a request: the host decides it.
-  for (const q of admin.state.pending) admin.send({ type: 'decline', qid: q.qid });
-  await until(() => !admin.state.pending.length, 'declined');
+  await until(() => { // they come one by one
+    for (const q of admin.state.pending) admin.send({ type: 'decline', qid: q.qid });
+    return !admin.state.pending.length;
+  }, 'declined');
   eve.send({ type: 'add', id: B });
   await until(() => admin.state.pending.some((q) => q.why?.code === 'gate.off'), 'no helper to run the gates');
   await rehello({ gates: ['bouncer'] });
@@ -1898,7 +1911,13 @@ try {
   const h5 = await comes('now');
   assert.equal(h5.log.some((m) => m.type === 'event' && m.name === 'party_started'), false, 'told once');
   assert.deepEqual(toPages(), ['first', 'now']);
+  // One that doesn't come back takes what its add-ons bring off admin, after 20 s and with nobody touching anything.
   h5.ws.close();
+  await until(() => !admin2.state.helper, 'gone for good');
+  assert.ok(admin2.state.machine, 'at first its cards stay');
+  await sleep(15_000);
+  assert.ok(admin2.state.machine);
+  await until(() => !admin2.state.machine, 'then they go');
   admin2.ws.close();
 
   console.log('All party checks passed');

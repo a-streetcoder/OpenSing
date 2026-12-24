@@ -439,6 +439,12 @@ export class Party extends DurableObject {
     return me?.role === 'helper' ? { ...me, machine: (this.machine ??= this.ctx.storage.kv.get('machine') ?? {}) } : me;
   }
 
+  // What the helper's add-ons bring to admin. It stays a while after the helper goes: after a save on an add-on's card, or a
+  // lost connection, it is back within seconds, and the cards shouldn't come and go meanwhile. (A guest's page keeps its own.)
+  brought() {
+    return this.helper() || Date.now() < (this.backBy ?? 0) ? (this.machine ??= this.ctx.storage.kv.get('machine') ?? {}) : null;
+  }
+
   byRole(role) {
     return this.ctx.getWebSockets().filter((w) => w.readyState === WebSocket.OPEN && this.who(w)?.role === role);
   }
@@ -539,10 +545,10 @@ export class Party extends DurableObject {
         msg.screens = this.byRole('screen').length;
         msg.phones = new Set(this.byRole('guest').map((x) => this.who(x).gid)).size; // guests' phones connected now; two tabs of one guest count once
         msg.casts = this.byRole('screen').filter((x) => this.who(x).cast).length;
-        msg.machine = this.helper() && { ...this.who(this.helper()).machine, browse: this.browsable() };
+        msg.machine = this.brought() && { ...this.brought(), browse: this.browsable() };
         msg.version = VERSION;
         msg.fastNotice = !!this.s.fastNotice;
-        const machine = helper ? this.who(this.helper()).machine : null;
+        const machine = this.brought();
         msg.hostCards = (machine?.host ?? []).map((c) => ({ ...c, shown: this.s.shown?.host?.[c.id] ?? '', on: this.s.shown?.switch?.[c.id] ?? c.on })); // add-ons' cards for the host, a switch on the side its add-on said
         msg.hostButtons = machine?.hostButtons ?? [];
         msg.effects = machine?.effects ?? []; // add-ons' effects on one song, a choice on each song waiting
@@ -753,6 +759,8 @@ export class Party extends DurableObject {
         this.s.between.next = this.upNext()?.qid ?? null;
         this.send(ws, { type: 'event', name: 'break_started', data: this.breakNow() });
       } else this.nextChanged(); // its music plays on, or was stopped: only told of another song up next
+      for (const addon of this.toReload ?? []) this.send(ws, { type: 'reload', addon });
+      this.toReload = null;
       this.toldQueue = null; // and what is in the queue, by commit() below
       this.send(ws, { type: 'event', name: 'lists_changed', data: { lists: this.ownLists(), hello: true } });
       // Words an add-on is showing stay only while that add-on is there.
@@ -1000,7 +1008,7 @@ export class Party extends DurableObject {
       if (!gates.length) return this.admit(q, found.saved, request, 'in');
       // Add-ons' party rules decide first. The request waits in the state with a time limit, so it is answered even if
       // the party sleeps meanwhile (alarm), and the guest hears once the answer is known.
-      this.send(helper, { type: 'gate', rid: q.qid, request, party: this.gateParty() });
+      this.send(helper, { type: 'gate', rid: q.qid, gates, request, party: this.gateParty() });
       s.gating = [...(s.gating ?? []), { ...q, saved: found.saved, request, gates, until: Date.now() + GATE_MS }];
       this.wake();
       this.commit();
@@ -1695,8 +1703,9 @@ export class Party extends DurableObject {
       this.commit();
     } else if (m.type === 'reloadHelper') {
       // After the app changed an add-on: the helper looks again and says hello again.
-      const helper = this.helper();
-      if (helper) this.send(helper, { type: 'reload' });
+      const helper = this.helper(), addon = typeof m.addon === 'string' && clean(m.addon, 40); // or at that one only
+      if (helper) this.send(helper, { type: 'reload', ...(addon && { addon }) });
+      else if (addon) (this.toReload ??= new Set()).add(addon); // it is away for another one's save: told when it is back
     } else if (m.type === 'deleteSong' && typeof m.id === 'string' && ID.test(m.id)) {
       if (!(await this.forget(m.id, true))) this.send(ws, { type: 'note', text: { code: 'host.inQueue' } });
     } else if (m.type === 'remake' && typeof m.id === 'string' && ID.test(m.id) && !s.jobs[m.id]) {
@@ -2057,6 +2066,10 @@ export class Party extends DurableObject {
       const now = Date.now(), helper = this.helper();
       this.clock = { ...this.clock, playing: false, pos: this.clock.pos + (now - this.clock.at) / 1000, at: now };
       if (helper) this.clockTo(helper);
+    }
+    if (me?.role === 'helper') {
+      this.backBy = Date.now() + 20_000;
+      setTimeout(() => this.broadcast(), 20_100); // not back: its cards go
     }
     // Requests its add-ons' gates were deciding won't be answered: the host decides them.
     if (me?.role === 'helper') for (const g of [...(this.s.gating ?? [])]) this.gated(g, 'host', { code: 'gate.left', names: this.titled(g.gates) });

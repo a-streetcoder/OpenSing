@@ -1343,7 +1343,7 @@ under the card which field and why, your action isn't run, and what they typed s
 
 - An action's `run(values)` gets the fields as a dict and returns a line to show. It runs in a process of its own, so
   it may take minutes (waiting for someone to sign in, say), and it shares nothing with the helper except
-  `settings` and `secrets`. When it succeeds, the helper starts again and loads the add-on afresh, so `ready`
+  `settings` and `secrets`. When it succeeds, that add-on alone is loaded afresh (after the song being made, if it makes or finds songs), so `ready`
   happens again.
 - `opensing.refresh()` has `status()` asked again now, for when something changed by itself. Called from a button's
   `run`, the button's answer is sent first.

@@ -1,6 +1,7 @@
 """Connects this PC to the party: makes one song at a time, finds songs in the music folder, and runs the add-ons
 (addons.py), which may bring other places to find, make and keep songs."""
 import asyncio
+import contextlib
 import importlib.util
 import json
 import logging
@@ -494,6 +495,8 @@ class Helper:
         self.step = None
         self.unsent = None  # a result that finished while we were offline
         self.held = {}  # add-ons' words and switches that came while offline: the latest of each, sent on connect
+        self.hello = asyncio.Lock()  # held while add-ons are loaded again, and while a hello says what they are
+        self.running = self.saving = 0  # what uses add-ons for long now, and saves waiting for it (one)
         self.answering = 0  # add-on runs whose answer isn't sent yet: an add-on's refresh waits for them (rerun)
         self.rerun = False
         self.refreshed = 0
@@ -591,7 +594,7 @@ class Helper:
             return False
 
     async def say(self, msg):
-        """An add-on's words or switch: kept if they can't go now, so the party gets them when the helper connects."""
+        """An add-on's words, switch or way in: kept if they can't go now, so the party gets them when the helper connects."""
         key = (msg["type"], msg.get("addon"), msg.get("where"))
         self.held.pop(key, None)   # newer than anything held for the same place
         if not await self.send(msg):
@@ -663,7 +666,7 @@ class Helper:
 
     async def gate(self, m):
         """Every add-on's request gate on a guest's request: in, to the host, or no with a reason (addons.gate_answer)."""
-        answer, reason, note = await asyncio.to_thread(addons.gate_answer, m.get("request") or {}, m.get("party") or {})
+        answer, reason, note = await asyncio.to_thread(addons.gate_answer, m.get("request") or {}, m.get("party") or {}, expected=m.get("gates") or ())
         await self.send({"type": "gated", "rid": m.get("rid"), "answer": answer, "reason": reason, "note": [wire(x) for x in note]})
 
     async def fill(self, m):
@@ -705,7 +708,7 @@ class Helper:
             self.step = step
             asyncio.run_coroutine_threadsafe(self.send({"type": "progress", "id": m["id"], "step": wire(step)}), loop)
 
-        async with self.card:
+        async with self.using(), self.card:
             result = await asyncio.to_thread(run_job, m, progress)
         print(f"  {result['type']} after {time.perf_counter() - started:.0f} s {in_english(result.get('error', ''))}", flush=True)
         # Stay "busy" until the result is sent, so a reconnect doesn't make the server start this song again.
@@ -726,7 +729,8 @@ class Helper:
                     await asyncio.sleep(5)
                 if not again and song in await asyncio.to_thread(saved_songs):
                     continue
-                result = await asyncio.to_thread(run_job, {"id": song, "keep": True}, lambda step: None)
+                async with self.using():
+                    result = await asyncio.to_thread(run_job, {"id": song, "keep": True}, lambda step: None)
                 if result["type"] == "done":
                     _saved["ids"].add(song)
                     while not await self.send(result):  # the party is away for a moment: its files are there, so it waits
@@ -746,7 +750,9 @@ class Helper:
             self.effect_asked.clear()
             while self.effects_wanted:
                 m = self.effects_wanted.pop(next(iter(self.effects_wanted)))
-                await self.send(await asyncio.to_thread(render_effect, m))
+                async with self.using():
+                    done = await asyncio.to_thread(render_effect, m)
+                await self.send(done)
 
     async def recheck(self):
         """Once each time the helper starts. A new song waits for one recheck at most, because they take turns."""
@@ -761,6 +767,45 @@ class Helper:
                 result = await asyncio.to_thread(recheck, song)
             while result and not await self.send(result):
                 await asyncio.sleep(5)
+
+    @contextlib.asynccontextmanager
+    async def using(self):
+        """Around making a song or an effect, which any add-on may have a part in: none is loaded again meanwhile. A save
+        that is waiting goes first, so a long line of songs doesn't keep it."""
+        while self.saving:
+            await asyncio.sleep(0.05)
+        self.running += 1
+        try:
+            yield
+        finally:
+            self.running -= 1
+
+    async def one(self, name):
+        """The host pressed a button on an add-on's card in the Add-ons tab, such as Save: that add-on alone is loaded
+        again, with its new settings, and the hello tells the party (#279). While a song or an effect is made, its
+        status is asked now and the rest waits for it."""
+        self.saving += 1
+        try:
+            if self.running:
+                self.reconnect(True)
+            while self.running:
+                await asyncio.sleep(0.05)
+            for _ in range(200):  # answers to buttons already pressed go first, for 10 s at most
+                if not self.answering:
+                    break
+                await asyncio.sleep(0.05)
+            # The connection goes first, so what the add-on says as it loads comes after the hello with its new rules
+            # (its card's PIN, say), and the hello waits until it has loaded.
+            async with self.hello:
+                if self.ws:
+                    old, self.ws = self.ws, None
+                    await old.close()
+                # Its way in went with it, unless it gives one again.
+                self.held["join", name, None] = {"type": "join", "addon": name, "url": ""}
+                await asyncio.to_thread(addons.reload_one, name)
+                make.OWN_LYRICS, library.FORMATS = addons.lyrics, addons.formats()
+        finally:
+            self.saving -= 1
 
     async def refresh(self):
         """An add-on's files changed (someone is building one): load the add-ons again, as they are now, and say
@@ -788,7 +833,7 @@ class Helper:
         def outbox(message):  # what add-ons send the party: labels, words to show, a way in
             if message.get("type") == "keep":  # opensing.keep(): a song to bring from a store, in its turn
                 return loop.call_soon_threadsafe(self.keeps.put_nowait, (message["song"], bool(message.get("again"))))
-            if message.get("type") in ("show", "nowOn"):
+            if message.get("type") in ("show", "nowOn", "join"):
                 return asyncio.run_coroutine_threadsafe(self.say(message), loop)
             if message.get("type") != "refresh":
                 return asyncio.run_coroutine_threadsafe(self.send(message), loop)
@@ -808,9 +853,10 @@ class Helper:
                 # party on this computer, and any limit smaller than what the party can store would make a long queue
                 # disconnect the helper on every reconnect.
                 async with websockets.connect(url, max_size=None) as ws:
-                    await ws.send(json.dumps({"type": "hello", "role": "helper", "key": KEY, "busy": self.busy,
-                                              "gpu": make.wire(GPU), "maker": make.MAKER, "language": os.environ.get("OPENSING_LANGUAGE", ""), **await asyncio.to_thread(addons.hello_parts)}))
-                    self.ws = ws
+                    async with self.hello:
+                        await ws.send(json.dumps({"type": "hello", "role": "helper", "key": KEY, "busy": self.busy,
+                                                  "gpu": make.wire(GPU), "maker": make.MAKER, "language": os.environ.get("OPENSING_LANGUAGE", ""), **await asyncio.to_thread(addons.hello_parts)}))
+                        self.ws = ws
                     wait = 1
                     await ws.send(json.dumps({"type": "looks", "looks": addons.worn()}))  # what the TV's looks are made of
                     for page in addons.page_messages():  # and add-ons' own pages
@@ -881,6 +927,9 @@ class Helper:
                         elif m["type"] == "fx":  # an add-on's effect on a song in the queue, the host's latest choice for it
                             self.effects_wanted[m.get("qid")] = m
                             self.effect_asked.set()
+                        elif m["type"] == "reload" and m.get("addon"):  # a button on that one's card
+                            if m["addon"] in addons.loaded:  # not switched off meanwhile
+                                self.spawn(self.one(m["addon"]))
                         elif m["type"] == "reload":  # the app changed an add-on
                             if not self.busy:
                                 # A fresh helper (start.mjs starts it again) loads the add-ons as they are now, and
@@ -1020,6 +1069,32 @@ def check():
         h.reconnect(True)  # an add-on switched off by its own crashes: too soon, so later, but not dropped
         await asyncio.sleep(3.4)
         assert order == ["guestDone", "close", "close"], order
+        # A save on one add-on's card: that one alone is loaded again and the hello said again. While a song is made its
+        # status is asked at once, the rest waits, and the next song waits for the save.
+        was, addons.reload_one = addons.reload_one, lambda name: order.append(name)
+        try:
+            order.clear()
+            ws = h.ws
+            addons.reload_one = lambda name: order.append((name, h.ws, h.hello.locked()))
+            await h.one("plain")
+            assert order == ["close", ("plain", None, True)], "nothing it says goes out, and no hello, until it has loaded"
+            assert h.held.pop(("join", "plain", None))["url"] == "", "its old way in goes"
+            h.ws, h.refreshed, addons.reload_one = ws, 0, lambda name: order.append(name)
+            order.clear()
+
+            async def song(name):
+                async with h.using():
+                    order.append(name)
+                    await asyncio.sleep(0.3)
+                    order.append(f"{name} made")
+            first = asyncio.create_task(song("first"))
+            await asyncio.sleep(0)
+            save = asyncio.create_task(h.one("maker"))
+            await asyncio.sleep(0)
+            await asyncio.wait_for(asyncio.gather(first, save, song("second")), 5)
+            assert [x for x in order if x != "close"] == ["first", "first made", "maker", "second", "second made"] and order[1] == "close", order
+        finally:
+            addons.reload_one = was
         # An add-on added while the others were loading, before anyone watched, is loaded too (#270).
         late, again = Helper([]), asyncio.Event()
 

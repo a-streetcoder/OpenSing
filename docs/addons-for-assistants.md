@@ -113,7 +113,7 @@ page, not a way for the people using that page to add to it.
   helper only (it does nothing in a `card` action; under `try` it prints `refresh()`); at most once every 3 seconds,
   calls closer together are dropped.
 - **`status()`** is asked when the helper connects: as OpenSing starts, after a `card` action that succeeded
-  (the helper restarts then), after a lost connection, and on `opensing.refresh()`. Not after one that raised. For anything that changes on its own, use
+  (that add-on alone is loaded again then), after a lost connection, and on `opensing.refresh()`. Not after one that raised. For anything that changes on its own, use
   `opensing.show("card", "...")`: a line on the add-on's row, updated whenever you call it.
 - `opensing.settings.get` is fine in `setup`. "Nothing slow in `setup`" means no network and no long work.
 
