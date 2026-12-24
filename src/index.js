@@ -439,8 +439,8 @@ export class Party extends DurableObject {
     return me?.role === 'helper' ? { ...me, machine: (this.machine ??= this.ctx.storage.kv.get('machine') ?? {}) } : me;
   }
 
-  // What the helper's add-ons bring to the pages. It stays a while after the helper goes: after a save on an add-on's card,
-  // or a lost connection, it is back within seconds, and nobody's cards should come and go meanwhile.
+  // What the helper's add-ons bring to admin. It stays a while after the helper goes: after a save on an add-on's card, or a
+  // lost connection, it is back within seconds, and the cards shouldn't come and go meanwhile. (A guest's page keeps its own.)
   brought() {
     return this.helper() || Date.now() < (this.backBy ?? 0) ? (this.machine ??= this.ctx.storage.kv.get('machine') ?? {}) : null;
   }
@@ -524,13 +524,13 @@ export class Party extends DurableObject {
         msg.pending = pending.filter((q) => belongs(q, gid)).map((q) => this.view(q, gid));
         msg.colour = singers[gid].colour;
         msg.sessionStarted = this.s.session.started; // a phone that missed the new session (offline) can tell its old request apart
-        msg.extras = (this.brought()?.guest ?? []).map(({ pin, ...c }) => isOpen({ ...c, pin }, singers[gid]) ? { ...c, shown: this.s.shown?.more?.[c.id] ?? '' }
+        msg.extras = ((helper && this.who(this.helper()).machine?.guest) || []).map(({ pin, ...c }) => isOpen({ ...c, pin }, singers[gid]) ? { ...c, shown: this.s.shown?.more?.[c.id] ?? '' }
           : { id: c.id, title: c.title, note: c.note, fields: [], actions: [], shown: '', locked: true }); // more to do, from the helper's add-ons, with the words each is showing
         msg.nowButtons = this.nowShown();
-        msg.queueButtons = this.brought()?.queue ?? []; // a button on each song in the queue
-        msg.songButtons = (this.brought()?.songButtons ?? []).filter((b) => b.guests); // and on each saved song, where the add-on lets guests
+        msg.queueButtons = (helper && this.who(this.helper()).machine?.queue) || []; // a button on each song in the queue
+        msg.songButtons = ((helper && this.who(this.helper()).machine?.songButtons) || []).filter((b) => b.guests); // and on each saved song, where the add-on lets guests
         msg.news = Object.values(this.s.shown?.guests ?? {}); // a line from each add-on that has something to tell everyone
-        msg.requestFields = this.brought()?.request ?? []; // more to fill in with a request
+        msg.requestFields = (helper && this.who(this.helper()).machine?.request) || []; // more to fill in with a request
         msg.browse = this.browsable(); // the music folder and stores, whose songs can be looked through a page at a time
       } else Object.assign(msg, { language: set.language || (this.machine ?? this.ctx.storage.kv.get('machine'))?.language || 'en', // the host's choice, or the computer's
         set, playing, take, resumePos: this.s.resumePos ?? 0, session: this.s.session, lookStamp: this.s.lookStamp ?? 0, join: this.s.join?.url ?? '', joinShown: this.s.join?.shown ?? '', tvBox: Object.values(this.s.shown?.tv ?? {}), music: this.s.music ?? null });
@@ -759,6 +759,8 @@ export class Party extends DurableObject {
         this.s.between.next = this.upNext()?.qid ?? null;
         this.send(ws, { type: 'event', name: 'break_started', data: this.breakNow() });
       } else this.nextChanged(); // its music plays on, or was stopped: only told of another song up next
+      for (const addon of this.toReload ?? []) this.send(ws, { type: 'reload', addon });
+      this.toReload = null;
       this.toldQueue = null; // and what is in the queue, by commit() below
       this.send(ws, { type: 'event', name: 'lists_changed', data: { lists: this.ownLists(), hello: true } });
       // Words an add-on is showing stay only while that add-on is there.
@@ -1036,7 +1038,8 @@ export class Party extends DurableObject {
 
   // The add-ons whose buttons are on the guests' phones: three at most, and what is hidden takes no place.
   nowShown() {
-    return (this.brought()?.now ?? []).filter((b) => !this.s.nowOff?.[b.id]).slice(0, 3);
+    const helper = this.helper();
+    return ((helper && this.who(helper).machine?.now) || []).filter((b) => !this.s.nowOff?.[b.id]).slice(0, 3);
   }
 
   // The answer to a guest's request (reply; null while add-ons decide), sent to their phones with its id. Requests with
@@ -1700,8 +1703,9 @@ export class Party extends DurableObject {
       this.commit();
     } else if (m.type === 'reloadHelper') {
       // After the app changed an add-on: the helper looks again and says hello again.
-      const helper = this.helper();
-      if (helper) this.send(helper, { type: 'reload', ...(typeof m.addon === 'string' && { addon: clean(m.addon, 40) }) }); // or at that one only
+      const helper = this.helper(), addon = typeof m.addon === 'string' && clean(m.addon, 40); // or at that one only
+      if (helper) this.send(helper, { type: 'reload', ...(addon && { addon }) });
+      else if (addon) (this.toReload ??= new Set()).add(addon); // it is away for another one's save: told when it is back
     } else if (m.type === 'deleteSong' && typeof m.id === 'string' && ID.test(m.id)) {
       if (!(await this.forget(m.id, true))) this.send(ws, { type: 'note', text: { code: 'host.inQueue' } });
     } else if (m.type === 'remake' && typeof m.id === 'string' && ID.test(m.id) && !s.jobs[m.id]) {

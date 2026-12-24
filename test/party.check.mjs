@@ -573,16 +573,17 @@ try {
     assert.equal(bob.log.filter((m) => m.type === 'extra').at(-1).link, fine ? link : undefined, String(link));
   }
   assert.ok(!ann.log.some((m) => m.link), 'only the guest who pressed');
-  // A save on one add-on's card: only that one is named to the helper, which says hello again. Nobody's cards go meanwhile.
+  // A save on one add-on's card: only that one is named to the helper, which says hello again. The cards in admin stay meanwhile.
   admin.send({ type: 'reloadHelper', addon: 'vote' });
   await until(() => newer.log.findLast((m) => m.type === 'reload')?.addon === 'vote', 'the helper is told which');
-  const states = ann.log.length, hostStates = admin.log.length;
+  const hostStates = admin.log.length;
   newer.ws.close();
   await until(() => admin.state.helper === false, 'the helper is away');
+  admin.send({ type: 'reloadHelper', addon: 'quiz' }); // another save, just then
   await rehello({ busy: A });
   await until(() => admin.state.helper, 'and back');
-  assert.ok(ann.log.slice(states).every((m) => m.type !== 'state' || m.extras.length), 'the guests keep their cards');
-  assert.ok(admin.log.slice(hostStates).every((m) => m.type !== 'state' || (m.machine?.addons.quiz && m.hostCards.length)), 'and the host');
+  await until(() => newer.log.findLast((m) => m.type === 'reload')?.addon === 'quiz', 'told when it is back');
+  assert.ok(admin.log.slice(hostStates).every((m) => m.type !== 'state' || (m.machine?.addons.quiz && m.hostCards.length)), 'the host’s cards stay');
   // An add-on's button on each saved song: the host's on every one, a guest's only where the add-on lets them. A press
   // reaches the helper with the song as it is saved.
   assert.deepEqual(admin.state.songButtons, [{ id: 'quiz', label: 'Peel', guests: false }, { id: 'votes', label: 'Like', guests: true }]);
@@ -1240,8 +1241,10 @@ try {
   newer.ws.close();
   await until(() => admin.state.pending.some((q) => q.why?.code === 'gate.left' && q.why.names === 'bouncer'), 'the helper went away');
   // With the helper away, its gates can't check a request: the host decides it.
-  for (const q of admin.state.pending) admin.send({ type: 'decline', qid: q.qid });
-  await until(() => !admin.state.pending.length, 'declined');
+  await until(() => { // they come one by one
+    for (const q of admin.state.pending) admin.send({ type: 'decline', qid: q.qid });
+    return !admin.state.pending.length;
+  }, 'declined');
   eve.send({ type: 'add', id: B });
   await until(() => admin.state.pending.some((q) => q.why?.code === 'gate.off'), 'no helper to run the gates');
   await rehello({ gates: ['bouncer'] });

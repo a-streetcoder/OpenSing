@@ -2083,7 +2083,7 @@ function showAddons() {
     (l?.actions ?? []).filter((x) => !hide.includes(x.name)).forEach((x, i) => {
       // While it runs nothing on the card can change, as what was sent becomes the add-on's own values when it works.
       buttons[i].onclick = () => addonTask(a.name, [...form.querySelectorAll('input, select, button')], t('addons.working'), () => window.opensing.addons.run(a.name, x.name, values()), true)
-        .then((ok) => { if (!ok) return; forgetDrafts(a.name); for (const b of form.querySelectorAll('input[type=password]')) b.value = ''; }); // saved: a key isn't kept on the page
+        .then((ok) => { if (!ok) return; forgetDrafts(a.name); for (const b of $('addonList').querySelectorAll('input[type=password]')) if (b.dataset.key?.startsWith(`${a.name}.`)) b.value = ''; }); // saved: a key isn't kept on the page
     });
     const says = a.off ? t('addons.off') : !state.machine ? t(helperOff() ? 'addons.helperOff' : 'addons.helperStarting') : !l ? t('addons.next')
       : [l.error && t('addons.broken', { why: l.error }), l.refused, l.partsLeftOut && t('addons.partsLeftOut'), l.noPass && t('addons.noPass'), status.text].filter(Boolean).join(' ');

@@ -495,6 +495,7 @@ class Helper:
         self.step = None
         self.unsent = None  # a result that finished while we were offline
         self.held = {}  # add-ons' words and switches that came while offline: the latest of each, sent on connect
+        self.hello = asyncio.Lock()  # held while add-ons are loaded again, and while a hello says what they are
         self.running = self.saving = 0  # what uses add-ons for long now, and saves waiting for it (one)
         self.answering = 0  # add-on runs whose answer isn't sent yet: an add-on's refresh waits for them (rerun)
         self.rerun = False
@@ -593,7 +594,7 @@ class Helper:
             return False
 
     async def say(self, msg):
-        """An add-on's words or switch: kept if they can't go now, so the party gets them when the helper connects."""
+        """An add-on's words, switch or way in: kept if they can't go now, so the party gets them when the helper connects."""
         key = (msg["type"], msg.get("addon"), msg.get("where"))
         self.held.pop(key, None)   # newer than anything held for the same place
         if not await self.send(msg):
@@ -785,16 +786,24 @@ class Helper:
         status is asked now and the rest waits for it."""
         self.saving += 1
         try:
-            if self.running and self.ws:
-                await self.ws.close()
+            if self.running:
+                self.reconnect(True)
             while self.running:
                 await asyncio.sleep(0.05)
-            await asyncio.to_thread(addons.reload_one, name)
-            make.OWN_LYRICS, library.FORMATS = addons.lyrics, addons.formats()
+            for _ in range(200):  # answers to buttons already pressed go first, for 10 s at most
+                if not self.answering:
+                    break
+                await asyncio.sleep(0.05)
+            # The connection goes first, so what the add-on says as it loads comes after the hello with its new rules
+            # (its card's PIN, say), and the hello waits until it has loaded.
+            async with self.hello:
+                if self.ws:
+                    old, self.ws = self.ws, None
+                    await old.close()
+                await asyncio.to_thread(addons.reload_one, name)
+                make.OWN_LYRICS, library.FORMATS = addons.lyrics, addons.formats()
         finally:
             self.saving -= 1
-        if self.ws:
-            await self.ws.close()
 
     async def refresh(self):
         """An add-on's files changed (someone is building one): load the add-ons again, as they are now, and say
@@ -822,7 +831,7 @@ class Helper:
         def outbox(message):  # what add-ons send the party: labels, words to show, a way in
             if message.get("type") == "keep":  # opensing.keep(): a song to bring from a store, in its turn
                 return loop.call_soon_threadsafe(self.keeps.put_nowait, (message["song"], bool(message.get("again"))))
-            if message.get("type") in ("show", "nowOn"):
+            if message.get("type") in ("show", "nowOn", "join"):
                 return asyncio.run_coroutine_threadsafe(self.say(message), loop)
             if message.get("type") != "refresh":
                 return asyncio.run_coroutine_threadsafe(self.send(message), loop)
@@ -842,9 +851,10 @@ class Helper:
                 # party on this computer, and any limit smaller than what the party can store would make a long queue
                 # disconnect the helper on every reconnect.
                 async with websockets.connect(url, max_size=None) as ws:
-                    await ws.send(json.dumps({"type": "hello", "role": "helper", "key": KEY, "busy": self.busy,
-                                              "gpu": make.wire(GPU), "maker": make.MAKER, "language": os.environ.get("OPENSING_LANGUAGE", ""), **await asyncio.to_thread(addons.hello_parts)}))
-                    self.ws = ws
+                    async with self.hello:
+                        await ws.send(json.dumps({"type": "hello", "role": "helper", "key": KEY, "busy": self.busy,
+                                                  "gpu": make.wire(GPU), "maker": make.MAKER, "language": os.environ.get("OPENSING_LANGUAGE", ""), **await asyncio.to_thread(addons.hello_parts)}))
+                        self.ws = ws
                     wait = 1
                     await ws.send(json.dumps({"type": "looks", "looks": addons.worn()}))  # what the TV's looks are made of
                     for page in addons.page_messages():  # and add-ons' own pages
@@ -1061,8 +1071,11 @@ def check():
         was, addons.reload_one = addons.reload_one, lambda name: order.append(name)
         try:
             order.clear()
+            ws = h.ws
+            addons.reload_one = lambda name: order.append((name, h.ws, h.hello.locked()))
             await h.one("plain")
-            assert order == ["plain", "close"], order
+            assert order == ["close", ("plain", None, True)], "nothing it says goes out, and no hello, until it has loaded"
+            h.ws, h.refreshed, addons.reload_one = ws, 0, lambda name: order.append(name)
             order.clear()
 
             async def song(name):
