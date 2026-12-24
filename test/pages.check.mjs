@@ -1005,6 +1005,8 @@ try {
   const mySelf = await phone.js(`document.getElementById('askName').value`), noted = `document.querySelector('#askMore input').value`;
   await forWhom('Nonna');
   await phone.until(`${noted} === 'The usual for Respect'`);
+  await phone.js(`(() => { const b = document.getElementById('askName'); b.value = 'N'; b.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+  assert.equal(await phone.js(noted), '', 'gone as soon as another name is typed');
   await forWhom(mySelf);
   await phone.until(`${noted} === ''`);
   await phone.type('#askMore input', 'For my nonna');

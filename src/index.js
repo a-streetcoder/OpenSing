@@ -2044,6 +2044,7 @@ export class Party extends DurableObject {
   }
 
   webSocketClose(ws) {
+    try { ws.close(); } catch { /* closed already */ } // answers the goodbye: the helper waits up to 10 s for it before it comes back (opensing.refresh)
     const me = this.who(ws);
     if (me?.role === 'tv' && me.player?.take === this.s.take && this.s.current && (me.player.phase === 'playing' || me.player.phase === 'paused')) {
       const pos = this.lastPos?.take === this.s.take ? this.lastPos.pos : me.player.pos;

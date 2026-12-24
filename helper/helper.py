@@ -796,6 +796,7 @@ class Helper:
         self.keeps = asyncio.Queue()
         self.spawn(self.keeper())
         self.effects_wanted, self.effect_asked = {}, asyncio.Event()  # by qid
+        await asyncio.to_thread(addons.ready, SERVER, AUTH)  # now that what they say then has somewhere to go
         self.spawn(self.effects())
         self.spawn(self.listening())
         url = SERVER.replace("http", "ws", 1) + "/api/party"
@@ -976,6 +977,23 @@ def check():
         assert voice_clock({"at": 0, "fade": 0})["fade"] == 0.0 and voice_clock({"at": 0})["fade"] is None and voice_clock({"at": 0})["qid"] is None
         assert h.follow("party_started", None) == {"reset": True} and h.song is h.clock is h.guided is h.tracked is None
         assert h.follow("song_ended", None) == {"song": None}
+        # What an add-on shows as soon as it is ready, before the party is there, is kept for it (#101).
+        early, was = Helper([]), (addons.ready, addons.outbox)
+        early.watch = lambda loop: None
+
+        def at_ready(*where):
+            addons.outbox({"type": "show", "addon": "x", "where": "host", "text": "Here"}).result(5)
+            raise InterruptedError
+        addons.ready = at_ready
+        try:
+            await early.run()
+        except InterruptedError:
+            pass
+        finally:
+            addons.ready, addons.outbox = was
+            for t in early.tasks:
+                t.cancel()
+        assert [m["text"] for m in early.held.values()] == ["Here"], early.held
         # An add-on's refresh asked during its button's run waits for the run's answer to be sent, then closes once (#205).
         loop, order, ran = asyncio.get_running_loop(), [], addons.guest_run
 
@@ -1112,7 +1130,6 @@ if __name__ == "__main__":
     seen = addons.signature()  # before they load, which takes seconds: one added meanwhile is a change too (#270)
     addons.load()  # optional extras (addons.py); OpenSing ships none
     make.OWN_LYRICS, library.FORMATS = addons.lyrics, addons.formats()
-    addons.ready(SERVER, AUTH)
     print(f"Add-ons: {', '.join(addons.loaded) or 'none'}", flush=True)
     try:
         asyncio.run(Helper(seen).run())

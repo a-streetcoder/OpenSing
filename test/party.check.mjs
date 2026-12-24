@@ -99,6 +99,12 @@ try {
   assert.equal((await fetch(`${BASE}/api/songs`)).status, 401, 'the song list needs the code');
   assert.equal((await fetch(`${BASE}/api/songs`, { headers: { 'X-Session-Code': 'WRONG1' } })).status, 401);
   assert.equal((await fetch(`${BASE}/api/songs`, { headers: { 'X-Session-Code': CODE.toLowerCase() } })).status, 200, 'any case works');
+  // The party answers a goodbye: the helper waits for that before it comes back (opensing.refresh).
+  const leaving = new WebSocket(`${BASE.replace('http', 'ws')}/api/party`);
+  await new Promise((r) => { leaving.onopen = r; });
+  const left = new Promise((r) => { leaving.onclose = (e) => r(e.wasClean); });
+  leaving.close();
+  assert.equal(await Promise.race([left, sleep(2000)]), true, 'closed at once, by both sides');
   const noCode = await client({ role: 'guest', gid: 'eve-eve-eve-eve-1', name: 'Eve' });
   const wrong = await client({ role: 'guest', gid: 'eve-eve-eve-eve-1', name: 'Eve', code: 'WRONG1' });
   await until(() => noCode.closed === 4002 && wrong.closed === 4002, 'no code or a wrong one is refused');
