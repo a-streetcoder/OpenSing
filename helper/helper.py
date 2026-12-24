@@ -189,7 +189,7 @@ def run_job(job, progress):
                 logging.warning("%s files: %s", kind["name"], "; ".join(addons.faults_in_song(ready, given)))
                 raise make.SongError(Said("song.typeRead", type=kind['name']))
             else:  # made here and now, with no model of ours: else it counts as made the old way (src/index.js)
-                ready["stats"] = {"models": [], **(ready.get("stats") or {}), "maker": make.MAKER}
+                ready["stats"] = {**(ready.get("stats") or {}), "models": [], "maker": make.MAKER}
         if ready:
             # Only what a song is, and when a shared store's copy was made: an id, a type or timingOnly (only a timing recheck
             # says so: a store's copy is new audio) stay out.
@@ -1146,7 +1146,7 @@ def check():
             addons.fetch, library.path_of = lambda *a: None, lambda folder, song: Path(tmp) / "x.fin"
             library.FORMATS = {".fin": {"name": "fin", "read": store}}
             for stats, kept in (({"from": "x"}, {"from": "x", "models": [], "maker": make.MAKER}), (None, {"models": [], "maker": make.MAKER}),
-                                ({"models": ["mine"], "maker": 1}, {"models": ["mine"], "maker": make.MAKER})):
+                                ({"models": ["mine"], "maker": 1}, {"models": [], "maker": make.MAKER})):
                 answer.pop("stats", None)
                 answer.update({"stats": stats} if stats else {})
                 done = run_job({"id": "fFinished00", "folder": tmp}, lambda step: None)

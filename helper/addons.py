@@ -1277,8 +1277,8 @@ LANGUAGES = 40  # at once, as many as the party keeps (src/index.js)
 
 
 def language_messages():
-    """The language packs' texts for the party, a message each, then which languages there are. The first pack with a
-    language has it."""
+    """Which languages there are, then the language packs' texts for the party, a message each: first the list, so one
+    that is gone makes room for a new one. The first pack with a language has it."""
     found = {}
     for a in list(loaded.values()):
         if a._language:
@@ -1291,7 +1291,7 @@ def language_messages():
             if len(more) <= 3000 and js_len(json.dumps(more, ensure_ascii=False)) <= 500_000:  # else that add-on stays in English
                 texts = more
         found[code] = {**x, "texts": texts}
-    return [{"type": "language", **x} for x in list(found.values())[:LANGUAGES]] + [{"type": "languages", "codes": list(found)[:LANGUAGES]}]
+    return [{"type": "languages", "codes": list(found)[:LANGUAGES]}] + [{"type": "language", **x} for x in list(found.values())[:LANGUAGES]]
 
 
 PACK_ROOM = 28_000  # characters of the message with packs' song lists, inside the server's 32,000
@@ -3503,17 +3503,17 @@ def check():
         speech()
         lines, ok = try_out(fruit)
         assert ok and "the language Italiano" in lines[0], lines
-        assert language_messages() == [{"type": "language", "code": "it", "name": "Italiano", "texts": {"a.b": "Ciao", "a.c": "Sì"}, "beta": True}, {"type": "languages", "codes": ["it"]}]
+        assert language_messages() == [{"type": "languages", "codes": ["it"]}, {"type": "language", "code": "it", "name": "Italiano", "texts": {"a.b": "Ciao", "a.c": "Sì"}, "beta": True}]
         # Every language OpenSing has a pack for, all at once (#300).
         ours = [json.loads(p.read_text(encoding="utf-8")).get("language") for p in (Path(__file__).parent.parent / "addons").glob("*/addon.json")]
-        packs = {f"pack-{x['code']}": types.SimpleNamespace(name=f"pack-{x['code']}", _texts={}, _language={"code": x["code"], "name": x["name"], "texts": {"a.b": "x"}}) for x in ours if x}
+        packs = {f"pack-{x['code']}": types.SimpleNamespace(name=f"pack-{x['code']}", _texts={}, _language=language(x)) for x in ours if x}
         others = dict(loaded)
         loaded.clear()
         loaded.update(packs)
-        *each, last = language_messages()
+        first, *each = language_messages()
         loaded.clear()
         loaded.update(others)
-        assert len(packs) > 20 and len(each) == len(packs) == len(last["codes"]), (len(packs), len(each))
+        assert len(packs) > 20 and sorted(m["code"] for m in each) == sorted(first["codes"]) == sorted(x["code"] for x in ours if x), first
         said = {k: {"text": "x", "by": "person", "of": hashlib.sha256(f"{e['text']}\n{e.get('note', '')}".encode()).hexdigest()[:8]} for k, e in make.english().items()}
         some = lambda n, **w: {**said, **{k: {**said[k], **w} for k in list(said)[:n]}}
         assert [unchecked(some(n, by="ai")) for n in (0, 1, len(said) // 10, len(said) // 10 + 1)] == [False, False, False, True], "a tenth may wait for its check"
@@ -3666,6 +3666,10 @@ def check():
         if shutil.which("ffmpeg"):
             lines, ok = try_out(lrc, "read", str(music / "Test Artist - Tune.lrc"))
             assert ok and "It wrote: backing.m4a" in "\n".join(lines) and '"title": "Tune"' in "\n".join(lines), lines
+            shutil.copyfile(music / "Test Artist - Tune.m4a", music / "Ann - Untagged.m4a")
+            (music / "Ann - Untagged.lrc").write_text("[00:01.00]Sing a line\n")  # its name says what its tags don't
+            named = "\n".join(try_out(lrc, "read", str(music / "Ann - Untagged.lrc"))[0])
+            assert '"title": "Untagged"' in named and '"artist": "Ann"' in named, named
             (music / "Alone.lrc").write_text("[00:01.00]no music here\n")
             assert "There is no music next to Alone.lrc" in "\n".join(try_out(lrc, "read", str(music / "Alone.lrc"))[0])
         (tmp / "made").mkdir()
@@ -4379,7 +4383,7 @@ def check():
         for code, name in (("it", "Italiano"), ("pt-BR", "Português"), ("de", "Deutsch")):
             loaded[code] = Addon(tmp, {"name": code})
             loaded[code]._language = {"code": code, "name": name, "texts": {"a.b": "x"}}
-        assert [m["texts"].get("addon.worded.go") for m in language_messages()[:3]] == ["Vai", "Vá", None] and loaded["it"]._language["texts"] == {"a.b": "x"}
+        assert [m["texts"].get("addon.worded.go") for m in language_messages()[1:4]] == ["Vai", "Vá", None] and loaded["it"]._language["texts"] == {"a.b": "x"}
         for name, texts in (("it", "{"), ("it", '["x"]'), ("it", '{"a b": "x"}'), ("it", '{"go": ""}'), ("it", '{"go": 3}'), ("a_b", "{}")):
             (worded / "i18n" / f"{name}.json").write_text(texts)
             loaded.clear()
