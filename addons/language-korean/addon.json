@@ -2,7 +2,7 @@
   "name": "language-korean",
   "title": "한국어 (Korean)",
   "description": "Korean for admin, the TV and the guests' phones. Translated by an AI, not yet checked by a native speaker.",
-  "version": "0.14.0",
+  "version": "0.15.0",
   "category": "languages",
   "api": 1,
   "opensing": "0.2.8",
@@ -983,7 +983,12 @@
       "market.languageKhmer": {"text": "관리자 화면, TV, 게스트 휴대폰에 쓰는 크메르어예요. AI가 번역했고 아직 원어민이 확인하지 않았어요.", "of": "5591fe37", "by": "ai"},
       "market.languageBurmese": {"text": "관리자 화면, TV, 게스트 휴대폰에 쓰는 버마어예요. AI가 번역했고 아직 원어민이 확인하지 않았어요.", "of": "4a38ea2b", "by": "ai"},
       "market.languageMongolian": {"text": "관리자 화면, TV, 게스트 휴대폰에 쓰는 몽골어예요. AI가 번역했고 아직 원어민이 확인하지 않았어요.", "of": "4cbe15f3", "by": "ai"},
-      "market.languageHindi": {"text": "관리자 화면, TV, 게스트 휴대폰에 쓰는 힌디어예요. AI가 번역했고 아직 원어민이 확인하지 않았어요.", "of": "09682d21", "by": "ai"}
+      "market.languageHindi": {"text": "관리자 화면, TV, 게스트 휴대폰에 쓰는 힌디어예요. AI가 번역했고 아직 원어민이 확인하지 않았어요.", "of": "09682d21", "by": "ai"},
+      "guest.pin": {"text": "PIN", "of": "05332fd4", "by": "ai"},
+      "guest.pin.open": {"text": "열기", "of": "2ded3f6f", "by": "ai"},
+      "guest.pin.wrong": {"text": "PIN이 맞지 않아요.", "of": "0ff3974c", "by": "ai"},
+      "guest.pin.again": {"text": "이 카드는 PIN을 다시 입력해야 해요.", "of": "306f62aa", "by": "ai"},
+      "market.bananaBar": {"text": "OpenSing 0.2.8이 필요해요. 게스트가 노래와 함께 바나나 바에서 주문할 수 있고, 늘 시키던 메뉴가 미리 채워져 있어요. 바 담당자는 이 애드온의 카드에 있는 PIN으로 자기 휴대폰에서 주문을 열어요.", "of": "d7f52f69", "by": "ai"}
     }
   }
 }

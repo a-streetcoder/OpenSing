@@ -53,6 +53,7 @@ Each of these is a complete add-on:
 | `addons/banana-lounge` | Music between songs: `break_started` and `break_music` |
 | `addons/banana-key` | An effect on one song in the queue: `song_effect` |
 | `addons/banana-bouncer` | A party rule for requests: `request_gate` |
+| `addons/banana-bar` | A request field that fills itself in with the singer's usual, and a card behind a PIN: `request_fields` with `fill`, `guest_card` with `pin` |
 | `addons/banana-votes` | A vote button on waiting songs that moves the winner up: `queue_button`, `move_queue`, `move_answered`. In English, Italian and Japanese: [your words in other languages](#your-words-in-other-languages) |
 | `addons/banana-twins` | [Libraries of its own](#libraries-of-its-own): finds songs saved twice with `xxhash`, which OpenSing doesn't have |
 | `addons/banana-trivia` | [Permissions](#permissions): something about the next song's artist on the TV, looked up on Wikipedia, and again when another song is up next (`break_changed`). Guests say if they knew: [choices](#choices-in-another-language) with a value and a label |
@@ -675,6 +676,20 @@ When a guest asks for a song, the sheet that asks who is singing also has these 
 most). What they fill in is kept with the request: the host sees it on that song in the queue, the guest who asked
 sees it too, and `song_requested` carries it to the add-on.
 
+Since 0.2.8 your add-on can fill them in first, with what it knows of the singer and the song:
+
+```python
+def usual(request, guest):    # request: {"song", "title", "artist", "singer"}; guest: {"name", "id"}, who holds the phone
+    return {"key": opensing.settings.get("keys", {}).get(f"{request['singer']}|{request['song']}", "")}
+
+opensing.request_fields([{"name": "key", "label": "Key", "kind": "choice", "options": ["-1", "0", "+1"]}], fill=usual)
+```
+
+It is asked when a guest opens the sheet, and again when they change who is singing. A `choice` is filled in with its
+value. What the guest has typed is never replaced. It has about two seconds; a late or failing answer fills in nothing,
+and the guest can send the request meanwhile. **Anyone can type anyone's name as the singer**, so fill in nothing
+private. Try it with `python helper/addons.py try <folder> fill singer=Ann title=Hello`.
+
 ### A party rule for requests
 
 ```python
@@ -1018,6 +1033,23 @@ code runs there only in [a page of its own](#a-page-of-your-own), sealed in a fr
 Guests are whoever has the party's code: treat what they type as you would anything from a stranger, and keep `run`
 quick, because many can press at once.
 
+#### A card behind a PIN
+
+Since 0.2.8 a card can stay closed until a guest types its PIN, for something only some of them should use:
+
+```python
+opensing.guest_card("Banana bar", note="For whoever is behind the bar.", fields=[...], actions=[...],
+                    pin=lambda: opensing.settings.get("pin"))
+```
+
+`pin` is 4 to 12 digits, or a function that returns them, so the host can choose it on your add-on's card. `""` is no
+PIN: the card is open to everyone. If the function fails or returns anything else, `None` included, the card stays
+closed. Until the PIN is typed, a phone is only sent the title and the note: not the fields, the buttons or what
+`show("more", ...)` says, and no press reaches your add-on. It then stays open on that guest's phone until a new party
+or another PIN; after changing it from the helper, call `opensing.refresh()` so the card closes at once. After five wrong ones a phone waits up to ten minutes. The note is for everyone, so keep secrets out of
+it, and `opensing.show("guests", ...)` still goes to every guest. `addons/banana-bar` uses both. Try it with
+`python helper/addons.py try <folder> pin 2468`.
+
 ### Another way in for guests
 
 ```python
@@ -1040,7 +1072,7 @@ anywhere it likes, and say where:
 What OpenSing does on its side: everyone who comes through the door is a guest from outside. They need the party's
 code like any guest. Nobody can be admin through it, not with the host's key and not with the password for admin on
 another device, and the host's pages aren't served there. Wrong guesses at the code are limited for each visitor;
-send the header `X-OpenSing-Guest` with each guest's address so they are told apart. Everything else is the add-on's: how guests
+send the header `X-OpenSing-Guest` with each guest's address so they are told apart, and drop one a guest sent. Everything else is the add-on's: how guests
 get to the door, who can, and how that connection is kept safe. Say so plainly on its card, because whoever installs
 it is opening their party beyond their Wi-Fi and is trusting you with that.
 

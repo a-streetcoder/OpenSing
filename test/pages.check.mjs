@@ -129,13 +129,14 @@ try {
   const helper = new WebSocket(`${BASE.replace('http', 'ws')}/api/party`);
   await new Promise((r) => { helper.onopen = r; });
   const helperHello = { type: 'hello', role: 'helper', key: KEY, busy: null, search: 'on',
-    request: [{ name: 'extras.note', label: 'A note for the host', placeholder: 'Anything to say?' }], colours: [{ name: 'Hot pink', c: '#ff4fa3', deep: '#3a0a22', pale: '#ffe6f2' }],
+    request: [{ name: 'extras.note', label: 'A note for the host', placeholder: 'Anything to say?', fill: true }], colours: [{ name: 'Hot pink', c: '#ff4fa3', deep: '#3a0a22', pale: '#ffe6f2' }],
     queue: [{ id: 'hello', label: 'Vote' }], browse: [{ id: 'hello', title: 'Hello' }], hostButtons: [{ id: 'hello', label: 'Star' }], effects: [{ id: 'hello', label: 'Key', version: '1.0.0', choices: ['-1', '+1', '+2'] }], songButtons: [{ id: 'hello', label: 'Peel', guests: true }], gates: ['hello'],
     host: [{ id: 'hello', title: 'Announce', note: 'Tell everyone something.', fields: [{ name: 'say', label: 'What to say' }], actions: [{ name: 'go', label: 'Announce', primary: true }] },
       ...['two', 'three', 'four'].map((id) => ({ id, title: `Card ${id}`, note: 'Another add-on’s card, to crowd the page.', fields: [{ name: 'a', label: 'A' }], actions: id === 'three' ? [{ name: 'on', label: 'On', switch: 'on' }, { name: 'off', label: 'Off', switch: 'off' }] // the switch
         : [{ name: 'on', label: 'Switch on', primary: true, ...(id === 'two' && { switch: 'on' }) }, { name: 'off', label: 'Switch off', ...(id === 'two' && { switch: 'off' }) }] }))], // two: a choice of the two
     guest: [{ id: 'vote', title: 'Cheer', note: 'Cheer for whoever is singing.', fields: [{ name: 'for', label: 'Who for', placeholder: 'A name' }], actions: [{ name: 'cheer', label: 'Cheer', primary: true }] },
-      ...['two', 'three'].map((id) => ({ id, title: `More ${id}`, note: 'Another add-on’s card.', fields: [], actions: [{ name: 'go', label: 'Go', primary: true }] }))],
+      { id: 'bar', pin: 'mark-1', title: 'Bar', note: 'For whoever is behind the bar.', fields: [{ name: 'n', label: 'Order number' }], actions: [{ name: 'served', label: 'Served' }] },
+      ...['two'].map((id) => ({ id, title: `More ${id}`, note: 'Another add-on’s card.', fields: [], actions: [{ name: 'go', label: 'Go', primary: true }] }))],
     addons: { hello: { title: 'Hello', version: '1.0.0', error: '', look: true, note: 'An example.', adds: ['the effect Tremolo', { code: 'adds.files', name: 'XYZ', types: '.xyz' }],
       fields: [{ name: 'greeting', label: 'Greeting' }, { name: 'mode', label: 'Mode', kind: 'choice', options: ['one', { value: 'two', label: 'Two' }] },
         { name: 'loud', label: 'Loud', kind: 'switch' }, { name: 'speed', label: 'Speed', kind: 'slider', min: 1, max: 12 }, { name: 'byhand', label: 'By hand', advanced: true },
@@ -152,6 +153,9 @@ try {
     // Its store, browsed: two pages, the second with a saved song.
     if (m.type === 'files' && m.browse) ws.send(JSON.stringify({ type: 'files', rid: m.rid, browse: m.browse, page: m.page, items: m.page ? [respect] : SITE_SONGS, more: !m.page }));
     else if (m.type === 'files') ws.send(JSON.stringify({ type: 'files', rid: m.rid, q: m.q, items: m.q === 'zombie' ? [{ id: 'fAbCdEfGhIj', title: 'Zombie', artist: 'The Cranberries', duration: 306 }] : m.q === 'ripe' ? [CRATED] : m.q === 'the' ? SITE_SONGS : [] }));
+    // It fills in the note for Nonna's songs, and its bar card opens with 2468.
+    if (m.type === 'fill') ws.send(JSON.stringify({ type: 'filled', rid: m.rid, n: m.n, values: m.request.singer === 'Nonna' ? { 'extras.note': `The usual for ${m.request.title}` } : {} }));
+    if (m.type === 'guest' && 'pin' in m) return ws.send(JSON.stringify({ type: 'guestDone', rid: m.rid, addon: m.addon, pin: true, ok: m.pin === '2468', opened: m.pin === '2468' ? 'mark-1' : '' }));
     // Its request gate lets everything in, but sends a request with a note to the host.
     if (m.type === 'gate') ws.send(JSON.stringify({ type: 'gated', rid: m.rid, ...(m.request.notes['extras.note'] ? { answer: 'host', note: [{ code: 'gate.asked', names: 'hello' }] } : { answer: 'in' }) }));
     if (m.type === 'job') ws.send(JSON.stringify({ type: 'progress', id: m.id, step: 'Removing the lead vocal' }));
@@ -966,7 +970,7 @@ try {
   // goes to the helper's add-on, and its answer comes back to that phone.
   helper.addEventListener('message', (e) => {
     const m = JSON.parse(e.data);
-    if (m.type === 'guest' && !m.page) helper.send(JSON.stringify({ type: 'guestDone', rid: m.rid, addon: m.addon, ok: true, text: `${m.name} cheers for ${m.values.for}!` }));
+    if (m.type === 'guest' && !m.page && !('pin' in m)) helper.send(JSON.stringify({ type: 'guestDone', rid: m.rid, addon: m.addon, ok: true, text: `${m.name} cheers for ${m.values.for}!` }));
   });
   await phone.until(`!document.getElementById('tabMore').hidden`);
   await phone.click(`document.getElementById('tabMore')`);
@@ -976,6 +980,18 @@ try {
   await phone.until(`/ cheers for Nonna!$/.test(document.getElementById('said-vote').textContent)`);
   assert.equal(await phone.overflow(), 0, 'the More tab fits a phone');
   await phone.shot('phone-more');
+  // A card behind a PIN shows its title and note and a box for it, until the right one is typed.
+  const pinCard = `[...document.querySelectorAll('#viewMore section')].find((s) => s.querySelector('h2').textContent === 'Bar')`;
+  assert.match(await phone.js(`${pinCard}.innerText`), /^Bar\s+For whoever is behind the bar\.\s+PIN\s+Open$/);
+  assert.deepEqual(await phone.js(`(() => { const i = ${pinCard}.querySelector('input'); return [i.type, i.inputMode]; })()`), ['password', 'numeric']);
+  const typePin = (pin) => phone.js(`(() => { const s = ${pinCard}; s.querySelector('input').value = '${pin}'; s.querySelector('button').click(); })()`);
+  await typePin('1111');
+  await phone.until(`document.getElementById('said-bar').textContent === 'That isn’t the PIN.'`);
+  assert.equal(await phone.js(`${pinCard}.querySelector('input').value`), '', 'ready for another try');
+  await phone.shot('phone-pin');
+  await typePin('2468');
+  await phone.until(`${pinCard}.innerText.includes('Served') && ${pinCard}.innerText.includes('Order number') && !${pinCard}.innerText.includes('PIN')`);
+  assert.equal(await phone.js(`document.querySelector('#viewMore input').value`), 'Nonna', 'what was typed on the other card stays');
   await phone.click(`document.getElementById('tabAdd')`);
 
   // Add-ons also sit inside the pages. Asking for a song has the add-on's extra field and one more colour to choose,
@@ -984,7 +1000,20 @@ try {
   await phone.until(`document.getElementById('ask').open && document.querySelectorAll('#askForm .colours input').length === 7`);
   assert.equal(await phone.js(`document.querySelector('#askMore label').textContent`), 'A note for the host');
   await phone.js(`document.querySelectorAll('#askForm .colours input')[6].click(); 1`);
+  // Filled in for the singer: another name, another answer, but never over what the guest typed.
+  const forWhom = (name) => phone.js(`(() => { const b = document.getElementById('askName'); b.value = '${name}'; b.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+  const mySelf = await phone.js(`document.getElementById('askName').value`), noted = `document.querySelector('#askMore input').value`;
+  await forWhom('Nonna');
+  await phone.until(`${noted} === 'The usual for Respect'`);
+  await phone.js(`(() => { const b = document.getElementById('askName'); b.value = 'N'; b.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+  assert.equal(await phone.js(noted), '', 'gone as soon as another name is typed');
+  await forWhom(mySelf);
+  await phone.until(`${noted} === ''`);
   await phone.type('#askMore input', 'For my nonna');
+  await forWhom('Nonna');
+  await sleep(500);
+  assert.equal(await phone.js(noted), 'For my nonna');
+  await forWhom(mySelf);
   await phone.shot('phone-ask-more');
   await phone.click(`document.getElementById('askGo')`);
   await tab(admin, 'live');

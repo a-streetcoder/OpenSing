@@ -2,7 +2,7 @@
   "name": "language-traditional-chinese",
   "title": "繁體中文 (Traditional Chinese)",
   "description": "Traditional Chinese for admin, the TV and the guests' phones. Translated by an AI, not yet checked by a native speaker.",
-  "version": "0.14.0",
+  "version": "0.15.0",
   "category": "languages",
   "api": 1,
   "opensing": "0.2.8",
@@ -983,7 +983,12 @@
       "market.languageKhmer": {"text": "主控台、電視和來賓手機的高棉文。由 AI 翻譯，尚未經母語人士校對。", "of": "5591fe37", "by": "ai"},
       "market.languageBurmese": {"text": "主控台、電視和來賓手機的緬甸文。由 AI 翻譯，尚未經母語人士校對。", "of": "4a38ea2b", "by": "ai"},
       "market.languageMongolian": {"text": "主控台、電視和來賓手機的蒙古文。由 AI 翻譯，尚未經母語人士校對。", "of": "4cbe15f3", "by": "ai"},
-      "market.languageHindi": {"text": "主控台、電視和來賓手機的印地文。由 AI 翻譯，尚未經母語人士校對。", "of": "09682d21", "by": "ai"}
+      "market.languageHindi": {"text": "主控台、電視和來賓手機的印地文。由 AI 翻譯，尚未經母語人士校對。", "of": "09682d21", "by": "ai"},
+      "guest.pin": {"text": "PIN 碼", "of": "05332fd4", "by": "ai"},
+      "guest.pin.open": {"text": "開啟", "of": "2ded3f6f", "by": "ai"},
+      "guest.pin.wrong": {"text": "PIN 碼不對。", "of": "0ff3974c", "by": "ai"},
+      "guest.pin.again": {"text": "這張卡片需要重新輸入 PIN 碼。", "of": "306f62aa", "by": "ai"},
+      "market.bananaBar": {"text": "需要 OpenSing 0.2.8。來賓點歌時可以順便在香蕉吧點東西，常點的會自動填好。負責吧台的人用 PIN 碼在自己的手機上開啟訂單，PIN 碼就在這個附加元件的卡片上。", "of": "d7f52f69", "by": "ai"}
     }
   }
 }

@@ -2,7 +2,7 @@
   "name": "language-finnish",
   "title": "Suomi",
   "description": "Finnish for admin, the TV and the guests' phones. Translated by an AI, not yet checked by a native speaker.",
-  "version": "0.12.0",
+  "version": "0.13.0",
   "category": "languages",
   "api": 1,
   "opensing": "0.2.8",
@@ -983,7 +983,12 @@
       "market.languageKhmer": {"text": "Hallinta, TV ja vieraiden puhelimet khmeriksi. Tekoälyn tekemää käännöstä ei ole vielä tarkistanut kukaan khmeriä äidinkielenään puhuva.", "of": "5591fe37", "by": "ai"},
       "market.languageBurmese": {"text": "Hallinta, TV ja vieraiden puhelimet burmaksi. Tekoälyn tekemää käännöstä ei ole vielä tarkistanut kukaan burmaa äidinkielenään puhuva.", "of": "4a38ea2b", "by": "ai"},
       "market.languageMongolian": {"text": "Hallinta, TV ja vieraiden puhelimet mongoliksi. Tekoälyn tekemää käännöstä ei ole vielä tarkistanut kukaan mongolia äidinkielenään puhuva.", "of": "4cbe15f3", "by": "ai"},
-      "market.languageHindi": {"text": "Hallinta, TV ja vieraiden puhelimet hindiksi. Tekoälyn tekemää käännöstä ei ole vielä tarkistanut kukaan hindiä äidinkielenään puhuva.", "of": "09682d21", "by": "ai"}
+      "market.languageHindi": {"text": "Hallinta, TV ja vieraiden puhelimet hindiksi. Tekoälyn tekemää käännöstä ei ole vielä tarkistanut kukaan hindiä äidinkielenään puhuva.", "of": "09682d21", "by": "ai"},
+      "guest.pin": {"text": "PIN", "of": "05332fd4", "by": "ai"},
+      "guest.pin.open": {"text": "Avaa", "of": "2ded3f6f", "by": "ai"},
+      "guest.pin.wrong": {"text": "Tuo ei ole oikea PIN.", "of": "0ff3974c", "by": "ai"},
+      "guest.pin.again": {"text": "Tämä kortti tarvitsee PINin uudelleen.", "of": "306f62aa", "by": "ai"},
+      "market.bananaBar": {"text": "Vaatii OpenSing-version 0.2.8. Vieraat tilaavat laulunsa kanssa jotain banaanibaarista, ja tavallinen tilaus on valmiiksi täytetty. Baarin hoitaja avaa tilaukset omalla puhelimellaan PINillä, joka on tämän lisäosan kortissa.", "of": "d7f52f69", "by": "ai"}
     }
   }
 }

@@ -109,7 +109,7 @@ step is one fixed method today.
 | Admin | Live, Songs, Sound, Add-ons | An add-on's **card** in the Add-ons tab, a **card for the host** on the Live tab (and so on their phone), a **button** on each song in the queue. In OpenSing's own look | Built; buttons in Songs in 4 |
 | Phones | Queue and search | In the page's own places: fields on the request, colours, a button and a label on each song, a **line for everybody** at the top; and a **card** under a More tab. In OpenSing's own look | Built |
 | Song lists on the screens | No buttons from add-ons | A **button** on each song in the saved songs and what was sung: a vote, a favourite. And a way to **change a song's title and artist** everywhere it shows. Suggested in #55 | 4 |
-| A guest's request and card | The same fields every time, no PIN | Fields **filled in already** for the singer and song, like the key they sang it in last time, and a **PIN** before a guest's card. Suggested in #55 | 4 |
+| A guest's request and card | The same fields every time, no PIN | Fields **filled in already** for the singer and song, like the key they sang it in last time, and a **PIN** before a guest's card. Suggested in #55 | Built (0.2.8) |
 | Language | English | A translation **pack** | 4 |
 
 ### Settings

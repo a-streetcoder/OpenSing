@@ -23,7 +23,7 @@ add-on as it starts and calls its setup(opensing) once. There the add-on says wh
     opensing.driver(name, open, inputs, outputs) a sound device the add-on opens itself, for the voice mix
     opensing.tv_look(css, logo)                  how the TV page looks: everything but the join code
     opensing.guest_card(title, note, fields, actions)  something more for guests to do, on their phones
-    opensing.request_fields(fields)              more to fill in when someone asks for a song: a note, a dedication
+    opensing.request_fields(fields, fill)        more to fill in when someone asks for a song: a note, a dedication
     opensing.request_gate(decide)                a party rule: each request let in, sent to the host, or turned down
     opensing.colours(colours)                    more colours for singers to choose from
     opensing.queue_button(label, run)            a button on each song in the queue, on the guests' phones
@@ -72,6 +72,7 @@ import contextlib
 import copy
 import functools
 import hashlib
+import hmac
 import importlib.util
 import inspect
 import json
@@ -108,7 +109,8 @@ between = None  # the id of the break between songs that is on, as the party las
                 # break_music, which names it so the party can tell music that comes after that break has ended
 MUSIC = {".mp3": "mp3", ".m4a": "m4a", ".ogg": "ogg", ".wav": "wav", ".flac": "flac"}  # what break_music plays
 MUSIC_MOST = 50 * 1024 * 1024  # bytes, as the server takes them (src/index.js MAX_MUSIC)
-deciding = threading.Lock()  # held while a request gate's calls under way (Addon._deciding) are looked at or changed
+deciding = threading.Lock()  # held while calls under way (Addon._deciding, _filling) are looked at or changed
+FILL_SECONDS = 2.5  # how long what fills in the request fields has: the guest may be typing meanwhile
 GATE_SECONDS = 2.5  # how long the request gates have, all together: the party waits 3 (src/index.js GATE_MS), then
                     # sends the request to the host itself
 kept = {}  # for each add-on being built, by name: its recent log lines and how long each part last took. Kept when it
@@ -352,6 +354,7 @@ class Addon:
         self._host_button, self._host_card, self._now, self._song_button, self._gate = None, None, None, None, None
         self._switch, self._now_on = None, None   # what it last said: sent with every hello, so a restart or reconnect keeps it
         self._deciding = []   # when each call of its request gate still running began (time.monotonic())
+        self._fill, self._filling = None, []   # request_fields' fill, and the same for its calls
         self._pages, self._told = {}, {}   # page(): its own pages, by where they are shown; page_send(): what each was last told
         self._song_effect = None   # song_effect(): its label, choices and render
         self._music = None   # the digest of the music it last put on the server (break_music), so the same file isn't sent again
@@ -468,14 +471,20 @@ class Addon:
             raise Problem("A driver's inputs and outputs must be whole numbers from 1 to 64")
         self._drivers.append({"name": name.strip(), "open": open, "inputs": inputs, "outputs": outputs})
 
-    def guest_card(self, title, note="", fields=(), actions=()):
+    def guest_card(self, title, note="", fields=(), actions=(), pin=None):
         """Something more for guests to do, on their phones: a vote, a dedication, a request to the bar. The guests'
         page gets a More tab with this card on it, drawn by OpenSing in its own look; no code of the add-on runs
         on the phones. fields: as for card(), "text" or "choice". actions: [{"name", "label", "run", "primary"}].
         run(values, guest) is called in the helper when a guest presses the button, with the fields as a dict and
         guest = {"name": the name they joined with}. It returns a line to show that guest, or raises
-        opensing.Problem. Guests can press often: be quick, and don't trust what they type."""
-        self._guest = {"title": cut(title, 40), "note": cut(note, 300), "fields": list(fields)[:6], "actions": list(actions)[:4]}
+        opensing.Problem. Guests can press often: be quick, and don't trust what they type.
+        pin: 4 to 12 digits, or a function that returns them ("" for none), such as one that reads opensing.settings.
+        A guest then sees only the title and the note until they type it, and OpenSing keeps the rest (the fields, the
+        buttons, show("more")'s words) from their phone. Once open it stays open for that guest until a new party or
+        another PIN. A function that fails, or returns anything else (None: not set yet), keeps the card closed."""
+        if pin not in (None, "") and not callable(pin) and not PIN.fullmatch(str(pin)):
+            raise Problem("A guest card's PIN must be 4 to 12 digits")
+        self._guest = {"title": cut(title, 40), "note": cut(note, 300), "fields": list(fields)[:6], "actions": list(actions)[:4], "pin": pin}
 
     def queue_button(self, label, run):
         """A button on each song waiting in the queue, on the guests' phones: a vote, a cheer, "me too".
@@ -813,14 +822,23 @@ class Addon:
         afresh and admin is told. For when something changed by itself (a connection dropped, a download ended).
         Only from the helper; at most once every few seconds."""
         if outbox:
+            if self._guest and self._guest.get("pin") is not None:  # its card opens or closes now, even when the rest is asked too soon
+                pin = pin_of(self)
+                outbox({"type": "lock", "addon": self.name, "pin": "" if pin == "" else pin_mark(self, pin)})
             outbox({"type": "refresh"})
 
-    def request_fields(self, fields):
+    def request_fields(self, fields, fill=None):
         """More to fill in when someone asks for a song, on the guests' phones: a note for the host, a dedication,
         the key they want. fields: [{"name", "label", "placeholder"}], "text" or "choice" as for card(). What a guest
         fills in is kept with their request: the host sees it on that song in the queue, and the "song_requested"
-        event carries it."""
+        event carries it.
+        fill(request, guest) fills them in before the guest does: the key this singer had last time, their usual. It is
+        asked when a guest opens the form, and again when they change who is singing, with request = {"song", "title",
+        "artist", "singer"} and guest = {"name", "id"}, the one holding the phone. It returns {field: value} (a choice's
+        value), only for what it knows. What the guest has typed stays. It has FILL_SECONDS; a late or failing one
+        fills in nothing. Anyone can type anyone's name as the singer: give back nothing private."""
         self._request = [dict(f) for f in list(fields)[:4]]
+        self._fill = self._timed("request fill", fill)
 
     def request_gate(self, decide):
         """A party rule: decide(request, party) sees each guest's request before it is queued, and answers "in" (let it
@@ -1148,6 +1166,9 @@ def load_folder(folder, off=(), only=None):
     return addon
 
 
+PIN = re.compile(r"[0-9]{4,12}")
+
+
 def forget(addon):
     """Drops what an add-on registered: its setup failed, or its program stopped and is started again (#164)."""
     addon._source = addon._store = addon._card = None
@@ -1156,7 +1177,7 @@ def forget(addon):
     addon._makers, addon._cards, addon._looks, addon._guest, addon._request, addon._colours, addon._queue = [], [], [], None, [], [], None
     addon._styles, addon._lists, addon._pages, addon._told, addon._language = [], [], {}, {}, None
     addon._host_button, addon._host_card, addon._now, addon._song_button, addon._gate = None, None, None, None, None
-    addon._switch, addon._now_on, addon._song_effect = None, None, None
+    addon._switch, addon._now_on, addon._song_effect, addon._fill = None, None, None, None
     addon._drivers, addon._listeners, addon._outputs = [], [], []
 
 
@@ -1634,8 +1655,32 @@ def queue_run(name, entry, guest):
 
 def request_fields():
     """What add-ons ask for with a song request. A field's name is prefixed with its add-on's, so two can't clash."""
-    return [{"name": f"{name}.{f['name']}", **fields_of([f], ("label", "placeholder", "kind", "options"))[0]}
+    return [{"name": f"{name}.{f['name']}", **fields_of([f], ("label", "placeholder", "kind", "options"))[0], **({"fill": True} if a._fill else {})}
             for name, a in loaded.items() for f in a._request if isinstance(f.get("name"), str)]
+
+
+def fill_fields(request, guest, seconds=FILL_SECONDS):
+    """What add-ons fill in for this singer and song: {field: text}, named as request_fields() has them, only for
+    their own fields, and a choice only if it is one."""
+    with loading:
+        asked = [(name, a, a._filling, functools.partial(a._fill, dict(request), dict(guest))) for name, a in loaded.items() if a._fill]
+    said, out = at_once(asked, seconds), {}
+    for name, a, _, _ in asked:
+        got = said.get(name, TimeoutError)
+        if not isinstance(got, dict) and got is not None:
+            what = "it didn't answer in time" if got is TimeoutError else f"{got!r}"
+            logging.warning("%s: its request fields weren't filled in: %s", a.title, what)
+            if TRY:
+                faulted.append(f"nothing would be filled in: {what}")
+            continue
+        for f in fields_of(a._request, ("name", "kind", "options")):
+            value = (got or {}).get(f.get("name"))
+            text = tidy(value, 200) if isinstance(value, (str, int, float)) and not isinstance(value, bool) else ""
+            if text and (f.get("kind") != "choice" or text in [str(o["value"] if isinstance(o, dict) else o) for o in f.get("options") or []]):
+                out[f"{name}.{f['name']}"] = str(text)
+            elif text and TRY:
+                faulted.append(f"{f['name']} has no choice {text!r}")
+    return out
 
 
 def colours():
@@ -1665,39 +1710,47 @@ def gates():
     return [name for name, a in loaded.items() if a._gate]
 
 
-def gate_answer(request, party, seconds=GATE_SECONDS):
-    """Every add-on's request gate, all at once, within seconds. Returns (answer, reason, note): "no" with the first
-    reason given, else "host" if any said so or couldn't answer (note says which, for the host: a list), else "in"."""
-    notes = request.get("notes") or {}
-    with loading:  # each is told only what was filled in for its own fields, as song_requested
-        asked = [(name, a, {**request, "notes": {k.split(".", 1)[1]: v for k, v in notes.items() if k.startswith(f"{name}.")}}) for name, a in loaded.items() if a._gate]
+def at_once(asked, seconds):
+    """Asks several add-ons at the same time: asked is [(name, addon, its calls under way, function)]. Returns {name:
+    what it answered, or the exception it raised}, without those that took longer than seconds."""
     said, now = {}, time.monotonic()
 
-    def ask(name, a, mine, began):
+    def ask(name, under_way, function):
         try:
-            said[name] = a._gate(mine, copy.deepcopy(party))
+            said[name] = function()
         except Exception as e:
             said[name] = e
         finally:
             with deciding:
-                a._deciding.remove(began)
-    # A gate still deciding a request from longer ago than its time limit is stuck: it isn't asked again until it
-    # returns, and counts as not answering, so a stuck gate holds a few threads, not one per request.
+                under_way.remove(now)
+    # One still busy with a question from longer ago than its time limit is stuck: it isn't asked again until it
+    # returns, and counts as not answering, so a stuck one holds a few threads, not one per question.
     # ponytail: those threads stay until it returns; a sandbox (#86) would stop it
     threads = []
     with deciding:
-        for name, a, mine in asked:
-            if any(now - began > seconds for began in a._deciding):
+        for name, _, under_way, function in asked:
+            if any(now - began > seconds for began in under_way):
                 continue
-            a._deciding.append(now)
-            threads.append(threading.Thread(target=ask, args=(name, a, mine, now), daemon=True))
+            under_way.append(now)
+            threads.append(threading.Thread(target=ask, args=(name, under_way, function), daemon=True))
     for t in threads:
         t.start()
     end = now + seconds
     for t in threads:
         t.join(max(0, end - time.monotonic()))
+    return dict(said)
+
+
+def gate_answer(request, party, seconds=GATE_SECONDS):
+    """Every add-on's request gate, all at once, within seconds. Returns (answer, reason, note): "no" with the first
+    reason given, else "host" if any said so or couldn't answer (note says which, for the host: a list), else "in"."""
+    notes = request.get("notes") or {}
+    with loading:  # each is told only what was filled in for its own fields, as song_requested
+        asked = [(name, a, a._deciding, functools.partial(a._gate, {**request, "notes": {k.split(".", 1)[1]: v for k, v in notes.items() if k.startswith(f"{name}.")}}, copy.deepcopy(party)))
+                 for name, a in loaded.items() if a._gate]
+    said = at_once(asked, seconds)
     no, host, why = "", False, []
-    for name, a, _ in asked:
+    for name, a, _, _ in asked:
         got = said.get(name, TimeoutError)
         if isinstance(got, str) and got in ("in", "host"):
             host = host or got == "host"
@@ -1718,11 +1771,46 @@ def gate_answer(request, party, seconds=GATE_SECONDS):
     return ("host" if host else "in"), "", why
 
 
+def pin_of(a):
+    """The PIN of an add-on's guest card: digits, "" for none, or None if it can't say (the card stays closed)."""
+    pin = given = a._guest.get("pin")
+    try:
+        pin = answered(pin) if callable(pin) else pin
+    except Exception as e:
+        logging.warning("%s: its guest card's PIN: %s", a.title, e)
+        if TRY:
+            faulted.append(f"its PIN failed, so the card would stay closed: {e!r}")
+        return None
+    if given is None or pin == "":
+        return ""
+    if PIN.fullmatch(str(pin)):
+        return str(pin)
+    if TRY and pin is not None:  # None: it has none to give yet
+        faulted.append("its PIN isn't 4 to 12 digits, so the card would stay closed")
+    return None
+
+
+def pin_mark(a, pin):
+    """Which PIN a card has now, without saying it: the party keeps this with each guest who typed it, so another PIN
+    closes the card again. Made with the host key, so trying every PIN against it is no use."""
+    return hmac.new(json.dumps(a.auth, sort_keys=True).encode(), f"{a.name} {pin}".encode(), "sha256").hexdigest()[:24]
+
+
+def guest_open(name, typed):
+    """A guest typed a card's PIN. Returns its mark if it is right, else ""."""
+    a = loaded.get(name)
+    pin = pin_of(a) if a and a._guest else None
+    return pin_mark(a, pin) if pin and hmac.compare_digest(pin.encode(), str(typed).encode()) else ""
+
+
 def guest_cards():
-    """What add-ons put on the guests' phones: only what a page needs to draw each card."""
+    """What add-ons put on the guests' phones: only what a page needs to draw each card. pin: which PIN it has now."""
+    def lock(a):
+        pin = pin_of(a)
+        return {} if pin == "" else {"pin": pin_mark(a, pin)}
     return [{"id": name, "title": a._guest["title"], "note": a._guest["note"],
              "fields": fields_of(a._guest["fields"]),
-             "actions": fields_of(a._guest["actions"], ("name", "label", "primary"))}
+             "actions": fields_of(a._guest["actions"], ("name", "label", "primary")), **lock(a)}
             for name, a in loaded.items() if a._guest]
 
 
@@ -2423,7 +2511,7 @@ def try_out(folder, what=None, arg=None, again=False, out=None):
                                   else f"set_lists({json.dumps(m['lists'], ensure_ascii=False)[:200]})" if m["type"] == "setLists" else f"burst({m['text']!r}" + (f", by={m['by']!r}" if m["by"] else "") + ("" if m["where"] == "right" else f", where={m['where']!r}") + (", phones=True)" if m["phones"] else ")") if m["type"] == "burst"
                                   else m["text"] if m["type"] == "note" else f"scene({m['name']!r}, seconds={m['seconds']:g}" + (f", text={m['text']!r}" if m["text"] else "") + (", solid=True)" if m.get("solid") else ")") if m["type"] == "scene"
                                   else "break_music(None)" if m["type"] == "breakMusic" else f"now_buttons_on({m['on']})" if m["type"] == "nowOn" else f"show({m['where']!r}): {m['text']}" if m["type"] == "show" else f"label({m['qid']!r}): {m['text']}" if m["type"] == "label"
-                                  else f"join_address: {m['url']} (shown as {m['shown'] or 'the address'})" if m["type"] == "join" else str(m))
+                                  else f"join_address: {m['url']} (shown as {m['shown'] or 'the address'})" if m["type"] == "join" else f"its guest card {'needs its PIN' if m['pin'] else 'is open'}" if m["type"] == "lock" else str(m))
     words = [arg] if isinstance(arg, str) else list(arg or [])
     who = {"name": "A guest", "id": "g1"}
     named = [w for w in words if w.startswith(("as=", "id="))]
@@ -2449,7 +2537,7 @@ def try_out(folder, what=None, arg=None, again=False, out=None):
         for m in maker_list():  # whether each maker can be used now, as admin would be told
             out.append(f"The maker {m['label']} says it is ready." if m["ready"] else f"The maker {m['label']} says it isn't ready: {in_english(m['why'])}")
         out.append("Try: " + ", ".join((["search <text>", "get <id>"] if addon._source else []) + (["find <text>", "fetch <id>"] if addon._store else []) + (["browse [page]"] if addon._store and addon._store.get("browse") else [])
-                                        + (["guest", "guest <action> field=value [as=Name]"] if addon._guest else []) + (["host", "host <action> field=value"] if addon._host_card else []) + ([f"page {w}" + (" <json>" if p["run"] else "") for w, p in addon._pages.items()]) \
+                                        + (["guest", "guest <action> field=value [as=Name]"] if addon._guest else []) + (["pin <digits>"] if addon._guest and addon._guest.get("pin") is not None else []) + (["fill [title=Name] [artist=Name] [singer=Name] [as=Name]"] if addon._fill else []) + (["host", "host <action> field=value"] if addon._host_card else []) + ([f"page {w}" + (" <json>" if p["run"] else "") for w, p in addon._pages.items()]) \
             + (["now <choice> [singer=Name] [qid=2] [as=Name]"] if addon._now else []) + (["queue [singer=Name] [qid=2] [as=Name]"] if addon._queue else []) \
             + (["host-button [singer=Name] [qid=2]"] if addon._host_button else []) + (["gate title=Name singer=Name [queue=Title,Title] [sung=Title,Title]"] if addon._gate else []) + (["song-button [title=Name] [artist=Name] [as=Name]"] if addon._song_button else []) + (["move qid=2 to=0 [ask]"] if "move_answered" in addon._handlers else []) + [f"event {e} [singer=Name] " + ("[songs=3]" if e == "queue_changed" else "[qid=2]") for e in addon._handlers] + (["look"] if addon._looks else []) + (["make <audio file>"] if addon._makers else []) + (["read <file>"] if addon._formats else []) + (["lyrics <audio file>"] if addon._lyrics else []) + (["credits [title=Name] [artist=Name] [singers=Name,Name] [duet=yes|no]"] if "credits" in addon._steps else []) + (["separate <audio file>"] if "separate" in addon._steps else []) + (["tracks [audio file]"] if "tracks" in addon._steps else []) + ([f"song-effect [{'|'.join(c['value'] for c in addon._song_effect['choices'])}] [audio file]"] if addon._song_effect else []) + (["effect"] if addon._effects else []) + (["listener [singers=Name,Name] [recording] [guide]"] if addon._listeners else []) + (["output [recording]"] if addon._outputs else []) + (["card"] + [f"{a} [field=value ...]" for a in actions] if addon._card else [])))
     elif what in ("search", "find"):
@@ -2516,6 +2604,16 @@ def try_out(folder, what=None, arg=None, again=False, out=None):
         song = {"id": "AAAAAAAAAAA", "title": "A Song", "artist": "An Artist", **values_from([w for w in words if "=" in w])}
         ok, said = song_run(addon.name, song, who if named else None)  # without as=, the host pressed it
         out.append(("It answered: " if ok else "It refused, in its own words: ") + said)
+    elif what == "fill":  # a guest opens the form for a song: title= artist= singer=
+        if not addon._fill:
+            return ["This add-on fills in no request fields"], False
+        show(fill_fields({"song": "AAAAAAAAAAA", "title": "A Song", "artist": "An Artist", "singer": who["name"], **values_from([w for w in words if "=" in w])}, who))
+        faults, faulted[:] = list(faulted), []
+    elif what == "pin":  # a guest types the card's PIN
+        if not addon._guest or addon._guest.get("pin") is None:
+            return ["This add-on has no guest card with a PIN"], False
+        out.append("The card has no PIN now: it is open to every guest" if pin_of(addon) == "" else "The card opens" if guest_open(addon.name, " ".join(words)) else "The card stays closed: that isn't its PIN")
+        faults, faulted[:] = list(faulted), []
     elif what == "gate":  # a guest's request: title= singer= (by=, artist=). queue= the songs waiting and sung= the songs
         # sung a minute ago, by title, each the singer='s unless written Title:Name
         if not addon._gate:
@@ -2929,6 +3027,7 @@ def try_out(folder, what=None, arg=None, again=False, out=None):
 
 
 def check():
+    global outbox
     global ROOT, STATE, VERSION
     import types
     example = Path(__file__).resolve().parent.parent / "examples" / "addons" / "hello"
@@ -3777,8 +3876,58 @@ def check():
         assert request_fields() == [{"name": "extras.note", "label": "A note for the host"}] and colours()[0]["c"] == "#ff4fa3"
         requested({"song": "AAAAAAAAAAA", "title": "T", "artist": "A", "singer": "Ann", "by": "Ann", "notes": {"extras.note": "for Bob", "other.x": "no"}})
         assert loaded["extras"].settings.get("last") == ["Ann", {"note": "for Bob"}]
+        # Fields filled in for the singer and song: each add-on's own only, a choice only if it is one, at once for all.
+        slow = threading.Event()
+        for name, kind, fill in (("fills", {"kind": "choice", "options": ["-1", {"value": "0", "label": "As it is"}]}, lambda r, g: {"key": -1 if r["singer"] == "Ann" else 5, "note": f"{g['name']} for {r['title']}", "other": "x"}),
+                                 ("broken", {}, lambda r, g: 1 / 0), ("odd", {}, lambda r, g: "text"), ("late", {}, lambda r, g: slow.wait(5) and {"key": "late"})):
+            loaded[name] = Addon(tmp, {"name": name})
+            loaded[name].request_fields([{"name": "key", "label": "Key", **kind}, {"name": "note", "label": "Note"}], fill=fill)
+        assert [f.get("fill") for f in request_fields()][:3] == [None, True, True], "one that isn't filled in doesn't say so"
+        began, asked = time.monotonic(), {"song": "AAAAAAAAAAA", "title": "T", "artist": "A", "singer": "Ann"}
+        assert fill_fields(asked, {"name": "Bob", "id": "g1"}, seconds=0.3) == {"fills.key": "-1", "fills.note": "Bob for T"} and time.monotonic() - began < 2
+        assert fill_fields({**asked, "singer": "Cat"}, {"name": "Bob", "id": "g1"}, seconds=0.3) == {"fills.note": "Bob for T"}, "5 isn't a choice"
+        assert len(loaded["late"]._filling) == 1, "one stuck isn't asked again meanwhile"
+        slow.set()
+        # A guest card behind a PIN: what is sent says only which PIN it has, and another PIN is another mark.
+        pin = {"now": "2468"}
+        shut = loaded["shut"] = Addon(tmp, {"name": "shut"})
+        shut.guest_card("Shut", actions=[{"name": "go", "label": "Go", "run": lambda v, g: "went"}], pin=lambda: pin["now"])
+        card = lambda: next(c for c in guest_cards() if c["id"] == "shut")
+        mark = card()["pin"]
+        assert "2468" not in json.dumps(card()) and guest_open("shut", "2468") == mark and guest_open("shut", "2469") == guest_open("shut", "") == guest_open("vote", "") == ""
+        pin["now"] = "1357"
+        assert card()["pin"] != mark and not guest_open("shut", "2468"), "another PIN closes it again"
+        pin["now"] = ""
+        assert "pin" not in card(), "none now: open to every guest"
+        for bad in (None, "12", "12345678901234", "abcd", "１２３４"):
+            pin["now"] = bad
+            assert card()["pin"] and not guest_open("shut", bad or ""), f"{bad!r}: closed, and nothing opens it"
+        pin.clear()
+        assert card()["pin"] and not guest_open("shut", ""), "nor when it fails"
+        for bad in ("12", "abcd", 12):
+            try:
+                shut.guest_card("Shut", pin=bad)
+                raise AssertionError(bad)
+            except Problem:
+                pass
+        shut.guest_card("Shut", pin="")
+        assert "pin" not in card(), "an empty one is none"
+        # refresh() says at once which PIN the card has: the hello it asks for may come too soon after the last to be sent.
+        was, news, pin["now"] = outbox, [], "8642"
+        shut.guest_card("Shut", pin=lambda: pin["now"])
+        try:
+            outbox = news.append
+            shut.refresh()
+            pin["now"] = ""
+            shut.refresh()
+        finally:
+            outbox = was
+        locks = [(n["addon"], n["pin"]) for n in news if n["type"] == "lock"]
+        assert len(locks) == 2 and locks[0][1] and locks[1] == ("shut", "") and "8642" not in locks[0][1], news
+        for name in ("fills", "broken", "odd", "late", "shut"):
+            del loaded[name]
+        faulted.clear()
         # Voting on who sings next: a button on each song in the guests' queue, and a label the host sees.
-        global outbox
         sent = []
         outbox = sent.append
         (tmp / "addons" / "votes").mkdir()
@@ -4083,6 +4232,21 @@ def check():
         assert try_out(bouncer, "gate", ["title=Hello", "singer=Ann", "queue=Other,Fourth:Bob", "sung=Third:Bob"])[0][0] == "Let in."
         assert try_out(bouncer, "save", ["minutes=0"])[0][0] == "Saved. Only songs waiting are turned away."
         assert try_out(bouncer, "gate", ["title=Hello", "singer=Ann", "sung=Hello:Bob"])[0][0] == "Let in.", "0 minutes: a song sung may come back"
+        # party-link: who a guest is comes from Cloudflare, never from the guest, so nobody gets more tries at a code or PIN.
+        spec = importlib.util.spec_from_file_location("opensing_check_link", Path(__file__).resolve().parent.parent / "addons" / "party-link" / "addon.py")
+        link = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(link)
+        assert link.vouched([["X-OpenSing-Guest", "me"], ["cf-connecting-ip", "1.2.3.4"], ["a", "b"]]) == [("cf-connecting-ip", "1.2.3.4"), ("a", "b"), ("x-opensing-guest", "1.2.3.4")]
+        assert link.vouched([["x-opensing-guest", "me"]]) == []
+        # banana-bar: a singer's order with a song is filled in next time, their last one with another song; the orders behind a PIN.
+        bar, VERSION = Path(__file__).resolve().parent.parent / "addons" / "banana-bar", "0.2.8"
+        steps = [("event", ["ready"]), ("host", ["save", "pin=2468"]), ("pin", ["2468"]), ("pin", ["1111"]), ("event", ["song_requested", "singer=Ann", "order=split"]), ("fill", ["singer=ann"]),
+                 ("fill", ["singer=Ann", "song=BBBBBBBBBBB"]), ("fill", ["singer=Bob"]), ("guest", ["served", "n=7"]), ("guest", ["served", "n=1"]), ("host", ["save", "pin=12"])]
+        said = [try_out(bar, what, words, again=n > 0)[0] for n, (what, words) in enumerate(steps)]
+        assert "Whoever is behind the bar types it once more." in " ".join(said[1]) and [s[0] for s in said[2:4]] == ["The card opens", "The card stays closed: that isn't its PIN"], said
+        assert [json.loads(s[0]) for s in said[5:8]] == [{"banana-bar.order": "split"}, {"banana-bar.order": "split"}, {}], said
+        assert "There's no order with that number." in " ".join(said[8]) and "Served: Banana split for Ann." in " ".join(said[9]) and "4 to 12 digits" in " ".join(said[10]), said
+        VERSION = "0.2.7"
         # banana-votes: one Ripe! each, not on your own song; enough move it up one place, asking the host first or not.
         votes, VERSION = Path(__file__).resolve().parent.parent / "addons" / "banana-votes", "0.2.8"  # it needs 0.2.8
         steps = [("event", ["queue_changed", "songs=3"]), ("queue", ["qid=3", "as=Bob"]), ("queue", ["qid=3", "as=Bob"]), ("queue", ["qid=3", "as=Ann"]),

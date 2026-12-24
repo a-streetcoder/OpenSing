@@ -2,7 +2,7 @@
   "name": "language-dutch",
   "title": "Nederlands",
   "description": "Dutch for admin, the TV and the guests' phones. Translated by an AI, not yet checked by a native speaker.",
-  "version": "0.13.0",
+  "version": "0.14.0",
   "category": "languages",
   "api": 1,
   "opensing": "0.2.8",
@@ -983,7 +983,12 @@
       "market.languageKhmer": {"text": "Khmer voor beheer, de tv en de telefoons van gasten. Vertaald door een AI, nog niet nagekeken door een moedertaalspreker.", "of": "5591fe37", "by": "ai"},
       "market.languageBurmese": {"text": "Birmaans voor beheer, de tv en de telefoons van gasten. Vertaald door een AI, nog niet nagekeken door een moedertaalspreker.", "of": "4a38ea2b", "by": "ai"},
       "market.languageMongolian": {"text": "Mongools voor beheer, de tv en de telefoons van gasten. Vertaald door een AI, nog niet nagekeken door een moedertaalspreker.", "of": "4cbe15f3", "by": "ai"},
-      "market.languageHindi": {"text": "Hindi voor beheer, de tv en de telefoons van gasten. Vertaald door een AI, nog niet nagekeken door een moedertaalspreker.", "of": "09682d21", "by": "ai"}
+      "market.languageHindi": {"text": "Hindi voor beheer, de tv en de telefoons van gasten. Vertaald door een AI, nog niet nagekeken door een moedertaalspreker.", "of": "09682d21", "by": "ai"},
+      "guest.pin": {"text": "Pincode", "of": "05332fd4", "by": "ai"},
+      "guest.pin.open": {"text": "Openen", "of": "2ded3f6f", "by": "ai"},
+      "guest.pin.wrong": {"text": "Dat is niet de pincode.", "of": "0ff3974c", "by": "ai"},
+      "guest.pin.again": {"text": "Voor deze kaart is de pincode opnieuw nodig.", "of": "306f62aa", "by": "ai"},
+      "market.bananaBar": {"text": "Vereist OpenSing 0.2.8. Gasten bestellen bij hun nummer iets van de bananenbar, en hun vaste bestelling is al ingevuld. Wie achter de bar staat, opent de bestellingen op de eigen telefoon met een pincode. Die staat op de kaart van deze add-on.", "of": "d7f52f69", "by": "ai"}
     }
   }
 }

@@ -31,6 +31,13 @@ class Refused(Exception):
     """The Worker answered, and said no."""
 
 
+def vouched(headers):
+    """A guest's headers, with who they are said by Cloudflare (it sets cf-connecting-ip itself), never by them: OpenSing
+    counts each guest's wrong tries at the party's code, or at a card's PIN, by this."""
+    who = next((v for k, v in headers if k.lower() == "cf-connecting-ip"), "")
+    return [(k, v) for k, v in headers if k.lower() != "x-opensing-guest"] + ([("x-opensing-guest", who)] if who else [])
+
+
 async def tunnel(worker, secret, door, closed, opened=lambda: None):
     """Attach to the Worker as the host's computer and serve guests from `door` until the connection ends or
     closed() is true. Returns the close code. `worker` and `door` are http(s) addresses."""
@@ -58,7 +65,7 @@ async def tunnel(worker, secret, door, closed, opened=lambda: None):
             body = base64.b64decode(m["body"])
             conn.putrequest(m["method"], m["url"], skip_host=True, skip_accept_encoding=True)
             conn.putheader("Host", m["host"])   # what the guest used: OpenSing compares it with Origin
-            for key, value in m["headers"]:
+            for key, value in vouched(m["headers"]):
                 conn.putheader(key, value)
             if body or m["method"] in ("POST", "PUT", "PATCH"):
                 conn.putheader("Content-Length", str(len(body)))
@@ -82,7 +89,7 @@ async def tunnel(worker, secret, door, closed, opened=lambda: None):
     async def guest_socket(m, queue):   # one guest's WebSocket, carried to the door and back
         ident, prefix = m["id"], m["id"].to_bytes(4, "big")
         code, reason = 1011, ""
-        headers = [(k, v) for k, v in m["headers"] if k != "sec-websocket-protocol"]
+        headers = [(k, v) for k, v in vouched(m["headers"]) if k != "sec-websocket-protocol"]
         asked = [p.strip() for k, v in m["headers"] if k == "sec-websocket-protocol" for p in v.split(",")]
         try:
             # The address is the guest's (so Host is theirs); host= and port= are where it really connects.

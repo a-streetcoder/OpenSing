@@ -2,7 +2,7 @@
   "name": "language-russian",
   "title": "Русский (Russian)",
   "description": "Russian for admin, the TV and the guests' phones. Translated by an AI, not yet checked by a native speaker.",
-  "version": "0.13.0",
+  "version": "0.14.0",
   "category": "languages",
   "api": 1,
   "opensing": "0.2.8",
@@ -983,7 +983,12 @@
       "market.languageKhmer": {"text": "Кхмерский для панели ведущего, ТВ и телефонов гостей. Перевод сделан ИИ и ещё не проверен носителем языка.", "of": "5591fe37", "by": "ai"},
       "market.languageBurmese": {"text": "Бирманский для панели ведущего, ТВ и телефонов гостей. Перевод сделан ИИ и ещё не проверен носителем языка.", "of": "4a38ea2b", "by": "ai"},
       "market.languageMongolian": {"text": "Монгольский для панели ведущего, ТВ и телефонов гостей. Перевод сделан ИИ и ещё не проверен носителем языка.", "of": "4cbe15f3", "by": "ai"},
-      "market.languageHindi": {"text": "Хинди для панели ведущего, ТВ и телефонов гостей. Перевод сделан ИИ и ещё не проверен носителем языка.", "of": "09682d21", "by": "ai"}
+      "market.languageHindi": {"text": "Хинди для панели ведущего, ТВ и телефонов гостей. Перевод сделан ИИ и ещё не проверен носителем языка.", "of": "09682d21", "by": "ai"},
+      "guest.pin": {"text": "PIN-код", "of": "05332fd4", "by": "ai"},
+      "guest.pin.open": {"text": "Открыть", "of": "2ded3f6f", "by": "ai"},
+      "guest.pin.wrong": {"text": "PIN-код неверный.", "of": "0ff3974c", "by": "ai"},
+      "guest.pin.again": {"text": "Для этой карточки снова нужен PIN-код.", "of": "306f62aa", "by": "ai"},
+      "market.bananaBar": {"text": "Нужен OpenSing 0.2.8. Гости заказывают что-нибудь в банановом баре вместе с песней, а их обычный заказ уже вписан. Тот, кто стоит за баром, открывает заказы на своём телефоне с помощью PIN-кода. Он указан на карточке этого дополнения.", "of": "d7f52f69", "by": "ai"}
     }
   }
 }

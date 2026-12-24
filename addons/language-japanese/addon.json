@@ -2,7 +2,7 @@
   "name": "language-japanese",
   "title": "日本語 (Japanese)",
   "description": "Japanese for admin, the TV and the guests' phones. Translated by an AI, not yet checked by a native speaker.",
-  "version": "1.12.0",
+  "version": "1.13.0",
   "category": "languages",
   "api": 1,
   "opensing": "0.2.8",
@@ -983,7 +983,12 @@
       "market.languageKhmer": {"text": "管理画面、テレビ、ゲストのスマホをクメール語にします。AIによる翻訳で、まだクメール語を母語とする人が確認していません。", "of": "5591fe37", "by": "ai"},
       "market.languageBurmese": {"text": "管理画面、テレビ、ゲストのスマホをビルマ語にします。AIによる翻訳で、まだビルマ語を母語とする人が確認していません。", "of": "4a38ea2b", "by": "ai"},
       "market.languageMongolian": {"text": "管理画面、テレビ、ゲストのスマホをモンゴル語にします。AIによる翻訳で、まだモンゴル語を母語とする人が確認していません。", "of": "4cbe15f3", "by": "ai"},
-      "market.languageHindi": {"text": "管理画面、テレビ、ゲストのスマホをヒンディー語にします。AIによる翻訳で、まだヒンディー語を母語とする人が確認していません。", "of": "09682d21", "by": "ai"}
+      "market.languageHindi": {"text": "管理画面、テレビ、ゲストのスマホをヒンディー語にします。AIによる翻訳で、まだヒンディー語を母語とする人が確認していません。", "of": "09682d21", "by": "ai"},
+      "guest.pin": {"text": "PIN", "of": "05332fd4", "by": "ai"},
+      "guest.pin.open": {"text": "開く", "of": "2ded3f6f", "by": "ai"},
+      "guest.pin.wrong": {"text": "PINが違います。", "of": "0ff3974c", "by": "ai"},
+      "guest.pin.again": {"text": "このカードにはもう一度PINが必要です。", "of": "306f62aa", "by": "ai"},
+      "market.bananaBar": {"text": "OpenSing 0.2.8が必要です。ゲストは曲と一緒にバナナバーで注文できます。いつもの注文は最初から入っています。バーの担当者は、このアドオンのカードにあるPINを使って、自分のスマホで注文を開きます。", "of": "d7f52f69", "by": "ai"}
     }
   }
 }

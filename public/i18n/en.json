@@ -971,5 +971,10 @@
   "market.languageKhmer": {"text": "Khmer for admin, the TV and the guests' phones. Translated by an AI, not yet checked by a native speaker.", "note": "What the add-on ខ្មែរ (Khmer) does. Its own names in quotes or with capitals stay as they are."},
   "market.languageBurmese": {"text": "Burmese for admin, the TV and the guests' phones. Translated by an AI, not yet checked by a native speaker.", "note": "What the add-on မြန်မာ (Burmese) does. Its own names in quotes or with capitals stay as they are."},
   "market.languageMongolian": {"text": "Mongolian for admin, the TV and the guests' phones. Translated by an AI, not yet checked by a native speaker.", "note": "What the add-on Монгол (Mongolian) does. Its own names in quotes or with capitals stay as they are."},
-  "market.languageHindi": {"text": "Hindi for admin, the TV and the guests' phones. Translated by an AI, not yet checked by a native speaker.", "note": "What the add-on हिन्दी (Hindi) does. Its own names in quotes or with capitals stay as they are."}
+  "market.languageHindi": {"text": "Hindi for admin, the TV and the guests' phones. Translated by an AI, not yet checked by a native speaker.", "note": "What the add-on हिन्दी (Hindi) does. Its own names in quotes or with capitals stay as they are."},
+  "guest.pin": {"text": "PIN", "note": "The label of a box on a guest's phone: the digits that open an add-on's card."},
+  "guest.pin.open": {"text": "Open", "note": "A button beside that box: it opens the card."},
+  "guest.pin.wrong": {"text": "That isn’t the PIN.", "note": "On a guest's phone, under that box."},
+  "guest.pin.again": {"text": "This card needs its PIN again.", "note": "On a guest's phone: the PIN was changed, so what they pressed didn't work."},
+  "market.bananaBar": {"text": "Needs OpenSing 0.2.8. Guests order something from the banana bar with their song, and their usual is filled in already. Whoever is behind the bar opens the orders on their own phone with a PIN, which is on this add-on's card.", "note": "What the add-on Banana bar does. Its own names in quotes or with capitals stay as they are."}
 }

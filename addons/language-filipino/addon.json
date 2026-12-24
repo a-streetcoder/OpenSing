@@ -2,7 +2,7 @@
   "name": "language-filipino",
   "title": "Filipino",
   "description": "Filipino for admin, the TV and the guests' phones. Translated by an AI, not yet checked by a native speaker.",
-  "version": "0.14.0",
+  "version": "0.15.0",
   "category": "languages",
   "api": 1,
   "opensing": "0.2.8",
@@ -983,7 +983,12 @@
       "market.languageKhmer": {"text": "Khmer para sa admin, sa TV at sa phone ng mga guest. AI ang nagsalin, hindi pa nache-check ng native speaker.", "of": "5591fe37", "by": "ai"},
       "market.languageBurmese": {"text": "Burmese para sa admin, sa TV at sa phone ng mga guest. AI ang nagsalin, hindi pa nache-check ng native speaker.", "of": "4a38ea2b", "by": "ai"},
       "market.languageMongolian": {"text": "Mongolian para sa admin, sa TV at sa phone ng mga guest. AI ang nagsalin, hindi pa nache-check ng native speaker.", "of": "4cbe15f3", "by": "ai"},
-      "market.languageHindi": {"text": "Hindi para sa admin, sa TV at sa phone ng mga guest. AI ang nagsalin, hindi pa nache-check ng native speaker.", "of": "09682d21", "by": "ai"}
+      "market.languageHindi": {"text": "Hindi para sa admin, sa TV at sa phone ng mga guest. AI ang nagsalin, hindi pa nache-check ng native speaker.", "of": "09682d21", "by": "ai"},
+      "guest.pin": {"text": "PIN", "of": "05332fd4", "by": "ai"},
+      "guest.pin.open": {"text": "Buksan", "of": "2ded3f6f", "by": "ai"},
+      "guest.pin.wrong": {"text": "Hindi iyan ang PIN.", "of": "0ff3974c", "by": "ai"},
+      "guest.pin.again": {"text": "Kailangan ulit ng PIN ang card na ito.", "of": "306f62aa", "by": "ai"},
+      "market.bananaBar": {"text": "Kailangan ang OpenSing 0.2.8. Umo-order ang mga guest sa banana bar kasabay ng kanta nila, at nakalagay na ang lagi nilang order. Binubuksan ng nasa bar ang mga order sa sarili niyang phone gamit ang PIN na nasa card ng add-on na ito.", "of": "d7f52f69", "by": "ai"}
     }
   }
 }

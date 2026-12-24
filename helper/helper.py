@@ -645,6 +645,9 @@ class Helper:
         if m.get("page"):  # from an add-on's own page: its answer goes back to that page
             ok, data = await asyncio.to_thread(addons.page_run, str(m.get("addon")), m["page"], m.get("data"), who if m["page"] == "guests" else None)
             return await self.send({"type": "pageDone", "rid": m["rid"], "n": m.get("n"), "addon": m.get("addon"), "ok": ok, "data": data if ok else wire(data)})
+        if "pin" in m:  # what a guest typed for a card's PIN
+            opened = await asyncio.to_thread(addons.guest_open, str(m.get("addon")), str(m["pin"]))
+            return await self.send({"type": "guestDone", "rid": m["rid"], "addon": m.get("addon"), "ok": bool(opened), "pin": True, "opened": opened})
         if m.get("song"):  # a button on a saved song: the host's, or a guest's
             ok, text = await asyncio.to_thread(addons.song_run, str(m.get("addon")), m["song"], None if m.get("host") else who)
         elif m.get("now"):  # a choice on the song being sung
@@ -661,6 +664,11 @@ class Helper:
         """Every add-on's request gate on a guest's request: in, to the host, or no with a reason (addons.gate_answer)."""
         answer, reason, note = await asyncio.to_thread(addons.gate_answer, m.get("request") or {}, m.get("party") or {})
         await self.send({"type": "gated", "rid": m.get("rid"), "answer": answer, "reason": reason, "note": [wire(x) for x in note]})
+
+    async def fill(self, m):
+        """What add-ons fill in on a guest's request form, for its singer and song (addons.fill_fields)."""
+        values = await asyncio.to_thread(addons.fill_fields, m.get("request") or {}, m.get("guest") or {})
+        await self.send({"type": "filled", "rid": m.get("rid"), "n": m.get("n"), "values": values})
 
     async def files(self, m):
         """Admin's Add song, as the host types: songs in the music folder, found by their tags."""
@@ -788,6 +796,7 @@ class Helper:
         self.keeps = asyncio.Queue()
         self.spawn(self.keeper())
         self.effects_wanted, self.effect_asked = {}, asyncio.Event()  # by qid
+        await asyncio.to_thread(addons.ready, SERVER, AUTH)  # now that what they say then has somewhere to go
         self.spawn(self.effects())
         self.spawn(self.listening())
         url = SERVER.replace("http", "ws", 1) + "/api/party"
@@ -860,6 +869,8 @@ class Helper:
                             self.spawn(asyncio.to_thread(addons.requested, m.get("request") or {}))
                         elif m["type"] == "gate":  # a guest asked for a song: add-ons' party rules decide first
                             self.spawn(self.answer(self.gate(m)))
+                        elif m["type"] == "fill":  # a guest opened the form for a song: add-ons may fill in their fields
+                            self.spawn(self.answer(self.fill(m)))
                         elif m["type"] == "guest":  # a guest pressed a button on an add-on's card
                             self.spawn(self.answer(self.guest(m)))
                         elif m["type"] == "job" and (not self.busy or self.unsent):
@@ -966,6 +977,23 @@ def check():
         assert voice_clock({"at": 0, "fade": 0})["fade"] == 0.0 and voice_clock({"at": 0})["fade"] is None and voice_clock({"at": 0})["qid"] is None
         assert h.follow("party_started", None) == {"reset": True} and h.song is h.clock is h.guided is h.tracked is None
         assert h.follow("song_ended", None) == {"song": None}
+        # What an add-on shows as soon as it is ready, before the party is there, is kept for it (#101).
+        early, was = Helper([]), (addons.ready, addons.outbox)
+        early.watch = lambda loop: None
+
+        def at_ready(*where):
+            addons.outbox({"type": "show", "addon": "x", "where": "host", "text": "Here"}).result(5)
+            raise InterruptedError
+        addons.ready = at_ready
+        try:
+            await early.run()
+        except InterruptedError:
+            pass
+        finally:
+            addons.ready, addons.outbox = was
+            for t in early.tasks:
+                t.cancel()
+        assert [m["text"] for m in early.held.values()] == ["Here"], early.held
         # An add-on's refresh asked during its button's run waits for the run's answer to be sent, then closes once (#205).
         loop, order, ran = asyncio.get_running_loop(), [], addons.guest_run
 
@@ -1102,7 +1130,6 @@ if __name__ == "__main__":
     seen = addons.signature()  # before they load, which takes seconds: one added meanwhile is a change too (#270)
     addons.load()  # optional extras (addons.py); OpenSing ships none
     make.OWN_LYRICS, library.FORMATS = addons.lyrics, addons.formats()
-    addons.ready(SERVER, AUTH)
     print(f"Add-ons: {', '.join(addons.loaded) or 'none'}", flush=True)
     try:
         asyncio.run(Helper(seen).run())

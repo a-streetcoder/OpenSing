@@ -67,12 +67,15 @@ const choices = (all, most, long, words = clean) => {
 // What add-ons put on the guests' phones (helper/addons.py: opensing.guest_card): a title, a note, a few fields and
 // buttons each. Only text gets through, and little of it. most: a phone has room for four, the host's Live tab for more.
 const guestCards = (cards, most = 4) => (Array.isArray(cards) ? cards : []).slice(0, most).filter((c) => /^[a-z0-9][a-z0-9-]{0,39}$/.test(c?.id)).map((c) => ({
-  id: c.id, title: theirs(c.title, 40) || c.id, note: theirs(c.note, 300), ...(['on', 'off'].includes(c.on) && { on: c.on }), // on: a host card's switch, as its add-on last said
+  id: c.id, ...(typeof c.pin === 'string' && c.pin && { pin: c.pin.slice(0, 64) }), title: theirs(c.title, 40) || c.id, note: theirs(c.note, 300), ...(['on', 'off'].includes(c.on) && { on: c.on }), // on: a host card's switch, as its add-on last said
   fields: (Array.isArray(c.fields) ? c.fields : []).slice(0, 6).filter((f) => /^[a-z0-9_-]{1,30}$/i.test(f?.name)).map((f) => ({
     name: f.name, label: theirs(f.label, 60) || f.name, placeholder: theirs(f.placeholder, 60), kind: f.kind === 'choice' ? 'choice' : 'text',
     options: choices(f.options, 12, 60) })),
   actions: (Array.isArray(c.actions) ? c.actions : []).slice(0, 4).filter((a) => /^[a-z0-9-]{1,30}$/.test(a?.name)).map((a) => ({ name: a.name, label: theirs(a.label, 30) || (['on', 'off'].includes(a.switch) ? '' : a.name), primary: a.primary === true, ...(['on', 'off'].includes(a.switch) ? { switch: a.switch, active: a.active === true } : {}) })),
 }));
+// A card with a PIN (pin: a mark of which one it has now, never the PIN) shows its title and note only, until this
+// guest has typed it (singers[gid].opened).
+const isOpen = (c, singer) => !c.pin || singer?.opened?.[c.id] === c.pin;
 // A guest as add-ons know them: an id that is theirs for the whole party (not the key their phone holds), so "one vote
 // each" can be counted even when two guests share a name.
 const guestId = (gid) => { let h = 5381; for (const c of String(gid)) h = ((h * 33) ^ c.charCodeAt(0)) >>> 0; return `g${h.toString(36)}`; };
@@ -515,7 +518,8 @@ export class Party extends DurableObject {
         msg.pending = pending.filter((q) => belongs(q, gid)).map((q) => this.view(q, gid));
         msg.colour = singers[gid].colour;
         msg.sessionStarted = this.s.session.started; // a phone that missed the new session (offline) can tell its old request apart
-        msg.extras = ((helper && this.who(this.helper()).machine?.guest) || []).map((c) => ({ ...c, shown: this.s.shown?.more?.[c.id] ?? '' })); // more to do, from the helper's add-ons, with the words each is showing
+        msg.extras = ((helper && this.who(this.helper()).machine?.guest) || []).map(({ pin, ...c }) => isOpen({ ...c, pin }, singers[gid]) ? { ...c, shown: this.s.shown?.more?.[c.id] ?? '' }
+          : { id: c.id, title: c.title, note: c.note, fields: [], actions: [], shown: '', locked: true }); // more to do, from the helper's add-ons, with the words each is showing
         msg.nowButtons = this.nowShown();
         msg.queueButtons = (helper && this.who(this.helper()).machine?.queue) || []; // a button on each song in the queue
         msg.songButtons = ((helper && this.who(this.helper()).machine?.songButtons) || []).filter((b) => b.guests); // and on each saved song, where the add-on lets guests
@@ -724,7 +728,7 @@ export class Party extends DurableObject {
         songButtons: (Array.isArray(m.songButtons) ? m.songButtons : []).slice(0, 3).filter((b) => /^[a-z0-9][a-z0-9-]{0,39}$/.test(b?.id)).map((b) => ({ id: b.id, label: theirs(b.label, 20) || b.id, guests: b.guests === true })),
         // More to fill in when someone asks for a song, as fields like a card's.
         request: guestCards([{ id: 'request', fields: (Array.isArray(m.request) ? m.request : []).map((f) => ({ ...f, name: String(f?.name ?? '').replace('.', '--') })) }])[0].fields
-          .map((f) => ({ ...f, name: f.name.replace('--', '.') })),
+          .map((f) => ({ ...f, name: f.name.replace('--', '.') })).map((f) => ({ ...f, ...(m.request.some((x) => x?.name === f.name && x.fill === true) && { fill: true }) })), // fill: its add-on may fill it in
         // Add-ons with a request gate: each guest's request waits for their answer (opensing.request_gate).
         gates: (Array.isArray(m.gates) ? m.gates : []).filter((g) => /^[a-z0-9][a-z0-9-]{0,39}$/.test(g)).slice(0, 20),
         // Effects on one song (opensing.song_effect), each a choice for the host on every song waiting: up to three add-ons'.
@@ -936,11 +940,30 @@ export class Party extends DurableObject {
       await this.songPress(ws, me, m, true);
     } else if (m.type === 'extra') { // a button on an add-on's card: the helper's add-on answers, and only this guest hears
       const helper = this.helper(), card = helper && this.who(helper).machine?.guest?.find((c) => c.id === m.addon);
+      if (card && !isOpen(card, s.singers[me.gid])) return this.send(ws, { type: 'extra', addon: card.id, ok: false, text: { code: 'guest.pin.again' } });
       if (!card?.actions.some((a) => a.name === m.action)) return this.send(ws, { type: 'extra', addon: clean(m.addon, 40), ok: false, text: { code: 'addon.gone' } });
       const values = Object.fromEntries(card.fields.map((f) => [f.name, clean(m.values?.[f.name], 300)]));
       const xid = crypto.randomUUID();
       ws.serializeAttachment({ ...me, xid });
       this.send(helper, { type: 'guest', rid: xid, addon: card.id, action: m.action, values, name: s.singers[me.gid]?.name ?? '', id: guestId(me.gid) });
+    } else if (m.type === 'pin') { // the PIN of an add-on's card, checked in the helper; so many wrong ones from one device, as for the party's code
+      const helper = this.helper(), card = helper && this.who(helper).machine?.guest?.find((c) => c.id === m.addon);
+      const no = (text) => this.send(ws, { type: 'extra', addon: clean(m.addon, 40), ok: false, text });
+      if (!card?.pin) return no({ code: 'addon.gone' });
+      const from = `pin ${card.id} ${me.ip}`, wait = this.blocked(from);
+      if (wait) return no({ code: 'guest.blocked', n: wait });
+      this.wrong(from); // counted as it is sent, so many at once don't slip through; forgotten when it's right
+      const pinId = crypto.randomUUID(); // not xid: a button pressed meanwhile must not lose this answer
+      ws.serializeAttachment({ ...me, pinId });
+      this.send(helper, { type: 'guest', rid: pinId, addon: card.id, pin: clean(m.pin, 20), name: s.singers[me.gid]?.name ?? '', id: guestId(me.gid) });
+    } else if (m.type === 'fill') { // the form for a song is open: what add-ons fill in for its singer
+      const helper = this.helper();
+      if (!Number.isInteger(m.n) || !this.who(helper ?? ws).machine?.request?.some((f) => f.fill)) return;
+      const lid = crypto.randomUUID();
+      ws.serializeAttachment({ ...me, lid }); // before the wait: the newest question is the one answered
+      const found = await this.song(m.id, m), own = this.s.singers[me.gid]?.name;
+      if (!found || !own || this.who(ws)?.lid !== lid) return;
+      this.send(helper, { type: 'fill', rid: lid, n: m.n, request: { song: found.song, title: found.title, artist: found.artist, singer: clean(m.name, 24) || own }, guest: { name: own, id: guestId(me.gid) } });
     } else if (m.type === 'add') {
       // rid: the phone's id for this request. It sends it again after a reconnect until it hears back, so one already
       // taken only gets its answer again, or nothing while add-ons still decide (the answer comes then) (#179). Kept
@@ -1792,7 +1815,29 @@ export class Party extends DurableObject {
       if (m.answer === 'no' && reason) return this.gated(g, 'no', reason);
       return this.gated(g, m.answer === 'in' ? 'in' : 'host', m.answer === 'in' || m.answer === 'host' ? (Array.isArray(m.note) ? m.note : [m.note]).slice(0, 5).map((x) => said(x, 200)).filter(Boolean) : { code: 'gate.odd', names: this.titled(g.gates) });
     }
+    if (m.type === 'filled') {
+      const ws = this.byRole('guest').find((w) => this.who(w).lid === m.rid), fields = this.who(this.helper())?.machine?.request ?? [];
+      const values = fields.filter((f) => f.fill).map((f) => [f.name, clean(m.values?.[f.name], 200), f]).filter(([, v, f]) => v && (f.kind !== 'choice' || f.options.some((o) => o.value === v)));
+      return ws && this.send(ws, { type: 'filled', n: m.n, values: Object.fromEntries(values) });
+    }
+    if (m.type === 'lock') { // an add-on's card has another PIN, or none, now
+      const card = this.who(this.helper())?.machine?.guest?.find((c) => c.id === m.addon);
+      if (!card || typeof m.pin !== 'string') return;
+      if (m.pin) card.pin = m.pin.slice(0, 64);
+      else delete card.pin;
+      this.ctx.storage.kv.put('machine', this.machine);
+      return this.commit();
+    }
     if (m.type === 'guestDone') {
+      if (m.pin === true) {
+        const ws = this.byRole('guest').find((w) => this.who(w).pinId === m.rid);
+        if (!ws) return;
+        const { gid, ip } = this.who(ws), singer = this.s.singers[gid];
+        if (m.ok !== true || typeof m.opened !== 'string' || !singer) return this.send(ws, { type: 'extra', addon: clean(m.addon, 40), ok: false, text: { code: 'guest.pin.wrong' } });
+        this.tries?.delete(`pin ${m.addon} ${ip}`);
+        singer.opened = { ...singer.opened, [m.addon]: m.opened };
+        return this.commit(); // the card comes with the state, open
+      }
       const ws = [...this.byRole('guest'), ...this.byRole('admin')].find((w) => this.who(w).xid === m.rid);
       return ws && this.send(ws, { type: 'extra', addon: clean(m.addon, 40), ok: m.ok === true, text: said(m.text, 300), toast: m.toast === true });
     }
@@ -1999,6 +2044,7 @@ export class Party extends DurableObject {
   }
 
   webSocketClose(ws) {
+    try { ws.close(); } catch { /* closed already */ } // answers the goodbye: the helper waits up to 10 s for it before it comes back (opensing.refresh)
     const me = this.who(ws);
     if (me?.role === 'tv' && me.player?.take === this.s.take && this.s.current && (me.player.phase === 'playing' || me.player.phase === 'paused')) {
       const pos = this.lastPos?.take === this.s.take ? this.lastPos.pos : me.player.pos;

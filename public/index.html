@@ -234,6 +234,7 @@ const keepUp = async () => {
   if (speaking || JSON.stringify(state.languages ?? {}) === JSON.stringify(languages)) return;
   speaking = true;
   await speakMine();
+  extrasDrawn = ''; // the PIN's own words are the page's
   party?.again();
   labels();
   saved.show();
@@ -391,6 +392,7 @@ function ask(song) {
     const box = f.kind === 'choice' ? document.createElement('select') : Object.assign(document.createElement('input'), { maxLength: 200, placeholder: f.placeholder, autocomplete: 'off' });
     if (f.kind === 'choice') box.append(new Option(''), ...f.options.map((o) => new Option(o.label, o.value)));
     box.dataset.note = f.name;
+    box.oninput = () => { box.dataset.mine = ''; }; // typed by the guest: nothing is filled in over it
     const wrap = document.createElement('div'), label = el('label', f.label);
     box.id = label.htmlFor = `note-${f.name.replace('.', '-')}`;
     wrap.append(label, box);
@@ -414,6 +416,21 @@ function ask(song) {
     party?.reconnect?.();
   };
   $('ask').showModal();
+  $('ask').scrollTop = 0; // on a small phone the button with the focus is further down
+  // What add-ons know of this singer and song fills in their fields, now and when somebody else is to sing it.
+  const fillIn = () => {
+    filled({ n: ++filling }); // what was filled in for somebody else goes at once
+    if ((state.requestFields ?? []).some((f) => f.fill)) party?.send({ type: 'fill', n: filling, id: song.id, title: song.title, artist: song.artist, name: $('askName').value.trim() });
+  };
+  $('askName').onchange = fillIn;
+  $('askName').oninput = () => { filled({ n: ++filling }); clearTimeout(fillSoon); fillSoon = setTimeout(fillIn, 400); }; // while a name is typed too
+  clearTimeout(fillSoon);
+  fillIn();
+}
+let fillSoon, filling = 0; // the newest question: an answer to an older one is for another song or singer
+function filled({ n, values }) {
+  if (n !== filling || !$('ask').open) return;
+  for (const box of $('askMore').querySelectorAll('[data-note]:not([data-mine])')) box.value = values?.[box.dataset.note] ?? '';
 }
 $('askCancel').onclick = () => { dropAdd(); $('ask').close(); };
 $('askName').onfocus = () => $('askName').select(); // typing replaces the name
@@ -588,6 +605,7 @@ function receive(m) {
     saved.show();
     tab('queue');
   }
+  else if (m.type === 'filled') filled(m);
   else if (m.type === 'extra') { const said = !m.toast && $(`said-${m.addon}`); if (said) said.textContent = m.text; else say(m.text); }
   else if (m.type === 'error') {
     if (answers(m)) { dropAdd(); $('ask').close(); }
@@ -662,6 +680,18 @@ function showExtras() {
     const form = document.createElement('form'), said = el('p', '', 'said');
     said.id = `said-${card.id}`;
     said.setAttribute('aria-live', 'polite');
+    if (card.locked) { // only its title and note, until its PIN is typed; the party then sends the rest
+      const pin = Object.assign(document.createElement('input'), { type: 'password', inputMode: 'numeric', maxLength: 12, required: true, autocomplete: 'off' });
+      const label = el('label', `${t('guest.pin')} `), go = Object.assign(el('button', t('guest.pin.open'), 'big'), { type: 'submit' });
+      label.append(pin);
+      form.append(label, go);
+      form.onsubmit = (e) => {
+        e.preventDefault();
+        if (!party.send({ type: 'pin', addon: card.id, pin: pin.value.trim() })) return offline();
+        pin.value = '';
+        said.textContent = '…';
+      };
+    }
     const boxes = card.fields.map((f) => {
       const box = f.kind === 'choice' ? document.createElement('select') : Object.assign(document.createElement('input'), { maxLength: 300, placeholder: f.placeholder, autocomplete: 'off' });
       if (f.kind === 'choice') box.append(...f.options.map((o) => new Option(o.label, o.value)));
@@ -681,7 +711,7 @@ function showExtras() {
       if (a.primary) b.className = 'big';
       return b;
     });
-    form.onsubmit = (e) => { e.preventDefault(); buttons.find((b) => b.className === 'big')?.click(); };
+    if (!card.locked) form.onsubmit = (e) => { e.preventDefault(); buttons.find((b) => b.className === 'big')?.click(); };
     form.append(...boxes, ...buttons);
     const section = document.createElement('section');
     const shown = el('p', card.shown, 'shown'); // what its add-on is showing everyone: scores, standings

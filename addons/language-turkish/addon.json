@@ -2,7 +2,7 @@
   "name": "language-turkish",
   "title": "Türkçe",
   "description": "Turkish for admin, the TV and the guests' phones. Translated by an AI, not yet checked by a native speaker.",
-  "version": "0.12.0",
+  "version": "0.13.0",
   "category": "languages",
   "api": 1,
   "opensing": "0.2.8",
@@ -983,7 +983,12 @@
       "market.languageKhmer": {"text": "Yönetim sayfası, TV ve misafirlerin telefonları için Kmerce. Yapay zekâ çevirisi henüz ana dili Kmerce olan biri tarafından kontrol edilmedi.", "of": "5591fe37", "by": "ai"},
       "market.languageBurmese": {"text": "Yönetim sayfası, TV ve misafirlerin telefonları için Birmanca. Yapay zekâ çevirisi henüz ana dili Birmanca olan biri tarafından kontrol edilmedi.", "of": "4a38ea2b", "by": "ai"},
       "market.languageMongolian": {"text": "Yönetim sayfası, TV ve misafirlerin telefonları için Moğolca. Yapay zekâ çevirisi henüz ana dili Moğolca olan biri tarafından kontrol edilmedi.", "of": "4cbe15f3", "by": "ai"},
-      "market.languageHindi": {"text": "Yönetim sayfası, TV ve misafirlerin telefonları için Hintçe. Yapay zekâ çevirisi henüz ana dili Hintçe olan biri tarafından kontrol edilmedi.", "of": "09682d21", "by": "ai"}
+      "market.languageHindi": {"text": "Yönetim sayfası, TV ve misafirlerin telefonları için Hintçe. Yapay zekâ çevirisi henüz ana dili Hintçe olan biri tarafından kontrol edilmedi.", "of": "09682d21", "by": "ai"},
+      "guest.pin": {"text": "PIN", "of": "05332fd4", "by": "ai"},
+      "guest.pin.open": {"text": "Aç", "of": "2ded3f6f", "by": "ai"},
+      "guest.pin.wrong": {"text": "PIN bu değil.", "of": "0ff3974c", "by": "ai"},
+      "guest.pin.again": {"text": "Bu kart için PIN yeniden gerekiyor.", "of": "306f62aa", "by": "ai"},
+      "market.bananaBar": {"text": "OpenSing 0.2.8 gerekir. Misafirler şarkılarıyla birlikte muz barından bir şey sipariş eder ve her zamanki siparişleri hazır doldurulmuş gelir. Barın başındaki kişi siparişleri kendi telefonunda, bu eklentinin kartında yazan PIN ile açar.", "of": "d7f52f69", "by": "ai"}
     }
   }
 }

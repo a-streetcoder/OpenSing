@@ -2,7 +2,7 @@
   "name": "language-hindi",
   "title": "हिन्दी (Hindi)",
   "description": "Hindi for admin, the TV and the guests' phones. Translated by an AI, not yet checked by a native speaker.",
-  "version": "0.11.0",
+  "version": "0.12.0",
   "category": "languages",
   "api": 1,
   "opensing": "0.2.8",
@@ -983,7 +983,12 @@
       "market.languageKhmer": {"text": "एडमिन, टीवी और मेहमानों के फ़ोन के लिए ख्मेर। यह अनुवाद AI ने किया है। अभी किसी मातृभाषी ने इसकी जाँच नहीं की है।", "of": "5591fe37", "by": "ai"},
       "market.languageBurmese": {"text": "एडमिन, टीवी और मेहमानों के फ़ोन के लिए बर्मी। यह अनुवाद AI ने किया है। अभी किसी मातृभाषी ने इसकी जाँच नहीं की है।", "of": "4a38ea2b", "by": "ai"},
       "market.languageMongolian": {"text": "एडमिन, टीवी और मेहमानों के फ़ोन के लिए मंगोलियाई। यह अनुवाद AI ने किया है। अभी किसी मातृभाषी ने इसकी जाँच नहीं की है।", "of": "4cbe15f3", "by": "ai"},
-      "market.languageHindi": {"text": "एडमिन, टीवी और मेहमानों के फ़ोन के लिए हिन्दी। यह अनुवाद AI ने किया है। अभी किसी मातृभाषी ने इसकी जाँच नहीं की है।", "of": "09682d21", "by": "ai"}
+      "market.languageHindi": {"text": "एडमिन, टीवी और मेहमानों के फ़ोन के लिए हिन्दी। यह अनुवाद AI ने किया है। अभी किसी मातृभाषी ने इसकी जाँच नहीं की है।", "of": "09682d21", "by": "ai"},
+      "guest.pin": {"text": "PIN", "of": "05332fd4", "by": "ai"},
+      "guest.pin.open": {"text": "खोलें", "of": "2ded3f6f", "by": "ai"},
+      "guest.pin.wrong": {"text": "यह PIN सही नहीं है।", "of": "0ff3974c", "by": "ai"},
+      "guest.pin.again": {"text": "इस कार्ड के लिए PIN फिर से डालें।", "of": "306f62aa", "by": "ai"},
+      "market.bananaBar": {"text": "OpenSing 0.2.8 चाहिए। मेहमान गाने के साथ बनाना बार से कुछ ऑर्डर कर सकते हैं, और उनका हमेशा वाला ऑर्डर पहले से भरा होता है। बार संभालने वाला अपने फ़ोन पर PIN डालकर ऑर्डर खोलता है। PIN इस ऐड-ऑन के कार्ड पर है।", "of": "d7f52f69", "by": "ai"}
     }
   }
 }

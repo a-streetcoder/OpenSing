@@ -2,7 +2,7 @@
   "name": "language-polish",
   "title": "Polski",
   "description": "Polish for admin, the TV and the guests' phones. Translated by an AI, not yet checked by a native speaker.",
-  "version": "0.12.0",
+  "version": "0.13.0",
   "category": "languages",
   "api": 1,
   "opensing": "0.2.8",
@@ -983,7 +983,12 @@
       "market.languageKhmer": {"text": "Panel gospodarza, ekran TV i telefony gości po khmersku. Tłumaczenie przygotowała sztuczna inteligencja. Nie sprawdziła go jeszcze osoba, dla której khmerski jest językiem ojczystym.", "of": "5591fe37", "by": "ai"},
       "market.languageBurmese": {"text": "Panel gospodarza, ekran TV i telefony gości po birmańsku. Tłumaczenie przygotowała sztuczna inteligencja. Nie sprawdziła go jeszcze osoba, dla której birmański jest językiem ojczystym.", "of": "4a38ea2b", "by": "ai"},
       "market.languageMongolian": {"text": "Panel gospodarza, ekran TV i telefony gości po mongolsku. Tłumaczenie przygotowała sztuczna inteligencja. Nie sprawdziła go jeszcze osoba, dla której mongolski jest językiem ojczystym.", "of": "4cbe15f3", "by": "ai"},
-      "market.languageHindi": {"text": "Panel gospodarza, ekran TV i telefony gości w języku hindi. Tłumaczenie przygotowała sztuczna inteligencja. Nie sprawdziła go jeszcze osoba, dla której hindi jest językiem ojczystym.", "of": "09682d21", "by": "ai"}
+      "market.languageHindi": {"text": "Panel gospodarza, ekran TV i telefony gości w języku hindi. Tłumaczenie przygotowała sztuczna inteligencja. Nie sprawdziła go jeszcze osoba, dla której hindi jest językiem ojczystym.", "of": "09682d21", "by": "ai"},
+      "guest.pin": {"text": "PIN", "of": "05332fd4", "by": "ai"},
+      "guest.pin.open": {"text": "Otwórz", "of": "2ded3f6f", "by": "ai"},
+      "guest.pin.wrong": {"text": "To nie ten PIN.", "of": "0ff3974c", "by": "ai"},
+      "guest.pin.again": {"text": "Ta karta znów wymaga kodu PIN.", "of": "306f62aa", "by": "ai"},
+      "market.bananaBar": {"text": "Wymaga OpenSing 0.2.8. Goście zamawiają coś z bananowego baru razem z piosenką, a ich stałe zamówienie jest już wpisane. Osoba za barem otwiera zamówienia na swoim telefonie kodem PIN, który jest na karcie tego dodatku.", "of": "d7f52f69", "by": "ai"}
     }
   }
 }

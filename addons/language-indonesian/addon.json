@@ -2,7 +2,7 @@
   "name": "language-indonesian",
   "title": "Bahasa Indonesia",
   "description": "Indonesian for admin, the TV and the guests' phones. Translated by an AI, not yet checked by a native speaker.",
-  "version": "0.14.0",
+  "version": "0.15.0",
   "category": "languages",
   "api": 1,
   "opensing": "0.2.8",
@@ -983,7 +983,12 @@
       "market.languageKhmer": {"text": "Bahasa Khmer untuk admin, TV, dan HP tamu. Diterjemahkan oleh AI, belum diperiksa oleh penutur asli.", "of": "5591fe37", "by": "ai"},
       "market.languageBurmese": {"text": "Bahasa Burma untuk admin, TV, dan HP tamu. Diterjemahkan oleh AI, belum diperiksa oleh penutur asli.", "of": "4a38ea2b", "by": "ai"},
       "market.languageMongolian": {"text": "Bahasa Mongolia untuk admin, TV, dan HP tamu. Diterjemahkan oleh AI, belum diperiksa oleh penutur asli.", "of": "4cbe15f3", "by": "ai"},
-      "market.languageHindi": {"text": "Bahasa Hindi untuk admin, TV, dan HP tamu. Diterjemahkan oleh AI, belum diperiksa oleh penutur asli.", "of": "09682d21", "by": "ai"}
+      "market.languageHindi": {"text": "Bahasa Hindi untuk admin, TV, dan HP tamu. Diterjemahkan oleh AI, belum diperiksa oleh penutur asli.", "of": "09682d21", "by": "ai"},
+      "guest.pin": {"text": "PIN", "of": "05332fd4", "by": "ai"},
+      "guest.pin.open": {"text": "Buka", "of": "2ded3f6f", "by": "ai"},
+      "guest.pin.wrong": {"text": "PIN itu salah.", "of": "0ff3974c", "by": "ai"},
+      "guest.pin.again": {"text": "Kartu ini perlu PIN lagi.", "of": "306f62aa", "by": "ai"},
+      "market.bananaBar": {"text": "Butuh OpenSing 0.2.8. Tamu memesan sesuatu dari bar pisang bersama lagunya, dan pesanan mereka yang biasa sudah terisi. Penjaga bar membuka pesanan di HP-nya sendiri dengan PIN yang ada di kartu add-on ini.", "of": "d7f52f69", "by": "ai"}
     }
   }
 }

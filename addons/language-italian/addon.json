@@ -2,7 +2,7 @@
   "name": "language-italian",
   "title": "Italiano",
   "description": "Italian for admin, the TV and the guests' phones. Translated by an AI, not yet checked by a person.",
-  "version": "1.13.0",
+  "version": "1.14.0",
   "category": "languages",
   "api": 1,
   "opensing": "0.2.8",
@@ -983,7 +983,12 @@
       "market.languageKhmer": {"text": "Il khmer per il pannello di controllo, la TV e i telefoni degli ospiti. Tradotto da un’IA, non ancora controllato da un madrelingua.", "of": "5591fe37", "by": "ai"},
       "market.languageBurmese": {"text": "Il birmano per il pannello di controllo, la TV e i telefoni degli ospiti. Tradotto da un’IA, non ancora controllato da un madrelingua.", "of": "4a38ea2b", "by": "ai"},
       "market.languageMongolian": {"text": "Il mongolo per il pannello di controllo, la TV e i telefoni degli ospiti. Tradotto da un’IA, non ancora controllato da un madrelingua.", "of": "4cbe15f3", "by": "ai"},
-      "market.languageHindi": {"text": "L’hindi per il pannello di controllo, la TV e i telefoni degli ospiti. Tradotto da un’IA, non ancora controllato da un madrelingua.", "of": "09682d21", "by": "ai"}
+      "market.languageHindi": {"text": "L’hindi per il pannello di controllo, la TV e i telefoni degli ospiti. Tradotto da un’IA, non ancora controllato da un madrelingua.", "of": "09682d21", "by": "ai"},
+      "guest.pin": {"text": "PIN", "of": "05332fd4", "by": "ai"},
+      "guest.pin.open": {"text": "Apri", "of": "2ded3f6f", "by": "ai"},
+      "guest.pin.wrong": {"text": "Non è il PIN giusto.", "of": "0ff3974c", "by": "ai"},
+      "guest.pin.again": {"text": "Per questa scheda serve di nuovo il PIN.", "of": "306f62aa", "by": "ai"},
+      "market.bananaBar": {"text": "Richiede OpenSing 0.2.8. Gli ospiti ordinano qualcosa al bar delle banane insieme alla canzone, e il loro solito è già compilato. Chi sta dietro al bancone apre gli ordini sul proprio telefono con un PIN, che si trova sulla scheda di questo componente aggiuntivo.", "of": "d7f52f69", "by": "ai"}
     }
   }
 }
