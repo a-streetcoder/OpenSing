@@ -25,6 +25,7 @@ helper/addons.json
 helper/seen-version.txt
 helper/app-words.json
 helper/addon-settings/
+helper/addon-party/
 helper/addon-libs/
 addons/*/wheels/
 dist-signed/
