@@ -1919,6 +1919,7 @@ def check_skip():
         press(3)
         waiting(3, 4)  # it is next up by itself: nothing left to pay for
         until(lambda: not party.get("payments"), "closed as well")
+        assert list(sessions.values())[-1]["status"] == "expired", "at Stripe too"
         waiting(1, 2, 4)
         press(4)
         last = list(sessions)[-1]
@@ -1941,6 +1942,18 @@ def check_skip():
         until(lambda: len(moved) == 2, "after a restart")
         time.sleep(0.1)
         assert moved[1:] == [(5, 0, True)] and "last word" in press(5), "the host is asked once, and it isn't paid twice"
+        on["move_answered"]({"qid": 5, "to": 1, "accepted": True, "why": "accepted"})  # but another song got ahead meanwhile
+        until(lambda: not party.get("payments"), "accepted")
+        assert moved.pop() == (5, 0, False), "the host agreed: it goes first, without asking again"
+        party.set("payments", {"cs_test_9": {"qid": 5, "title": "T", "singer": "Bob", "url": "", "price": "1", "paid": True}})
+        start()
+        on["ready"]()
+        waiting(1, 5)
+        until(lambda: moved[2:] == [(5, 0, True)], "asked")
+        skip.AGAIN = 0
+        until(lambda: len(moved) > 3, "no answer came: asked again")
+        skip.AGAIN = 600
+        time.sleep(0.05)
         on["move_answered"]({"qid": 5, "to": 0, "accepted": False, "why": "turned down"})
         assert not party.get("payments") and "Bob paid for T, but you turned it down" in told[-1]
         settings.set("ask", False)

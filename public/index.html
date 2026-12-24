@@ -583,6 +583,7 @@ function receive(m) {
       $('ask').close();
       say(t('guest.newSession.song'));
     } else if (pendingAdd && !pendingAdd.sent) sendAdd();
+    if ($('out').open && $('out').dataset.session !== String(m.sessionStarted)) $('out').close(); // it was for the last party
     if (colour === null) {
       colour = m.colour;
       if ($('join').hidden) paint(document.documentElement, colour);
@@ -623,6 +624,7 @@ function receive(m) {
     $('outText').textContent = m.text;
     $('outGo').href = m.link;
     $('outGo').textContent = t('guest.link.open', { site: new URL(m.link).hostname });
+    $('out').dataset.session = state.sessionStarted;
     if (!$('out').open) $('out').showModal();
   }
   else if (m.type === 'extra') { const said = !m.toast && $(`said-${m.addon}`); if (said) said.textContent = m.text; else say(m.text); }

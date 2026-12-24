@@ -990,6 +990,7 @@ try {
   await phone.shot('phone-link');
   await phone.click(`document.getElementById('outNo')`);
   await phone.until(`!document.getElementById('out').open`);
+  await phone.js(`document.querySelector('#viewMore input').value = 'Nonna'; 1`); // as before, for what follows
   // A card behind a PIN shows its title and note and a box for it, until the right one is typed.
   const pinCard = `[...document.querySelectorAll('#viewMore section')].find((s) => s.querySelector('h2').textContent === 'Bar')`;
   assert.match(await phone.js(`${pinCard}.innerText`), /^Bar\s+For whoever is behind the bar\.\s+PIN\s+Open$/);

@@ -20,12 +20,13 @@ TEST = ("sk_test_", "rk_test_")
 CURRENCIES = [{"value": "eur", "label": "Euro"}, {"value": "gbp", "label": "Pounds"}, {"value": "usd", "label": "US dollars"}]
 OPEN = 31 * 60  # seconds a payment page stays open: Stripe wants 30 minutes at least
 EVERY = 3       # seconds between two looks at Stripe
+AGAIN = 600     # seconds until the host is asked again: their answer may have been lost with the connection
 
 
 def setup(opensing):
     kept, party, Problem = opensing.settings, opensing.party, opensing.Problem
     lock = threading.Lock()
-    # Stripe's id: {"qid", "title", "singer", "url", "price", "paid"}, and "asked" while the host decides, "gone" when its
+    # Stripe's id: {"qid", "title", "singer", "url", "price", "paid"}, and "asked" (when) while the host decides, "ok" once they agreed, "gone" when its
     # party is over. In opensing.party too, for a restart.
     payments, creating = {}, set()  # creating: the qids whose payment is being made
     queue = {"now": None}  # the qids waiting, in order, once known
@@ -102,17 +103,17 @@ def setup(opensing):
             waiting = queue["now"]
         if p.get("gone"):
             tell(f"{p['singer']} paid for {p['title']}, but that party is over. Refund it in Stripe.")
-        elif waiting is None or p.get("asked"):
+        elif waiting is None or time.time() - p.get("asked", 0) < AGAIN:
             return
         elif p["qid"] not in waiting:
             tell(f"{p['singer']} paid for {p['title']}, but it has left the queue. Refund it in Stripe.")
         elif waiting[0] == p["qid"]:  # moved already and only the answer was lost, or it got there by itself
             tell(f"{p['singer']} paid to skip the queue, and {p['title']} is next up.")
         else:
-            ask = kept.get("ask", False)
+            ask = kept.get("ask", False) and not p.get("ok")
             if ask:
                 with lock:
-                    p["asked"] = True  # first: the answer can come before the call returns
+                    p["asked"] = time.time()  # first: the answer can come before the call returns
                     keep()
             try:
                 opensing.move_queue(p["qid"], 0, ask=ask)
@@ -186,6 +187,12 @@ def setup(opensing):
         with lock:
             sid, p = next(((s, p) for s, p in payments.items() if p["qid"] == answer["qid"] and p.get("asked")), (None, None))
         if not p:
+            return
+        if answer["accepted"] or answer["why"] == "already there":
+            with lock:  # songs may have moved meanwhile, and it may not be first yet: the next look sees to that
+                p.pop("asked")
+                p["ok"] = True
+                keep()
             return
         if answer["why"] in ("turned down", "left the queue"):
             tell(f"{p['singer']} paid for {p['title']}, but {'you turned it down' if answer['why'] == 'turned down' else 'it has left the queue'}. Refund it in Stripe.")
