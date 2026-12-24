@@ -563,6 +563,16 @@ try {
   await rehello({ busy: A });
   for (const qid of [kip, lux]) admin.send({ type: 'remove', qid });
   await until(() => !admin.state.queue.some((q) => [kip, lux].includes(q.qid)), 'taken out again');
+  // It may be a page for that guest to open: https only, and never the host's.
+  for (const [link, fine] of [['https://pay.example/x?y=1', true], ['https://bank.example@evil.example/', false]]) {
+    const before = bob.log.filter((m) => m.type === 'extra').length, asked = newer.log.filter((m) => m.type === 'guest').length;
+    bob.send({ type: 'extra', addon: 'vote', action: 'cheer', values: { for: 'Ann' } });
+    await until(() => newer.log.filter((m) => m.type === 'guest').length > asked, 'asked again');
+    newer.send({ type: 'guestDone', rid: newer.log.filter((m) => m.type === 'guest').at(-1).rid, addon: 'vote', ok: true, text: 'Pay', link });
+    await until(() => bob.log.filter((m) => m.type === 'extra').length > before, 'an answer with a link');
+    assert.equal(bob.log.filter((m) => m.type === 'extra').at(-1).link, fine ? link : undefined, String(link));
+  }
+  assert.ok(!ann.log.some((m) => m.link), 'only the guest who pressed');
   // An add-on's button on each saved song: the host's on every one, a guest's only where the add-on lets them. A press
   // reaches the helper with the song as it is saved.
   assert.deepEqual(admin.state.songButtons, [{ id: 'quiz', label: 'Peel', guests: false }, { id: 'votes', label: 'Like', guests: true }]);

@@ -2,7 +2,7 @@
   "name": "language-vietnamese",
   "title": "Tiếng Việt",
   "description": "Vietnamese for admin, the TV and the guests' phones. Translated by an AI, not yet checked by a native speaker.",
-  "version": "0.15.0",
+  "version": "0.16.0",
   "category": "languages",
   "api": 1,
   "opensing": "0.2.8",
@@ -988,7 +988,9 @@
       "guest.pin.open": {"text": "Mở", "of": "2ded3f6f", "by": "ai"},
       "guest.pin.wrong": {"text": "Mã PIN không đúng.", "of": "0ff3974c", "by": "ai"},
       "guest.pin.again": {"text": "Thẻ này cần nhập lại mã PIN.", "of": "306f62aa", "by": "ai"},
-      "market.bananaBar": {"text": "Cần OpenSing 0.2.8. Khách gọi món từ quầy chuối cùng với bài hát, và món quen của họ đã được điền sẵn. Người đứng quầy mở các món đã gọi trên điện thoại của mình bằng mã PIN có trên thẻ của tiện ích này.", "of": "d7f52f69", "by": "ai"}
+      "market.bananaBar": {"text": "Cần OpenSing 0.2.8. Khách gọi món từ quầy chuối cùng với bài hát, và món quen của họ đã được điền sẵn. Người đứng quầy mở các món đã gọi trên điện thoại của mình bằng mã PIN có trên thẻ của tiện ích này.", "of": "d7f52f69", "by": "ai"},
+      "guest.link.open": {"text": "Mở {site}", "of": "4869e76a", "by": "ai"},
+      "market.bananaSkip": {"text": "Cần OpenSing 0.2.8. Bản demo thanh toán: khách trả tiền trên trang của Stripe để bài đang chờ của chính mình được hát tiếp theo. Chỉ nhận khóa thử nghiệm của Stripe nên không có tiền thật.", "of": "51cd657a", "by": "ai"}
     }
   }
 }

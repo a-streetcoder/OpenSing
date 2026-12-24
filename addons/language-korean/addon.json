@@ -2,7 +2,7 @@
   "name": "language-korean",
   "title": "한국어 (Korean)",
   "description": "Korean for admin, the TV and the guests' phones. Translated by an AI, not yet checked by a native speaker.",
-  "version": "0.15.0",
+  "version": "0.16.0",
   "category": "languages",
   "api": 1,
   "opensing": "0.2.8",
@@ -988,7 +988,9 @@
       "guest.pin.open": {"text": "열기", "of": "2ded3f6f", "by": "ai"},
       "guest.pin.wrong": {"text": "PIN이 맞지 않아요.", "of": "0ff3974c", "by": "ai"},
       "guest.pin.again": {"text": "이 카드는 PIN을 다시 입력해야 해요.", "of": "306f62aa", "by": "ai"},
-      "market.bananaBar": {"text": "OpenSing 0.2.8이 필요해요. 게스트가 노래와 함께 바나나 바에서 주문할 수 있고, 늘 시키던 메뉴가 미리 채워져 있어요. 바 담당자는 이 애드온의 카드에 있는 PIN으로 자기 휴대폰에서 주문을 열어요.", "of": "d7f52f69", "by": "ai"}
+      "market.bananaBar": {"text": "OpenSing 0.2.8이 필요해요. 게스트가 노래와 함께 바나나 바에서 주문할 수 있고, 늘 시키던 메뉴가 미리 채워져 있어요. 바 담당자는 이 애드온의 카드에 있는 PIN으로 자기 휴대폰에서 주문을 열어요.", "of": "d7f52f69", "by": "ai"},
+      "guest.link.open": {"text": "{site} 열기", "of": "4869e76a", "by": "ai"},
+      "market.bananaSkip": {"text": "OpenSing 0.2.8이 필요해요. 결제 데모예요. 손님이 Stripe 페이지에서 결제하면 기다리던 자기 노래가 다음 차례가 돼요. Stripe 테스트 키만 쓸 수 있어서 진짜 돈은 오가지 않아요.", "of": "51cd657a", "by": "ai"}
     }
   }
 }

@@ -2,7 +2,7 @@
   "name": "language-simplified-chinese",
   "title": "简体中文 (Simplified Chinese)",
   "description": "Simplified Chinese for admin, the TV and the guests' phones. Translated by an AI, not yet checked by a native speaker.",
-  "version": "0.15.0",
+  "version": "0.16.0",
   "category": "languages",
   "api": 1,
   "opensing": "0.2.8",
@@ -988,7 +988,9 @@
       "guest.pin.open": {"text": "打开", "of": "2ded3f6f", "by": "ai"},
       "guest.pin.wrong": {"text": "PIN 码不对。", "of": "0ff3974c", "by": "ai"},
       "guest.pin.again": {"text": "这张卡片需要重新输入 PIN 码。", "of": "306f62aa", "by": "ai"},
-      "market.bananaBar": {"text": "需要 OpenSing 0.2.8。客人点歌时可以顺便在香蕉吧点东西，常点的会自动填好。负责吧台的人用 PIN 码在自己的手机上打开订单，PIN 码就在这个插件的卡片上。", "of": "d7f52f69", "by": "ai"}
+      "market.bananaBar": {"text": "需要 OpenSing 0.2.8。客人点歌时可以顺便在香蕉吧点东西，常点的会自动填好。负责吧台的人用 PIN 码在自己的手机上打开订单，PIN 码就在这个插件的卡片上。", "of": "d7f52f69", "by": "ai"},
+      "guest.link.open": {"text": "打开 {site}", "of": "4869e76a", "by": "ai"},
+      "market.bananaSkip": {"text": "需要 OpenSing 0.2.8。收款演示：客人在 Stripe 的页面付款，让自己正在排队的歌成为下一首。只接受 Stripe 的测试密钥，所以不会动用真钱。", "of": "51cd657a", "by": "ai"}
     }
   }
 }

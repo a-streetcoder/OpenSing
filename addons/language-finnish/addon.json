@@ -2,7 +2,7 @@
   "name": "language-finnish",
   "title": "Suomi",
   "description": "Finnish for admin, the TV and the guests' phones. Translated by an AI, not yet checked by a native speaker.",
-  "version": "0.13.0",
+  "version": "0.14.0",
   "category": "languages",
   "api": 1,
   "opensing": "0.2.8",
@@ -988,7 +988,9 @@
       "guest.pin.open": {"text": "Avaa", "of": "2ded3f6f", "by": "ai"},
       "guest.pin.wrong": {"text": "Tuo ei ole oikea PIN.", "of": "0ff3974c", "by": "ai"},
       "guest.pin.again": {"text": "Tämä kortti tarvitsee PINin uudelleen.", "of": "306f62aa", "by": "ai"},
-      "market.bananaBar": {"text": "Vaatii OpenSing-version 0.2.8. Vieraat tilaavat laulunsa kanssa jotain banaanibaarista, ja tavallinen tilaus on valmiiksi täytetty. Baarin hoitaja avaa tilaukset omalla puhelimellaan PINillä, joka on tämän lisäosan kortissa.", "of": "d7f52f69", "by": "ai"}
+      "market.bananaBar": {"text": "Vaatii OpenSing-version 0.2.8. Vieraat tilaavat laulunsa kanssa jotain banaanibaarista, ja tavallinen tilaus on valmiiksi täytetty. Baarin hoitaja avaa tilaukset omalla puhelimellaan PINillä, joka on tämän lisäosan kortissa.", "of": "d7f52f69", "by": "ai"},
+      "guest.link.open": {"text": "Avaa {site}", "of": "4869e76a", "by": "ai"},
+      "market.bananaSkip": {"text": "Vaatii OpenSing 0.2.8:n. Esimerkki maksamisesta: vieras maksaa Stripen sivulla ja saa oman jonottavan kappaleensa seuraavaksi. Vain Stripen testiavaimet kelpaavat, joten oikeaa rahaa ei liiku.", "of": "51cd657a", "by": "ai"}
     }
   }
 }

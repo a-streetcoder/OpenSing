@@ -1829,6 +1829,7 @@ export class Party extends DurableObject {
       return this.commit();
     }
     if (m.type === 'guestDone') {
+      if (typeof m.rid !== 'string') return; // it would match a phone that asked nothing
       if (m.pin === true) {
         const ws = this.byRole('guest').find((w) => this.who(w).pinId === m.rid);
         if (!ws) return;
@@ -1839,7 +1840,8 @@ export class Party extends DurableObject {
         return this.commit(); // the card comes with the state, open
       }
       const ws = [...this.byRole('guest'), ...this.byRole('admin')].find((w) => this.who(w).xid === m.rid);
-      return ws && this.send(ws, { type: 'extra', addon: clean(m.addon, 40), ok: m.ok === true, text: said(m.text, 300), toast: m.toast === true });
+      return ws && this.send(ws, { type: 'extra', addon: clean(m.addon, 40), ok: m.ok === true, text: said(m.text, 300), toast: m.toast === true,
+        ...(this.who(ws).role === 'guest' && typeof m.link === 'string' && m.link.length <= 2000 && /^https:\/\/[^\s@\\/?#]+([/?#][^\s\\]*)?$/.test(m.link) && URL.canParse(m.link) && { link: m.link }) }); // a page for this guest alone to open
     }
     if (m.type === 'pageDone') { // an add-on's answer to its page
       const ws = [...this.byRole('guest'), ...this.byRole('admin')].find((w) => this.who(w).pid === m.rid);

@@ -2,7 +2,7 @@
   "name": "language-hindi",
   "title": "हिन्दी (Hindi)",
   "description": "Hindi for admin, the TV and the guests' phones. Translated by an AI, not yet checked by a native speaker.",
-  "version": "0.12.0",
+  "version": "0.13.0",
   "category": "languages",
   "api": 1,
   "opensing": "0.2.8",
@@ -988,7 +988,9 @@
       "guest.pin.open": {"text": "खोलें", "of": "2ded3f6f", "by": "ai"},
       "guest.pin.wrong": {"text": "यह PIN सही नहीं है।", "of": "0ff3974c", "by": "ai"},
       "guest.pin.again": {"text": "इस कार्ड के लिए PIN फिर से डालें।", "of": "306f62aa", "by": "ai"},
-      "market.bananaBar": {"text": "OpenSing 0.2.8 चाहिए। मेहमान गाने के साथ बनाना बार से कुछ ऑर्डर कर सकते हैं, और उनका हमेशा वाला ऑर्डर पहले से भरा होता है। बार संभालने वाला अपने फ़ोन पर PIN डालकर ऑर्डर खोलता है। PIN इस ऐड-ऑन के कार्ड पर है।", "of": "d7f52f69", "by": "ai"}
+      "market.bananaBar": {"text": "OpenSing 0.2.8 चाहिए। मेहमान गाने के साथ बनाना बार से कुछ ऑर्डर कर सकते हैं, और उनका हमेशा वाला ऑर्डर पहले से भरा होता है। बार संभालने वाला अपने फ़ोन पर PIN डालकर ऑर्डर खोलता है। PIN इस ऐड-ऑन के कार्ड पर है।", "of": "d7f52f69", "by": "ai"},
+      "guest.link.open": {"text": "{site} खोलें", "of": "4869e76a", "by": "ai"},
+      "market.bananaSkip": {"text": "OpenSing 0.2.8 चाहिए। भुगतान लेने का एक डेमो: मेहमान Stripe के पेज पर पैसे देकर इंतज़ार कर रहा अपना गाना सबसे आगे ला सकता है। यह सिर्फ़ Stripe की टेस्ट कुंजियाँ लेता है, इसलिए असली पैसा नहीं लगता।", "of": "51cd657a", "by": "ai"}
     }
   }
 }

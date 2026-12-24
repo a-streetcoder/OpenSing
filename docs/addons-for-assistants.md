@@ -621,6 +621,12 @@ and note; OpenSing checks it, refuses presses and `show("more")` text to the oth
 wrong ones. It stays open for that guest until a new party or another PIN. This PIN is a shared party code the host
 reads out: it may be in `opensing.settings` and on the add-on's `card`. Call `opensing.refresh()` after setting one from the helper. Example: `addons/banana-bar`.
 
+A link (since 0.2.8, needs `"opensing": "0.2.8"` and the `internet` permission): `run` of a `guest_card` action or of
+`queue_button` may return `{"text": "...", "link": "https://..."}`. That guest alone sees the line and a button naming the
+site, which opens it in a new tab. `https` only, at most 2,000 characters, no user name in it; else the press fails and
+the log says why. OpenSing hears nothing back: poll the service, act once, and keep what is open in `opensing.party` for a
+restart. Never collect card details yourself. Example: `addons/banana-skip` (Stripe, test keys only).
+
 ### `opensing.effect(name, label, create, tip="", song=False)`: a voice effect
 
 ```python

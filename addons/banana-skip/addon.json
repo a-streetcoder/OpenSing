@@ -1,0 +1,10 @@
+{
+  "name": "banana-skip",
+  "title": "Banana skip",
+  "description": "Needs OpenSing 0.2.8. A demo of taking payments: a guest pays to put their own waiting song next up, on Stripe's page. It takes Stripe's test keys only, so no real money moves.",
+  "version": "1.0.0",
+  "opensing": "0.2.8",
+  "category": "examples",
+  "permissions": ["internet", "party", "keychain"],
+  "api": 1
+}

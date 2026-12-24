@@ -127,7 +127,10 @@
   #askForm { gap: 20px; }
   #askForm > div { display: grid; gap: 10px; }
   #askTitle { color: inherit; font-size: 1.6rem; }
-  #askForm .acts { display: flex; flex-wrap: wrap; gap: 12px; }
+  #out[open] { display: grid; gap: 20px; }
+  #outText { white-space: pre-line; overflow-wrap: anywhere; font-weight: 600; }
+  #outGo { flex: 1 1 auto; display: grid; place-content: center; padding: 6px 12px; background: var(--gel); color: #000; border: 3px solid #000; box-shadow: 4px 4px 0 var(--pale); font: 750 1.2rem/1.15 var(--display); text-align: center; text-decoration: none; overflow-wrap: anywhere; }
+  :is(#askForm, #out) .acts { display: flex; flex-wrap: wrap; gap: 12px; }
   #askGo { flex: 1 1 auto; } /* on a line of its own when the two don't fit: a long word isn't split */
   @media (max-width: 359px), (max-height: 600px) {
     dialog { --top: 16px; padding-block: 14px; }
@@ -194,6 +197,14 @@
     </nav>
   </div>
 </main>
+
+<dialog id="out" aria-labelledby="outText" closedby="any">
+  <p id="outText"></p>
+  <div class="acts">
+    <button type="button" id="outNo" class="plain big cancel" data-i18n="guest.cancel"></button>
+    <a id="outGo" class="big" target="_blank" rel="noopener noreferrer"></a>
+  </div>
+</dialog>
 
 <dialog id="ask" aria-labelledby="askTitle" closedby="any">
   <form id="askForm">
@@ -364,6 +375,7 @@ function enter() {
       // A song waiting to be resent belongs to the old session: drop it with its window.
       pendingAdd = null;
       if ($('ask').open) $('ask').close();
+      if ($('out').open) $('out').close(); // a page to pay on was for a song of that party
       if (closed === 4003) { store.set('code', ''); say(t('guest.newSession'), true); }
       return profile();
     }
@@ -432,6 +444,7 @@ function filled({ n, values }) {
   if (n !== filling || !$('ask').open) return;
   for (const box of $('askMore').querySelectorAll('[data-note]:not([data-mine])')) box.value = values?.[box.dataset.note] ?? '';
 }
+$('outNo').onclick = $('outGo').onclick = () => setTimeout(() => $('out').close()); // once the page has opened
 $('askCancel').onclick = () => { dropAdd(); $('ask').close(); };
 $('askName').onfocus = () => $('askName').select(); // typing replaces the name
 
@@ -570,6 +583,7 @@ function receive(m) {
       $('ask').close();
       say(t('guest.newSession.song'));
     } else if (pendingAdd && !pendingAdd.sent) sendAdd();
+    if ($('out').open && $('out').dataset.session !== String(m.sessionStarted)) $('out').close(); // it was for the last party
     if (colour === null) {
       colour = m.colour;
       if ($('join').hidden) paint(document.documentElement, colour);
@@ -606,6 +620,15 @@ function receive(m) {
     tab('queue');
   }
   else if (m.type === 'filled') filled(m);
+  else if (m.type === 'extra' && m.link) { // an add-on's page for this guest, somewhere else: they see where, and open it themselves
+    const waiting = !m.toast && $(`said-${m.addon}`);
+    if (waiting) waiting.textContent = ''; // answered: the words are in the window
+    $('outText').textContent = m.text;
+    $('outGo').href = m.link;
+    $('outGo').textContent = t('guest.link.open', { site: new URL(m.link).hostname });
+    $('out').dataset.session = state.sessionStarted;
+    if (!$('out').open) $('out').showModal();
+  }
   else if (m.type === 'extra') { const said = !m.toast && $(`said-${m.addon}`); if (said) said.textContent = m.text; else say(m.text); }
   else if (m.type === 'error') {
     if (answers(m)) { dropAdd(); $('ask').close(); }

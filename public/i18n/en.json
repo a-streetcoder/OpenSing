@@ -976,5 +976,7 @@
   "guest.pin.open": {"text": "Open", "note": "A button beside that box: it opens the card."},
   "guest.pin.wrong": {"text": "That isn’t the PIN.", "note": "On a guest's phone, under that box."},
   "guest.pin.again": {"text": "This card needs its PIN again.", "note": "On a guest's phone: the PIN was changed, so what they pressed didn't work."},
-  "market.bananaBar": {"text": "Needs OpenSing 0.2.8. Guests order something from the banana bar with their song, and their usual is filled in already. Whoever is behind the bar opens the orders on their own phone with a PIN, which is on this add-on's card.", "note": "What the add-on Banana bar does. Its own names in quotes or with capitals stay as they are."}
+  "market.bananaBar": {"text": "Needs OpenSing 0.2.8. Guests order something from the banana bar with their song, and their usual is filled in already. Whoever is behind the bar opens the orders on their own phone with a PIN, which is on this add-on's card.", "note": "What the add-on Banana bar does. Its own names in quotes or with capitals stay as they are."},
+  "guest.link.open": {"text": "Open {site}", "note": "A button on a guest's phone that opens a page somewhere else, such as where to pay. site is its address, such as checkout.stripe.com."},
+  "market.bananaSkip": {"text": "Needs OpenSing 0.2.8. A demo of taking payments: a guest pays to put their own waiting song next up, on Stripe's page. It takes Stripe's test keys only, so no real money moves.", "note": "What the add-on Banana skip does. Its own names in quotes or with capitals stay as they are."}
 }

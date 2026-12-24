@@ -2,7 +2,7 @@
   "name": "language-spanish",
   "title": "Español",
   "description": "Spanish for admin, the TV and the guests' phones. Translated by an AI, not yet checked by a native speaker.",
-  "version": "0.15.0",
+  "version": "0.16.0",
   "category": "languages",
   "api": 1,
   "opensing": "0.2.8",
@@ -988,7 +988,9 @@
       "guest.pin.open": {"text": "Abrir", "of": "2ded3f6f", "by": "ai"},
       "guest.pin.wrong": {"text": "Ese no es el PIN.", "of": "0ff3974c", "by": "ai"},
       "guest.pin.again": {"text": "Esta tarjeta necesita el PIN otra vez.", "of": "306f62aa", "by": "ai"},
-      "market.bananaBar": {"text": "Necesita OpenSing 0.2.8. Los invitados piden algo del bar de plátanos con su canción, y lo de siempre ya viene rellenado. Quien está en la barra abre los pedidos en su propio teléfono con un PIN, que está en la tarjeta de este complemento.", "of": "d7f52f69", "by": "ai"}
+      "market.bananaBar": {"text": "Necesita OpenSing 0.2.8. Los invitados piden algo del bar de plátanos con su canción, y lo de siempre ya viene rellenado. Quien está en la barra abre los pedidos en su propio teléfono con un PIN, que está en la tarjeta de este complemento.", "of": "d7f52f69", "by": "ai"},
+      "guest.link.open": {"text": "Abrir {site}", "of": "4869e76a", "by": "ai"},
+      "market.bananaSkip": {"text": "Necesita OpenSing 0.2.8. Una demo de pagos: un invitado paga en la página de Stripe para que su propia canción en espera sea la siguiente. Solo acepta claves de prueba de Stripe, así que no se mueve dinero real.", "of": "51cd657a", "by": "ai"}
     }
   }
 }

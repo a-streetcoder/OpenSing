@@ -479,6 +479,9 @@ class Addon:
         run(values, guest) is called in the helper when a guest presses the button, with the fields as a dict and
         guest = {"name": the name they joined with}. It returns a line to show that guest, or raises
         opensing.Problem. Guests can press often: be quick, and don't trust what they type.
+        It may return {"text": the line, "link": "https://..."} instead, for a page only that guest should open, such as
+        where to pay: their phone shows the line and a button that says which site it opens, in a tab of its own.
+        Needs "internet". The page can't tell OpenSing anything: ask the site yourself how it went.
         pin: 4 to 12 digits, or a function that returns them ("" for none), such as one that reads opensing.settings.
         A guest then sees only the title and the note until they type it, and OpenSing keeps the rest (the fields, the
         buttons, show("more")'s words) from their phone. Once open it stays open for that guest until a new party or
@@ -491,7 +494,8 @@ class Addon:
         """A button on each song waiting in the queue, on the guests' phones: a vote, a cheer, "me too".
         run(entry, guest) is called in the helper when a guest presses it, with
         entry = {"qid", "song", "title", "artist", "singer"} and guest = {"name"}. It returns a line to show that
-        guest, or raises opensing.Problem. qid is that place in the queue: use it with opensing.label."""
+        guest (or that line and a link, as for guest_card), or raises opensing.Problem. qid is that place in the
+        queue: use it with opensing.label."""
         self._queue = {"label": cut(label, 20), "run": run}
 
     def label(self, qid, text):
@@ -1649,7 +1653,7 @@ def queue_run(name, entry, guest):
     if not addon or not addon._queue:
         return False, Said("addon.gone")
     try:
-        return True, cut(addon._queue["run"](entry, guest) or "", 300) or Said("addon.done")
+        return guest_answer(addon, addon._queue["run"](entry, guest))
     except Problem as e:
         return False, cut(e, 300)
     except Exception as e:
@@ -1820,14 +1824,173 @@ def guest_cards(late=()):
             for name, a in loaded.items() if a._guest]
 
 
+def check_skip():
+    """banana-skip with a pretend Stripe: one payment moves one song once, and nothing moves without one."""
+    import types
+    from unittest import mock
+    spec = importlib.util.spec_from_file_location("opensing_check_skip", Path(__file__).resolve().parent.parent / "addons" / "banana-skip" / "addon.py")
+    skip = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(skip)
+    skip.EVERY = 0.01
+    sessions, moved, told, on, parts, keys, down = {}, [], [], {}, {}, {}, []
+
+    class Kept(dict):  # as opensing.settings and opensing.party: a copy, as from a file
+        def set(self, key, value):
+            self[key] = json.loads(json.dumps(value))
+
+        def get(self, key, other=None):
+            return json.loads(json.dumps(dict.get(self, key, other)))
+
+    def stripe(method, url, data=None, auth=None, timeout=None):
+        assert auth[0] == "sk_test_1" and url.startswith("https://api.stripe.com/v1/checkout/sessions")
+        if down and down != ["early"]:
+            raise OSError("no internet")
+        sid = url.split("/")[6] if url.count("/") > 5 else f"cs_test_{len(sessions)}"
+        if method == "POST" and url.endswith("/expire"):
+            sessions[sid]["status"] = "expired"
+        elif method == "POST":
+            sessions[sid] = {"id": sid, "url": f"https://checkout.stripe.com/c/pay/{sid}", "status": "open", "payment_status": "unpaid", "livemode": bool(keys.get("live")), "data": data}
+        def ok():
+            if sid not in sessions:  # another account's
+                e = OSError("404")
+                e.response = types.SimpleNamespace(status_code=404)
+                raise e
+        return types.SimpleNamespace(raise_for_status=ok, json=lambda: dict(sessions[sid]))
+
+    def move(qid, to, ask=False):
+        if "early" in down:
+            raise Problem("This add-on isn't on.")
+        moved.append((qid, to, ask))
+    settings, party = Kept(), Kept()
+
+    def start():
+        on.clear()
+        skip.setup(types.SimpleNamespace(settings=settings, party=party, Problem=Problem, secrets=Kept() if not keys else types.SimpleNamespace(get=lambda k: keys.get(k, ""), set=keys.__setitem__),
+            log=lambda t: None, show=lambda where, text: told.append(text), move_queue=move, on=on.__setitem__, queue_button=lambda label, run: parts.update(press=run),
+            host_card=lambda *a, **k: None, card=lambda **k: parts.update(save=k["actions"][0]["run"], status=k["status"])))
+    song = lambda qid, who="g1": {"qid": qid, "title": f"Song {qid}", "singer": "Ann", "singer_id": who}
+    press = lambda qid: parts["press"](song(qid), {"id": "g1", "name": "Ann"})
+    waiting = lambda *qids: on["queue_changed"]([{"qid": q} for q in qids])
+
+    def refused(run, words):
+        try:
+            run()
+        except Problem as e:
+            assert words in str(e), e
+        else:
+            raise AssertionError(words)
+
+    def until(good, why):
+        end = time.monotonic() + 5
+        while not good():
+            assert time.monotonic() < end, (why, moved, told, sessions)
+            time.sleep(0.01)
+    asks = json.loads((Path(skip.__file__).parent / "addon.json").read_text(encoding="utf-8"))["permissions"]
+    assert set(asks) == {"internet", "party", "keychain"}, "what it uses here without being held to it"
+    with mock.patch("requests.request", stripe):
+        start()
+        refused(lambda: press(2), "hasn't set this up")
+        keys["key"] = ""
+        start()
+        refused(lambda: parts["save"]({"key": "sk_live_1", "price": "1"}), "test key only")
+        refused(lambda: parts["save"]({"key": "sk_test_1", "price": "0.1"}), "from 0.50")
+        assert not keys["key"] and parts["save"]({"key": "sk_test_1", "price": "1,50", "currency": "gbp"}) == "Saved. A skip costs 1.50 GBP, in test money."
+        waiting(1, 2, 3, 4)
+        refused(lambda: parts["press"](song(2, "g2"), {"id": "g1"}), "your own song")
+        assert "next already" in press(1) and not sessions
+        a = press(2)
+        assert a["link"].startswith("https://checkout.stripe.com/") and "1.50 GBP" in a["text"] and press(2) == a and len(sessions) == 1, "pressed twice: one payment"
+        parts["save"]({"price": "5", "currency": "eur"})
+        assert press(2) == a, "its page says the price from before, and so does the phone"
+        assert sessions["cs_test_0"]["data"]["line_items[0][price_data][unit_amount]"] == 150
+        time.sleep(0.1)
+        assert not moved, "not paid: nothing moves"
+        sessions["cs_test_0"]["payment_status"] = "paid"
+        until(lambda: not party.get("payments"), "paid")
+        time.sleep(0.1)
+        assert moved == [(2, 0, False)] and "Ann paid" in told[-1], "once"
+        down.append(1)
+        refused(lambda: press(3), "can't be reached")
+        down.clear()
+        press(3)
+        waiting(1, 2, 4)  # its song was taken out: its page is closed
+        until(lambda: sessions["cs_test_1"]["status"] == "expired" and not party.get("payments"), "closed")
+        waiting(1, 3, 4)
+        press(3)
+        waiting(3, 4)  # it is next up by itself: nothing left to pay for
+        until(lambda: not party.get("payments"), "closed as well")
+        assert list(sessions.values())[-1]["status"] == "expired", "at Stripe too"
+        waiting(1, 2, 4)
+        press(4)
+        last = list(sessions)[-1]
+        on["party_started"]()  # paid in the last seconds of a party that is over
+        sessions[last]["payment_status"] = "paid"
+        until(lambda: "Refund it in Stripe" in told[-1] or sessions[last]["status"] == "expired", "an old party's")
+        until(lambda: not party.get("payments"), "forgotten")
+        settings.set("ask", True)
+        party.set("payments", {"cs_test_9": {"qid": 5, "title": "T", "singer": "Bob", "url": "", "paid": True}, "cs_test_8": {"qid": 404, "title": "Gone", "singer": "Cat", "url": "", "paid": True}})
+        start()
+        down.append("early")
+        on["ready"]()  # it stopped between the payment and the move
+        time.sleep(0.1)
+        assert len(party.get("payments")) == 2 and len(moved) == 1, "the queue isn't known yet: nothing is lost"
+        waiting(1, 5)
+        until(lambda: len(party.get("payments")) == 1 and any("Cat paid for Gone, but it has left" in t for t in told), "one has left")
+        time.sleep(0.1)
+        assert len(moved) == 1 and party.get("payments"), "a move that fails is tried again"
+        down.clear()
+        until(lambda: len(moved) == 2, "after a restart")
+        time.sleep(0.1)
+        assert moved[1:] == [(5, 0, True)] and "last word" in press(5), "the host is asked once, and it isn't paid twice"
+        on["move_answered"]({"qid": 5, "to": 1, "accepted": True, "why": "accepted"})  # but another song got ahead meanwhile
+        until(lambda: not party.get("payments"), "accepted")
+        assert moved.pop() == (5, 0, False), "the host agreed: it goes first, without asking again"
+        party.set("payments", {"cs_test_9": {"qid": 5, "title": "T", "singer": "Bob", "url": "", "price": "1", "paid": True}})
+        start()
+        on["ready"]()
+        waiting(1, 5)
+        until(lambda: moved[2:] == [(5, 0, True)], "asked")
+        skip.AGAIN = 0
+        until(lambda: len(moved) > 3, "no answer came: asked again")
+        skip.AGAIN = 600
+        time.sleep(0.05)
+        on["move_answered"]({"qid": 5, "to": 0, "accepted": False, "why": "turned down"})
+        assert not party.get("payments") and "Bob paid for T, but you turned it down" in told[-1]
+        settings.set("ask", False)
+        party.set("payments", {"cs_other": {"qid": 5, "title": "T", "singer": "Bob", "url": "", "price": "1", "paid": False}})
+        start()
+        on["ready"]()
+        until(lambda: not party.get("payments"), "another account's")
+        assert "another Stripe account" in told[-1]
+        keys["live"] = "yes"
+        refused(lambda: press(4), "can't be reached")  # Stripe says it's real money: not used
+        assert not party.get("payments")
+
+
+def guest_answer(addon, said):
+    """What a guest is told after a press: (True, the line), and the link to open if the add-on gave one."""
+    if not isinstance(said, dict):
+        return True, cut(said or "", 300) or Said("addon.done")
+    from urllib.parse import urlsplit
+    link, text = said.get("link"), cut(said.get("text") or "", 300)
+    if not link:
+        return True, text or Said("addon.done")
+    if addon.permissions is not None and "internet" not in addon.permissions:
+        raise ValueError('a link for a guest needs "internet" in its permissions')
+    at = urlsplit(link) if isinstance(link, str) and len(link) <= 2000 and link.isascii() and link.isprintable() and " " not in link else None
+    if not at or at.scheme != "https" or not at.hostname or "@" in at.netloc or "\\" in link:
+        raise ValueError("a link for a guest must be a whole https address, at most 2,000 characters")
+    return True, text or Said("addon.done"), link
+
+
 def guest_run(name, action, values, guest):
-    """A guest pressed a button on an add-on's card. Returns (whether it worked, the line to show them)."""
+    """A guest pressed a button on an add-on's card. Returns (whether it worked, the line to show them), and a link if there is one."""
     addon = loaded.get(name)
     todo = next((x["run"] for x in (addon._guest or {}).get("actions", []) if x["name"] == action), None) if addon else None
     if not todo:
         return False, Said("addon.gone")
     try:
-        return True, cut(todo(values, guest) or "", 300) or Said("addon.done")
+        return guest_answer(addon, todo(values, guest))
     except Problem as e:
         return False, cut(e, 300)
     except Exception as e:
@@ -2658,8 +2821,8 @@ def try_out(folder, what=None, arg=None, again=False, out=None):
         entry.update(given([w for w in words if "=" in w]))
         entry.setdefault("singer_id", "g-" + str(entry["singer"]).lower())  # so as=Ann singer=Ann is the singer themself
         words = [w for w in words if "=" not in w]
-        ok, said = runner()
-        out.append(("It answered: " if ok else "It refused, in its own words: ") + said)
+        ok, said, *link = runner()
+        out.append(("It answered: " if ok else "It refused, in its own words: ") + said + "".join(f" (a button opens {x})" for x in link))
     elif what == "host":  # a button on its card for the host
         if not addon._host_card:
             return ["This add-on has no card for the host"], False
@@ -2712,8 +2875,8 @@ def try_out(folder, what=None, arg=None, again=False, out=None):
         elif words[0] not in [x["name"] for x in addon._guest["actions"]]:
             return [f"Its guest card has no {words[0]!r}. It has: {', '.join(x['name'] for x in addon._guest['actions'])}"], False
         else:
-            ok, said = guest_run(addon.name, words[0], values_from(words[1:]), who)
-            out.append(("It answered: " if ok else "It refused, in its own words: ") + said)
+            ok, said, *link = guest_run(addon.name, words[0], values_from(words[1:]), who)
+            out.append(("It answered: " if ok else "It refused, in its own words: ") + said + "".join(f" (a button opens {x})" for x in link))
     elif what == "page":  # page guests '{"score": 3}' [as=Name]: as if its page sent that
         where, rest = (words[0] if words else ""), words[1:]
         if where not in addon._pages:
@@ -3822,6 +3985,15 @@ def check():
         assert guest_cards() == [{"id": "vote", "title": "Cheer", "note": "Cheer for a singer.", "fields": [{"name": "for", "label": "Who"}],
                                   "actions": [{"name": "cheer", "label": "Cheer", "primary": True}]}]
         assert guest_run("vote", "cheer", {"for": "Nonna"}, {"name": "Ale"}) == (True, "Ale cheers for Nonna")
+        there = loaded["vote"]._guest["actions"][0]["run"]
+        for link, fine in (("https://pay.example/x?y=1#z", True), ("http://pay.example/", False), ("javascript:alert(1)", False), ("https://", False),
+                           ("https://bank.example@evil.example/", False), ("https://a.example\\@b.example/", False), ("https://a b.example/", False), (7, False)):
+            loaded["vote"]._guest["actions"][0]["run"] = lambda v, g: {"text": "Pay", "link": link}
+            loaded["vote"].permissions = ["internet"]
+            assert guest_run("vote", "cheer", {}, {}) == ((True, "Pay", link) if fine else (False, Said("addon.failed"))), link
+        loaded["vote"]._guest["actions"][0]["run"], loaded["vote"].permissions = lambda v, g: {"text": "Pay", "link": "https://pay.example/"}, []
+        assert guest_run("vote", "cheer", {}, {}) == (False, Said("addon.failed")), "a link needs the internet permission"
+        loaded["vote"]._guest["actions"][0]["run"], loaded["vote"].permissions = there, None
         assert guest_run("vote", "cheer", {}, {"name": "Ale"}) == (False, "Say who for.") and guest_run("vote", "nope", {}, {})[0] is False
         assert try_out(tmp / "addons" / "vote", "guest", ["cheer", "for=Nonna"])[0] == ["It answered: A guest cheers for Nonna", "That has the right shape."]
         # A break before a song of your choice, so an add-on that says something about it can be tried.
@@ -4241,6 +4413,7 @@ def check():
         assert try_out(bouncer, "gate", ["title=Hello", "singer=Ann", "queue=Other,Fourth:Bob", "sung=Third:Bob"])[0][0] == "Let in."
         assert try_out(bouncer, "save", ["minutes=0"])[0][0] == "Saved. Only songs waiting are turned away."
         assert try_out(bouncer, "gate", ["title=Hello", "singer=Ann", "sung=Hello:Bob"])[0][0] == "Let in.", "0 minutes: a song sung may come back"
+        check_skip()
         # party-link: who a guest is comes from Cloudflare, never from the guest, so nobody gets more tries at a code or PIN.
         spec = importlib.util.spec_from_file_location("opensing_check_link", Path(__file__).resolve().parent.parent / "addons" / "party-link" / "addon.py")
         link = importlib.util.module_from_spec(spec)
