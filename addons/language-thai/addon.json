@@ -2,7 +2,7 @@
   "name": "language-thai",
   "title": "ไทย (Thai)",
   "description": "Thai for admin, the TV and the guests' phones. Translated by an AI, not yet checked by a native speaker.",
-  "version": "0.14.0",
+  "version": "0.15.0",
   "category": "languages",
   "api": 1,
   "opensing": "0.2.8",
@@ -983,7 +983,12 @@
       "market.languageKhmer": {"text": "ภาษาเขมรสำหรับแอดมิน ทีวี และมือถือของแขก แปลโดย AI ยังไม่มีเจ้าของภาษาตรวจ", "of": "5591fe37", "by": "ai"},
       "market.languageBurmese": {"text": "ภาษาพม่าสำหรับแอดมิน ทีวี และมือถือของแขก แปลโดย AI ยังไม่มีเจ้าของภาษาตรวจ", "of": "4a38ea2b", "by": "ai"},
       "market.languageMongolian": {"text": "ภาษามองโกเลียสำหรับแอดมิน ทีวี และมือถือของแขก แปลโดย AI ยังไม่มีเจ้าของภาษาตรวจ", "of": "4cbe15f3", "by": "ai"},
-      "market.languageHindi": {"text": "ภาษาฮินดีสำหรับแอดมิน ทีวี และมือถือของแขก แปลโดย AI ยังไม่มีเจ้าของภาษาตรวจ", "of": "09682d21", "by": "ai"}
+      "market.languageHindi": {"text": "ภาษาฮินดีสำหรับแอดมิน ทีวี และมือถือของแขก แปลโดย AI ยังไม่มีเจ้าของภาษาตรวจ", "of": "09682d21", "by": "ai"},
+      "guest.pin": {"text": "PIN", "of": "05332fd4", "by": "ai"},
+      "guest.pin.open": {"text": "เปิด", "of": "2ded3f6f", "by": "ai"},
+      "guest.pin.wrong": {"text": "PIN ไม่ถูกต้อง", "of": "0ff3974c", "by": "ai"},
+      "guest.pin.again": {"text": "การ์ดนี้ต้องใส่ PIN อีกครั้ง", "of": "306f62aa", "by": "ai"},
+      "market.bananaBar": {"text": "ต้องใช้ OpenSing 0.2.8 ขึ้นไป แขกสั่งของจากบาร์กล้วยพร้อมกับเพลงได้ และเมนูที่สั่งประจำจะกรอกไว้ให้แล้ว คนที่ดูแลบาร์เปิดดูรายการสั่งบนมือถือของตัวเองด้วย PIN ซึ่งอยู่บนการ์ดของส่วนเสริมนี้", "of": "d7f52f69", "by": "ai"}
     }
   }
 }

@@ -2,7 +2,7 @@
   "name": "language-simplified-chinese",
   "title": "简体中文 (Simplified Chinese)",
   "description": "Simplified Chinese for admin, the TV and the guests' phones. Translated by an AI, not yet checked by a native speaker.",
-  "version": "0.14.0",
+  "version": "0.15.0",
   "category": "languages",
   "api": 1,
   "opensing": "0.2.8",
@@ -983,7 +983,12 @@
       "market.languageKhmer": {"text": "管理页、电视和客人手机的高棉语。由 AI 翻译，尚未经母语者检查。", "of": "5591fe37", "by": "ai"},
       "market.languageBurmese": {"text": "管理页、电视和客人手机的缅甸语。由 AI 翻译，尚未经母语者检查。", "of": "4a38ea2b", "by": "ai"},
       "market.languageMongolian": {"text": "管理页、电视和客人手机的蒙古语。由 AI 翻译，尚未经母语者检查。", "of": "4cbe15f3", "by": "ai"},
-      "market.languageHindi": {"text": "管理页、电视和客人手机的印地语。由 AI 翻译，尚未经母语者检查。", "of": "09682d21", "by": "ai"}
+      "market.languageHindi": {"text": "管理页、电视和客人手机的印地语。由 AI 翻译，尚未经母语者检查。", "of": "09682d21", "by": "ai"},
+      "guest.pin": {"text": "PIN 码", "of": "05332fd4", "by": "ai"},
+      "guest.pin.open": {"text": "打开", "of": "2ded3f6f", "by": "ai"},
+      "guest.pin.wrong": {"text": "PIN 码不对。", "of": "0ff3974c", "by": "ai"},
+      "guest.pin.again": {"text": "这张卡片需要重新输入 PIN 码。", "of": "306f62aa", "by": "ai"},
+      "market.bananaBar": {"text": "需要 OpenSing 0.2.8。客人点歌时可以顺便在香蕉吧点东西，常点的会自动填好。负责吧台的人用 PIN 码在自己的手机上打开订单，PIN 码就在这个插件的卡片上。", "of": "d7f52f69", "by": "ai"}
     }
   }
 }

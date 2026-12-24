@@ -2,7 +2,7 @@
   "name": "language-burmese",
   "title": "မြန်မာ (Burmese)",
   "description": "Burmese for admin, the TV and the guests' phones. Translated by an AI, not yet checked by a native speaker.",
-  "version": "0.11.0",
+  "version": "0.12.0",
   "category": "languages",
   "api": 1,
   "opensing": "0.2.8",
@@ -983,7 +983,12 @@
       "market.languageKhmer": {"text": "အက်ဒမင်၊ TV နဲ့ ဧည့်သည်တွေရဲ့ ဖုန်းအတွက် ခမာဘာသာ။ AI နဲ့ ဘာသာပြန်ထားပြီး မိခင်ဘာသာစကားပြောသူက မစစ်ဆေးရသေးပါ။", "of": "5591fe37", "by": "ai"},
       "market.languageBurmese": {"text": "အက်ဒမင်၊ TV နဲ့ ဧည့်သည်တွေရဲ့ ဖုန်းအတွက် မြန်မာဘာသာ။ AI နဲ့ ဘာသာပြန်ထားပြီး မိခင်ဘာသာစကားပြောသူက မစစ်ဆေးရသေးပါ။", "of": "4a38ea2b", "by": "ai"},
       "market.languageMongolian": {"text": "အက်ဒမင်၊ TV နဲ့ ဧည့်သည်တွေရဲ့ ဖုန်းအတွက် မွန်ဂိုဘာသာ။ AI နဲ့ ဘာသာပြန်ထားပြီး မိခင်ဘာသာစကားပြောသူက မစစ်ဆေးရသေးပါ။", "of": "4cbe15f3", "by": "ai"},
-      "market.languageHindi": {"text": "အက်ဒမင်၊ TV နဲ့ ဧည့်သည်တွေရဲ့ ဖုန်းအတွက် ဟိန္ဒီဘာသာ။ AI နဲ့ ဘာသာပြန်ထားပြီး မိခင်ဘာသာစကားပြောသူက မစစ်ဆေးရသေးပါ။", "of": "09682d21", "by": "ai"}
+      "market.languageHindi": {"text": "အက်ဒမင်၊ TV နဲ့ ဧည့်သည်တွေရဲ့ ဖုန်းအတွက် ဟိန္ဒီဘာသာ။ AI နဲ့ ဘာသာပြန်ထားပြီး မိခင်ဘာသာစကားပြောသူက မစစ်ဆေးရသေးပါ။", "of": "09682d21", "by": "ai"},
+      "guest.pin": {"text": "PIN", "of": "05332fd4", "by": "ai"},
+      "guest.pin.open": {"text": "ဖွင့်မယ်", "of": "2ded3f6f", "by": "ai"},
+      "guest.pin.wrong": {"text": "PIN မမှန်ပါဘူး။", "of": "0ff3974c", "by": "ai"},
+      "guest.pin.again": {"text": "ဒီကတ်အတွက် PIN ကို ထပ်ထည့်ဖို့ လိုပါတယ်။", "of": "306f62aa", "by": "ai"},
+      "market.bananaBar": {"text": "OpenSing 0.2.8 လိုပါတယ်။ ဧည့်သည်တွေက သီချင်းနဲ့အတူ ငှက်ပျောသီးဘားကနေ တစ်ခုခု မှာနိုင်ပြီး မှာနေကျကို ကြိုဖြည့်ပေးထားပါတယ်။ ဘားမှာ တာဝန်ကျသူက ဒီအက်ဒ်အွန်ရဲ့ ကတ်ပေါ်က PIN နဲ့ မှာထားတာတွေကို ကိုယ့်ဖုန်းမှာ ဖွင့်ကြည့်နိုင်ပါတယ်။", "of": "d7f52f69", "by": "ai"}
     }
   }
 }

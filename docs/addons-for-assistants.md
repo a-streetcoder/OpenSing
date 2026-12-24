@@ -477,6 +477,7 @@ Prefer these to a card: they put the feature where it belongs on the page.
 
 ```python
 opensing.request_fields([{"name": "note", "label": "A note for the host"}])   # extra fields when a guest asks for a song (text or choice, 4 at most)
+opensing.request_fields([...], fill=fill) # since 0.2.8: fill(request, guest) -> {field: value}, filled in before the guest does
 opensing.on("song_requested", handler)    # handler(request): {"song", "title", "artist", "singer", "by", "notes": {field: text}}
 opensing.request_gate(decide)             # a party rule: decide(request, party) -> "in", "host" or ("no", "reason the guest sees")
 opensing.colours([{"name": "Hot pink", "c": "#ff4fa3", "deep": "#3a0a22", "pale": "#ffe6f2"}])   # more singer colours, all #rrggbb, 6 at most
@@ -510,6 +511,10 @@ opensing.now_buttons(["1", "2", "3", "4", "5"], run, title="Rate")   # choices o
   action runs in a separate process.
 - `entry` is `{"qid", "song", "title", "artist", "singer", "singer_id"}`; `guest` is `{"name", "id"}`. `qid` is a number that
   identifies that request for the whole party.
+- `fill`: `request` is `{"song", "title", "artist", "singer"}`, `guest` `{"name", "id"}` (who holds the phone). Asked when a guest
+  opens the request form and again when they change the singer; about 2 seconds, else nothing is filled in. A choice's
+  value must be one of its options. It never replaces what the guest typed. Any guest can type any singer's name:
+  return nothing private. A second `request_fields` call without `fill` drops it.
 - What a guest filled in for `request_fields` is shown to the host on that song in the queue automatically.
 - `request_gate`: `request` is as `song_requested`'s; `party` is `{"queue": [song], "now": song or None, "history":
   [song + "how", "at" (seconds, as time.time())], newest first, "waiting": [song], "deciding": [song]}` (waiting: for
@@ -572,7 +577,8 @@ builder's own server). OpenSing only provides the door and shows the address; yo
   (`<address>/#code=ABC123`).
 - The party's code is 6 letters and digits, and wrong guesses are limited per visitor. Through the door all your
   guests look like one visitor unless you say who each is: add the header `X-OpenSing-Guest: <their address>` to
-  what you forward, and each is limited on their own.
+  what you forward, and each is limited on their own (a card's PIN too). Drop that header when a guest sent it: with
+  their own they would get new tries.
 - Calling `join_address("")` when none is set is harmless. The Wi-Fi address keeps working while another is shown.
 - Never forward to OpenSing's main port instead of the door: the door is what marks visitors as from outside.
   Through it nobody can be admin, a TV or the helper: not with the host key, and not with the password for admin
@@ -584,7 +590,7 @@ builder's own server). OpenSing only provides the door and shows the address; yo
 - Start your tunnel in a thread from `ready`; stop it when `opensing.closed` becomes true.
 - State on the add-on's card, in plain words, that it opens the party beyond the Wi-Fi and how.
 
-### `opensing.guest_card(title, note="", fields=(), actions=())`: more for guests to do, on their phones
+### `opensing.guest_card(title, note="", fields=(), actions=(), pin=None)`: more for guests to do, on their phones
 
 ```python
 def cheer(values, guest):   # values: {field: text}; guest: {"name": "Ann", "id": "g1x2y3"}; -> a line shown to that guest only
@@ -602,6 +608,13 @@ One per add-on. The guests' page shows it under a More tab, drawn by OpenSing. F
 several guests at once: keep it fast and thread-safe, and never trust the values. To keep words on the card for every
 guest (standings, a table of scores), call `opensing.show("more", text)`: up to twenty lines.
 Try it: `try <folder> guest` (the card) and `try <folder> guest <action> field=value`.
+
+`pin` (since 0.2.8, needs `"opensing": "0.2.8"`): text of 4 to 12 digits, or a function returning it, called from several
+threads and at every reconnect, so keep it to reading `opensing.settings`. `""`: no PIN, open to all. A function that
+fails or returns anything else (`None`: not set yet) keeps the card closed. Until a guest types the PIN their phone gets only the title
+and note; OpenSing checks it, refuses presses and `show("more")` text to the others, and makes a phone wait after five
+wrong ones. It stays open for that guest until a new party or another PIN. This PIN is a shared party code the host
+reads out: it may be in `opensing.settings` and on the add-on's `card`. Call `opensing.refresh()` after setting one from the helper. Example: `addons/banana-bar`.
 
 ### `opensing.effect(name, label, create, tip="", song=False)`: a voice effect
 
@@ -926,6 +939,8 @@ python helper/addons.py try <your folder> event break_started seconds=30        
 python helper/addons.py try <your folder> event queue_changed songs=3 singer=Ann  three songs waiting, all Ann's
 python helper/addons.py try <your folder> gate title=Respect singer=Ann queue=Hello,Respect:Bob sung=Other
                                           its request gate on a request; queue= and sung= (a minute ago) are titles, Title:Name for another singer
+python helper/addons.py try <your folder> fill singer=Ann title=Hello as=Bob     what it fills in on Bob's request form for Ann
+python helper/addons.py try <your folder> pin 2468                               a guest types its guest card's PIN
 python helper/addons.py try <your folder> move qid=2 to=0 ask                    as if it called move_queue; with ask, the host's yes (move_answered)
 python helper/addons.py try <your folder> event move_answered qid=2 accepted=no  the host's no
 
@@ -962,7 +977,7 @@ the newest as fit in its share of about 12,000 characters, split among the add-o
 `examples/addons/hello` is the one to read first (a card, a setting, a store, an event). OpenSing's own add-ons,
 in the `addons` folder, are working examples of the rest:
 `fireworks` (events, bursts, and a scene of its own on the TV), `live-reactions` (`now_buttons`, bursts and a host card), `banana-party` (a TV look, request fields, a guest card and ratings), `party-link` (`door`, `join_address` and a host card switch), `modal-maker` (a maker that runs `opensing.helper`'s song making elsewhere), `banana-peel` (`song_button` and `update_song`), `banana-welcome` (`singer_joined`, `queue_changed` and words on the TV), `banana-split` (a step of making a song: separating the voices), `tremolo` (an effect, a preset, a slider field), `banana-limiter` (an effect on the whole mix), `lrc-songs` (a file type, lyrics, a last step and two switches in
-one add-on), `banana-words` (a file type that hands over music and words to be made), `banana-folders` (a folder field and a list field on a card), `banana-crate` (a store with `browse` kept in a song folder, and a `song_button` that writes to it), `banana-lounge` (`break_started` and `break_music`), `banana-key` (`song_effect`), `banana-tune` (an effect with `song=True`), `banana-pitch` (`listener`), `banana-room` (`output`), `banana-bouncer` (`request_gate`) and `banana-votes` (`queue_button`, `move_queue` and `move_answered`). A last step (`finish`) and `song_made` can't be run by `try`: they need a song being made in the app.
+one add-on), `banana-words` (a file type that hands over music and words to be made), `banana-folders` (a folder field and a list field on a card), `banana-crate` (a store with `browse` kept in a song folder, and a `song_button` that writes to it), `banana-lounge` (`break_started` and `break_music`), `banana-key` (`song_effect`), `banana-tune` (an effect with `song=True`), `banana-pitch` (`listener`), `banana-room` (`output`), `banana-bouncer` (`request_gate`), `banana-bar` (`request_fields` with `fill`, `guest_card` with `pin`) and `banana-votes` (`queue_button`, `move_queue` and `move_answered`). A last step (`finish`) and `song_made` can't be run by `try`: they need a song being made in the app.
 Under `try`, a switch is given as `name=yes` or `name=no`, a slider as `name=7`, and a list as `name=one,two`.
 
 ## Common mistakes

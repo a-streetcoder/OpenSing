@@ -2,7 +2,7 @@
   "name": "language-german",
   "title": "Deutsch",
   "description": "German for admin, the TV and the guests' phones. Translated by an AI, not yet checked by a native speaker.",
-  "version": "0.12.0",
+  "version": "0.13.0",
   "category": "languages",
   "api": 1,
   "opensing": "0.2.8",
@@ -983,7 +983,12 @@
       "market.languageKhmer": {"text": "Khmer für die Admin-Seite, den Fernseher und die Handys der Gäste. Von einer KI übersetzt, noch nicht von Muttersprachlern geprüft.", "of": "5591fe37", "by": "ai"},
       "market.languageBurmese": {"text": "Birmanisch für die Admin-Seite, den Fernseher und die Handys der Gäste. Von einer KI übersetzt, noch nicht von Muttersprachlern geprüft.", "of": "4a38ea2b", "by": "ai"},
       "market.languageMongolian": {"text": "Mongolisch für die Admin-Seite, den Fernseher und die Handys der Gäste. Von einer KI übersetzt, noch nicht von Muttersprachlern geprüft.", "of": "4cbe15f3", "by": "ai"},
-      "market.languageHindi": {"text": "Hindi für die Admin-Seite, den Fernseher und die Handys der Gäste. Von einer KI übersetzt, noch nicht von Muttersprachlern geprüft.", "of": "09682d21", "by": "ai"}
+      "market.languageHindi": {"text": "Hindi für die Admin-Seite, den Fernseher und die Handys der Gäste. Von einer KI übersetzt, noch nicht von Muttersprachlern geprüft.", "of": "09682d21", "by": "ai"},
+      "guest.pin": {"text": "PIN", "of": "05332fd4", "by": "ai"},
+      "guest.pin.open": {"text": "Öffnen", "of": "2ded3f6f", "by": "ai"},
+      "guest.pin.wrong": {"text": "Das ist nicht die PIN.", "of": "0ff3974c", "by": "ai"},
+      "guest.pin.again": {"text": "Für diese Karte ist die PIN noch einmal nötig.", "of": "306f62aa", "by": "ai"},
+      "market.bananaBar": {"text": "Braucht OpenSing 0.2.8. Gäste bestellen zu ihrem Song etwas an der Bananenbar, und ihre übliche Bestellung ist schon eingetragen. Wer hinter der Bar steht, öffnet die Bestellungen auf dem eigenen Handy mit einer PIN. Sie steht auf der Karte dieses Add-ons.", "of": "d7f52f69", "by": "ai"}
     }
   }
 }

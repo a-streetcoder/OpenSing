@@ -2,7 +2,7 @@
   "name": "language-spanish",
   "title": "Español",
   "description": "Spanish for admin, the TV and the guests' phones. Translated by an AI, not yet checked by a native speaker.",
-  "version": "0.14.0",
+  "version": "0.15.0",
   "category": "languages",
   "api": 1,
   "opensing": "0.2.8",
@@ -983,7 +983,12 @@
       "market.languageKhmer": {"text": "Jemer para el panel, la TV y los teléfonos de los invitados. Traducido por una IA, aún sin revisar por un hablante nativo.", "of": "5591fe37", "by": "ai"},
       "market.languageBurmese": {"text": "Birmano para el panel, la TV y los teléfonos de los invitados. Traducido por una IA, aún sin revisar por un hablante nativo.", "of": "4a38ea2b", "by": "ai"},
       "market.languageMongolian": {"text": "Mongol para el panel, la TV y los teléfonos de los invitados. Traducido por una IA, aún sin revisar por un hablante nativo.", "of": "4cbe15f3", "by": "ai"},
-      "market.languageHindi": {"text": "Hindi para el panel, la TV y los teléfonos de los invitados. Traducido por una IA, aún sin revisar por un hablante nativo.", "of": "09682d21", "by": "ai"}
+      "market.languageHindi": {"text": "Hindi para el panel, la TV y los teléfonos de los invitados. Traducido por una IA, aún sin revisar por un hablante nativo.", "of": "09682d21", "by": "ai"},
+      "guest.pin": {"text": "PIN", "of": "05332fd4", "by": "ai"},
+      "guest.pin.open": {"text": "Abrir", "of": "2ded3f6f", "by": "ai"},
+      "guest.pin.wrong": {"text": "Ese no es el PIN.", "of": "0ff3974c", "by": "ai"},
+      "guest.pin.again": {"text": "Esta tarjeta necesita el PIN otra vez.", "of": "306f62aa", "by": "ai"},
+      "market.bananaBar": {"text": "Necesita OpenSing 0.2.8. Los invitados piden algo del bar de plátanos con su canción, y lo de siempre ya viene rellenado. Quien está en la barra abre los pedidos en su propio teléfono con un PIN, que está en la tarjeta de este complemento.", "of": "d7f52f69", "by": "ai"}
     }
   }
 }

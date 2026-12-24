@@ -645,6 +645,9 @@ class Helper:
         if m.get("page"):  # from an add-on's own page: its answer goes back to that page
             ok, data = await asyncio.to_thread(addons.page_run, str(m.get("addon")), m["page"], m.get("data"), who if m["page"] == "guests" else None)
             return await self.send({"type": "pageDone", "rid": m["rid"], "n": m.get("n"), "addon": m.get("addon"), "ok": ok, "data": data if ok else wire(data)})
+        if "pin" in m:  # what a guest typed for a card's PIN
+            opened = await asyncio.to_thread(addons.guest_open, str(m.get("addon")), str(m["pin"]))
+            return await self.send({"type": "guestDone", "rid": m["rid"], "addon": m.get("addon"), "ok": bool(opened), "pin": True, "opened": opened})
         if m.get("song"):  # a button on a saved song: the host's, or a guest's
             ok, text = await asyncio.to_thread(addons.song_run, str(m.get("addon")), m["song"], None if m.get("host") else who)
         elif m.get("now"):  # a choice on the song being sung
@@ -661,6 +664,11 @@ class Helper:
         """Every add-on's request gate on a guest's request: in, to the host, or no with a reason (addons.gate_answer)."""
         answer, reason, note = await asyncio.to_thread(addons.gate_answer, m.get("request") or {}, m.get("party") or {})
         await self.send({"type": "gated", "rid": m.get("rid"), "answer": answer, "reason": reason, "note": [wire(x) for x in note]})
+
+    async def fill(self, m):
+        """What add-ons fill in on a guest's request form, for its singer and song (addons.fill_fields)."""
+        values = await asyncio.to_thread(addons.fill_fields, m.get("request") or {}, m.get("guest") or {})
+        await self.send({"type": "filled", "rid": m.get("rid"), "n": m.get("n"), "values": values})
 
     async def files(self, m):
         """Admin's Add song, as the host types: songs in the music folder, found by their tags."""
@@ -860,6 +868,8 @@ class Helper:
                             self.spawn(asyncio.to_thread(addons.requested, m.get("request") or {}))
                         elif m["type"] == "gate":  # a guest asked for a song: add-ons' party rules decide first
                             self.spawn(self.answer(self.gate(m)))
+                        elif m["type"] == "fill":  # a guest opened the form for a song: add-ons may fill in their fields
+                            self.spawn(self.answer(self.fill(m)))
                         elif m["type"] == "guest":  # a guest pressed a button on an add-on's card
                             self.spawn(self.answer(self.guest(m)))
                         elif m["type"] == "job" and (not self.busy or self.unsent):

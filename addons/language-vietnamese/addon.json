@@ -2,7 +2,7 @@
   "name": "language-vietnamese",
   "title": "Tiếng Việt",
   "description": "Vietnamese for admin, the TV and the guests' phones. Translated by an AI, not yet checked by a native speaker.",
-  "version": "0.14.0",
+  "version": "0.15.0",
   "category": "languages",
   "api": 1,
   "opensing": "0.2.8",
@@ -983,7 +983,12 @@
       "market.languageKhmer": {"text": "Tiếng Khmer cho trang quản lý, TV và điện thoại của khách. Do AI dịch, chưa được người bản ngữ kiểm tra.", "of": "5591fe37", "by": "ai"},
       "market.languageBurmese": {"text": "Tiếng Miến Điện cho trang quản lý, TV và điện thoại của khách. Do AI dịch, chưa được người bản ngữ kiểm tra.", "of": "4a38ea2b", "by": "ai"},
       "market.languageMongolian": {"text": "Tiếng Mông Cổ cho trang quản lý, TV và điện thoại của khách. Do AI dịch, chưa được người bản ngữ kiểm tra.", "of": "4cbe15f3", "by": "ai"},
-      "market.languageHindi": {"text": "Tiếng Hindi cho trang quản lý, TV và điện thoại của khách. Do AI dịch, chưa được người bản ngữ kiểm tra.", "of": "09682d21", "by": "ai"}
+      "market.languageHindi": {"text": "Tiếng Hindi cho trang quản lý, TV và điện thoại của khách. Do AI dịch, chưa được người bản ngữ kiểm tra.", "of": "09682d21", "by": "ai"},
+      "guest.pin": {"text": "Mã PIN", "of": "05332fd4", "by": "ai"},
+      "guest.pin.open": {"text": "Mở", "of": "2ded3f6f", "by": "ai"},
+      "guest.pin.wrong": {"text": "Mã PIN không đúng.", "of": "0ff3974c", "by": "ai"},
+      "guest.pin.again": {"text": "Thẻ này cần nhập lại mã PIN.", "of": "306f62aa", "by": "ai"},
+      "market.bananaBar": {"text": "Cần OpenSing 0.2.8. Khách gọi món từ quầy chuối cùng với bài hát, và món quen của họ đã được điền sẵn. Người đứng quầy mở các món đã gọi trên điện thoại của mình bằng mã PIN có trên thẻ của tiện ích này.", "of": "d7f52f69", "by": "ai"}
     }
   }
 }

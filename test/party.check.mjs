@@ -195,9 +195,10 @@ try {
     addons: { hello: { title: 'Hello', status: { text: 'Hi' } }, quiz: { title: 'Quiz' } },
     hostButtons: [{ id: 'quiz', label: 'Star' }], host: [{ id: 'quiz', title: 'Announce', note: 'Tell everyone.', fields: [{ name: 'say', label: 'What' }], actions: [{ name: 'go', label: 'Announce', primary: true }] }, ...['h1', 'h2', 'h3', 'h4'].map((id) => ({ id, title: id }))], makers: [{ id: 'far-away', label: 'Far away' }, { id: 'Bad Id', label: 'x' }, { id: 'asleep', label: 'Asleep', ready: false, why: 'Paste your key first' }],
     now: [{ id: 'quiz', title: 'Rate', labels: ['1', { value: '2', label: 'Due' }, '3', { value: '3', label: 'again' }, { label: 'no value' }] }, ...['b2', 'b3', 'b4'].map((id) => ({ id, title: id, labels: ['ok', 'Sounds good now'] }))],
-    request: [{ name: 'extras.note', label: 'A note for the host' }, { name: 'extras.mood', label: 'Mood', kind: 'choice', options: ['calm', { value: 'wild', label: 'Scatenato' }] }], colours: [{ name: 'Hot pink', c: '#ff4fa3', deep: '#3a0a22', pale: '#ffe6f2' }, { name: 'Bad', c: 'red' }],
+    request: [{ name: 'extras.note', label: 'A note for the host' }, { name: 'extras.mood', label: 'Mood', kind: 'choice', fill: true, options: ['calm', { value: 'wild', label: 'Scatenato' }] }], colours: [{ name: 'Hot pink', c: '#ff4fa3', deep: '#3a0a22', pale: '#ffe6f2' }, { name: 'Bad', c: 'red' }],
     queue: [{ id: 'votes', label: 'Vote' }], browse: [{ id: 'quiz', title: 'Quiz' }, { id: 'Bad Id', title: 'x' }], songButtons: [{ id: 'quiz', label: 'Peel' }, { id: 'votes', label: 'Like', guests: true }, { id: 'Bad Id', label: 'x' }],
-    guest: [{ id: 'vote', title: 'Cheer', note: 'Cheer for a singer.', fields: [{ name: 'for', label: 'Who' }], actions: [{ name: 'cheer', label: 'Cheer', primary: true, run: 'no' }] }],
+    guest: [{ id: 'vote', title: 'Cheer', note: 'Cheer for a singer.', fields: [{ name: 'for', label: 'Who' }], actions: [{ name: 'cheer', label: 'Cheer', primary: true, run: 'no' }] },
+      { id: 'bar', pin: 'mark-1', title: 'Bar', note: 'For the bar.', fields: [{ name: 'n', label: 'Order' }], actions: [{ name: 'served', label: 'Served' }] }],
     effects: [{ id: 'quiz', label: '  Key  ', version: '1.0.0', choices: ['+1', ' -1 ', '', '+1', '123456789', 'a', 'seventh'] }, { id: 'Bad Id', label: 'x', choices: ['x'] }, { id: 'votes', label: 'None', choices: [] }] };
   const newer = await client(helperHello);
   // The helper connects again, as after a restart: newer stays the helper, its log going on with what it hears now.
@@ -237,6 +238,54 @@ try {
   ann.send({ type: 'extra', addon: 'vote', action: 'no-such-button', values: {} });
   await until(() => ann.log.filter((m) => m.type === 'extra').length === 2, 'a button that isn’t there');
   assert.equal(ann.log.findLast((m) => m.type === 'extra').ok, false);
+  // A card behind a PIN: until a guest types it, their page gets its title and note and nothing else, and no press
+  // reaches its add-on. Right, it opens for that guest alone; another PIN closes it. Five wrong ones and a phone waits.
+  newer.send({ type: 'show', where: 'more', addon: 'bar', text: '1. A split for Bob' });
+  const shut = { id: 'bar', title: 'Bar', note: 'For the bar.', fields: [], actions: [], shown: '', locked: true };
+  const bar = (who) => who.state.extras.find((c) => c.id === 'bar'), asks = () => newer.log.filter((m) => m.type === 'guest' && m.addon === 'bar');
+  const typePin = async (who, pin, opened) => {
+    const n = asks().length, heard = who.log.filter((m) => m.type === 'extra').length;
+    who.send({ type: 'pin', addon: 'bar', pin });
+    await until(() => asks().length > n, 'the helper checks the PIN');
+    assert.deepEqual([asks().at(-1).pin, asks().at(-1).action], [pin, undefined]);
+    newer.send({ type: 'guestDone', rid: asks().at(-1).rid, addon: 'bar', pin: true, ok: !!opened, opened });
+    if (!opened) await until(() => who.log.filter((m) => m.type === 'extra').length > heard, 'and says it is wrong');
+  };
+  await until(() => bar(ann), 'the card is there');
+  assert.deepEqual([bar(ann), bar(bob)], [shut, shut]);
+  ann.send({ type: 'extra', addon: 'bar', action: 'served', values: { n: '1' } });
+  await until(() => ann.log.findLast((m) => m.type === 'extra').text?.code === 'guest.pin.again', 'closed: a press is refused');
+  assert.equal(asks().length, 0, 'and its add-on hears nothing');
+  await typePin(ann, '1111', '');
+  assert.deepEqual([ann.log.findLast((m) => m.type === 'extra').text, bar(ann)], [{ code: 'guest.pin.wrong' }, shut]);
+  await typePin(ann, '2468', 'mark-1');
+  await until(() => bar(ann).shown === '1. A split for Bob', 'open, with what its add-on shows');
+  assert.deepEqual([bar(ann).actions[0].name, bar(ann).fields[0].name, 'pin' in bar(ann), 'locked' in bar(ann)], ['served', 'n', false, false]);
+  assert.deepEqual(bar(bob), shut, 'for this guest only');
+  await typePin(ann, '2468', 'mark-0');
+  await until(() => bar(ann).locked, 'a PIN from before it changed doesn’t open it');
+  // The PIN changed (opensing.refresh): this guest's card closes at once, and without one it is open to everybody.
+  await typePin(ann, '2468', 'mark-1');
+  await until(() => !bar(ann).locked, 'open again');
+  newer.send({ type: 'lock', addon: 'bar', pin: 'mark-2' });
+  await until(() => bar(ann).locked, 'another PIN closes it');
+  newer.send({ type: 'lock', addon: 'bar', pin: '' });
+  await until(() => !bar(bob).locked && !bar(ann).locked, 'no PIN: open');
+  newer.send({ type: 'lock', addon: 'bar', pin: 'mark-1' });
+  await until(() => bar(bob).locked, 'and closed again');
+  // A press on another card while the PIN is checked doesn't lose its answer. A closed card doesn't say which buttons it has.
+  bob.send({ type: 'pin', addon: 'bar', pin: '2468' });
+  await until(() => asks().at(-1).name === 'Bob', 'Bob types it');
+  const his = asks().at(-1);
+  bob.send({ type: 'extra', addon: 'bar', action: 'no-such-button', values: {} });
+  await until(() => bob.log.findLast((m) => m.type === 'extra')?.text?.code === 'guest.pin.again', 'the same answer as for one it has');
+  bob.send({ type: 'extra', addon: 'vote', action: 'cheer', values: { for: 'Ann' } });
+  await until(() => newer.log.some((m) => m.type === 'guest' && m.addon === 'vote' && m.name === 'Bob'), 'he presses the other card');
+  newer.send({ type: 'guestDone', rid: his.rid, addon: 'bar', pin: true, ok: true, opened: 'mark-1' });
+  await until(() => !bar(bob).locked, 'and it still opens');
+  for (let i = 0; i < 5; i++) await typePin(bob, `000${i}`, '');
+  bob.send({ type: 'pin', addon: 'bar', pin: '2468' });
+  await until(() => bob.log.findLast((m) => m.type === 'extra').text.code === 'guest.blocked', 'five wrong ones: this device waits');
   // A store browsed a page at a time, from guests' phones and admin: only a store the helper has, and a page from 0.
   // The page goes to whoever asked, cleaned and at most 50 songs; an answer to a page they've moved on from is dropped.
   assert.deepEqual(ann.state.browse, [{ id: 'quiz', title: 'Quiz' }], 'guests see the stores to browse, only real ones');
@@ -300,6 +349,19 @@ try {
   // Add-ons can also sit inside the pages: more to fill in when asking for a song, and more colours to choose.
   assert.deepEqual(ann.state.requestFields.map((f) => [f.name, f.label]), [['extras.note', 'A note for the host'], ['extras.mood', 'Mood']], 'guests see the extra field');
   assert.deepEqual(tv.state.gels, [{ name: 'Hot pink', c: '#ff4fa3', deep: '#3a0a22', pale: '#ffe6f2' }], 'every page gets the extra colours, and only real ones');
+  // Its add-on may fill one in: asked with the singer and song as this party has them, and only a real choice is passed on.
+  assert.deepEqual(ann.state.requestFields.map((f) => f.fill), [undefined, true]);
+  ann.send({ type: 'fill', n: 7, id: B, title: 'Not its name', name: 'Nonna' });
+  await until(() => newer.log.some((m) => m.type === 'fill'), 'the helper is asked');
+  const blank = newer.log.find((m) => m.type === 'fill');
+  assert.deepEqual([blank.n, blank.request.song, blank.request.title === 'Not its name', blank.request.singer, blank.guest.name], [7, B, false, 'Nonna', 'Ann']);
+  newer.send({ type: 'filled', rid: blank.rid, n: 7, values: { 'extras.mood': 'wild', 'extras.note': 'not one that is filled in', 'other.x': 'y' } });
+  await until(() => ann.log.some((m) => m.type === 'filled'), 'and the phone hears');
+  assert.deepEqual(ann.log.find((m) => m.type === 'filled'), { type: 'filled', n: 7, values: { 'extras.mood': 'wild' } });
+  assert.ok(!bob.log.some((m) => m.type === 'filled'), 'nobody else does');
+  newer.send({ type: 'filled', rid: blank.rid, n: 7, values: { 'extras.mood': 'furious' } });
+  await until(() => ann.log.filter((m) => m.type === 'filled').length === 2, 'an answer with no such choice');
+  assert.deepEqual(ann.log.findLast((m) => m.type === 'filled').values, {});
   const logged = newer.log.length;
   ann.send({ type: 'add', id: B, name: 'Ann', colour: 6, notes: { 'extras.note': '  for Bob  ', 'extras.mood': 'wild', 'other.thing': 'x' } });
   await until(() => admin.state.queue.some((q) => q.notes), 'the request is in the queue with what was filled in');
