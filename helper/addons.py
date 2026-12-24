@@ -1273,6 +1273,9 @@ def unchecked(texts):
     return 10 * sum(not fine(texts.get(k), e) for k, e in english.items()) > len(english)
 
 
+LANGUAGES = 40  # at once, as many as the party keeps (src/index.js)
+
+
 def language_messages():
     """The language packs' texts for the party, a message each, then which languages there are. The first pack with a
     language has it."""
@@ -1288,7 +1291,7 @@ def language_messages():
             if len(more) <= 3000 and js_len(json.dumps(more, ensure_ascii=False)) <= 500_000:  # else that add-on stays in English
                 texts = more
         found[code] = {**x, "texts": texts}
-    return [{"type": "language", **x} for x in list(found.values())[:20]] + [{"type": "languages", "codes": list(found)[:20]}]
+    return [{"type": "language", **x} for x in list(found.values())[:LANGUAGES]] + [{"type": "languages", "codes": list(found)[:LANGUAGES]}]
 
 
 PACK_ROOM = 28_000  # characters of the message with packs' song lists, inside the server's 32,000
@@ -3501,6 +3504,16 @@ def check():
         lines, ok = try_out(fruit)
         assert ok and "the language Italiano" in lines[0], lines
         assert language_messages() == [{"type": "language", "code": "it", "name": "Italiano", "texts": {"a.b": "Ciao", "a.c": "Sì"}, "beta": True}, {"type": "languages", "codes": ["it"]}]
+        # Every language OpenSing has a pack for, all at once (#300).
+        ours = [json.loads(p.read_text(encoding="utf-8")).get("language") for p in (Path(__file__).parent.parent / "addons").glob("*/addon.json")]
+        packs = {f"pack-{x['code']}": types.SimpleNamespace(name=f"pack-{x['code']}", _texts={}, _language={"code": x["code"], "name": x["name"], "texts": {"a.b": "x"}}) for x in ours if x}
+        others = dict(loaded)
+        loaded.clear()
+        loaded.update(packs)
+        *each, last = language_messages()
+        loaded.clear()
+        loaded.update(others)
+        assert len(packs) > 20 and len(each) == len(packs) == len(last["codes"]), (len(packs), len(each))
         said = {k: {"text": "x", "by": "person", "of": hashlib.sha256(f"{e['text']}\n{e.get('note', '')}".encode()).hexdigest()[:8]} for k, e in make.english().items()}
         some = lambda n, **w: {**said, **{k: {**said[k], **w} for k in list(said)[:n]}}
         assert [unchecked(some(n, by="ai")) for n in (0, 1, len(said) // 10, len(said) // 10 + 1)] == [False, False, False, True], "a tenth may wait for its check"
