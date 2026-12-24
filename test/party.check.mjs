@@ -573,14 +573,16 @@ try {
     assert.equal(bob.log.filter((m) => m.type === 'extra').at(-1).link, fine ? link : undefined, String(link));
   }
   assert.ok(!ann.log.some((m) => m.link), 'only the guest who pressed');
-  // A save on one add-on's card: only that one is named to the helper, which says hello again where it is. Nobody sees it go.
+  // A save on one add-on's card: only that one is named to the helper, which says hello again. Nobody's cards go meanwhile.
   admin.send({ type: 'reloadHelper', addon: 'vote' });
   await until(() => newer.log.findLast((m) => m.type === 'reload')?.addon === 'vote', 'the helper is told which');
-  const states = ann.log.length, hellos = newer.log.filter((m) => m.name === 'lists_changed' && m.data?.hello).length;
-  newer.send({ type: 'hello', ...helperHello, busy: A });
-  await until(() => newer.log.filter((m) => m.name === 'lists_changed' && m.data?.hello).length > hellos, 'hello again on the same connection');
-  assert.ok(ann.log.slice(states).every((m) => m.type !== 'state' || (m.helper !== false && m.extras?.length)), 'the guests keep their cards');
-  assert.ok(ann.state.extras?.length && newer.ws.readyState === 1);
+  const states = ann.log.length, hostStates = admin.log.length;
+  newer.ws.close();
+  await until(() => admin.state.helper === false, 'the helper is away');
+  await rehello({ busy: A });
+  await until(() => admin.state.helper, 'and back');
+  assert.ok(ann.log.slice(states).every((m) => m.type !== 'state' || m.extras.length), 'the guests keep their cards');
+  assert.ok(admin.log.slice(hostStates).every((m) => m.type !== 'state' || (m.machine?.addons.quiz && m.hostCards.length)), 'and the host');
   // An add-on's button on each saved song: the host's on every one, a guest's only where the add-on lets them. A press
   // reaches the helper with the song as it is saved.
   assert.deepEqual(admin.state.songButtons, [{ id: 'quiz', label: 'Peel', guests: false }, { id: 'votes', label: 'Like', guests: true }]);

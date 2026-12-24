@@ -1764,15 +1764,17 @@ def at_once(asked, seconds):
     return dict(said)
 
 
-def gate_answer(request, party, seconds=GATE_SECONDS):
+def gate_answer(request, party, seconds=GATE_SECONDS, expected=()):
     """Every add-on's request gate, all at once, within seconds. Returns (answer, reason, note): "no" with the first
     reason given, else "host" if any said so or couldn't answer (note says which, for the host: a list), else "in"."""
     notes = request.get("notes") or {}
     with loading:  # each is told only what was filled in for its own fields, as song_requested
         asked = [(name, a, a._deciding, functools.partial(a._gate, {**request, "notes": {k.split(".", 1)[1]: v for k, v in notes.items() if k.startswith(f"{name}.")}}, copy.deepcopy(party)))
                  for name, a in loaded.items() if a._gate]
+        gone = [getattr(loaded.get(n), "title", n) for n in expected if not getattr(loaded.get(n), "_gate", None)]
     said = at_once(asked, seconds)
-    no, host, why = "", False, []
+    # One the party was told of, that didn't load again after a save, isn't a yes.
+    no, host, why = "", bool(gone), [Said("gate.failed", names=x) for x in gone]
     for name, a, _, _ in asked:
         got = said.get(name, TimeoutError)
         if isinstance(got, str) and got in ("in", "host"):
@@ -4406,6 +4408,9 @@ def check():
         stuck.set()
         time.sleep(0.2)
         assert not loaded["fussy"]._deciding, "and once it returns it is asked again"
+        loaded["fussy"].request_gate(lambda r, p: "in")
+        assert gate_answer({"title": "New", "notes": {}}, party, expected=["fussy"])[0] == "in"
+        assert gate_answer({"title": "New", "notes": {}}, party, expected=["fussy", "lost"]) == ("host", "", ["lost failed"]), "one that didn't load again isn't a yes"
         faulted.clear()
         # Under try: the answer said, with what the guest or the host would read; one that fails is wrong.
         (tmp / "addons" / "picky").mkdir()

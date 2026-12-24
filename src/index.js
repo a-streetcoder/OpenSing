@@ -439,6 +439,12 @@ export class Party extends DurableObject {
     return me?.role === 'helper' ? { ...me, machine: (this.machine ??= this.ctx.storage.kv.get('machine') ?? {}) } : me;
   }
 
+  // What the helper's add-ons bring to the pages. It stays a while after the helper goes: after a save on an add-on's card,
+  // or a lost connection, it is back within seconds, and nobody's cards should come and go meanwhile.
+  brought() {
+    return this.helper() || Date.now() < (this.backBy ?? 0) ? (this.machine ??= this.ctx.storage.kv.get('machine') ?? {}) : null;
+  }
+
   byRole(role) {
     return this.ctx.getWebSockets().filter((w) => w.readyState === WebSocket.OPEN && this.who(w)?.role === role);
   }
@@ -518,13 +524,13 @@ export class Party extends DurableObject {
         msg.pending = pending.filter((q) => belongs(q, gid)).map((q) => this.view(q, gid));
         msg.colour = singers[gid].colour;
         msg.sessionStarted = this.s.session.started; // a phone that missed the new session (offline) can tell its old request apart
-        msg.extras = ((helper && this.who(this.helper()).machine?.guest) || []).map(({ pin, ...c }) => isOpen({ ...c, pin }, singers[gid]) ? { ...c, shown: this.s.shown?.more?.[c.id] ?? '' }
+        msg.extras = (this.brought()?.guest ?? []).map(({ pin, ...c }) => isOpen({ ...c, pin }, singers[gid]) ? { ...c, shown: this.s.shown?.more?.[c.id] ?? '' }
           : { id: c.id, title: c.title, note: c.note, fields: [], actions: [], shown: '', locked: true }); // more to do, from the helper's add-ons, with the words each is showing
         msg.nowButtons = this.nowShown();
-        msg.queueButtons = (helper && this.who(this.helper()).machine?.queue) || []; // a button on each song in the queue
-        msg.songButtons = ((helper && this.who(this.helper()).machine?.songButtons) || []).filter((b) => b.guests); // and on each saved song, where the add-on lets guests
+        msg.queueButtons = this.brought()?.queue ?? []; // a button on each song in the queue
+        msg.songButtons = (this.brought()?.songButtons ?? []).filter((b) => b.guests); // and on each saved song, where the add-on lets guests
         msg.news = Object.values(this.s.shown?.guests ?? {}); // a line from each add-on that has something to tell everyone
-        msg.requestFields = (helper && this.who(this.helper()).machine?.request) || []; // more to fill in with a request
+        msg.requestFields = this.brought()?.request ?? []; // more to fill in with a request
         msg.browse = this.browsable(); // the music folder and stores, whose songs can be looked through a page at a time
       } else Object.assign(msg, { language: set.language || (this.machine ?? this.ctx.storage.kv.get('machine'))?.language || 'en', // the host's choice, or the computer's
         set, playing, take, resumePos: this.s.resumePos ?? 0, session: this.s.session, lookStamp: this.s.lookStamp ?? 0, join: this.s.join?.url ?? '', joinShown: this.s.join?.shown ?? '', tvBox: Object.values(this.s.shown?.tv ?? {}), music: this.s.music ?? null });
@@ -539,10 +545,10 @@ export class Party extends DurableObject {
         msg.screens = this.byRole('screen').length;
         msg.phones = new Set(this.byRole('guest').map((x) => this.who(x).gid)).size; // guests' phones connected now; two tabs of one guest count once
         msg.casts = this.byRole('screen').filter((x) => this.who(x).cast).length;
-        msg.machine = this.helper() && { ...this.who(this.helper()).machine, browse: this.browsable() };
+        msg.machine = this.brought() && { ...this.brought(), browse: this.browsable() };
         msg.version = VERSION;
         msg.fastNotice = !!this.s.fastNotice;
-        const machine = helper ? this.who(this.helper()).machine : null;
+        const machine = this.brought();
         msg.hostCards = (machine?.host ?? []).map((c) => ({ ...c, shown: this.s.shown?.host?.[c.id] ?? '', on: this.s.shown?.switch?.[c.id] ?? c.on })); // add-ons' cards for the host, a switch on the side its add-on said
         msg.hostButtons = machine?.hostButtons ?? [];
         msg.effects = machine?.effects ?? []; // add-ons' effects on one song, a choice on each song waiting
@@ -696,12 +702,10 @@ export class Party extends DurableObject {
     // Two players would play over each other, and two helpers would make the same song. The newest one wins.
     if (m.role === 'tv' || m.role === 'helper') {
       for (const old of this.byRole(m.role)) {
-        if (old === ws) continue; // the helper says hello again on its own connection: an add-on of its changed
         old.serializeAttachment({ role: 'replaced' });
         old.close(4000, 'Replaced by a newer one');
       }
     }
-    const again = m.role === 'helper' && this.who(ws).role === 'helper'; // it never went: an add-on of its changed
     if (m.role === 'helper') {
       // Anything the helper isn't still making goes back to waiting.
       for (const [id, job] of Object.entries(this.s.jobs)) {
@@ -739,7 +743,7 @@ export class Party extends DurableObject {
         makers: Array.isArray(m.makers) ? m.makers.slice(0, 10).filter((x) => /^[a-z0-9][a-z0-9-]{0,39}$/.test(x?.id)).map((x) => ({ id: x.id, label: theirs(x.label, 30) || x.id, ready: x.ready !== false, why: said(x.why, 120) })) : [] };
       this.ctx.storage.kv.put('machine', this.machine);
       // Requests the last helper's gates were deciding won't be answered now: the host decides them.
-      if (!again) for (const g of [...(this.s.gating ?? [])]) this.gated(g, 'host', { code: 'gate.restarted', names: this.titled(g.gates) });
+      for (const g of [...(this.s.gating ?? [])]) this.gated(g, 'host', { code: 'gate.restarted', names: this.titled(g.gates) });
       // A party that began while no helper was there: its add-ons start afresh, before they hear of a song in it, and what they told their pages of
       // the last one is not taken ('pageData').
       this.newParty = (this.s.toldSession ?? this.s.session.started) !== this.s.session.started;
@@ -1002,7 +1006,7 @@ export class Party extends DurableObject {
       if (!gates.length) return this.admit(q, found.saved, request, 'in');
       // Add-ons' party rules decide first. The request waits in the state with a time limit, so it is answered even if
       // the party sleeps meanwhile (alarm), and the guest hears once the answer is known.
-      this.send(helper, { type: 'gate', rid: q.qid, request, party: this.gateParty() });
+      this.send(helper, { type: 'gate', rid: q.qid, gates, request, party: this.gateParty() });
       s.gating = [...(s.gating ?? []), { ...q, saved: found.saved, request, gates, until: Date.now() + GATE_MS }];
       this.wake();
       this.commit();
@@ -1032,8 +1036,7 @@ export class Party extends DurableObject {
 
   // The add-ons whose buttons are on the guests' phones: three at most, and what is hidden takes no place.
   nowShown() {
-    const helper = this.helper();
-    return ((helper && this.who(helper).machine?.now) || []).filter((b) => !this.s.nowOff?.[b.id]).slice(0, 3);
+    return (this.brought()?.now ?? []).filter((b) => !this.s.nowOff?.[b.id]).slice(0, 3);
   }
 
   // The answer to a guest's request (reply; null while add-ons decide), sent to their phones with its id. Requests with
@@ -2059,6 +2062,10 @@ export class Party extends DurableObject {
       const now = Date.now(), helper = this.helper();
       this.clock = { ...this.clock, playing: false, pos: this.clock.pos + (now - this.clock.at) / 1000, at: now };
       if (helper) this.clockTo(helper);
+    }
+    if (me?.role === 'helper') {
+      this.backBy = Date.now() + 20_000;
+      setTimeout(() => this.broadcast(), 20_100); // not back: its cards go
     }
     // Requests its add-ons' gates were deciding won't be answered: the host decides them.
     if (me?.role === 'helper') for (const g of [...(this.s.gating ?? [])]) this.gated(g, 'host', { code: 'gate.left', names: this.titled(g.gates) });
