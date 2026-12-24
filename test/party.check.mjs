@@ -1911,7 +1911,13 @@ try {
   const h5 = await comes('now');
   assert.equal(h5.log.some((m) => m.type === 'event' && m.name === 'party_started'), false, 'told once');
   assert.deepEqual(toPages(), ['first', 'now']);
+  // One that doesn't come back takes what its add-ons bring off admin, after 20 s and with nobody touching anything.
   h5.ws.close();
+  await until(() => !admin2.state.helper, 'gone for good');
+  assert.ok(admin2.state.machine, 'at first its cards stay');
+  await sleep(15_000);
+  assert.ok(admin2.state.machine);
+  await until(() => !admin2.state.machine, 'then they go');
   admin2.ws.close();
 
   console.log('All party checks passed');
