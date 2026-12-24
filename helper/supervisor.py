@@ -761,15 +761,16 @@ def broker_handler(http_server):
     return BrokerHandler
 
 
-def wake(addons_asked):
-    """Starts the programs of these add-ons that are asleep, side by side."""
-    asleep = [threading.Thread(target=quietly, args=(p.wake,), daemon=True) for a in addons_asked
+def wake(addons_asked, seconds=8):
+    """Starts the programs of these add-ons that are asleep, side by side. Returns those not awake in time."""
+    asleep = [(a, threading.Thread(target=quietly, args=(p.wake,), daemon=True)) for a in addons_asked
               if (p := getattr(a, "_program", None)) and p.asleep and not p.stopping]
-    for t in asleep:
+    for _, t in asleep:
         t.start()
-    until = time.monotonic() + 8  # as addons.answered: a slow one doesn't hold the hello up
-    for t in asleep:
+    until = time.monotonic() + seconds  # as addons.answered: a slow one doesn't hold the hello up
+    for _, t in asleep:
         t.join(max(0, until - time.monotonic()))
+    return [a for a, t in asleep if t.is_alive()]
 
 
 def quietly(function):
@@ -1018,13 +1019,19 @@ def check(tmp):
             assert addons.report()["sup"]["status"]["text"] == "awake"
             say("rename")
             sleeping()
-            c._told, old = {"kept": 1}, c._card["actions"][0]["run"]
+            c._told, old, joined = {"kept": 1}, c._card["actions"][0]["run"], c._handlers["singer_joined"][0]
             try:
                 old({"how": "y"})
                 raise AssertionError("a function of a part that changed isn't called: its handle may be another's")
             except Gone:
                 pass
             assert c._told == {"kept": 1}, "what it said stays"
+            try:
+                joined({"singer": "Eve"})
+                raise AssertionError("nor is one of a part that stayed the same")
+            except Gone:
+                pass
+            assert c.settings.get("joined") == "Bob"
             assert say("y") == "1" and c._card["note"] == "Another" and len(c._handlers["singer_joined"]) == 1, "its setup says something else: that counts"
             say("alone")
             time.sleep(1.5)
@@ -1053,6 +1060,15 @@ def check(tmp):
             except Gone:
                 pass
             assert say("") == "ok" and c._handlers and not p.sleeps and not p.asleep
+            # One slow to wake: only the hello, which gave it its time already, doesn't wait for it.
+            c = fresh("import time\ndef setup(o):\n    time.sleep(0.7)\n    o.on('singer_joined', print)\n    o.card('x', status=lambda: {'text': 'here'})\n")
+            p = c._program
+            sleeping()
+            assert addons.report()["sup"]["status"]["text"] == "here"
+            sleeping()
+            late = wake([c], 0.1)
+            assert late == [c] and addons.report(late)["sup"]["status"]["text"] != "here"
+            assert addons.report()["sup"]["status"]["text"] == "here" and wake([c]) == []
             c = fresh(code)
             p = c._program
             old = p.proc
