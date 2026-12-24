@@ -241,18 +241,8 @@ try {
   await until(() => ann.log.some((m) => m.type === 'extra'), 'the guest hears back');
   assert.deepEqual(ann.log.find((m) => m.type === 'extra'), { type: 'extra', addon: 'vote', ok: true, text: 'Ann cheers for Bob', toast: false });
   assert.ok(!bob.log.some((m) => m.type === 'extra'), 'nobody else does');
-  // It may be a page for that guest to open: https only, and never the host's.
-  for (const [link, fine] of [['https://pay.example/x?y=1', true], ['https://bank.example@evil.example/', false]]) {
-    const before = ann.log.filter((m) => m.type === 'extra').length, asked = newer.log.filter((m) => m.type === 'guest').length;
-    ann.send({ type: 'extra', addon: 'vote', action: 'cheer', values: { for: 'Bob' } });
-    await until(() => newer.log.filter((m) => m.type === 'guest').length > asked, 'asked again');
-    newer.send({ type: 'guestDone', rid: newer.log.filter((m) => m.type === 'guest').at(-1).rid, addon: 'vote', ok: true, text: 'Pay', link });
-    await until(() => ann.log.filter((m) => m.type === 'extra').length > before, 'an answer with a link');
-    assert.equal(ann.log.filter((m) => m.type === 'extra').at(-1).link, fine ? link : undefined, String(link));
-  }
-  assert.ok(!bob.log.some((m) => m.type === 'extra'), 'only the guest who pressed');
   ann.send({ type: 'extra', addon: 'vote', action: 'no-such-button', values: {} });
-  await until(() => ann.log.filter((m) => m.type === 'extra').length === 4, 'a button that isn’t there');
+  await until(() => ann.log.filter((m) => m.type === 'extra').length === 2, 'a button that isn’t there');
   assert.equal(ann.log.findLast((m) => m.type === 'extra').ok, false);
   // A card behind a PIN: until a guest types it, their page gets its title and note and nothing else, and no press
   // reaches its add-on. Right, it opens for that guest alone; another PIN closes it. Five wrong ones and a phone waits.
@@ -573,6 +563,16 @@ try {
   await rehello({ busy: A });
   for (const qid of [kip, lux]) admin.send({ type: 'remove', qid });
   await until(() => !admin.state.queue.some((q) => [kip, lux].includes(q.qid)), 'taken out again');
+  // It may be a page for that guest to open: https only, and never the host's.
+  for (const [link, fine] of [['https://pay.example/x?y=1', true], ['https://bank.example@evil.example/', false]]) {
+    const before = bob.log.filter((m) => m.type === 'extra').length, asked = newer.log.filter((m) => m.type === 'guest').length;
+    bob.send({ type: 'extra', addon: 'vote', action: 'cheer', values: { for: 'Ann' } });
+    await until(() => newer.log.filter((m) => m.type === 'guest').length > asked, 'asked again');
+    newer.send({ type: 'guestDone', rid: newer.log.filter((m) => m.type === 'guest').at(-1).rid, addon: 'vote', ok: true, text: 'Pay', link });
+    await until(() => bob.log.filter((m) => m.type === 'extra').length > before, 'an answer with a link');
+    assert.equal(bob.log.filter((m) => m.type === 'extra').at(-1).link, fine ? link : undefined, String(link));
+  }
+  assert.ok(!ann.log.some((m) => m.link), 'only the guest who pressed');
   // An add-on's button on each saved song: the host's on every one, a guest's only where the add-on lets them. A press
   // reaches the helper with the song as it is saved.
   assert.deepEqual(admin.state.songButtons, [{ id: 'quiz', label: 'Peel', guests: false }, { id: 'votes', label: 'Like', guests: true }]);
