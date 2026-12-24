@@ -1856,14 +1856,16 @@ function usesText({ listed, installs, bytes }, tell = t) {
     !installs.length ? '' : bytes === undefined ? tell('addons.installs', { what: all(installs) })
       : tell('addons.installs.size', { what: all(installs), size: bytes < 1e6 ? tell('addons.small') : `${Math.round(bytes / 1e6)} MB` })].filter(Boolean).join(' ');
 }
-async function appTask(note, buttons, waiting, run, say) {
+// one: the add-on whose card's button this is. Only that one takes its new settings then; the others stay as they are.
+async function appTask(note, buttons, waiting, run, say, one) {
   for (const b of buttons) b.disabled = true;
   $(note).textContent = waiting;
   $(note).className = 'note busy';
   try {
     const r = await run();
     $(note).textContent = r?.ok ? (say && said(r.text)) || t('addons.done') : said(r?.text) || t('addons.failed');
-    if (r?.ok) { send({ type: 'reloadHelper' }); helperGrace(); } // the restart it asks for isn't "Helper off", however many in a row
+    if (r?.ok && one) send({ type: 'reloadHelper', addon: one });
+    else if (r?.ok) { send({ type: 'reloadHelper' }); helperGrace(); } // the restart it asks for isn't "Helper off", however many in a row
     return r?.ok;
   } finally {
     $(note).className = 'note';
@@ -1941,7 +1943,7 @@ async function loadAddons() {
 const part = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
 // A card's list field: its items from the add-on (a list) or from its hidden box (JSON). Anything else is no items.
 const listOf = (v) => { try { const got = Array.isArray(v) ? v : JSON.parse(v || '[]'); return Array.isArray(got) ? got.map(String) : []; } catch { return []; } };
-const addonTask = (name, buttons, waiting, run, say) => appTask(`addonNote-${name}`, buttons, waiting, run, say)
+const addonTask = (name, buttons, waiting, run, say) => appTask(`addonNote-${name}`, buttons, waiting, run, say, say && name) // say: a button of its card, which has words to show
   .finally(() => { addonNotes[name] = $(`addonNote-${name}`)?.textContent ?? ''; loadAddons(); });
 let offered = ''; // the language pack the box is offering
 let toastWords = () => {}; // what the box says of OpenSing's own, said again in another language

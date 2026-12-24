@@ -1124,7 +1124,7 @@ def folders():
     return [p for p in found if (p / "addon.json").is_file()], set(state.get("off", []))
 
 
-def load_folder(folder, off=(), only=None):
+def load_folder(folder, off=(), only=None, again=False):
     """Loads the add-on in one folder, unless it's loaded, off, or not the one wanted. Returns it, or None."""
     try:
         about = json.loads((folder / "addon.json").read_text(encoding="utf-8"))
@@ -1134,7 +1134,7 @@ def load_folder(folder, off=(), only=None):
     except (OSError, ValueError, AttributeError) as e:
         logging.warning("The add-on in %s has no usable addon.json: %s", folder, e)
         return None
-    if name in loaded or name in off or (only and name != only):
+    if (name in loaded and not again) or name in off or (only and name != only):
         return None
     addon = loaded[name] = Addon(folder, about, built=folder.parent != ROOT)  # not installed: loaded from where it is built
     try:
@@ -1368,6 +1368,19 @@ def reload():
         loaded.clear()
         load()
     return loaded
+
+
+def reload_one(name):
+    """Loads one add-on afresh, for its new settings, and leaves the others alone. It keeps its place among them."""
+    off = folders()[1]
+    with loading_all():
+        old = loaded.get(name)
+        if not old:
+            return
+        old.closed = True
+        if getattr(old, "_program", None):
+            old._program.stop()
+        load_folder(old.folder, off, again=True)
 
 
 def sources():

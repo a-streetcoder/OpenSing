@@ -696,10 +696,12 @@ export class Party extends DurableObject {
     // Two players would play over each other, and two helpers would make the same song. The newest one wins.
     if (m.role === 'tv' || m.role === 'helper') {
       for (const old of this.byRole(m.role)) {
+        if (old === ws) continue; // the helper says hello again on its own connection: an add-on of its changed
         old.serializeAttachment({ role: 'replaced' });
         old.close(4000, 'Replaced by a newer one');
       }
     }
+    const again = m.role === 'helper' && this.who(ws).role === 'helper'; // it never went: an add-on of its changed
     if (m.role === 'helper') {
       // Anything the helper isn't still making goes back to waiting.
       for (const [id, job] of Object.entries(this.s.jobs)) {
@@ -737,7 +739,7 @@ export class Party extends DurableObject {
         makers: Array.isArray(m.makers) ? m.makers.slice(0, 10).filter((x) => /^[a-z0-9][a-z0-9-]{0,39}$/.test(x?.id)).map((x) => ({ id: x.id, label: theirs(x.label, 30) || x.id, ready: x.ready !== false, why: said(x.why, 120) })) : [] };
       this.ctx.storage.kv.put('machine', this.machine);
       // Requests the last helper's gates were deciding won't be answered now: the host decides them.
-      for (const g of [...(this.s.gating ?? [])]) this.gated(g, 'host', { code: 'gate.restarted', names: this.titled(g.gates) });
+      if (!again) for (const g of [...(this.s.gating ?? [])]) this.gated(g, 'host', { code: 'gate.restarted', names: this.titled(g.gates) });
       // A party that began while no helper was there: its add-ons start afresh, before they hear of a song in it, and what they told their pages of
       // the last one is not taken ('pageData').
       this.newParty = (this.s.toldSession ?? this.s.session.started) !== this.s.session.started;
@@ -1696,7 +1698,7 @@ export class Party extends DurableObject {
     } else if (m.type === 'reloadHelper') {
       // After the app changed an add-on: the helper looks again and says hello again.
       const helper = this.helper();
-      if (helper) this.send(helper, { type: 'reload' });
+      if (helper) this.send(helper, { type: 'reload', ...(typeof m.addon === 'string' && { addon: clean(m.addon, 40) }) }); // or at that one only
     } else if (m.type === 'deleteSong' && typeof m.id === 'string' && ID.test(m.id)) {
       if (!(await this.forget(m.id, true))) this.send(ws, { type: 'note', text: { code: 'host.inQueue' } });
     } else if (m.type === 'remake' && typeof m.id === 'string' && ID.test(m.id) && !s.jobs[m.id]) {
