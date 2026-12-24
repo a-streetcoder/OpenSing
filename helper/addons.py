@@ -1484,6 +1484,12 @@ def finish(folder, song):
                 logging.warning("%s: its last step failed: %s", a.title, e)
 
 
+def patience(a):
+    """How long the hello waits for an add-on's answer: hardly, when its program is still waking after supervisor.wake's 8 s."""
+    program = getattr(a, "_program", None)
+    return 0.2 if program and program.asleep else 8
+
+
 def answered(ask, seconds=8):
     """What an add-on answers to a question OpenSing asks while it says hello to the party (is your maker ready? how
     is your card?), without letting a slow answer hold the helper up: a keychain that puts a question on the screen
@@ -1512,7 +1518,7 @@ def maker_list():
     found = []
     for name, m in makers().items():
         try:
-            said = answered(m["ready"]) if m["ready"] else True
+            said = answered(m["ready"], min((patience(a) for a in loaded.values() if m in a._makers), default=8)) if m["ready"] else True
         except Exception as e:
             said = why(e, "addons.maker.unknown")
         found.append({"id": name, "label": m["label"], "ready": said is True, "why": "" if said is True else ours(said if isinstance(said, Said) else str(said or "")[:120] or Said("addons.maker.notReady"))})
@@ -1776,7 +1782,7 @@ def pin_of(a):
     """The PIN of an add-on's guest card: digits, "" for none, or None if it can't say (the card stays closed)."""
     pin = given = a._guest.get("pin")
     try:
-        pin = answered(pin) if callable(pin) else pin
+        pin = answered(pin, patience(a)) if callable(pin) else pin
     except Exception as e:
         logging.warning("%s: its guest card's PIN: %s", a.title, e)
         if TRY:
@@ -2138,7 +2144,7 @@ def hello_parts():
     parts for the party: cards, buttons, request fields, effect, makers, store pages, gate, colours): first its parts,
     which its card says, then its card, with one entry ("-left-out", never an add-on's name) saying how many cards."""
     if SUPERVISED:  # those asked something below that are asleep, all at once: one after another, the hello would wait
-        __import__("supervisor").wake([a for a in loaded.values() if any(c["status"] for c in [a._card] if c) or any(m["ready"] for m in a._makers)])
+        __import__("supervisor").wake([a for a in loaded.values() if any(c["status"] for c in [a._card] if c) or any(m["ready"] for m in a._makers) or callable((a._guest or {}).get("pin"))])
     said = {"search": "on" if sources() else "", "stores": stores(), "browse": browsable(), "makers": maker_list(), "now": now_buttons(),
             "guest": guest_cards(), "queue": queue_buttons(), "hostButtons": host_buttons(), "songButtons": song_buttons(), "host": host_cards(), "effects": song_effects(),
             "request": request_fields(), "gates": gates(), "colours": colours(), "addons": report()}
@@ -2210,7 +2216,7 @@ def report():
             if c.get("guide", "").startswith("https://"):
                 says["guide"] = c["guide"][:300]
             try:
-                status = (answered(c["status"]) if c["status"] else None) or {}
+                status = (answered(c["status"], patience(a)) if c["status"] else None) or {}
                 says["status"] = status_of(status)  # only OpenSing's own come as a key
             except Exception as e:
                 says["status"] = {"text": ours(why(e, "addons.status.failed"))}

@@ -166,11 +166,11 @@ class Link:
 
     def _remote(self, handle, sig=None):
         limit = self._limit()
-        part = self.owner.part_of(getattr(self.local, "raw", None)) if self.owner else None
+        made = self.owner.made_in(getattr(self.local, "raw", None)) if self.owner else None
 
         def remote(*args, **kwargs):
             data = {"h": handle, "args": args, "kw": kwargs}
-            return self.owner.ask("invoke", data, part, quiet=limit) if self.owner else self.ask("invoke", data, quiet=limit)
+            return self.owner.ask("invoke", data, made, quiet=limit) if self.owner else self.ask("invoke", data, quiet=limit)
         remote.__name__ = remote.__qualname__ = f"addon_{self.name}_{handle}"
         if sig is not None:  # the helper reads some parts' parameters (a card action that takes progress or not)
             import inspect
@@ -434,6 +434,7 @@ class Program:
         self.turn = threading.RLock()  # one at a time decides whether it is awake
         self.using, self.used = 0, 0.0  # calls into it now, and when the last one ended
         self.asleep, self.rested = False, None  # rested: the program that was stopped for it, which _watch lets go
+        self.setup = 0  # which setup its parts are from: it goes up when they are others
         self.parts, self.waking = [], None  # what setup registered, as it came; and the same while it wakes: [(raw, name, args, kw)]
         addon._program = self
 
@@ -459,7 +460,7 @@ class Program:
         self.link.owner = self if self.sleeps else None
         self.used = time.monotonic()
         if self.waking is None:
-            self.parts = []
+            self.parts, self.setup = [], self.setup + 1
         self.link.stuck = self._stuck
         self.link.words = self.addon.text
         self.link.inbox = queue.Queue()  # setup's calls are answered on this thread, which holds the add-ons' lock
@@ -513,15 +514,15 @@ class Program:
             head, _, tail = path.partition(".")
             if head.startswith("_") or (head not in METHODS and head not in ALLOWED):
                 raise AttributeError(f"opensing has no {head}")
-            if self.sleeps and head in PARTS:
+            if head in PARTS and (self.sleeps or self.waking is not None):
                 raw = json.dumps(self.link.local.raw)
+                if self.link.inbox is None:  # after setup, so its setup alone can't bring it back
+                    self._stay(f"it adds a part ({head}) after its setup")
+                elif '"$g"' in raw:  # what it holds can't be compared, and is read once
+                    self._stay(f"it gives a part ({head}) as a generator")
                 if self.waking is not None:  # it has them already: compared once its setup is done (_wake)
                     self.waking.append((raw, head, args, kw))
                     return None
-                if self.link.inbox is None:  # after setup, so its setup alone can't bring it back
-                    self._stay(f"it adds a part ({head}) after its setup")
-                elif '"$g"' in raw:  # read once, here: another setup would hand over one nobody reads
-                    self._stay(f"it gives a part ({head}) as a generator")
                 self.parts.append(raw)
             target = getattr(a, head)
             if tail:
@@ -583,20 +584,20 @@ class Program:
             self._gone()
 
     # Asleep and awake (#241).
-    def part_of(self, raw):
-        """What a function was handed over in: the part (as it came), or None once its program stays running."""
+    def made_in(self, raw):
+        """Which setup a function handed over now is from."""
         if self.sleeps and not (isinstance(raw, dict) and raw.get("path") in PARTS):
             self._stay("it hands over a function outside its setup")
-        return json.dumps(raw) if self.sleeps else None
+        return self.setup + (self.waking is not None)  # of parts that change, those it adds as it wakes are the next's
 
-    def ask(self, do, data, part, **how):
-        """Link.ask for an add-on that sleeps: its program is started first if it was stopped. part: what the
-        function came in. If its setup didn't add that again, the same way, its handle is another function's now."""
+    def ask(self, do, data, made, **how):
+        """Link.ask for an add-on that sleeps: its program is started first if it was stopped. made: the setup the
+        function is from. Once another has added other parts, its handle may be another function's."""
         with self.turn:
             if self.asleep:
                 self._wake()
-            if part is not None and part not in self.parts:
-                raise Gone(f"That part of the {self.addon.name} add-on has changed")
+            if made != self.setup:
+                raise Gone(f"The parts of the {self.addon.name} add-on have changed")
             self.using += 1
             link = self.link
         try:
@@ -610,6 +611,8 @@ class Program:
             self.used = time.monotonic()
 
     def _stay(self, why):
+        if not self.sleeps:
+            return
         self.sleeps = False
         warn('The %s add-on says "sleeps", but %s, so its program stays running', self.addon.title, why)
 
@@ -635,7 +638,8 @@ class Program:
         self.waking = []
         try:
             self.start()
-            if [raw for raw, *_ in self.waking] != self.parts:  # its setup says something else now, say after a setting
+            now = [raw for raw, *_ in self.waking]
+            if now != self.parts or any('"$g"' in raw for raw in now):  # its setup says something else now, say after a setting
                 # Added to a copy, then put in place together: nobody finds it without its parts meanwhile.
                 import copy
                 fresh, reset = copy.copy(self.addon), types.SimpleNamespace()
@@ -643,7 +647,7 @@ class Program:
                 for _, head, args, kw in self.waking:
                     getattr(fresh, head)(*args, **kw)
                 self.addon.__dict__.update({k: getattr(fresh, k) for k in vars(reset) if k not in ("_told", "_switch", "_now_on")})  # these it said, not its setup
-                self.parts = [raw for raw, *_ in self.waking]
+                self.parts, self.setup = now, self.setup + 1
                 if self.addons.outbox:
                     self.addons.outbox({"type": "refresh"})
             self.asleep = False
@@ -1034,12 +1038,33 @@ def check(tmp):
                     return addons.load_folder(folder)
             for text, why in (("def setup(o):\n    o.card('x', actions=({'name': n, 'label': n, 'run': lambda v: 'ok'} for n in 'ab'))\n", "a generator"),
                               ("import threading, time\ndef setup(o):\n    t = threading.Thread(target=lambda: o.settings.get('x'))\n    t.start()\n    time.sleep(0.3)\n    o.card('x')\n", "a thread of setup's")):
-                assert not fresh(text)._program.sleeps, why
+                c = fresh(text)
+                assert not c._program.sleeps and not c.error, why
+            # A part a thread of setup's adds works; and a wake in which one speaks first keeps every part.
+            c = fresh("import threading\ndef setup(o):\n    t = threading.Thread(target=lambda: o.card('x', actions=[{'name': 'say', 'label': 'Say', 'run': lambda v: 'ok'}]))\n    t.start(), t.join()\n")
+            assert say("") == "ok" and not c._program.sleeps
+            c = fresh("import threading\ndef setup(o):\n    if o.settings.get('later'):\n        t = threading.Thread(target=lambda: o.settings.get('x'))\n        t.start(), t.join()\n"
+                      "    o.on('singer_joined', print)\n    o.card('x', actions=[{'name': 'say', 'label': 'Say', 'run': lambda v: 'ok'}])\n")
+            p = c._program
+            sleeping()
+            c.settings.set("later", True)
+            try:
+                say("")  # it finds other parts: this call is refused, the next is to the new ones
+            except Gone:
+                pass
+            assert say("") == "ok" and c._handlers and not p.sleeps and not p.asleep
             c = fresh(code)
             p = c._program
-            p.kill()  # it stops by itself as it is about to sleep: started again, once
-            time.sleep(1.8)
-            assert say("w") == "1" and p.proc.poll() is None and not p.asleep and not c.error
+            old = p.proc
+            old.kill(), old.wait()  # it stops by itself as it is about to sleep: started again, once
+            with p.turn:
+                p.used = 0
+                assert not p._rest(old) and not p.asleep, "one that stopped by itself isn't asleep"
+            began = time.monotonic()
+            while time.monotonic() - began < 10 and (p.proc is old or not c._card):
+                time.sleep(0.02)
+            assert p.proc is not old and p.proc.poll() is None and p.setup == 2 and not c.error, "its watcher started it again"
+            assert say("w") == "1"
             p.kill()
             time.sleep(0.4)
             p.stop()  # switched off while it waits to start it again

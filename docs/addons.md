@@ -173,7 +173,9 @@ Say it only if all of this is true:
 
 - **Nothing is kept only in memory** between two calls: no counts in a variable, no list of who voted. Keep them in
   `opensing.settings` or `opensing.party`.
-- **`setup` only adds parts**, and may run many times in an evening. `"ready"` is still sent once, when OpenSing starts.
+- **`setup` only adds parts, the same ones each time**, and may run many times in an evening. If it adds others, say
+  because of a setting, they take the old ones' place, but the event or press that woke it is lost. `"ready"` is still
+  sent once, when OpenSing starts.
 - **It does nothing by itself**: no thread, timer or connection of its own. One that calls OpenSing by itself is left
   running, and the log says so.
 
