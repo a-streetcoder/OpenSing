@@ -987,6 +987,7 @@ try {
   await phone.until(`document.getElementById('out').open`);
   assert.deepEqual(await phone.js(`(({ textContent, href, target, rel }) => [textContent, href, target, rel])(document.getElementById('outGo'))`), ['Open pay.example', 'https://pay.example/c?x=1', '_blank', 'noopener noreferrer']);
   assert.equal(await phone.overflow(), 0, 'it fits a phone');
+  assert.equal(await phone.text('said-vote'), '', 'and its card isn’t waiting any more');
   await phone.shot('phone-link');
   await phone.click(`document.getElementById('outNo')`);
   await phone.until(`!document.getElementById('out').open`);

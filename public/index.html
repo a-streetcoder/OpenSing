@@ -621,6 +621,8 @@ function receive(m) {
   }
   else if (m.type === 'filled') filled(m);
   else if (m.type === 'extra' && m.link) { // an add-on's page for this guest, somewhere else: they see where, and open it themselves
+    const waiting = !m.toast && $(`said-${m.addon}`);
+    if (waiting) waiting.textContent = ''; // answered: the words are in the window
     $('outText').textContent = m.text;
     $('outGo').href = m.link;
     $('outGo').textContent = t('guest.link.open', { site: new URL(m.link).hostname });
