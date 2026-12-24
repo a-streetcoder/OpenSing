@@ -158,9 +158,27 @@ my-addon/
 | `api` | `1`. OpenSing refuses an add-on written for another number, and says so on its card. |
 | `permissions` | What it uses, from 0.2.8: a list, `[]` for nothing. Without it, it can use everything, and the host is told so. See [Permissions](#permissions). |
 | `libraries` | Optional, from 0.2.8. Python libraries of its own, as exact versions (`"xxhash==3.6.0"`). See [Libraries of its own](#libraries-of-its-own). Put `"opensing": "0.2.8"` with it, so an older OpenSing doesn't install it without them. |
+| `sleeps` | Optional, from 0.2.8. `true` when your add-on keeps nothing only in memory, so OpenSing may stop its program while nobody uses it. See [Sleeping](#sleeping). |
 | `needs` | Optional, the older way. Python packages installed with pip into OpenSing's own Python, where they can change what OpenSing itself uses. Use `libraries` instead. |
 | `opensing` | Optional. The oldest OpenSing it works with, as three numbers such as `"0.2.6"`, for an add-on that uses parts added then. From 0.2.6 on, an older OpenSing won't install or load it, and says it needs a newer OpenSing, instead of failing on what it lacks; 0.2.5 and earlier don't read this field. |
 | `category` | Optional. The section of the marketplace card it is offered in: `"core"` (Core), `"languages"` (Languages) or `"examples"` (Examples). Anything else, or none, is Other. A marketplace's `addons.json` carries it (see [Publishing](#publishing-a-marketplace)). |
+
+### Sleeping
+
+Each add-on's program takes about 11 MB of memory, more with big libraries. With `"sleeps": true`, OpenSing stops it
+after a minute in which nothing of it was used. Its cards, buttons and other parts stay where they are, and the first
+use starts the program again, in a fraction of a second. Older versions of OpenSing ignore the field.
+
+Say it only if all of this is true:
+
+- **Nothing is kept only in memory** between two calls: no counts in a variable, no list of who voted. Keep them in
+  `opensing.settings` or `opensing.party`.
+- **`setup` only adds parts**, and may run many times in an evening. `"ready"` is still sent once, when OpenSing starts.
+- **It does nothing by itself**: no thread, timer or connection of its own. One that calls OpenSing by itself is left
+  running, and the log says so.
+
+Events wake it too, so an add-on that listens for something frequent, such as `queue_changed`, gains little.
+Your effects, listeners and outputs run in the voice mix, not in this program, so they never sleep.
 
 ### Permissions
 

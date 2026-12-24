@@ -2,9 +2,10 @@
   "name": "banana-pitch",
   "title": "Banana pitch",
   "description": "Needs OpenSing 0.2.7. Listens to the bunch while they sing and checks how ripe each note is against the guide voice, then shows a score on the TV at the end of the song: Pitch: Ann 82, Ben 74. Switch it on under Listeners in the Sound tab.",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "opensing": "0.2.7",
   "category": "examples",
   "permissions": ["microphones"],
+  "sleeps": true,
   "api": 1
 }

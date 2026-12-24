@@ -342,6 +342,7 @@ class Addon:
         self.server, self.auth = where
         self.error = ""
         self.permissions = permissions(about)  # what it says it needs, or None: it doesn't say, so it has everything
+        self.sleeps = about.get("sleeps") is True  # its program may be stopped while nothing of it is used (#241)
         self.refused, self._refusals = "", set()  # what it was last refused for not saying so, for its card; and all of it
         self.closed = False  # True once this add-on has been loaded again: a thread it started should then stop
         self._ready, self._waiting = False, []  # told "ready" yet (False, "sending", True), and events kept until then
@@ -2136,6 +2137,8 @@ def hello_parts():
     then every card's title, note and error are cut short, then whole add-ons go, the biggest first (its card and its
     parts for the party: cards, buttons, request fields, effect, makers, store pages, gate, colours): first its parts,
     which its card says, then its card, with one entry ("-left-out", never an add-on's name) saying how many cards."""
+    if SUPERVISED:  # those asked something below that are asleep, all at once: one after another, the hello would wait
+        __import__("supervisor").wake([a for a in loaded.values() if any(c["status"] for c in [a._card] if c) or any(m["ready"] for m in a._makers)])
     said = {"search": "on" if sources() else "", "stores": stores(), "browse": browsable(), "makers": maker_list(), "now": now_buttons(),
             "guest": guest_cards(), "queue": queue_buttons(), "hostButtons": host_buttons(), "songButtons": song_buttons(), "host": host_cards(), "effects": song_effects(),
             "request": request_fields(), "gates": gates(), "colours": colours(), "addons": report()}

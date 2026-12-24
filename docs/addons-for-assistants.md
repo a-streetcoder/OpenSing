@@ -127,6 +127,7 @@ page, not a way for the people using that page to add to it.
   "version": "1.0.0",
   "api": 1,
   "permissions": ["internet"],
+  "sleeps": true,
   "needs": ["some-package==1.2.3"]
 }
 ```
@@ -138,6 +139,10 @@ helper already has `requests`, so don't list it; but import it inside the functi
 add-on works with, exactly three numbers (`"0.2.6"`); from 0.2.6 on, an older one refuses it with a message saying so,
 instead of failing (0.2.5 and earlier ignore the field). `category` is optional: `"core"`, `"languages"` or `"examples"`, the section
 of the marketplace card it is offered in; anything else, or none, is Other. Copy it into the marketplace's `addons.json`.
+`sleeps` is optional (0.2.8; older ones ignore it): `true` lets OpenSing stop the add-on's program after a minute unused
+and start it again at the next use, its parts staying in place. Only when `setup` just adds parts, nothing is kept only in
+memory between calls (use `opensing.settings` or `opensing.party`), and it has no thread, timer or connection of its own.
+`"ready"` isn't sent again when it wakes. Leave the field out when unsure.
 
 ### A pack: `addon.json` alone, no code
 
