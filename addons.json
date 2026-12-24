@@ -703,13 +703,13 @@
       "name": "lrc-songs",
       "title": "Songs with their own words",
       "description": "Songs with .lrc files of words: they become a kind of song OpenSing plays, give their words to songs being made, and can be written for the songs OpenSing times.",
-      "version": "1.0.2",
+      "version": "1.0.3",
       "category": "core",
       "permissions": [],
       "path": "addons/lrc-songs",
       "files": {
-        "addon.json": "f84f4d6351217553de90b82a95c9b703354f29f16e86bbc61c18e04e94248ef7",
-        "addon.py": "930195832e2c62fae150d49572fa618e1f6a45ab30a19b6335df217f47645002"
+        "addon.json": "bd0b1c4e16b65063ddbf536fb2cecbaeeb729465fb1cdf09e0f802460f162cc1",
+        "addon.py": "270e059498bda66d8c319d9e99c26d39acd1dfec68fc86c6407048fc7f6fd303"
       }
     },
     {

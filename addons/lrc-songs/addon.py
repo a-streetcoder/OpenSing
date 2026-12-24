@@ -76,8 +76,8 @@ def setup(opensing):
             out.append({"i": i, "t": round(start, 2), "e": round(end, 2),
                         "words": [{"w": w, "t": round(start + n * step, 2), "e": round(start + (n + 1) * step, 2)} for n, w in enumerate(words)]})
         (folder / "lyrics.json").write_text(json.dumps({"timing": 2, "lines": out}, ensure_ascii=False), encoding="utf-8")
-        said = about(path)
-        return {"title": said["title"] or path.stem, "artist": said["artist"] or "", "duration": length, "lyrics": "aligned",
+        said, (artist, _, title) = about(path), path.stem.partition(" - ")  # what its tags don't say, its name may: "Artist - Song"
+        return {"title": said["title"] or title or path.stem, "artist": said["artist"] or (artist if title else ""), "duration": length, "lyrics": "aligned",
                 "stats": {"from": ".lrc"}, "files": ["backing.m4a", "lead.m4a", "lyrics.json"]}
 
     opensing.format([".lrc"], read=read, name="music with .lrc words", about=about)

@@ -1594,7 +1594,10 @@ try {
     helperAgain.onmessage = (e) => { answer(e); const m = JSON.parse(e.data); if (m.type === 'event' && m.name === 'lists_changed' && m.data?.hello) r(); };
     helperAgain.send(JSON.stringify(helperHello));
   });
+  await inApp.js(`localStorage.removeItem('adminLanguage')`);
   await inApp.cdp('Page.reload');
+  // Everything is drawn once more when the host's language has come, and the notes on the cards go: not in the middle of what follows.
+  await inApp.until(`localStorage.getItem('adminLanguage') !== null`);
   await inApp.until(`document.getElementById('joinAt').textContent && !document.getElementById('whatsNew').hidden`);
   await inApp.click(`document.getElementById('whatsNewOk')`);
   await inApp.click(`document.getElementById('tab-addons')`);

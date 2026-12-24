@@ -188,6 +188,8 @@ def run_job(job, progress):
             elif addons.faults_in_song(ready, given):
                 logging.warning("%s files: %s", kind["name"], "; ".join(addons.faults_in_song(ready, given)))
                 raise make.SongError(Said("song.typeRead", type=kind['name']))
+            else:  # made here and now, with no model of ours: else it counts as made the old way (src/index.js)
+                ready["stats"] = {**(ready.get("stats") or {}), "models": [], "maker": make.MAKER}
         if ready:
             # Only what a song is, and when a shared store's copy was made: an id, a type or timingOnly (only a timing recheck
             # says so: a store's copy is new audio) stay out.
@@ -1122,7 +1124,7 @@ def check():
         for name in PARTS:
             (folder / name).write_text('{"lines": []}' if name == "lyrics.json" else "x")
         return dict(answer)
-    was = {k: globals()[k] for k in ("put", "requests")}, addons.fetch, make.WORK
+    was = {k: globals()[k] for k in ("put", "requests")}, addons.fetch, make.WORK, library.path_of, library.FORMATS
     with tempfile.TemporaryDirectory() as tmp:
         try:
             globals().update(put=lambda song, name, path: sent.append(name),
@@ -1140,9 +1142,18 @@ def check():
                 done = run_job({"id": "sStore00000"}, lambda step: None)
                 assert done == {"type": "failed", "id": "sStore00000", "error": {"code": "song.badCopy"}} and sent == [], (bad, done)
                 answer.update(files=list(PARTS), title="Kept", duration=1)
+            # A finished song an add-on's file type hands over is made now, by no model of ours. A store's copy, above, keeps what it says.
+            addons.fetch, library.path_of = lambda *a: None, lambda folder, song: Path(tmp) / "x.fin"
+            library.FORMATS = {".fin": {"name": "fin", "read": store}}
+            for stats, kept in (({"from": "x"}, {"from": "x", "models": [], "maker": make.MAKER}), (None, {"models": [], "maker": make.MAKER}),
+                                ({"models": ["mine"], "maker": 1}, {"models": [], "maker": make.MAKER})):
+                answer.pop("stats", None)
+                answer.update({"stats": stats} if stats else {})
+                done = run_job({"id": "fFinished00", "folder": tmp}, lambda step: None)
+                assert done["type"] == "done" and done["stats"] == kept, done
         finally:
             globals().update(was[0])
-            addons.fetch, make.WORK = was[1], was[2]
+            addons.fetch, make.WORK, library.path_of, library.FORMATS = was[1:]
     # A page of the music folder always fits whole, however long its names: songs are never skipped.
     pages, library.browse = library.browse, lambda folder, page: ([{"id": "f" + "a" * 10, "title": "歌" * 500, "artist": "名" * 300, "duration": 1, "kind": "audio"}
                                                                 for _ in range(library.PAGE)], True)
