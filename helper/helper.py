@@ -800,6 +800,8 @@ class Helper:
                 if self.ws:
                     old, self.ws = self.ws, None
                     await old.close()
+                # Its way in went with it, unless it gives one again.
+                self.held["join", name, None] = {"type": "join", "addon": name, "url": ""}
                 await asyncio.to_thread(addons.reload_one, name)
                 make.OWN_LYRICS, library.FORMATS = addons.lyrics, addons.formats()
         finally:
@@ -925,8 +927,9 @@ class Helper:
                         elif m["type"] == "fx":  # an add-on's effect on a song in the queue, the host's latest choice for it
                             self.effects_wanted[m.get("qid")] = m
                             self.effect_asked.set()
-                        elif m["type"] == "reload" and m.get("addon") in addons.loaded:  # a button on that one's card
-                            self.spawn(self.one(m["addon"]))
+                        elif m["type"] == "reload" and m.get("addon"):  # a button on that one's card
+                            if m["addon"] in addons.loaded:  # not switched off meanwhile
+                                self.spawn(self.one(m["addon"]))
                         elif m["type"] == "reload":  # the app changed an add-on
                             if not self.busy:
                                 # A fresh helper (start.mjs starts it again) loads the add-ons as they are now, and
@@ -1075,6 +1078,7 @@ def check():
             addons.reload_one = lambda name: order.append((name, h.ws, h.hello.locked()))
             await h.one("plain")
             assert order == ["close", ("plain", None, True)], "nothing it says goes out, and no hello, until it has loaded"
+            assert h.held.pop(("join", "plain", None))["url"] == "", "its old way in goes"
             h.ws, h.refreshed, addons.reload_one = ws, 0, lambda name: order.append(name)
             order.clear()
 
