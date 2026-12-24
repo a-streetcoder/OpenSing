@@ -342,6 +342,7 @@ class Addon:
         self.server, self.auth = where
         self.error = ""
         self.permissions = permissions(about)  # what it says it needs, or None: it doesn't say, so it has everything
+        self.sleeps = about.get("sleeps") is True  # its program may be stopped while nothing of it is used (#241)
         self.refused, self._refusals = "", set()  # what it was last refused for not saying so, for its card; and all of it
         self.closed = False  # True once this add-on has been loaded again: a thread it started should then stop
         self._ready, self._waiting = False, []  # told "ready" yet (False, "sending", True), and events kept until then
@@ -1483,6 +1484,11 @@ def finish(folder, song):
                 logging.warning("%s: its last step failed: %s", a.title, e)
 
 
+def patience(a, late):
+    """How long to wait for an add-on's answer: hardly, for the hello, if it is among those that already had their time to wake."""
+    return 0.2 if a in late else 8
+
+
 def answered(ask, seconds=8):
     """What an add-on answers to a question OpenSing asks while it says hello to the party (is your maker ready? how
     is your card?), without letting a slow answer hold the helper up: a keychain that puts a question on the screen
@@ -1506,12 +1512,12 @@ def answered(ask, seconds=8):
     return got["value"]
 
 
-def maker_list():
+def maker_list(late=()):
     """For admin: each maker, and whether it can be used now."""
     found = []
     for name, m in makers().items():
         try:
-            said = answered(m["ready"]) if m["ready"] else True
+            said = answered(m["ready"], min((patience(a, late) for a in loaded.values() if m in a._makers), default=8)) if m["ready"] else True
         except Exception as e:
             said = why(e, "addons.maker.unknown")
         found.append({"id": name, "label": m["label"], "ready": said is True, "why": "" if said is True else ours(said if isinstance(said, Said) else str(said or "")[:120] or Said("addons.maker.notReady"))})
@@ -1771,11 +1777,11 @@ def gate_answer(request, party, seconds=GATE_SECONDS):
     return ("host" if host else "in"), "", why
 
 
-def pin_of(a):
+def pin_of(a, seconds=8):
     """The PIN of an add-on's guest card: digits, "" for none, or None if it can't say (the card stays closed)."""
     pin = given = a._guest.get("pin")
     try:
-        pin = answered(pin) if callable(pin) else pin
+        pin = answered(pin, seconds) if callable(pin) else pin
     except Exception as e:
         logging.warning("%s: its guest card's PIN: %s", a.title, e)
         if TRY:
@@ -1803,10 +1809,10 @@ def guest_open(name, typed):
     return pin_mark(a, pin) if pin and hmac.compare_digest(pin.encode(), str(typed).encode()) else ""
 
 
-def guest_cards():
+def guest_cards(late=()):
     """What add-ons put on the guests' phones: only what a page needs to draw each card. pin: which PIN it has now."""
     def lock(a):
-        pin = pin_of(a)
+        pin = pin_of(a, patience(a, late))  # in the hello; a guest who typed it waits for a program that wakes
         return {} if pin == "" else {"pin": pin_mark(a, pin)}
     return [{"id": name, "title": a._guest["title"], "note": a._guest["note"],
              "fields": fields_of(a._guest["fields"]),
@@ -2136,9 +2142,12 @@ def hello_parts():
     then every card's title, note and error are cut short, then whole add-ons go, the biggest first (its card and its
     parts for the party: cards, buttons, request fields, effect, makers, store pages, gate, colours): first its parts,
     which its card says, then its card, with one entry ("-left-out", never an add-on's name) saying how many cards."""
-    said = {"search": "on" if sources() else "", "stores": stores(), "browse": browsable(), "makers": maker_list(), "now": now_buttons(),
-            "guest": guest_cards(), "queue": queue_buttons(), "hostButtons": host_buttons(), "songButtons": song_buttons(), "host": host_cards(), "effects": song_effects(),
-            "request": request_fields(), "gates": gates(), "colours": colours(), "addons": report()}
+    late = []
+    if SUPERVISED:  # those asked something below that are asleep, all at once: one after another, the hello would wait
+        late = __import__("supervisor").wake([a for a in loaded.values() if any(c["status"] for c in [a._card] if c) or any(m["ready"] for m in a._makers) or callable((a._guest or {}).get("pin"))])
+    said = {"search": "on" if sources() else "", "stores": stores(), "browse": browsable(), "makers": maker_list(late), "now": now_buttons(),
+            "guest": guest_cards(late), "queue": queue_buttons(), "hostButtons": host_buttons(), "songButtons": song_buttons(), "host": host_cards(), "effects": song_effects(),
+            "request": request_fields(), "gates": gates(), "colours": colours(), "addons": report(late)}
     said = make.words(said)
     cards, fits = said["addons"], lambda: len(json.dumps(said)) <= HELLO_ROOM
     # ponytail: measures the whole hello once per card changed; fine for the hundreds of add-ons the check tries
@@ -2183,7 +2192,7 @@ def hello_parts():
     return said
 
 
-def report():
+def report(late=()):
     """For admin: each add-on's card and what it says now. Only text, numbers and yes or no leave here."""
     out = {}
     pack_lists()  # which packs' lists don't fit, for their cards
@@ -2207,7 +2216,7 @@ def report():
             if c.get("guide", "").startswith("https://"):
                 says["guide"] = c["guide"][:300]
             try:
-                status = (answered(c["status"]) if c["status"] else None) or {}
+                status = (answered(c["status"], patience(a, late)) if c["status"] else None) or {}
                 says["status"] = status_of(status)  # only OpenSing's own come as a key
             except Exception as e:
                 says["status"] = {"text": ours(why(e, "addons.status.failed"))}

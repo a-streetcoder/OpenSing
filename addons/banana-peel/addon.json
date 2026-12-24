@@ -2,9 +2,10 @@
   "name": "banana-peel",
   "title": "Banana peel",
   "description": "Needs OpenSing 0.2.7. A Peel button on each saved song, for the host: it peels the skin off a title, such as (Official Video), [Karaoke Version], (Lyrics) or HD, and a trailing - Topic off the artist.",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "opensing": "0.2.7",
   "category": "examples",
   "permissions": ["songs"],
+  "sleeps": true,
   "api": 1
 }

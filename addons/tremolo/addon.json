@@ -2,8 +2,9 @@
   "name": "tremolo",
   "title": "Tremolo",
   "description": "A voice effect: the voice wobbles in loudness. It adds a slider to every microphone, a preset, and a setting for how fast.",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "category": "core",
   "permissions": ["microphones"],
+  "sleeps": true,
   "api": 1
 }

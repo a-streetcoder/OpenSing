@@ -2,9 +2,10 @@
   "name": "banana-bar",
   "title": "Banana bar",
   "description": "Needs OpenSing 0.2.8. Guests order something from the banana bar with their song, and their usual is filled in already. Whoever is behind the bar opens the orders on their own phone with a PIN, which is on this add-on's card.",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "opensing": "0.2.8",
   "category": "examples",
   "permissions": [],
+  "sleeps": true,
   "api": 1
 }
