@@ -1015,8 +1015,11 @@ try {
   // Filled in for the singer: another name, another answer, but never over what the guest typed.
   const forWhom = (name) => phone.js(`(() => { const b = document.getElementById('askName'); b.value = '${name}'; b.dispatchEvent(new Event('change', { bubbles: true })); })()`);
   const mySelf = await phone.js(`document.getElementById('askName').value`), noted = `document.querySelector('#askMore input').value`;
-  await forWhom('Nonna');
+  await phone.js(`(() => { const b = document.getElementById('askName'); b.value = 'Nonna'; b.dispatchEvent(new Event('input', { bubbles: true })); })()`);
   await phone.until(`${noted} === 'The usual for Respect'`);
+  // Leaving the name field to tap Add song fires change just before the form reads the note.
+  assert.equal(await phone.js(`document.getElementById('askName').dispatchEvent(new Event('change', { bubbles: true })); ${noted}`),
+    'The usual for Respect', 'the filled-in note survives the tap');
   await phone.js(`(() => { const b = document.getElementById('askName'); b.value = 'N'; b.dispatchEvent(new Event('input', { bubbles: true })); })()`);
   assert.equal(await phone.js(noted), '', 'gone as soon as another name is typed');
   await forWhom(mySelf);
