@@ -430,13 +430,23 @@ function ask(song) {
   $('ask').showModal();
   $('ask').scrollTop = 0; // on a small phone the button with the focus is further down
   // What add-ons know of this singer and song fills in their fields, now and when somebody else is to sing it.
+  let askedFor;
   const fillIn = () => {
+    clearTimeout(fillSoon);
+    const name = $('askName').value.trim();
+    // Tapping Add song can fire change after the typing pause already filled in this singer's fields.
+    if (!$('ask').open || name === askedFor) return;
+    askedFor = name;
     filled({ n: ++filling }); // what was filled in for somebody else goes at once
-    if ((state.requestFields ?? []).some((f) => f.fill)) party?.send({ type: 'fill', n: filling, id: song.id, title: song.title, artist: song.artist, name: $('askName').value.trim() });
+    if ((state.requestFields ?? []).some((f) => f.fill)) party?.send({ type: 'fill', n: filling, id: song.id, title: song.title, artist: song.artist, name });
   };
   $('askName').onchange = fillIn;
-  $('askName').oninput = () => { filled({ n: ++filling }); clearTimeout(fillSoon); fillSoon = setTimeout(fillIn, 400); }; // while a name is typed too
-  clearTimeout(fillSoon);
+  $('askName').oninput = () => {
+    askedFor = undefined;
+    filled({ n: ++filling });
+    clearTimeout(fillSoon);
+    fillSoon = setTimeout(fillIn, 400);
+  };
   fillIn();
 }
 let fillSoon, filling = 0; // the newest question: an answer to an older one is for another song or singer
