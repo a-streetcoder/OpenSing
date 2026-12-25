@@ -1915,9 +1915,12 @@ try {
   h5.ws.close();
   await until(() => !admin2.state.helper, 'gone for good');
   assert.ok(admin2.state.machine, 'at first its cards stay');
+  const afterDisconnect = admin2.log.length;
   await sleep(15_000);
   assert.ok(admin2.state.machine);
   await until(() => !admin2.state.machine, 'then they go');
+  assert.deepEqual(admin2.log.slice(afterDisconnect).filter((m) => m.type === 'state').map((m) => !!m.machine),
+    [false], 'earlier disconnects leave no timers broadcasting stale cards');
   admin2.ws.close();
 
   console.log('All party checks passed');

@@ -442,7 +442,7 @@ export class Party extends DurableObject {
   // What the helper's add-ons bring to admin. It stays a while after the helper goes: after a save on an add-on's card, or a
   // lost connection, it is back within seconds, and the cards shouldn't come and go meanwhile. (A guest's page keeps its own.)
   brought() {
-    return this.helper() || Date.now() < (this.backBy ?? 0) ? (this.machine ??= this.ctx.storage.kv.get('machine') ?? {}) : null;
+    return this.helper() || this.cardTimer != null ? (this.machine ??= this.ctx.storage.kv.get('machine') ?? {}) : null;
   }
 
   byRole(role) {
@@ -707,6 +707,8 @@ export class Party extends DurableObject {
       }
     }
     if (m.role === 'helper') {
+      clearTimeout(this.cardTimer);
+      this.cardTimer = null;
       // Anything the helper isn't still making goes back to waiting.
       for (const [id, job] of Object.entries(this.s.jobs)) {
         if (job.stage === 'working' && id !== m.busy) job.stage = 'waiting';
@@ -2068,8 +2070,11 @@ export class Party extends DurableObject {
       if (helper) this.clockTo(helper);
     }
     if (me?.role === 'helper') {
-      this.backBy = Date.now() + 20_000;
-      setTimeout(() => this.broadcast(), 20_100); // not back: its cards go
+      // Keep the cards for 20 seconds. A reconnect cancels this particular disconnect's broadcast.
+      this.cardTimer = setTimeout(() => {
+        this.cardTimer = null;
+        this.broadcast();
+      }, 20_000);
     }
     // Requests its add-ons' gates were deciding won't be answered: the host decides them.
     if (me?.role === 'helper') for (const g of [...(this.s.gating ?? [])]) this.gated(g, 'host', { code: 'gate.left', names: this.titled(g.gates) });
