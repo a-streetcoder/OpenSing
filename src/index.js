@@ -1670,8 +1670,10 @@ export class Party extends DurableObject {
       // Back to the end of the queue, for the same singer.
       const h = s.history.find((x) => x.hid === m.hid);
       const found = h && s.singers[h.gid] && (await this.song(h.song, h));
-      if (!found) return;
-      s.history = s.history.filter((x) => x !== h);
+      // Another click may have put the song back while we looked it up, or a new party may have begun.
+      const at = s.history.indexOf(h);
+      if (!found || at < 0) return;
+      s.history.splice(at, 1);
       this.enqueue(h.gid, found, h);
     } else if (m.type === 'approve') {
       // The song looked up first, then taken off the waiting list and queued in one go, so a crash between can't lose it.
