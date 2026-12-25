@@ -1123,12 +1123,14 @@ try {
   const gone = admin.state.history.find((h) => h.how === 'removed' && h.title === friend.title && h.singer === friend.singer);
   assert.ok(gone, 'a removed song is in the history');
   const before = new Set(admin.state.queue.map((q) => q.qid));
-  admin.send({ type: 'again', hid: gone.hid });
+  // Repeated clicks before the song lookup finishes must take the same history entry only once.
+  for (let i = 0; i < 4; i++) admin.send({ type: 'again', hid: gone.hid });
   await until(() => !admin.state.history.some((h) => h.hid === gone.hid), 'put back');
   const back = admin.state.queue.find((q) => !before.has(q.qid));
   assert.deepEqual([back.singer, back.title, back.colour], [friend.singer, friend.title, friend.colour]);
   admin.send({ type: 'remove', qid: back.qid });
   await until(() => place(back) < 0, 'removed again');
+  assert.ok(admin.state.queue.every((q) => before.has(q.qid)), 'Put back added only one turn for that history entry');
   assert.ok(!('history' in dan.state), 'guests don’t see the history');
   // The name and colour are kept while the host decides.
   admin.send({ type: 'set', requests: 'ask' });
