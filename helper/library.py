@@ -55,6 +55,17 @@ def zipped(path):
     return (audio[0], disc[0]) if len(audio) == 1 and len(disc) == 1 else None
 
 
+def _discs(entries):
+    """The graphics files beside the music. A folder or broken link with the right name doesn't count."""
+    for entry in entries:
+        if entry.name.lower().endswith(".cdg"):
+            try:
+                if entry.is_file():
+                    yield entry.name
+            except OSError:
+                continue
+
+
 def pair(path, folder=None):
     """A karaoke song's audio file and .cdg file, or None if path isn't one. A .zip's pair is unpacked into folder;
     without a folder, this only says whether there is one."""
@@ -68,6 +79,19 @@ def pair(path, folder=None):
                 to.write_bytes(z.read(name))
         return tuple(out)
     disc = next((p for p in (path.with_suffix(".cdg"), path.with_suffix(".CDG")) if p.is_file()), None)
+    if not disc and path.suffix.lower() in AUDIO:
+        # A case-sensitive drive may spell either part differently. Don't relist a large folder for
+        # every plain audio file: the scan already knows which songs had graphics beside them.
+        song = _index.get("by_id", {}).get(song_id(path))
+        if not song or song["kind"] == "cdg":
+            wanted = path.with_suffix(".cdg").name.lower()
+            try:
+                with os.scandir(path.parent) as entries:
+                    name = min((n for n in _discs(entries) if n.lower() == wanted), default=None)
+            except OSError:
+                return None  # the folder disappeared or can't be read
+            if name:
+                disc = path.with_name(name)
     return (path, disc) if disc else None
 
 
@@ -203,7 +227,7 @@ def _walk(d, seen, exts):
             if here == top:
                 raise
             continue  # a folder inside it that can't be opened: the rest still counts
-        names = {e.name.lower() for e in entries}  # a .cdg beside an audio file makes it a karaoke song
+        discs = {name.lower() for name in _discs(entries)}
         near = None
         for e in entries:
             try:
@@ -227,7 +251,7 @@ def _walk(d, seen, exts):
             except OSError:
                 continue
             kind = _kind(e.name)
-            if kind == "audio" and os.path.splitext(e.name)[0].lower() + ".cdg" in names:
+            if kind == "audio" and os.path.splitext(e.name)[0].lower() + ".cdg" in discs:
                 kind = "cdg"
             mine[e.path] = (f"{st.st_mtime_ns}:{st.st_size}", near if ext in FORMATS else None, kind)
     if not os.path.isdir(top):  # unplugged while it was being listed
@@ -552,6 +576,20 @@ def check():
         assert search(str(music), "zombie")[0]["title"] == "Zombie"
         # A .cdg next to it makes it a karaoke song.
         assert search(str(music), "waterloo")[0]["kind"] == "cdg" and search(str(music), "zombie")[0]["kind"] == "audio"
+        # Only a file counts. The scan and the job must agree even on a case-sensitive drive.
+        beside = tagged.with_name("TRACK1.CdG")
+        beside.mkdir()
+        scan(str(music))
+        assert search(str(music), "sandman")[0]["kind"] == "audio" and pair(tagged) is None, "a directory is not a disc"
+        beside.rmdir()
+        beside.write_bytes(bytes(24))
+        scan(str(music))
+        assert search(str(music), "sandman")[0]["kind"] == "cdg"
+        assert pair(tagged)[1].samefile(beside), "use the file that made the song show as karaoke"
+        beside.unlink()
+        scan(str(music))
+        assert search(str(music), "sandman")[0]["kind"] == "audio" and pair(tagged) is None
+        assert pair(tmp / "missing" / "track.mp3") is None
         # A zipped pair too, named from the zip when the audio has no tags. Any other zip is left out.
         queen = search(str(music), "bohemian")[0]
         assert (queen["artist"], queen["title"], queen["kind"]) == ("Queen", "Bohemian Rhapsody", "cdg") and search(str(music), "photos") == []
