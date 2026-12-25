@@ -438,7 +438,8 @@ function ask(song) {
     if (!$('ask').open || name === askedFor) return;
     askedFor = name;
     filled({ n: ++filling }); // what was filled in for somebody else goes at once
-    if ((state.requestFields ?? []).some((f) => f.fill)) party?.send({ type: 'fill', n: filling, id: song.id, title: song.title, artist: song.artist, name });
+    // Not sent (the phone is offline): asked again when the name field is left.
+    if ((state.requestFields ?? []).some((f) => f.fill) && !party?.send({ type: 'fill', n: filling, id: song.id, title: song.title, artist: song.artist, name })) askedFor = undefined;
   };
   $('askName').onchange = fillIn;
   $('askName').oninput = () => {
