@@ -17,18 +17,19 @@ page, not a way for the people using that page to add to it.
    (no subfolders), with names made of letters, digits, `.`, `-` and `_`, starting with a letter, digit or `_`, 60
    characters at most; 30 files at most, each up to 5 MB, to be installed from a marketplace. Python's own `__pycache__` folder doesn't
    count: ignore it, and don't publish it.
-2. `addon.py` defines `setup(opensing)`. OpenSing calls it once, when its helper starts. Everything the add-on offers
+2. `addon.py` defines `setup(opensing)`. OpenSing calls it when its helper starts, and again
+   whenever the add-on is loaded or woken. Everything the add-on offers
    is registered there, by calling methods on `opensing`. Do nothing slow in `setup`.
-3. It is Python 3.10+, running inside OpenSing's helper process, on the host's computer. No sandbox, but since 0.2.8 OpenSing refuses what
+3. It is Python 3.10+, running on the host's computer, since 0.2.8 in a program of its own that OpenSing's helper starts. No sandbox, but since 0.2.8 OpenSing refuses what
    `"permissions"` in `addon.json` doesn't list: `internet`, `songs` (`opensing.server`, `auth`, `songs`, `update_song`,
    `keep`, `remove`, `lists`, `set_lists`), `party` (`move_queue`, `swap_queue`, `request_gate`, `join_address`),
    `microphones` (`effect`, `mix_effect`, `listener`, `output`, `driver`), `keychain` (`opensing.secrets`). Always write
    the field, with only what the code uses, `[]` for nothing. Without it the host is told it can use everything.
-4. It can only do what is listed under **The API**. It cannot change whose turn it is, skip or remove songs, run its
-   own code on the TV, phone or admin pages outside the sealed frame of `opensing.page`, or restyle the phone and admin pages, which
-   keep OpenSing's look. (It can restyle the TV page with CSS, add a card for guests on their phones, has its
+4. It can only do what is listed under **The API**. It cannot set a rule for whose turn it is, skip or remove songs in the
+   queue, run its own code on the TV, phone or admin pages outside the sealed frame of `opensing.page`, or restyle the phone and admin
+   pages, which always keep OpenSing's look. (It can restyle the TV page with CSS, add a card for guests on their phones, has its
    own card in admin, and since 0.2.7 can turn requests away with `request_gate` and move waiting songs with
-   `move_queue`.) Those are on the [roadmap](addons-roadmap.md), not built. Say so if asked for one.
+   `move_queue`.) What is planned and not built, such as turn rules, is on the [roadmap](addons-roadmap.md). Say so if asked for one.
 5. Check every change with the `try` command (**Check your work**). Don't say it works until `try` on each part says
    `That has the right shape.` (A plain `try <folder>` only lists what it offers.)
 6. Passwords, tokens and passes go in `opensing.secrets`, never in `opensing.settings`, a file, or the log.
@@ -40,8 +41,9 @@ page, not a way for the people using that page to add to it.
 ## How it behaves (read this once)
 
 - **Where your code runs.** `setup`, events, and every function you register for a source, store, file type, lyrics,
-  last step, step, maker, song effect, request gate, guest card, host card and button run in OpenSing's **helper**
-  process, in threads. A `card` action (the Add-ons tab) runs in a **separate process**. An effect, a driver, a
+  last step, step, maker, song effect, request gate, guest card, host card and button run in your
+  add-on's own program, in threads (before 0.2.8, inside OpenSing's helper; where this page says "in the helper", it
+  means there). A `card` action (the Add-ons tab) runs in a **separate process**. An effect, a driver, a
   listener and an output run in the **voice mix**, another process.
   They share nothing in memory: only `opensing.settings` and `opensing.secrets`.
 - **`opensing.tv_css(css)` and `opensing.scene(name, seconds=5, text="", solid=False)`: an animation of your own on the TV.**
