@@ -1136,7 +1136,8 @@ def load_folder(folder, off=(), only=None, again=False):
         return None
     if (name in loaded and not again) or name in off or (only and name != only):
         return None
-    addon = loaded[name] = Addon(folder, about, built=folder.parent != ROOT)  # not installed: loaded from where it is built
+    # try_out() resolves the folder, but the installed root may still use an alias such as /var on macOS.
+    addon = loaded[name] = Addon(folder, about, built=folder.parent.resolve() != ROOT.resolve())
     try:
         if needs_newer(about):
             raise Problem(needs_newer(about))
@@ -4170,7 +4171,14 @@ def check():
         (tmp / "addons" / "quiz").mkdir()
         (tmp / "addons" / "quiz" / "addon.json").write_text('{"name": "quiz", "title": "Quiz", "api": 1}')
         (tmp / "addons" / "quiz" / "addon.py").write_text("def setup(o):\n    def announce(values):\n        if not values.get('say'): raise o.Problem('Say what.')\n        o.show('guests', values['say']); o.show('tv', values['say']); o.show('host', 'Announced.')\n        return 'Everyone can see it.'\n    o.host_card('Announce', 'Tell everyone something.', [{'name': 'say', 'label': 'What'}], [{'name': 'go', 'label': 'Announce', 'run': announce, 'primary': True}])\n    o.host_button('Star', lambda entry: 'Starred ' + entry['title'])\n")
-        assert "a Star button for you on each song in the queue, Announce, a card for you on the Live tab" in try_out(tmp / "addons" / "quiz")[0][0]
+        root = ROOT
+        try:
+            ROOT = ROOT / ".." / ROOT.name  # another spelling of the same directory, as with /var on macOS
+            lines, ok = try_out(tmp / "addons" / "quiz")
+            assert ok and "a Star button for you on each song in the queue, Announce, a card for you on the Live tab" in lines[0]
+            assert not loaded["quiz"].built, "a resolved path under the installed add-on root is still installed"
+        finally:
+            ROOT = root
         outbox = sent.append  # trying an add-on takes the outbox for itself, and gives it back empty
         assert host_buttons() == [{"id": "quiz", "label": "Star"}] and host_cards()[0]["actions"] == [{"name": "go", "label": "Announce", "primary": True}]
         assert host_run("quiz", None, None, {"qid": 1, "title": "T"}) == (True, "Starred T")
