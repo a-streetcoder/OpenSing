@@ -3,43 +3,54 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Banana tune: an example add-on for OpenSing</title>
-<meta name="description" content="Pulls a wobbly voice toward the right note.">
+<title data-i18n="site.one.name.example" data-v="{&quot;title&quot;:&quot;Banana tune&quot;}">Banana tune: an example add-on for OpenSing</title>
+<meta name="description" data-i18n-content="site.line.banana-tune" data-v="{&quot;title&quot;:&quot;Banana tune&quot;}" content="Pulls a wobbly voice toward the right note.">
 <meta name="theme-color" content="#0d1714">
-<meta property="og:title" content="Banana tune: an example add-on for OpenSing">
-<meta property="og:description" content="Pulls a wobbly voice toward the right note.">
+<meta property="og:title" data-i18n-content="site.one.name.example" data-v="{&quot;title&quot;:&quot;Banana tune&quot;}" content="Banana tune: an example add-on for OpenSing">
+<meta property="og:description" data-i18n-content="site.line.banana-tune" data-v="{&quot;title&quot;:&quot;Banana tune&quot;}" content="Pulls a wobbly voice toward the right note.">
 <meta property="og:image" content="https://opensing.app/poster.jpg">
 <meta property="og:url" content="https://opensing.app/add-ons/banana-tune/">
 <link rel="canonical" href="https://opensing.app/add-ons/banana-tune/">
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
 <link rel="preload" href="/fonts/anybody.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/add-ons/style.css">
-<!-- Made by site/add-ons.mjs: change that, not this page. -->
+<!-- Made by site/build.mjs: change that, not this page. -->
 </head>
 <body>
 <header class="top wrap">
-  <a class="box" href="/" aria-label="OpenSing home">OpenSing</a>
-  <a class="quiet" href="/#pitch">Get OpenSing</a>
+  <a class="box" href="/" data-i18n-aria="site.nav.home" aria-label="OpenSing home">OpenSing</a>
+  <nav class="bar"><a class="tab" href="/add-ons/" aria-current="true" data-i18n="site.nav.addons">Add-ons</a>
+    <select class="dropdown" id="language" data-i18n-aria="site.nav.language" aria-label="Language"><option value="en">English</option><option value="it">Italiano</option></select>
+    <a class="quiet get" href="/#pitch" data-i18n="site.nav.get">Get OpenSing</a></nav>
 </header>
 <main>
 <article>
-  <div class="one wrap ember"><a class="back" href="/add-ons/">All add-ons</a>
-    <div class="hero"><div><span class="kind">Example</span><h1>Banana tune</h1><p class="lead">Pulls a wobbly voice toward the right note.</p></div><div class="screen" aria-hidden="true"><div class="ad"><h4>Mic 1</h4><div class="sl"><p><span>Reverb</span><b>30%</b></p><i style="--p:30%"></i></div><div class="sl"><p><span>Banana tune</span><b>65%</b></p><i style="--p:65%"></i></div></div></div></div></div>
-  <div class="about wrap"><div><section><h2>What it does</h2><p>A voice effect that ripens wobbly notes: it pulls each singer's pitch toward the guide voice's note at that moment, or toward the nearest note when the guide is quiet. Its slider, on every microphone in the Sound tab, sets how hard it pulls.</p></section><section><h2>Add it</h2><ol class="add"><li>Open <strong>Add-ons</strong> in OpenSing.</li><li>Find <strong>Banana tune</strong>.</li><li>Press <strong>Add</strong>.</li></ol></section></div>
-    <div><dl class="facts"><div><dt>Uses</dt><dd>The microphones</dd></div><div><dt>Needs</dt><dd>OpenSing 0.2.7 or newer</dd></div><div><dt>Version</dt><dd>1.0.1</dd></div><div><dt>Price</dt><dd>Free, open source</dd></div></dl><section class="example"><h2>It’s an example</h2><p>We made it to show what an add-on can do. It works as it is, and it’s yours to copy and change. <a href="https://github.com/a-streetcoder/OpenSing/tree/main/addons/banana-tune">See its code</a>, or <a href="https://github.com/a-streetcoder/OpenSing/blob/main/docs/addons-for-assistants.md">give your AI the guide</a>.</p></section></div></div>
+  <div class="one wrap ember"><a class="back" href="/add-ons/" data-i18n="site.one.back">All add-ons</a>
+    <div class="hero"><div><span class="kind" data-i18n="site.addons.example">Example</span><h1>Banana tune</h1><p class="lead" data-i18n="site.line.banana-tune">Pulls a wobbly voice toward the right note.</p></div><div class="screen" aria-hidden="true"><div class="ad"><h4>Mic 1</h4><div class="sl"><p><span>Reverb</span><b>30%</b></p><i style="--p:30%"></i></div><div class="sl"><p><span>Banana tune</span><b>65%</b></p><i style="--p:65%"></i></div></div></div></div></div>
+  <div class="about wrap"><div><section><h2 data-i18n="site.home.does">What it does</h2><p data-i18n="does.banana-tune">A voice effect that ripens wobbly notes: it pulls each singer's pitch toward the guide voice's note at that moment, or toward the nearest note when the guide is quiet. Its slider, on every microphone in the Sound tab, sets how hard it pulls.</p></section><section><h2 data-i18n="site.one.add">Add it</h2><ol class="add"><li data-i18n="site.one.add.open">Open <b>Add-ons</b> in OpenSing.</li><li data-i18n="site.one.add.find" data-v="{&quot;title&quot;:&quot;Banana tune&quot;}">Find <b>Banana tune</b>.</li><li data-i18n="site.one.add.press">Press <b>Add</b>.</li></ol></section></div>
+    <div><dl class="facts"><div><dt data-i18n="site.one.uses">Uses</dt><dd data-i18n="uses.banana-tune">The microphones</dd></div><div><dt data-i18n="site.one.needs">Needs</dt><dd data-i18n="site.one.needs.version" data-v="{&quot;version&quot;:&quot;0.2.7&quot;}">OpenSing 0.2.7 or newer</dd></div><div><dt data-i18n="site.one.version">Version</dt><dd>1.0.1</dd></div><div><dt data-i18n="site.one.price">Price</dt><dd data-i18n="site.one.price.free">Free, open source</dd></div></dl><section class="example"><h2 data-i18n="site.one.example">It’s an example</h2><p data-i18n="site.one.example.more" data-a="https://github.com/a-streetcoder/OpenSing/tree/main/addons/banana-tune https://github.com/a-streetcoder/OpenSing/blob/main/docs/addons-for-assistants.md">We made it to show what an add-on can do. It works as it is, and it’s yours to copy and change. <a href="https://github.com/a-streetcoder/OpenSing/tree/main/addons/banana-tune">See its code</a>, or <a href="https://github.com/a-streetcoder/OpenSing/blob/main/docs/addons-for-assistants.md">give your AI the guide</a>.</p></section></div></div>
 </article>
-<section class="shelf more wrap"><h2>Microphones and sound</h2>
+<section class="shelf more wrap"><h2 data-i18n="site.group.sound">Microphones and sound</h2>
   <ul class="tiles">
-    <li data-group="sound" data-text="tremolo a voice that wobbles in loudness, on purpose. a voice effect: the voice wobbles in loudness. it adds a slider to every microphone, a preset, and a setting for how fast."><a class="tile ember" href="/add-ons/tremolo/"><div class="screen" aria-hidden="true"><div class="ad"><h4>Mic 1</h4><div class="sl"><p><span>Tremolo</span><b>50%</b></p><i style="--p:50%"></i></div><div class="sl"><p><span>Wobbles a second</span><b>6</b></p><i style="--p:33%"></i></div></div></div><div><h3>Tremolo</h3><p>A voice that wobbles in loudness, on purpose.</p></div></a></li>
-    <li data-group="sound" data-text="banana pitch a score at the end: how close each singer was. listens to the bunch while they sing and checks how ripe each note is against the guide voice, then shows a score on the tv at the end of the song: pitch: ann 82, ben 74. switch it on under listeners in the sound tab."><a class="tile ember" href="/add-ons/banana-pitch/"><div class="screen" aria-hidden="true"><div class="tv berry"><p class="say"><b>Pitch: Ann 82, Ben 74</b><span>measured against the guide voice</span></p><b class="logo">OpenSing</b></div></div><div><h3>Banana pitch<span class="mark">Example</span></h3><p>A score at the end: how close each singer was.</p></div></a></li>
-    <li data-group="sound" data-text="banana limiter when everyone sings at once, the speakers don’t crackle. a limiter for everyone: when the whole bunch sings at once, the loudest moments are held under a ceiling, so the speakers don't crackle."><a class="tile ember" href="/add-ons/banana-limiter/"><div class="screen" aria-hidden="true"><div class="ad"><h4>Whole mix</h4><div class="sl"><p><span>Banana limiter</span><b>100%</b></p><i style="--p:100%"></i></div></div></div><div><h3>Banana limiter<span class="mark">Example</span></h3><p>When everyone sings at once, the speakers don’t crackle.</p></div></a></li>
+    <li data-group="sound" data-text="tremolo a voice that wobbles in loudness, on purpose. a voice effect: the voice wobbles in loudness. it adds a slider to every microphone, a preset, and a setting for how fast."><a class="tile ember" href="/add-ons/tremolo/"><div class="screen" aria-hidden="true"><div class="ad"><h4>Mic 1</h4><div class="sl"><p><span>Tremolo</span><b>50%</b></p><i style="--p:50%"></i></div><div class="sl"><p><span>Wobbles a second</span><b>6</b></p><i style="--p:33%"></i></div></div></div><div><h3>Tremolo</h3><p data-i18n="site.line.tremolo">A voice that wobbles in loudness, on purpose.</p></div></a></li>
+    <li data-group="sound" data-text="banana pitch a score at the end: how close each singer was. listens to the bunch while they sing and checks how ripe each note is against the guide voice, then shows a score on the tv at the end of the song: pitch: ann 82, ben 74. switch it on under listeners in the sound tab."><a class="tile ember" href="/add-ons/banana-pitch/"><div class="screen" aria-hidden="true"><div class="tv berry"><p class="say"><b>Pitch: Ann 82, Ben 74</b><span>measured against the guide voice</span></p><b class="logo">OpenSing</b></div></div><div><h3>Banana pitch<span class="mark" data-i18n="site.addons.example">Example</span></h3><p data-i18n="site.line.banana-pitch">A score at the end: how close each singer was.</p></div></a></li>
+    <li data-group="sound" data-text="banana limiter when everyone sings at once, the speakers don’t crackle. a limiter for everyone: when the whole bunch sings at once, the loudest moments are held under a ceiling, so the speakers don't crackle."><a class="tile ember" href="/add-ons/banana-limiter/"><div class="screen" aria-hidden="true"><div class="ad"><h4>Whole mix</h4><div class="sl"><p><span>Banana limiter</span><b>100%</b></p><i style="--p:100%"></i></div></div></div><div><h3>Banana limiter<span class="mark" data-i18n="site.addons.example">Example</span></h3><p data-i18n="site.line.banana-limiter">When everyone sings at once, the speakers don’t crackle.</p></div></a></li>
   </ul></section>
 </main>
+<p data-translated hidden class="auto wrap" data-i18n="site.beta" data-a="https://github.com/a-streetcoder/OpenSing/blob/main/docs/translating.md#helping">This translation was made automatically, so some words may be off. <a href="https://github.com/a-streetcoder/OpenSing/blob/main/docs/translating.md#helping">Help make it better</a>.</p>
 <footer class="wrap">
   <a class="box" href="/">OpenSing</a>
-  <span class="made">Made with 🍌 while bored</span>
-  <a href="https://github.com/a-streetcoder/OpenSing">Source on GitHub</a>
-  <a href="https://github.com/a-streetcoder/OpenSing/blob/main/docs/addons.md">How add-ons work</a>
+  <span class="made" data-i18n="site.foot.made">Made with 🍌 while bored</span>
+  <a href="https://github.com/a-streetcoder/OpenSing" data-i18n="site.foot.source">Source on GitHub</a>
+  <a href="https://github.com/a-streetcoder/OpenSing/blob/main/docs/addons.md" data-i18n="site.foot.how">How add-ons work</a>
 </footer>
+<script>
+  // The language: remembered, so the next visit opens in it.
+  document.getElementById('language').addEventListener('change', (e) => {
+    const code = e.target.value, at = document.documentElement.lang, path = at === 'en' ? location.pathname : location.pathname.slice(at.length + 1);
+    document.cookie = `lang=${code}; path=/; max-age=31536000; samesite=lax`;
+    location.assign(`${code === 'en' ? '' : `/${code}`}${path || '/'}${location.hash}`);
+  });
+</script>
 </body>
 </html>

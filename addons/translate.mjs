@@ -6,6 +6,7 @@
 //   npm run translate -- it done.json       puts the filled-in texts in the pack. --person: a person wrote or checked them
 //   npm run translate -- it --issues       writes translate-it.json from the open "Translation fix" issues, to read first
 //   npm run translate -- ko --new Korean 한국어     starts a pack, and writes its translate-ko.json
+//   --site with any of these: the words of the website (site/i18n) instead. -- it --site starts its file too.
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -35,6 +36,8 @@ export function needs(text, language) {
 // The English a translation was made from: with its note, as a new note can change the right translation.
 export const fingerprint = ({ text, note = '' }) => createHash('sha256').update(`${text}\n${note}`).digest('hex').slice(0, 8);
 
+const tags = (text) => (text.match(/<\/?(?:b|em|a)>/g) ?? []).sort().join('');
+
 // Everything wrong with a language's file, and which of its texts are to be translated (again).
 export function checkLanguage(code, words, english) {
   const wrong = [], stale = Object.keys(english).filter((k) => !words[k]);
@@ -45,6 +48,7 @@ export function checkLanguage(code, words, english) {
     if (!['ai', 'person'].includes(w.by)) say('"by" says who translated it: "ai" or "person"');
     if (!/^[0-9a-f]{8}$/.test(w.of)) say('"of" is the fingerprint of its English');
     if (english[key].text.includes('OpenSing') && !w.text.includes('OpenSing')) say('OpenSing keeps its name');
+    if (tags(w.text) !== tags(english[key].text) && w.of === fingerprint(english[key])) say(`it needs the same tags as the English: ${tags(english[key].text) || 'none'}`);
     try {
       const mine = needs(w.text, code), theirs = needs(english[key].text, 'en');
       for (const x of mine.wrong) say(x);
@@ -64,7 +68,7 @@ const RULES = ['Fill in "text" with the translation of "en". "note" says where i
   'OpenSing, StreetCoding, Modal, Cloudflare and the add-ons’ names stay as they are.',
   'Keep every {value} as it is. {n, plural, …} needs the forms of the language, and an apostrophe right before { is written twice.',
   'Write as a friend would at a party: short, plain and polite, for people who are not technical. The bananas are jokes: keep them funny.',
-  'Use the words in "terms" for the same things.'];
+  'Use the words in "terms" for the same things.', 'Keep <b>, <em> and <a> around the same words, in the same order.'];
 
 // The texts for a translator. all: also those that are fine.
 export function todo(language, english, all) {
@@ -109,14 +113,18 @@ export function fromIssues(language, english, issues) {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const here = path.dirname(fileURLToPath(import.meta.url)), english = JSON.parse(readFileSync(path.join(here, '../public/i18n/en.json'), 'utf8'));
+  const here = path.dirname(fileURLToPath(import.meta.url)), app = JSON.parse(readFileSync(path.join(here, '../public/i18n/en.json'), 'utf8'));
   const args = process.argv.slice(2), flags = args.filter((a) => a.startsWith('--')), [code, ...rest] = args.filter((a) => !a.startsWith('--'));
-  const packs = readdirSync(here).map((n) => path.join(here, n, 'addon.json')).filter((f) => existsSync(f)).map((file) => ({ file, about: JSON.parse(readFileSync(file, 'utf8')) })).filter((p) => p.about.language);
-  const save = ({ file, about }) => writeFileSync(file, `${JSON.stringify(about, null, 2).replace(/\{\n\s+"text": (.*),\n\s+"of": (.*),\n\s+"by": (.*)\n\s+\}/g, '{"text": $1, "of": $2, "by": $3}')}\n`);
+  const site = flags.includes('--site'), folder = path.join(here, '../site/i18n'), english = site ? JSON.parse(readFileSync(path.join(folder, 'en.json'), 'utf8')) : app;
+  const appPacks = readdirSync(here).map((n) => path.join(here, n, 'addon.json')).filter((f) => existsSync(f)).map((file) => ({ file, about: JSON.parse(readFileSync(file, 'utf8')) })).filter((p) => p.about.language);
+  // The site's files are only the language: { code, name, texts }. A language it hasn't got yet starts from the app's pack.
+  const packs = !site ? appPacks : appPacks.map((p) => { const { code, name } = p.about.language, file = path.join(folder, `${code}.json`); return { file, about: { name: `site/i18n/${code}.json`, version: '0.0.0', language: existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : { code, name, texts: {} } } }; });
+  const save = ({ file, about }) => writeFileSync(file, `${JSON.stringify(site ? about.language : about, null, 2).replace(/\{\n\s+"text": (.*),\n\s+"of": (.*),\n\s+"by": (.*)\n\s+\}/g, '{"text": $1, "of": $2, "by": $3}')}\n`);
   const stop = (why) => { console.error(why); process.exit(1); };
   const write = (pack) => {
     let out = todo(pack.about.language, english, flags.includes('--all'));
-    const file = `translate-${pack.about.language.code}.json`;
+    if (site) out.terms = todo(appPacks.find((p) => p.about.language.code === out.code).about.language, app).terms;
+    const file = `translate-${site ? 'site-' : ''}${pack.about.language.code}.json`;
     if (existsSync(file)) stop(`${file} is already here, maybe with work in it. Put it in the pack, or move it away first.`);
     if (flags.includes('--issues')) {
       const issues = JSON.parse(execFileSync('gh', ['issue', 'list', '--repo', 'a-streetcoder/OpenSing', '--label', 'translation', '--state', 'open', '--limit', '500', '--json', 'number,body'], { encoding: 'utf8', maxBuffer: 1e8 }));
@@ -127,7 +135,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     }
     writeFileSync(file, `${JSON.stringify(out, null, 2)}\n`);
     if (flags.includes('--issues')) return console.log(`${file}: ${Object.keys(out.texts).length} suggestions. Read them, take out what isn't better, then: npm run translate -- ${pack.about.language.code} ${file} --person`);
-    console.log(`${file}: ${Object.keys(out.texts).length} texts. Fill in each "text", then: npm run translate -- ${pack.about.language.code} ${file}`);
+    console.log(`${file}: ${Object.keys(out.texts).length} texts. Fill in each "text", then: npm run translate -- ${pack.about.language.code} ${file}${site ? ' --site' : ''}`);
   };
   let pack = packs.find((p) => p.about.language.code === code);
   if (!code) {
@@ -135,7 +143,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       const { stale } = checkLanguage(l.code, l.texts, english), by = (who) => Object.entries(l.texts).filter(([k, w]) => w.by === who && !stale.includes(k)).length;
       console.log(`${l.code.padEnd(8)} ${l.name}: ${by('person')} by a person, ${by('ai')} by an AI, ${stale.length} to translate`);
     }
-  } else if (flags.includes('--new')) {
+  } else if (flags.includes('--new') && !site) {
     const [title, name] = rest;
     if (pack) stop(`There is a pack for ${code}: ${path.basename(path.dirname(pack.file))}`);
     if (!title || !name) stop('Say its name in English and as its speakers write it: npm run translate -- ko --new Korean 한국어');
@@ -155,6 +163,6 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     const [major, minor] = pack.about.version.split('.');
     save({ file: pack.file, about: { ...pack.about, version: `${major}.${+minor + 1}.0`, language } });
     if (kept.length) console.log(`Kept, as a person wrote them: ${kept.join(', ')}`);
-    console.log(`${pack.about.name} ${major}.${+minor + 1}.0: ${checkLanguage(code, language.texts, english).stale.length} still to translate. Now run: node addons/market.mjs`);
+    console.log(`${pack.about.name}${site ? '' : ` ${major}.${+minor + 1}.0`}: ${checkLanguage(code, language.texts, english).stale.length} still to translate. Now run: node ${site ? 'site/build.mjs' : 'addons/market.mjs'}`);
   }
 }

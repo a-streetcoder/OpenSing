@@ -19,11 +19,22 @@ a:hover { color: var(--gel); }
 .box { display: inline-block; padding: .06em .4em; background: var(--gel); color: #000; border: 3px solid #000; box-shadow: 4px 4px 0 var(--pale); font: 850 1.15rem/1.2 var(--display); text-decoration: none; }
 .box:hover { color: #000; }
 .top { position: sticky; top: 0; z-index: 10; display: flex; align-items: center; justify-content: space-between; min-height: 60px; background: var(--ground); border-bottom: 3px solid #000; }
-.quiet { display: inline-flex; align-items: center; min-height: 38px; padding: 4px 12px; border: 2px solid var(--pale); font: 800 .95rem/1 var(--display); text-decoration: none; }
+.quiet { white-space: nowrap; display: inline-flex; align-items: center; min-height: 38px; padding: 4px 12px; border: 2px solid var(--pale); font: 800 .95rem/1 var(--display); text-decoration: none; }
 .quiet:hover { background: var(--pale); color: var(--ink); }
 
+/* The top bar's right side, as in the app: Add-ons is a tab, the language a pale box. */
+.bar { display: flex; align-items: stretch; align-self: stretch; gap: 12px; }
+.bar > :not(.tab) { align-self: center; }
+.tab { display: inline-flex; align-items: center; padding: 0 20px; border-inline: 2px solid #000; font: 800 1.1rem/1 var(--display); text-decoration: none; }
+.tab:hover { background: var(--pale); color: var(--ink); } .tab[aria-current] { background: var(--gel); color: #000; }
+.tab:focus-visible { outline-offset: -6px; } .tab[aria-current]:focus-visible { outline-color: #000; }
+.dropdown { min-height: 38px; max-width: 11rem; padding: 4px 6px; background: var(--pale); color: #000; border: 3px solid #000; border-radius: 0; font: 700 1rem "Instrument Sans", sans-serif; field-sizing: content; }
+.auto { padding-block: 18px; background: var(--ground); border-top: 3px solid #000; color: var(--muted); font-size: .97rem; } .auto a { font-weight: 700; } .auto:not([hidden]) + footer { border-top: 1px solid var(--line); padding-top: 18px; }
+@media (max-width: 560px) { .bar { gap: 8px; } .tab { padding: 0 9px; font-size: 1rem; line-height: 1.1; max-width: 8.6rem; } .dropdown { max-width: 6.4rem; } .bar .quiet { display: none; } }
+
+.code { margin-top: 20px; }
 /* The directory. */
-h1 { color: var(--gel); font: 850 clamp(2.5rem, 6vw, 5.2rem)/.98 var(--display); font-stretch: 88%; text-wrap: balance; }
+h1 { color: var(--gel); font: 850 clamp(2.5rem, 6vw, 5.2rem)/1.05 var(--display); font-stretch: 88%; text-wrap: balance; }
 h2 { color: var(--gel); font: 850 clamp(1.9rem, 3.4vw, 3rem)/1.04 var(--display); font-stretch: 88%; }
 .open { display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, 440px); gap: 28px 64px; align-items: end; padding-block: 60px 32px; background: var(--ground); }
 .open p { margin-top: 16px; max-width: 50ch; color: var(--muted); font-size: 1.12rem; }
