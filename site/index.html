@@ -3,20 +3,21 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>OpenSing: karaoke parties from your own music</title>
-<meta name="description" content="A free, open-source app for Windows and Mac. It turns the songs in your music folder into karaoke. Guests join from their phones, the words show on your TV.">
+<title data-i18n="site.home.title">OpenSing: karaoke parties from your own music</title>
+<meta name="description" data-i18n-content="site.home.what" content="A free, open-source app for Windows and Mac. It turns the songs in your music folder into karaoke. Guests join from their phones, the words show on your TV.">
 <meta name="theme-color" content="#0d1714">
+<link rel="canonical" href="https://opensing.app/">
 <meta property="og:title" content="OpenSing">
-<meta property="og:description" content="Karaoke parties from your own music. Free for Windows and Mac.">
+<meta property="og:description" data-i18n-content="site.home.share" content="Karaoke parties from your own music. Free for Windows and Mac.">
 <meta property="og:image" content="https://opensing.app/poster.jpg">
 <meta property="og:url" content="https://opensing.app/">
 <meta name="twitter:card" content="summary_large_image">
-<link rel="icon" href="icon.svg" type="image/svg+xml">
-<link rel="preload" href="fonts/anybody.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="preload" href="/fonts/anybody.woff2" as="font" type="font/woff2" crossorigin>
 <style>
   /* The app's own look (public/tv.html, admin.html, index.html): gels, black borders, block shadows, and its themes. */
-  @font-face { font-family: "Anybody"; src: url("fonts/anybody.woff2") format("woff2"); font-weight: 400 900; font-stretch: 75% 125%; font-display: swap; }
-  @font-face { font-family: "Instrument Sans"; src: url("fonts/instrument-sans.woff2") format("woff2"); font-weight: 400 700; font-display: swap; }
+  @font-face { font-family: "Anybody"; src: url("/fonts/anybody.woff2") format("woff2"); font-weight: 400 900; font-stretch: 75% 125%; font-display: swap; }
+  @font-face { font-family: "Instrument Sans"; src: url("/fonts/instrument-sans.woff2") format("woff2"); font-weight: 400 700; font-display: swap; }
   :root { --deep:#142520; --ground:#0d1714; --pale:#eef5f2; --gel:#f5b82e; --ink:#101b17; --muted:#b4c6bf; --coral:#ffb199; --red:#ff5a4a; --mint:#99ffeb;
     --line: color-mix(in srgb, var(--pale) 22%, transparent); --display: "Anybody", "Arial Narrow", sans-serif;
     --side: max(20px, (100vw - 1320px) / 2); color-scheme: dark;
@@ -40,6 +41,17 @@
   .quiet { display: inline-flex; align-items: center; gap: 8px; min-height: 38px; padding: 4px 12px; border: 2px solid var(--pale); font: 800 .95rem/1 var(--display); text-decoration: none; }
   .quiet:hover { background: var(--pale); color: var(--ink); }
   .quiet svg { width: 18px; height: 18px; }
+
+  /* The top bar's right side, as in the app: Add-ons is a tab, the language a pale box. */
+  .bar { display: flex; align-items: stretch; align-self: stretch; gap: 12px; }
+  .bar > :not(.tab) { align-self: center; }
+  .tab { display: inline-flex; align-items: center; padding: 0 20px; border-inline: 2px solid #000; font: 800 1.1rem/1 var(--display); text-decoration: none; }
+  .tab:hover { background: var(--pale); color: var(--ink); } .tab[aria-current] { background: var(--gel); color: #000; }
+  .tab:focus-visible { outline-offset: -6px; } .tab[aria-current]:focus-visible { outline-color: #000; }
+  .dropdown { min-height: 38px; max-width: 11rem; padding: 4px 6px; background: var(--pale); color: #000; border: 3px solid #000; border-radius: 0; font: 700 1rem "Instrument Sans", sans-serif; field-sizing: content; }
+  .auto { padding-block: 18px; background: var(--ground); border-top: 3px solid #000; color: var(--muted); font-size: .97rem; } .auto a { font-weight: 700; } .auto:not([hidden]) + footer { border-top: 1px solid var(--line); padding-top: 18px; }
+  :is(:lang(my), :lang(km), :lang(th), :lang(hi)) :is(h1, h2, h3) { line-height: 1.45 !important; } /* these scripts stack marks above and below */
+  @media (max-width: 560px) { .bar { gap: 8px; } .tab { padding: 0 8px; font-size: .86rem; line-height: 1.1; max-width: 8.6rem; } .dropdown { max-width: 6.4rem; } .bar .quiet { display: none; } }
 
   /* The stage: the video, framed like admin's TV preview, filling about three quarters of the screen. */
   .stage { --lh: clamp(44px, min(11vw, 11svh), 150px); --gap: clamp(22px, 4.5svh, 52px); position: relative; display: grid; place-items: center; align-content: center; gap: var(--gap); min-height: calc(100svh - 60px); padding-block: 20px 34px; background: var(--ground); border-bottom: 3px solid #000; overflow: hidden; }
@@ -131,7 +143,7 @@
   /* Before you start: a plain note, not another card. */
   .note { padding-block: 0 72px; }
   .note p { max-width: 1040px; margin-inline: auto; padding-top: 28px; border-top: 1px solid var(--line); color: var(--muted); font-size: .97rem; }
-  .note strong { color: var(--pale); }
+  .note b { color: var(--pale); }
 
   footer { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 28px; padding-block: 26px; background: var(--ground); border-top: 3px solid #000; color: var(--muted); }
   footer .made { margin-inline: auto; }
@@ -155,77 +167,80 @@
 <body>
 <header class="wrap">
   <span class="box slot" aria-hidden="true">OpenSing</span>
-  <a class="box fly" href="/" aria-label="OpenSing home">OpenSing</a>
-  <a class="quiet" href="https://github.com/a-streetcoder/OpenSing">
-    <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .3a12 12 0 0 0-3.8 23.4c.6.1.8-.3.8-.6v-2.2c-3.3.7-4-1.4-4-1.4-.6-1.4-1.4-1.8-1.4-1.8-1-.7.1-.7.1-.7 1.2.1 1.800 1.2 1.8 1.2 1 1.8 2.8 1.3 3.5 1 0-.8.4-1.3.7-1.600-2.7-.3-5.5-1.3-5.5-6 0-1.2.5-2.3 1.3-3.1-.2-.4-.6-1.6 0-3.2 0 0 1-.3 3.3 1.2a11.5 11.5 0 0 1 6 0c2.3-1.5 3.3-1.2 3.3-1.2.6 1.6.2 2.8 0 3.2.9.8 1.3 1.9 1.3 3.2 0 4.6-2.8 5.6-5.5 5.9.5.4.9 1.1.9 2.3v3.3c0 .3.1.7.8.6A12 12 0 0 0 12 .3"/></svg>GitHub</a>
+  <a class="box fly" href="/" data-i18n-aria="site.nav.home" aria-label="OpenSing home">OpenSing</a>
+  <nav class="bar"><a class="tab" href="/add-ons/" data-i18n="site.nav.addons">Add-ons</a>
+    <select class="dropdown" id="language" data-i18n-aria="site.nav.language" aria-label="Language"><option value="en">English</option><option value="pt-BR">Português (Brasil)</option><option value="my">မြန်မာ</option><option value="nl">Nederlands</option><option value="fil">Filipino</option><option value="fi">Suomi</option><option value="fr">Français</option><option value="de">Deutsch</option><option value="hi">हिन्दी</option><option value="id">Bahasa Indonesia</option><option value="it">Italiano</option><option value="ja">日本語</option><option value="km">ខ្មែរ</option><option value="ko">한국어</option><option value="ms">Bahasa Melayu</option><option value="mn">Монгол</option><option value="pl">Polski</option><option value="ru">Русский</option><option value="zh-Hans">简体中文</option><option value="es">Español</option><option value="th">ไทย</option><option value="zh-Hant">繁體中文</option><option value="tr">Türkçe</option><option value="vi">Tiếng Việt</option></select>
+    <a class="quiet" aria-label="GitHub" href="https://github.com/a-streetcoder/OpenSing">
+    <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .3a12 12 0 0 0-3.8 23.4c.6.1.8-.3.8-.6v-2.2c-3.3.7-4-1.4-4-1.4-.6-1.4-1.4-1.8-1.4-1.8-1-.7.1-.7.1-.7 1.2.1 1.800 1.2 1.8 1.2 1 1.8 2.8 1.3 3.5 1 0-.8.4-1.3.7-1.600-2.7-.3-5.5-1.3-5.5-6 0-1.2.5-2.3 1.3-3.1-.2-.4-.6-1.6 0-3.2 0 0 1-.3 3.3 1.2a11.5 11.5 0 0 1 6 0c2.3-1.5 3.3-1.2 3.3-1.2.6 1.6.2 2.8 0 3.2.9.8 1.3 1.9 1.3 3.2 0 4.6-2.8 5.6-5.5 5.9.5.4.9 1.1.9 2.3v3.3c0 .3.1.7.8.6A12 12 0 0 0 12 .3"/></svg><span>GitHub</span></a></nav>
 </header>
 
 <main>
-  <section class="stage wrap" aria-label="Demo video">
+  <section class="stage wrap" data-i18n-aria="site.home.stage" aria-label="Demo video">
     <div class="box slot" aria-hidden="true">OpenSing</div>
     <figure class="screen">
-      <video id="promo" autoplay muted loop playsinline controls preload="metadata" poster="poster.jpg" width="1920" height="1080"
-        aria-label="The OpenSing ad: a dull party where everyone is on their phones turns into karaoke. It starts muted; use the controls for sound.">
-        <source src="opensing-720.mp4" type="video/mp4" media="(max-width: 900px)">
-        <source src="opensing.mp4" type="video/mp4">
+      <video id="promo" autoplay muted loop playsinline controls preload="metadata" poster="/poster.jpg" width="1920" height="1080"
+        data-i18n-aria="site.home.video" aria-label="The OpenSing ad: a dull party where everyone is on their phones turns into karaoke. It starts muted; use the controls for sound.">
+        <source src="/opensing-720.mp4" type="video/mp4" media="(max-width: 900px)">
+        <source src="/opensing.mp4" type="video/mp4">
       </video>
     </figure>
   </section>
 
   <section class="dock wrap" aria-labelledby="pitch">
     <div>
-      <h1 id="pitch">Karaoke parties from <em>your own music.</em></h1>
-      <p class="pitch">OpenSing turns the songs in your music folder into karaoke. Guests join from their phones, and the words light up on your TV.</p>
+      <h1 id="pitch" data-i18n="site.home.pitch">Karaoke parties from <em>your own music.</em></h1>
+      <p class="pitch" data-i18n="site.home.pitch.more">OpenSing turns the songs in your music folder into karaoke. Guests join from their phones, and the words light up on your TV.</p>
     </div>
     <div class="get">
       <a class="dl" id="win" href="https://github.com/a-streetcoder/OpenSing/releases/latest">
         <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M1 3.3 10 2v9.1H1zm10.1-1.4L23 .2v10.9H11.1zM1 12.4h9v9.2L1 20.3zm10.1 0H23v11.4l-11.9-1.7z"/></svg>
-        <b>Download for Windows</b><small>Windows 10 or 11, 64-bit</small></a>
+        <b data-i18n="site.home.win">Download for Windows</b><small data-i18n="site.home.win.which">Windows 10 or 11, 64-bit</small></a>
       <a class="dl" id="mac" href="https://github.com/a-streetcoder/OpenSing/releases/latest">
         <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12.15 6.9c-.95 0-2.42-1.08-3.96-1.040-2.04.03-3.91 1.18-4.96 3.01-2.12 3.68-.55 9.1 1.52 12.09 1.01 1.45 2.2 3.09 3.79 3.04 1.52-.07 2.090-.99 3.93-.99 1.83 0 2.35.99 3.96.95 1.64-.03 2.68-1.48 3.68-2.95 1.15-1.69 1.63-3.33 1.66-3.42-.04-.01-3.18-1.22-3.22-4.86-.03-3.04 2.48-4.49 2.6-4.56-1.43-2.09-3.62-2.32-4.39-2.38-2-.15-3.67 1.09-4.61 1.09zm3.38-3.07c.84-1.01 1.4-2.43 1.25-3.83-1.21.05-2.67.8-3.54 1.82-.78.9-1.45 2.34-1.27 3.71 1.34.1 2.72-.69 3.56-1.7"/></svg>
-        <b>Download for Mac</b><small>Apple silicon (M1 and newer)</small></a>
-      <p class="free">Free and open source, MIT licence.</p>
+        <b data-i18n="site.home.mac">Download for Mac</b><small data-i18n="site.home.mac.which">Apple silicon (M1 and newer)</small></a>
+      <p class="free" data-i18n="site.home.free">Free and open source, MIT licence.</p>
     </div>
   </section>
 
   <section class="what wrap" aria-labelledby="what">
     <div class="what-head">
-      <h2 id="what">What it does</h2>
-      <p>Everything runs on your computer. Nothing goes to a service we run.</p>
+      <h2 id="what" data-i18n="site.home.does">What it does</h2>
+      <p data-i18n="site.home.does.more">Everything runs on your computer. Nothing goes to a service we run.</p>
     </div>
     <ol class="stack">
-      <li class="card amber"><figure class="pic"><video src="img/folder.mp4" poster="img/folder.jpg" width="1280" height="720" muted loop playsinline preload="none" aria-label="Settings with the music folder chosen, and the songs in it appearing as a list under the words: Your songs. Now karaoke."></video></figure>
-        <div><span class="num">01</span><h3>Your own music folder</h3><p>Point OpenSing at the folder you already have. Type a few letters, pick a song, and it becomes a karaoke song.</p></div></li>
-      <li class="card berry"><figure class="pic live tvpic tv-ember" role="img" aria-label="The TV while Ann sings: a highlight moves along the lyrics, and emoji reactions from the guests float up the right side of the screen, each with the name of who sent it."><p class="ly" aria-hidden="true"><span data-t="I opened up the fridge at three a.m." style="--n: 0">I opened up the fridge at three a.m.</span><span data-t="and all I found was a banana" style="--n: 1">and all I found was a banana</span><span data-t="so sing it louder, sing it with your friends" style="--n: 2">so sing it louder, sing it with your friends</span><span data-t="we’re never going home again" style="--n: 3">we’re never going home again</span></p><img class="qr" src="img/qr-ember.png" width="154" height="186" loading="lazy" alt=""><b class="who" aria-hidden="true">Ann</b><small class="song" aria-hidden="true">Total Eclipse of the Fridge, Bonnie Tyrant</small><b class="logo" aria-hidden="true">OpenSing</b><i class="bar" aria-hidden="true"></i>
+      <li class="card amber"><figure class="pic"><video src="/img/folder.mp4" poster="/img/folder.jpg" width="1280" height="720" muted loop playsinline preload="none" data-i18n-aria="site.home.folder.pic" aria-label="Settings with the music folder chosen, and the songs in it appearing as a list."></video></figure>
+        <div><span class="num">01</span><h3 data-i18n="site.home.folder">Your own music folder</h3><p data-i18n="site.home.folder.more">Point OpenSing at the folder you already have. Type a few letters, pick a song, and it becomes a karaoke song.</p></div></li>
+      <li class="card berry"><figure class="pic live tvpic tv-ember" role="img" data-i18n-aria="site.home.open.pic" aria-label="The TV while Ann sings: a highlight moves along the lyrics, and emoji reactions from the guests float up the right side of the screen, each with the name of who sent it."><p class="ly" aria-hidden="true"><span data-t="I opened up the fridge at three a.m." style="--n: 0">I opened up the fridge at three a.m.</span><span data-t="and all I found was a banana" style="--n: 1">and all I found was a banana</span><span data-t="so sing it louder, sing it with your friends" style="--n: 2">so sing it louder, sing it with your friends</span><span data-t="we’re never going home again" style="--n: 3">we’re never going home again</span></p><img class="qr" src="/img/qr-ember.png" width="154" height="186" loading="lazy" alt=""><b class="who" aria-hidden="true">Ann</b><small class="song" aria-hidden="true">Total Eclipse of the Fridge, Bonnie Tyrant</small><b class="logo" aria-hidden="true">OpenSing</b><i class="bar" aria-hidden="true"></i>
           <span class="rx" style="--x: 30%; --d: 0s; --still: 20%" aria-hidden="true">🔥<small>Luca</small></span>
           <span class="rx" style="--x: 17%; --d: 1.1s; --still: 2%" aria-hidden="true">👏<small>Nonna</small></span>
           <span class="rx" style="--x: 24%; --d: 2.3s; --still: 11%" aria-hidden="true">😂<small>Bea</small></span>
           <span class="rx" style="--x: 34%; --d: 3.4s; --still: 24%" aria-hidden="true">❤️<small>Gio</small></span>
           <span class="rx" style="--x: 20%; --d: 4.6s; --still: 6%" aria-hidden="true">🙌<small>Marta</small></span>
           <span class="rx" style="--x: 27%; --d: 5.8s; --still: 15%" aria-hidden="true">🍌<small>Ale</small></span></figure>
-        <div><span class="num">02</span><h3>Built to be built on</h3><p>OpenSing is an open platform. An add-on can change the TV, the queue, the sound and how songs are made, and anyone can write one. <a href="https://github.com/a-streetcoder/OpenSing/blob/main/docs/addons-for-assistants.md">Point your AI here</a> and tell it what to build. The floating reactions, the fireworks and guests joining from anywhere are examples we made, a click away in the app.</p></div></li>
-      <li class="card ember"><figure class="pic"><video src="img/split.mp4" poster="img/split.jpg" width="1280" height="720" muted loop playsinline preload="none" aria-label="A song being made: its lead vocal lifts away from the music and the backing vocals, then each word gets its time."></video></figure>
-        <div><span class="num">03</span><h3>Vocals out, every word timed</h3><p>It takes out the lead vocal, keeps the backing vocals on their own track, finds the lyrics and times every word.</p></div></li>
-      <li class="card mint"><figure class="pic"><video src="img/join.mp4" poster="img/join.jpg" width="1280" height="720" muted loop playsinline preload="none" aria-label="The TV asks who is singing first; three phones scan the code, pick a name and a colour, and join."></video></figure>
-        <div><span class="num">04</span><h3>Phones join with a code</h3><p>Guests scan the QR code on the TV and join in their phone’s browser, on the same Wi-Fi. Nothing to install.</p></div></li>
-      <li class="card gel"><figure class="pic"><video src="img/queue.mp4" poster="img/queue.jpg" width="1280" height="720" muted loop playsinline preload="none" aria-label="Admin's queue filling up as guests add songs, with the singers taking turns."></video></figure>
-        <div><span class="num">05</span><h3>Fair turns</h3><p>Everyone adds songs from their phone, and the queue gives each singer one song per round. You run it all from the admin window.</p></div></li>
-      <li class="card night"><figure class="pic live tvpic tv-teal" role="img" aria-label="The TV during a duet: each line lights up as it is sung, and each line is in its singer’s colour, with a key in the corner: 1, 2 and Together."><span class="parts" aria-hidden="true"><b style="--c: #32c6d2">1</b><b style="--c: #c9a63a">2</b><b>Together</b></span><p class="ly" aria-hidden="true"><span data-t="I opened up the fridge at three a.m." style="--n: 0; --c: #32c6d2">I opened up the fridge at three a.m.</span><span data-t="and all I found was a banana" style="--n: 1; --c: #c9a63a">and all I found was a banana</span><span data-t="so sing it louder, sing it with your friends" style="--n: 2">so sing it louder, sing it with your friends</span><span data-t="we’re never going home again" style="--n: 3">we’re never going home again</span></p><img class="qr" src="img/qr-teal.png" width="154" height="186" loading="lazy" alt=""><b class="who" aria-hidden="true">Auntie Rosa &amp; Kev</b><small class="song" aria-hidden="true">Total Eclipse of the Fridge, Bonnie Tyrant</small><b class="logo" aria-hidden="true">OpenSing</b><i class="bar" aria-hidden="true"></i></figure>
-        <div><span class="num">06</span><h3>The words on your TV</h3><p>Open the TV window, or cast it to a Chromecast. Duets show who sings each line.</p></div></li>
+        <div><span class="num">02</span><h3 data-i18n="site.home.open">Built to be built on</h3><p data-i18n="site.home.open.more" data-a="https://github.com/a-streetcoder/OpenSing/blob/main/docs/addons-for-assistants.md /add-ons/">OpenSing is an open platform. An add-on can change the TV, the queue, the sound and how songs are made, and anyone can write one. <a href="https://github.com/a-streetcoder/OpenSing/blob/main/docs/addons-for-assistants.md">Point your AI here</a> and tell it what to build, or <a href="/add-ons/">see all the add-ons</a>.</p></div></li>
+      <li class="card ember"><figure class="pic"><video src="/img/split.mp4" poster="/img/split.jpg" width="1280" height="720" muted loop playsinline preload="none" data-i18n-aria="site.home.split.pic" aria-label="A song being made: its lead vocal lifts away from the music and the backing vocals, then each word gets its time."></video></figure>
+        <div><span class="num">03</span><h3 data-i18n="site.home.split">Vocals out, every word timed</h3><p data-i18n="site.home.split.more">It takes out the lead vocal, keeps the backing vocals on their own track, finds the lyrics and times every word.</p></div></li>
+      <li class="card mint"><figure class="pic"><video src="/img/join.mp4" poster="/img/join.jpg" width="1280" height="720" muted loop playsinline preload="none" data-i18n-aria="site.home.join.pic" aria-label="The TV asks who is singing first; three phones scan the code, pick a name and a colour, and join."></video></figure>
+        <div><span class="num">04</span><h3 data-i18n="site.home.join">Phones join with a code</h3><p data-i18n="site.home.join.more">Guests scan the QR code on the TV and join in their phone’s browser, on the same Wi-Fi. Nothing to install.</p></div></li>
+      <li class="card gel"><figure class="pic"><video src="/img/queue.mp4" poster="/img/queue.jpg" width="1280" height="720" muted loop playsinline preload="none" data-i18n-aria="site.home.turns.pic" aria-label="Admin’s queue filling up as guests add songs, with the singers taking turns."></video></figure>
+        <div><span class="num">05</span><h3 data-i18n="site.home.turns">Fair turns</h3><p data-i18n="site.home.turns.more">Everyone adds songs from their phone, and the queue gives each singer one song per round. You run it all from the admin window.</p></div></li>
+      <li class="card night"><figure class="pic live tvpic tv-teal" role="img" data-i18n-aria="site.home.tv.pic" aria-label="The TV during a duet: each line lights up as it is sung, and each line is in its singer’s colour, with a key in the corner: 1, 2 and Together."><span class="parts" aria-hidden="true"><b style="--c: #32c6d2">1</b><b style="--c: #c9a63a">2</b><b>Together</b></span><p class="ly" aria-hidden="true"><span data-t="I opened up the fridge at three a.m." style="--n: 0; --c: #32c6d2">I opened up the fridge at three a.m.</span><span data-t="and all I found was a banana" style="--n: 1; --c: #c9a63a">and all I found was a banana</span><span data-t="so sing it louder, sing it with your friends" style="--n: 2">so sing it louder, sing it with your friends</span><span data-t="we’re never going home again" style="--n: 3">we’re never going home again</span></p><img class="qr" src="/img/qr-teal.png" width="154" height="186" loading="lazy" alt=""><b class="who" aria-hidden="true">Auntie Rosa &amp; Kev</b><small class="song" aria-hidden="true">Total Eclipse of the Fridge, Bonnie Tyrant</small><b class="logo" aria-hidden="true">OpenSing</b><i class="bar" aria-hidden="true"></i></figure>
+        <div><span class="num">06</span><h3 data-i18n="site.home.tv">The words on your TV</h3><p data-i18n="site.home.tv.more">Open the TV window, or cast it to a Chromecast. Duets show who sings each line.</p></div></li>
     </ol>
   </section>
 
-  <section class="note wrap" aria-label="Before you start">
-    <p><strong>Before you start.</strong> The first start downloads about 4 GB for making songs on your computer; if it stops, it carries on where it was. On Windows, an NVIDIA graphics card, GTX 10 series or newer, makes songs much faster. On a Mac, open the download and drag OpenSing to <strong>Applications</strong>.</p>
+  <section class="note wrap" data-i18n-aria="site.home.before.part" aria-label="Before you start">
+    <p data-i18n="site.home.before"><b>Before you start.</b> The first start downloads about 4 GB for making songs on your computer; if it stops, it carries on where it was. On Windows, an NVIDIA graphics card, GTX 10 series or newer, makes songs much faster. On a Mac, open the download and drag OpenSing to <b>Applications</b>.</p>
   </section>
 </main>
 
+<p class="auto wrap" data-translated hidden data-i18n="site.beta" data-a="https://github.com/a-streetcoder/OpenSing/blob/main/docs/translating.md#helping">This translation was made automatically, so some words may be off. <a href="https://github.com/a-streetcoder/OpenSing/blob/main/docs/translating.md#helping">Help make it better</a>.</p>
 <footer class="wrap">
   <span class="box">OpenSing</span>
-  <span class="made">Made with 🍌 while bored</span>
-  <a href="https://github.com/a-streetcoder/OpenSing">Source on GitHub</a>
-  <a href="https://github.com/a-streetcoder/OpenSing/blob/main/LICENSE">MIT licence</a>
-  <a href="/marketing/">Marketing</a>
+  <span class="made" data-i18n="site.foot.made">Made with 🍌 while bored</span>
+  <a href="https://github.com/a-streetcoder/OpenSing" data-i18n="site.foot.source">Source on GitHub</a>
+  <a href="https://github.com/a-streetcoder/OpenSing/blob/main/LICENSE" data-i18n="site.foot.licence">MIT licence</a>
+  <a href="/marketing/" data-i18n="site.foot.marketing">Marketing</a>
 </footer>
 
 <script>
@@ -292,6 +307,13 @@
       if (asset) document.getElementById(id).href = asset.browser_download_url;
     }
   }).catch(() => {});
+
+  // The language: remembered, so the next visit opens in it.
+  document.getElementById('language').addEventListener('change', (e) => {
+    const code = e.target.value, at = document.documentElement.lang, path = at === 'en' ? location.pathname : location.pathname.slice(at.length + 1);
+    document.cookie = `lang=${code}; path=/; max-age=31536000; samesite=lax`;
+    location.assign(`${code === 'en' ? '' : `/${code}`}${path || '/'}${location.hash}`);
+  });
 </script>
 </body>
 </html>

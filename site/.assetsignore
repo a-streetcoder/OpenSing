@@ -2,3 +2,6 @@ wrangler.jsonc
 .assetsignore
 .wrangler
 worker.js
+build.mjs
+words.mjs
+i18n
