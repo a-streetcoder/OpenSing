@@ -1,0 +1,582 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Add-ons for OpenSing</title>
+<meta name="description" content="31 free add-ons and 24 languages for OpenSing, the karaoke app that runs on your own music. See what each does and what it uses.">
+<meta name="theme-color" content="#0d1714">
+<meta property="og:title" content="Add-ons for OpenSing">
+<meta property="og:description" content="31 free add-ons and 24 languages for your karaoke party.">
+<meta property="og:image" content="https://opensing.app/poster.jpg">
+<meta property="og:url" content="https://opensing.app/add-ons/">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="preload" href="/fonts/anybody.woff2" as="font" type="font/woff2" crossorigin>
+<!-- Made by site/add-ons.mjs from addons.json: change site/add-ons.template.html, not add-ons/index.html. -->
+<style>
+  /* The home page's look (site/index.html): gels, black borders, block shadows, and the app's themes. */
+  @font-face { font-family: "Anybody"; src: url("/fonts/anybody.woff2") format("woff2"); font-weight: 400 900; font-stretch: 75% 125%; font-display: swap; }
+  @font-face { font-family: "Instrument Sans"; src: url("/fonts/instrument-sans.woff2") format("woff2"); font-weight: 400 700; font-display: swap; }
+  :root { --deep:#142520; --ground:#0d1714; --pale:#eef5f2; --gel:#f5b82e; --ink:#101b17; --muted:#b4c6bf; --coral:#ffb199; --red:#ff5a4a; --mint:#99ffeb;
+    --line: color-mix(in srgb, var(--pale) 22%, transparent); --display: "Anybody", "Arial Narrow", sans-serif;
+    --side: max(20px, (100vw - 1320px) / 2); color-scheme: dark;
+    --banana: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 32 32'%3E%3Cpath d='M6 7c1 0 2 1 2 2 1 9 8 15 18 15 2 0 3 1 2 2-3 3-9 4-14 2C7 25 4 17 4 10c0-2 1-3 2-3z' fill='%23ffd43b' stroke='%23000' stroke-width='2' stroke-linejoin='round'/%3E%3Cpath d='M9 12c2 6 6 10 12 12' fill='none' stroke='%23e0a400' stroke-width='1.6' stroke-linecap='round'/%3E%3Cpath d='M3 3l3 1 1 3-3 1z' fill='%234b3300' stroke='%23000' stroke-width='1.5' stroke-linejoin='round'/%3E%3C/svg%3E") 3 3; }
+  * { box-sizing: border-box; }
+  html { cursor: var(--banana), auto; scrollbar-color: var(--gel) var(--ground); scroll-padding-top: 84px; }
+  a, button, summary { cursor: var(--banana), pointer; }
+  ::selection { background: var(--gel); color: #000; }
+  body { margin: 0; background: var(--deep); color: var(--pale); font: 17px/1.55 "Instrument Sans", "Segoe UI", sans-serif; overflow-x: clip; }
+  h1, h2, h3, h4, p, dl, dd, ul { margin: 0; padding: 0; }
+  ul { list-style: none; }
+  a { color: inherit; text-underline-offset: 3px; text-decoration-thickness: 2px; }
+  a:hover { color: var(--gel); }
+  :focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
+  .wrap { padding-inline: var(--side); }
+  .box { display: inline-block; padding: .06em .4em; background: var(--gel); color: #000; border: 3px solid #000; box-shadow: 4px 4px 0 var(--pale); font: 850 1.15rem/1.2 var(--display); text-decoration: none; }
+  .box:hover { color: #000; }
+  .top { position: sticky; top: 0; z-index: 10; display: flex; align-items: center; justify-content: space-between; min-height: 60px; background: var(--ground); border-bottom: 3px solid #000; }
+  .quiet { display: inline-flex; align-items: center; min-height: 38px; padding: 4px 12px; border: 2px solid var(--pale); font: 800 .95rem/1 var(--display); text-decoration: none; }
+  .quiet:hover { background: var(--pale); color: var(--ink); }
+
+  /* The opening: what this is, and the search, in one breath. */
+  .open { display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, 440px); gap: 28px 64px; align-items: end; padding-block: 64px 52px; background: var(--ground); border-bottom: 3px solid #000; }
+  h1 { color: var(--gel); font: 850 clamp(2.5rem, 6vw, 5.2rem)/.98 var(--display); font-stretch: 88%; text-wrap: balance; }
+  .open p { margin-top: 16px; max-width: 54ch; color: var(--muted); font-size: 1.12rem; }
+  .find label { display: block; margin-bottom: 8px; font: 800 1.1rem/1.2 var(--display); }
+  .find input { width: 100%; height: 56px; padding: 0 16px; border: 3px solid #000; border-radius: 0; background: var(--pale); color: var(--ink); caret-color: var(--red); box-shadow: 6px 6px 0 var(--gel); font: 600 1.1rem "Instrument Sans", sans-serif; }
+  .find input::placeholder { color: #4d5f58; opacity: 1; }
+
+  /* The directory: its index, its entries, and the screen that shows the add-on you picked. */
+  .book { display: grid; grid-template-columns: 218px minmax(0, 1fr) minmax(360px, 440px); gap: 0 40px; align-items: start; padding-block: 56px 96px; }
+  .rail { position: sticky; top: 92px; }
+  .rail a { display: flex; justify-content: space-between; gap: 10px; padding: 7px 10px; font-weight: 600; text-decoration: none; }
+  .rail a:hover { color: var(--gel); }
+  .rail a[aria-current] { background: var(--pale); color: var(--ink); }
+  .rail span { font-variant-numeric: tabular-nums; opacity: .75; }
+
+  .group { --bg: var(--ground); --fg: var(--pale); --acc: var(--gel); --sub: var(--muted); margin-bottom: 64px; }
+  .amber { --bg: #4b3300; --fg: #fff0c9; --acc: var(--gel); --sub: #f1d9a0; }
+  .ember { --bg: #591b10; --fg: #ffe6dc; --acc: var(--coral); --sub: #f3c3b2; }
+  .mint { --bg: #064149; --fg: #e4fffb; --acc: var(--mint); --sub: #a9dcd5; }
+  .gel { --bg: var(--gel); --fg: #000; --acc: var(--gel); --sub: #3b2c05; }
+  .night { --bg: #17265c; --fg: #e8eeff; --acc: #9db4ff; --sub: #bccaf7; }
+  .berry { --bg: #4a1650; --fg: #ffe9fb; --acc: #ff8cc6; --sub: #eec3e4; }
+  .group > header { margin-bottom: 14px; }
+  h2 { color: var(--acc); font: 850 clamp(1.8rem, 2.9vw, 2.6rem)/1.04 var(--display); font-stretch: 88%; }
+  .group > header p { margin-top: 4px; color: var(--muted); }
+  .ad-on { border-top: 1px solid var(--line); }
+  .ad-on:last-of-type { border-bottom: 1px solid var(--line); }
+  summary { display: grid; grid-template-columns: minmax(0, 11.5rem) minmax(0, 1fr); gap: 2px 20px; align-items: baseline; padding: 13px 14px; list-style: none; }
+  summary::-webkit-details-marker { display: none; }
+  h3 { font: 800 1.18rem/1.2 var(--display); font-stretch: 92%; }
+  summary p { color: var(--muted); line-height: 1.4; }
+  summary:hover { background: color-mix(in srgb, var(--bg) 60%, var(--deep)); }
+  .gel summary:hover { background: #4b3300; }
+  .ad-on[open] { margin-block: 10px; background: var(--bg); color: var(--fg); border: 3px solid #000; }
+  .ad-on[open] summary { background: none; padding: 16px 18px 0; }
+  .ad-on[open] h3 { font-size: 1.5rem; }
+  .ad-on[open] summary p { display: none; }
+  .body { padding: 8px 18px 20px; }
+  .body > p { max-width: 66ch; }
+  dl { display: grid; gap: 4px; margin: 14px 0; color: var(--sub); }
+  dl div { display: grid; grid-template-columns: 4.2rem minmax(0, 1fr); }
+  dt { font-weight: 700; color: var(--fg); }
+  .body a { font-weight: 700; }
+  .gel .body a:hover { color: #6b1a00; }
+
+  .langs { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); border-top: 1px solid var(--line); }
+  .langs button { display: block; width: 100%; padding: 11px 14px; border: 0; border-bottom: 1px solid var(--line); background: none; color: inherit; font: inherit; text-align: start; }
+  .langs b { display: block; font: 750 1.1rem/1.35 var(--display); font-stretch: 92%; }
+  .langs span { color: var(--muted); font-size: .92rem; }
+  .langs button:hover { background: #0c3138; }
+  .langs button[aria-pressed=true] { background: var(--mint); color: var(--ink); }
+  .langs button[aria-pressed=true] span { color: #1d4a40; }
+  .small { margin-top: 14px; color: var(--muted); font-size: .97rem; max-width: 62ch; }
+
+  .none { padding: 26px; border: 3px solid #000; background: var(--ground); }
+  .none b { display: block; font: 850 1.6rem/1.1 var(--display); color: var(--gel); }
+
+  /* The screen. Everything in it is sized by its own width, so it can sit beside the list or inside an open entry. */
+  .show { position: sticky; top: 92px; }
+  .screen { container-type: inline-size; position: relative; display: grid; place-items: center; aspect-ratio: 4 / 3; overflow: hidden; border: 3px solid #000; background: var(--ground); box-shadow: 10px 10px 0 var(--sh, var(--gel)); transition: box-shadow .3s; }
+  .screen:has(.tv) { aspect-ratio: 16 / 9; } .screen:has(.ph) { aspect-ratio: 1; }
+  .show > p { margin-top: 24px; color: var(--muted); font-size: .97rem; }
+  .teal { --tv: #064149; --l: #b5ece0; --hi: #32c6d2; } .tv.ember, .ph.ember { --tv: #591b10; --l: #f0cfc4; --hi: #ff8a65; }
+  .tv.night { --tv: #101a3a; --l: #e8eeff; --hi: #9db4ff; } .tv.berry { --tv: #3a1040; --l: #ffe9fb; --hi: #ff8cc6; } .tv.gold { --tv: #4b3300; --l: #fff0c9; --hi: #ffd43b; }
+  .screen .logo { background: var(--hi); color: #000; border: .5cqw solid #000; font: 850 3.2cqw/1.3 var(--display); padding: 0 .4em; }
+  .tv { position: relative; width: 100%; height: 100%; background: var(--tv); color: var(--l); overflow: hidden; font-family: var(--display); font-stretch: 88%; animation: on .45s cubic-bezier(.16, 1, .3, 1); }
+  @keyframes on { from { clip-path: inset(49% 0); filter: brightness(3); } to { clip-path: inset(0); filter: none; } }
+  .tv .logo { position: absolute; left: 4%; bottom: 5%; }
+  .ly { position: absolute; left: 4.5%; top: 10%; display: grid; gap: 3.4cqw; font: 800 4.1cqw/1.25 var(--display); font-stretch: 88%; }
+  .ly span { position: relative; white-space: nowrap; }
+  .ly span::after { content: attr(data-t); position: absolute; inset: 0 auto 0 -.2em; padding: 0 .2em; background: var(--hi); color: var(--tv); clip-path: inset(0 100% 0 0); animation: sing 12s linear calc(var(--n) * 4s) infinite backwards; }
+  @keyframes sing { 0% { clip-path: inset(0 100% 0 0); } 30% { clip-path: inset(0); } 30.01%, 100% { clip-path: inset(0 100% 0 0); } }
+  .who { position: absolute; right: 4%; bottom: 13%; padding: 0 .5em; background: var(--hi); color: #000; border: .5cqw solid #000; font: 850 4.2cqw/1.25 var(--display); }
+  .song { position: absolute; right: 4%; bottom: 5%; font: 500 2.7cqw/1.2 "Instrument Sans", sans-serif; }
+  .say { position: absolute; inset: 0 5% 12%; display: grid; align-content: center; justify-items: center; gap: 1.5cqw; text-align: center; }
+  .say b { color: var(--hi); font: 850 8.4cqw/1.05 var(--display); font-stretch: 88%; text-wrap: balance; }
+  .say span { font: 600 4cqw/1.3 var(--display); text-wrap: balance; }
+  .pill { position: absolute; right: 4%; bottom: 5%; padding: 0 .5em; background: var(--l); color: #000; border: .5cqw solid #000; font: 750 3.4cqw/1.4 var(--display); }
+  .rx { position: absolute; right: var(--x); bottom: 8%; display: grid; justify-items: center; font-size: 8cqw; line-height: 1; opacity: 0; animation: rx 5.6s ease-out var(--d) infinite; }
+  .rx small { font: 700 2.7cqw/1.3 var(--display); }
+  @keyframes rx { 0% { opacity: 0; transform: scale(.6); } 8% { opacity: 1; transform: translateY(-10%) scale(1.1); } 70% { opacity: 0; transform: translateY(-170%); } 100% { opacity: 0; transform: translateY(-170%); } }
+  .spark { position: absolute; width: 1.6cqw; height: 1.6cqw; opacity: 0; animation: spark 2.8s cubic-bezier(.16, 1, .3, 1) var(--d) infinite; }
+  @keyframes spark { 0% { opacity: 1; transform: rotate(var(--a)) translateX(0); } 55%, 100% { opacity: 0; transform: rotate(var(--a)) translateX(19cqw); } }
+  .eq { display: flex; align-items: end; gap: 1.2cqw; height: 12cqw; }
+  .tv .eq { position: absolute; right: 4%; bottom: 5%; }
+  .eq i { width: 2.2cqw; height: 100%; background: var(--hi, var(--gel)); transform-origin: bottom; animation: eq .9s ease-in-out var(--d) infinite alternate; }
+  @keyframes eq { from { transform: scaleY(.15); } to { transform: scaleY(1); } }
+
+  .ph { align-self: end; width: 62%; height: 93%; display: grid; align-content: start; justify-items: stretch; gap: 3.2cqw; padding: 6cqw 4.5cqw; background: var(--tv); color: #e4fffb; border: 1.4cqw solid #000; border-bottom: 0; border-radius: 6cqw 6cqw 0 0; font-size: 3.6cqw; line-height: 1.35; animation: up .5s cubic-bezier(.16, 1, .3, 1); }
+  @keyframes up { from { transform: translateY(14%); } to { transform: none; } }
+  .ph .logo { justify-self: start; font-size: 5cqw; }
+  .ph label { margin-bottom: -2.4cqw; color: var(--hi); font: 750 3.9cqw/1.3 var(--display); }
+  .field { padding: 1.8cqw 2.4cqw; min-height: 8.6cqw; background: #e4fffb; color: #101b17; border: .6cqw solid #000; font-weight: 600; }
+  .dots { display: flex; gap: 1.6cqw; } .dots i { flex: 1; aspect-ratio: 1; border: .6cqw solid #000; background: var(--c); }
+  .btn { display: inline-block; padding: 1.5cqw 2.2cqw; border: .6cqw solid currentColor; font: 750 3.3cqw/1.2 var(--display); font-style: normal; text-align: center; white-space: nowrap; }
+  .btn.on { background: var(--hi, var(--gel)); color: #000; border-color: #000; }
+  .row { display: flex; align-items: center; justify-content: space-between; gap: 2cqw; padding-bottom: 2.4cqw; border-bottom: .3cqw solid color-mix(in srgb, currentColor 30%, transparent); }
+  .row b { display: block; font: 750 4cqw/1.25 var(--display); } .row span { opacity: .85; }
+  .game { position: relative; height: 56cqw; margin-inline: -1cqw; background: var(--ground); border: .4cqw solid #000; overflow: hidden; }
+  .game b { position: absolute; left: 3cqw; top: 2.4cqw; font: 750 4cqw/1.2 var(--display); }
+  .game i { position: absolute; left: var(--x); top: -10cqw; font-size: 9cqw; line-height: 1; font-style: normal; animation: fall 2.7s ease-in var(--d) infinite; }
+  @keyframes fall { to { transform: translateY(72cqw) rotate(140deg); } }
+
+  .ad { width: 86%; display: grid; gap: 3.4cqw; padding: 5cqw; background: var(--deep); border: .7cqw solid #000; box-shadow: 1.8cqw 1.8cqw 0 #000; font-size: 3.8cqw; line-height: 1.4; animation: up .5s cubic-bezier(.16, 1, .3, 1); }
+  .ad h4 { font: 850 6cqw/1.1 var(--display); font-stretch: 88%; color: var(--gel); }
+  .ad > p:not([class]) { color: var(--muted); }
+  .seg { display: flex; flex-wrap: wrap; gap: 1.6cqw; } .keys { display: grid; grid-template-columns: repeat(7, 1fr); gap: 1cqw; } .keys .btn { padding-inline: 0; }
+  .sl p { display: flex; justify-content: space-between; font-weight: 600; } .sl b { font-variant-numeric: tabular-nums; }
+  .sl > i { display: block; height: 3.2cqw; margin-top: 1.4cqw; border: .6cqw solid #000; background: linear-gradient(var(--gel), var(--gel)) 0 / var(--p) 100% no-repeat var(--ground); }
+  .sw { display: flex; justify-content: space-between; align-items: center; gap: 3cqw; font-weight: 600; }
+  .sw i { flex: none; width: 13cqw; height: 6.8cqw; border: .6cqw solid #000; background: linear-gradient(var(--pale), var(--pale)) left / 45% 100% no-repeat var(--ground); } .sw i.on { background: linear-gradient(#000, #000) right / 45% 100% no-repeat var(--gel); }
+  .file { padding: 2cqw 3cqw; border: .5cqw solid var(--line); font-weight: 600; } .file.on { background: var(--gel); color: #000; border-color: #000; }
+  .was { text-decoration: line-through; text-decoration-thickness: .5cqw; color: var(--muted); } .now { font: 850 6.4cqw/1.1 var(--display); }
+  .steps { display: grid; gap: 1.6cqw; } .steps p { padding: 1.8cqw 3cqw; background: var(--ground); border-inline: 0; font: 750 4.2cqw/1.25 var(--display); }
+
+  /* Not here yet. */
+  .own { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 24px 56px; align-items: center; padding-block: 60px; background: var(--gel); color: #000; border-block: 3px solid #000; }
+  .own h2 { color: #000; font-size: clamp(2rem, 4.4vw, 3.6rem); }
+  .own p { margin-top: 10px; max-width: 60ch; font-size: 1.1rem; }
+  .own a { color: #000; font-weight: 700; } .own a:hover { color: #6b1a00; }
+  .own .do { display: inline-block; padding: 14px 20px; background: #000; color: var(--pale); font: 850 1.15rem/1.2 var(--display); text-decoration: none; box-shadow: 6px 6px 0 var(--pale); }
+  .own .do:hover { background: var(--pale); color: #000; box-shadow: 6px 6px 0 #000; }
+
+  footer { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 28px; padding-block: 26px; background: var(--ground); color: var(--muted); }
+  footer .made { margin-inline: auto; } footer .box { font-size: 1rem; box-shadow: 3px 3px 0 var(--pale); } footer a { color: var(--pale); font-weight: 600; } footer .box { color: #000; }
+
+  @media (max-width: 1180px) { .book { grid-template-columns: minmax(0, 1fr) minmax(320px, 40%); }
+    .rail { grid-column: 1 / -1; top: 60px; z-index: 5; margin: -56px calc(var(--side) * -1) 36px; padding: 8px var(--side); background: var(--ground); border-bottom: 3px solid #000; overflow-x: auto; scrollbar-width: none; }
+    .rail ul { display: flex; gap: 6px; width: max-content; } .rail a { white-space: nowrap; min-height: 44px; align-items: center; } .show { top: 146px; } html { scroll-padding-top: 146px; } }
+  @media (max-width: 820px) { .open, .book, .own { grid-template-columns: minmax(0, 1fr); } .open { padding-block: 40px 36px; } .show { display: none; }
+    .here .screen, .langs + .screen { margin: 18px 6px 8px 0; box-shadow: 6px 6px 0 #000; } summary { grid-template-columns: minmax(0, 1fr); } .group { margin-bottom: 48px; } .langs { grid-template-columns: 1fr 1fr; } }
+  @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } .rx { opacity: 1; bottom: calc(24% + var(--y)); } .ly span:first-child::after { clip-path: inset(0 40% 0 0); } .spark { opacity: 1; transform: rotate(var(--a)) translateX(9cqw); } .game i { top: calc(var(--x) * .6 + 12cqw); } .eq i { transform: scaleY(.6); } }
+</style>
+</head>
+<body>
+<header class="top wrap">
+  <a class="box" href="/" aria-label="OpenSing home">OpenSing</a>
+  <a class="quiet" href="/#pitch">Get OpenSing</a>
+</header>
+
+<main>
+<section class="open wrap">
+  <div><h1>Add something to the party</h1>
+    <p>31 add-ons and 24 languages, all free. Find one here, then add it from the <strong style="white-space:nowrap">Add-ons</strong> tab in OpenSing.</p></div>
+  <form class="find" role="search" onsubmit="return false"><label for="q">Find an add-on</label>
+    <input id="q" type="search" placeholder="fireworks, voting, Italian" autocomplete="off" spellcheck="false"></form>
+</section>
+
+<div class="book wrap">
+  <nav class="rail" aria-label="Sections"><ul>
+      <li><a href="#tv">On the TV<span>5</span></a></li>
+      <li><a href="#phones">On guests’ phones<span>5</span></a></li>
+      <li><a href="#queue">The queue<span>3</span></a></li>
+      <li><a href="#sound">Microphones and sound<span>8</span></a></li>
+      <li><a href="#making">Making songs<span>6</span></a></li>
+      <li><a href="#songs">Your saved songs<span>4</span></a></li>
+      <li><a href="#languages">Languages<span>24</span></a></li>
+  </ul></nav>
+
+  <div class="pages">
+  <div class="none" id="none" role="status" hidden></div>
+  <section class="group berry" id="tv" aria-labelledby="h-tv">
+    <header><h2 id="h-tv">On the TV</h2><p>What the room sees while someone sings, and in the breaks.</p></header>
+    <details class="ad-on" name="add-on" id="live-reactions">
+      <summary><h3>Live reactions</h3><p>Guests tap an emoji, and it floats up the TV.</p></summary>
+      <div class="body"><p>Guests tap an emoji on their phones while someone sings, and it floats up the TV for everyone.</p>
+        <dl><div><dt>Uses</dt><dd>Nothing beyond OpenSing’s own parts</dd></div><div><dt>Needs</dt><dd>Any OpenSing with add-ons</dd></div><div><dt>Kind</dt><dd>Ready for a party</dd></div></dl>
+        <p class="go"><b>To add it:</b> open <b>Add-ons</b> in OpenSing, find Live reactions and press <b>Add</b>. <a href="https://github.com/a-streetcoder/OpenSing/tree/main/addons/live-reactions">See its code</a></p>
+        <div class="here"></div></div>
+      <template><div class="tv ember"><p class="ly"><span data-t="I opened up the fridge at three a.m." style="--n:0">I opened up the fridge at three a.m.</span><span data-t="and all I found was a banana" style="--n:1">and all I found was a banana</span><span data-t="so sing it louder, sing it with your friends" style="--n:2">so sing it louder, sing it with your friends</span></p><span class="rx" style="--x:26%;--d:0s;--y:20%">🔥<small>Luca</small></span><span class="rx" style="--x:12%;--d:1.4s;--y:4%">👏<small>Nonna</small></span><span class="rx" style="--x:19%;--d:2.8s;--y:12%">😂<small>Bea</small></span><span class="rx" style="--x:8%;--d:4.2s;--y:26%">🙌<small>Marta</small></span><b class="who">Ann</b><small class="song">Total Eclipse of the Fridge</small><b class="logo">OpenSing</b></div></template>
+    </details>
+    <details class="ad-on" name="add-on" id="fireworks">
+      <summary><h3>Fireworks</h3><p>Applause as a song starts, fireworks when it has been sung.</p></summary>
+      <div class="body"><p>Applause on the TV when a song starts, and fireworks when it has been sung.</p>
+        <dl><div><dt>Uses</dt><dd>Nothing beyond OpenSing’s own parts</dd></div><div><dt>Needs</dt><dd>Any OpenSing with add-ons</dd></div><div><dt>Kind</dt><dd>Ready for a party</dd></div></dl>
+        <p class="go"><b>To add it:</b> open <b>Add-ons</b> in OpenSing, find Fireworks and press <b>Add</b>. <a href="https://github.com/a-streetcoder/OpenSing/tree/main/addons/fireworks">See its code</a></p>
+        <div class="here"></div></div>
+      <template><div class="tv night"><i class="spark" style="left:28%;top:34%;background:#ffd23f;--a:0deg;--d:0s"></i><i class="spark" style="left:28%;top:34%;background:#ffd23f;--a:36deg;--d:0s"></i><i class="spark" style="left:28%;top:34%;background:#ffd23f;--a:72deg;--d:0s"></i><i class="spark" style="left:28%;top:34%;background:#ffd23f;--a:108deg;--d:0s"></i><i class="spark" style="left:28%;top:34%;background:#ffd23f;--a:144deg;--d:0s"></i><i class="spark" style="left:28%;top:34%;background:#ffd23f;--a:180deg;--d:0s"></i><i class="spark" style="left:28%;top:34%;background:#ffd23f;--a:216deg;--d:0s"></i><i class="spark" style="left:28%;top:34%;background:#ffd23f;--a:252deg;--d:0s"></i><i class="spark" style="left:28%;top:34%;background:#ffd23f;--a:288deg;--d:0s"></i><i class="spark" style="left:28%;top:34%;background:#ffd23f;--a:324deg;--d:0s"></i><i class="spark" style="left:66%;top:26%;background:#ff4fa3;--a:0deg;--d:0.7s"></i><i class="spark" style="left:66%;top:26%;background:#ff4fa3;--a:36deg;--d:0.7s"></i><i class="spark" style="left:66%;top:26%;background:#ff4fa3;--a:72deg;--d:0.7s"></i><i class="spark" style="left:66%;top:26%;background:#ff4fa3;--a:108deg;--d:0.7s"></i><i class="spark" style="left:66%;top:26%;background:#ff4fa3;--a:144deg;--d:0.7s"></i><i class="spark" style="left:66%;top:26%;background:#ff4fa3;--a:180deg;--d:0.7s"></i><i class="spark" style="left:66%;top:26%;background:#ff4fa3;--a:216deg;--d:0.7s"></i><i class="spark" style="left:66%;top:26%;background:#ff4fa3;--a:252deg;--d:0.7s"></i><i class="spark" style="left:66%;top:26%;background:#ff4fa3;--a:288deg;--d:0.7s"></i><i class="spark" style="left:66%;top:26%;background:#ff4fa3;--a:324deg;--d:0.7s"></i><i class="spark" style="left:48%;top:62%;background:#4fd1ff;--a:0deg;--d:1.4s"></i><i class="spark" style="left:48%;top:62%;background:#4fd1ff;--a:36deg;--d:1.4s"></i><i class="spark" style="left:48%;top:62%;background:#4fd1ff;--a:72deg;--d:1.4s"></i><i class="spark" style="left:48%;top:62%;background:#4fd1ff;--a:108deg;--d:1.4s"></i><i class="spark" style="left:48%;top:62%;background:#4fd1ff;--a:144deg;--d:1.4s"></i><i class="spark" style="left:48%;top:62%;background:#4fd1ff;--a:180deg;--d:1.4s"></i><i class="spark" style="left:48%;top:62%;background:#4fd1ff;--a:216deg;--d:1.4s"></i><i class="spark" style="left:48%;top:62%;background:#4fd1ff;--a:252deg;--d:1.4s"></i><i class="spark" style="left:48%;top:62%;background:#4fd1ff;--a:288deg;--d:1.4s"></i><i class="spark" style="left:48%;top:62%;background:#4fd1ff;--a:324deg;--d:1.4s"></i><p class="say"><b>Bravo, Ann!</b></p><b class="logo">OpenSing</b></div></template>
+    </details>
+    <details class="ad-on" name="add-on" id="banana-party">
+      <summary><h3>Banana party</h3><p>A banana look for the TV, and singers rated from 1 to 5 bananas.</p></summary>
+      <div class="body"><p>A banana look for the TV, banana notes on requests, and guests rate singers from 1 to 5 bananas.</p>
+        <dl><div><dt>Uses</dt><dd>Nothing beyond OpenSing’s own parts</dd></div><div><dt>Needs</dt><dd>Any OpenSing with add-ons</dd></div><div><dt>Kind</dt><dd>An example to use, copy or change</dd></div></dl>
+        <p class="go"><b>To add it:</b> open <b>Add-ons</b> in OpenSing, find Banana party and press <b>Add</b>. <a href="https://github.com/a-streetcoder/OpenSing/tree/main/addons/banana-party">See its code</a></p>
+        <div class="here"></div></div>
+      <template><div class="tv gold"><p class="say"><b>Top bananas</b><span>Ann 4.8 🍌 · Kev 4.1 🍌 · Bea 3.9 🍌</span></p><b class="logo">OpenSing</b></div></template>
+    </details>
+    <details class="ad-on" name="add-on" id="banana-welcome">
+      <summary><h3>Banana welcome</h3><p>A banana for every new singer, and a count of the songs waiting.</p></summary>
+      <div class="body"><p>A banana on the TV for every new singer, and a count of the songs waiting in the bunch.</p>
+        <dl><div><dt>Uses</dt><dd>Nothing beyond OpenSing’s own parts</dd></div><div><dt>Needs</dt><dd>Any OpenSing with add-ons</dd></div><div><dt>Kind</dt><dd>An example to use, copy or change</dd></div></dl>
+        <p class="go"><b>To add it:</b> open <b>Add-ons</b> in OpenSing, find Banana welcome and press <b>Add</b>. <a href="https://github.com/a-streetcoder/OpenSing/tree/main/addons/banana-welcome">See its code</a></p>
+        <div class="here"></div></div>
+      <template><div class="tv teal"><p class="say"><b>Next: Bea</b></p><b class="pill">4 songs in the bunch</b><span class="rx" style="--x:14%;--d:0s;--y:18%">🍌<small>Gio</small></span><b class="logo">OpenSing</b></div></template>
+    </details>
+    <details class="ad-on" name="add-on" id="banana-trivia">
+      <summary><h3>Banana trivia</h3><p>Something about the next artist, between songs.</p></summary>
+      <div class="body"><p>Between songs, the TV says something about the next song's artist, from Wikipedia. It sends Wikipedia the artist's name and nothing else. An example of an add-on that asks for a permission: the internet.</p>
+        <dl><div><dt>Uses</dt><dd>The internet</dd></div><div><dt>Needs</dt><dd>OpenSing 0.2.8 or newer</dd></div><div><dt>Kind</dt><dd>An example to use, copy or change</dd></div></dl>
+        <p class="go"><b>To add it:</b> open <b>Add-ons</b> in OpenSing, find Banana trivia and press <b>Add</b>. <a href="https://github.com/a-streetcoder/OpenSing/tree/main/addons/banana-trivia">See its code</a></p>
+        <div class="here"></div></div>
+      <template><div class="tv night"><p class="say"><b>Next: Kev</b><span>🍌 A line about the next song’s artist, from Wikipedia</span></p><b class="logo">OpenSing</b></div></template>
+    </details>
+  </section>
+  <section class="group mint" id="phones" aria-labelledby="h-phones">
+    <header><h2 id="h-phones">On guests’ phones</h2><p>More to do than wait for a turn. Nobody installs anything.</p></header>
+    <details class="ad-on" name="add-on" id="party-link">
+      <summary><h3>Party link</h3><p>Guests join from anywhere, not only your Wi-Fi.</p></summary>
+      <div class="body"><p>Lets guests join from anywhere, not only your Wi-Fi, through a Cloudflare Worker on your own account.</p>
+        <dl><div><dt>Uses</dt><dd>The internet, the party’s controls and its own passwords in the keychain</dd></div><div><dt>Needs</dt><dd>Any OpenSing with add-ons</dd></div><div><dt>Kind</dt><dd>Ready for a party</dd></div></dl>
+        <p class="go"><b>To add it:</b> open <b>Add-ons</b> in OpenSing, find Party link and press <b>Add</b>. <a href="https://github.com/a-streetcoder/OpenSing/tree/main/addons/party-link">See its code</a></p>
+        <div class="here"></div></div>
+      <template><div class="ad"><h4>Party link</h4><div class="seg"><i class="btn">Wi-Fi only</i><i class="btn on">Open to anywhere</i></div><p>Your own free address on the internet, for as long as the party lasts.</p></div></template>
+    </details>
+    <details class="ad-on" name="add-on" id="banana-catch">
+      <summary><h3>Banana catch</h3><p>A game for guests waiting to sing: catch the falling bananas.</p></summary>
+      <div class="body"><p>A game for guests waiting to sing: catch the falling bananas, on the phone, under More. The best three show on the TV, and you can start a new round from the Live tab. An example of an add-on with pages of its own.</p>
+        <dl><div><dt>Uses</dt><dd>Nothing beyond OpenSing’s own parts</dd></div><div><dt>Needs</dt><dd>OpenSing 0.2.8 or newer</dd></div><div><dt>Kind</dt><dd>An example to use, copy or change</dd></div></dl>
+        <p class="go"><b>To add it:</b> open <b>Add-ons</b> in OpenSing, find Banana catch and press <b>Add</b>. <a href="https://github.com/a-streetcoder/OpenSing/tree/main/addons/banana-catch">See its code</a></p>
+        <div class="here"></div></div>
+      <template><div class="ph teal"><b class="logo">OpenSing</b><div class="game"><b>Caught 12</b><i style="--x:18%;--d:0s">🍌</i><i style="--x:62%;--d:.9s">🍌</i><i style="--x:40%;--d:1.8s">🍌</i></div></div></template>
+    </details>
+    <details class="ad-on" name="add-on" id="banana-bar">
+      <summary><h3>Banana bar</h3><p>Guests order from the bar with their song.</p></summary>
+      <div class="body"><p>Guests order something from the banana bar with their song, and their usual is filled in already. Whoever is behind the bar opens the orders on their own phone with a PIN, which is on this add-on's card.</p>
+        <dl><div><dt>Uses</dt><dd>Nothing beyond OpenSing’s own parts</dd></div><div><dt>Needs</dt><dd>OpenSing 0.2.8 or newer</dd></div><div><dt>Kind</dt><dd>An example to use, copy or change</dd></div></dl>
+        <p class="go"><b>To add it:</b> open <b>Add-ons</b> in OpenSing, find Banana bar and press <b>Add</b>. <a href="https://github.com/a-streetcoder/OpenSing/tree/main/addons/banana-bar">See its code</a></p>
+        <div class="here"></div></div>
+      <template><div class="ph teal"><b class="logo">OpenSing</b><div class="row"><p><b>Short Banana</b><span>Test Bunch</span></p></div><label>From the banana bar</label><p class="field">Banana split</p><i class="btn on">Add song</i></div></template>
+    </details>
+    <details class="ad-on" name="add-on" id="banana-votes">
+      <summary><h3>Banana votes</h3><p>One vote each: a song with enough of them moves up.</p></summary>
+      <div class="body"><p>A Ripe! button on each song waiting in the queue, on the guests' phones: one vote each, and a song with enough votes moves up one place, once you accept it or straight away, as you choose on its card.</p>
+        <dl><div><dt>Uses</dt><dd>The party’s controls</dd></div><div><dt>Needs</dt><dd>OpenSing 0.2.8 or newer</dd></div><div><dt>Kind</dt><dd>An example to use, copy or change</dd></div></dl>
+        <p class="go"><b>To add it:</b> open <b>Add-ons</b> in OpenSing, find Banana votes and press <b>Add</b>. <a href="https://github.com/a-streetcoder/OpenSing/tree/main/addons/banana-votes">See its code</a></p>
+        <div class="here"></div></div>
+      <template><div class="ph teal"><b class="logo">OpenSing</b><div class="row"><p><b>Livin’ on a Pear</b><span>Kev</span></p><i class="btn on">Ripe!</i></div><div class="row"><p><b>Peel Me Maybe</b><span>Bea</span></p><i class="btn">Ripe!</i></div><div class="row"><p><b>Short Banana</b><span>Ann</span></p><i class="btn">Ripe!</i></div></div></template>
+    </details>
+    <details class="ad-on" name="add-on" id="banana-skip">
+      <summary><h3>Banana skip</h3><p>A demo of paying to sing next. Test money only.</p></summary>
+      <div class="body"><p>A demo of taking payments: a guest pays to put their own waiting song next up, on Stripe's page. It takes Stripe's test keys only, so no real money moves.</p>
+        <dl><div><dt>Uses</dt><dd>The internet, the party’s controls and its own passwords in the keychain</dd></div><div><dt>Needs</dt><dd>OpenSing 0.2.8 or newer</dd></div><div><dt>Kind</dt><dd>An example to use, copy or change</dd></div></dl>
+        <p class="go"><b>To add it:</b> open <b>Add-ons</b> in OpenSing, find Banana skip and press <b>Add</b>. <a href="https://github.com/a-streetcoder/OpenSing/tree/main/addons/banana-skip">See its code</a></p>
+        <div class="here"></div></div>
+      <template><div class="ph teal"><b class="logo">OpenSing</b><div class="row"><p><b>Peel Me Maybe</b><span>You, 5th in the queue</span></p></div><i class="btn on">Skip the queue</i><p>Stripe test keys only. No real money moves.</p></div></template>
+    </details>
+  </section>
+  <section class="group gel" id="queue" aria-labelledby="h-queue">
+    <header><h2 id="h-queue">The queue</h2><p>Who sings, what is allowed in, and what happens in between.</p></header>
+    <details class="ad-on" name="add-on" id="banana-lounge">
+      <summary><h3>Banana lounge</h3><p>Music between songs, so the room never goes quiet.</p></summary>
+      <div class="body"><p>Music between songs, so the room never goes quiet: each break a random track from a folder of your own music, or, with no folder, a little marimba loop it ripens itself. It stops when the next singer starts.</p>
+        <dl><div><dt>Uses</dt><dd>Nothing beyond OpenSing’s own parts</dd></div><div><dt>Needs</dt><dd>OpenSing 0.2.7 or newer</dd></div><div><dt>Kind</dt><dd>An example to use, copy or change</dd></div></dl>
+        <p class="go"><b>To add it:</b> open <b>Add-ons</b> in OpenSing, find Banana lounge and press <b>Add</b>. <a href="https://github.com/a-streetcoder/OpenSing/tree/main/addons/banana-lounge">See its code</a></p>
+        <div class="here"></div></div>
+      <template><div class="tv ember"><p class="say"><b>Next: Marta</b><span>music until the song starts</span></p><div class="eq"><i style="--d:0s"></i><i style="--d:0.7s"></i><i style="--d:0.4s"></i><i style="--d:0.1s"></i><i style="--d:0.8s"></i><i style="--d:0.5s"></i><i style="--d:0.2s"></i><i style="--d:0.9s"></i><i style="--d:0.6s"></i><i style="--d:0.3s"></i><i style="--d:0s"></i><i style="--d:0.7s"></i><i style="--d:0.4s"></i><i style="--d:0.1s"></i></div><b class="logo">OpenSing</b></div></template>
+    </details>
+    <details class="ad-on" name="add-on" id="banana-key">
+      <summary><h3>Banana key</h3><p>Moves a song up or down, for the singer’s voice.</p></summary>
+      <div class="body"><p>Moves a song up or down by up to three semitones, for a singer who finds it too high or too low: choose Key on the song in the queue, and it is ripened while the song waits. The words stay in time, and the guide voice moves too, so it still matches.</p>
+        <dl><div><dt>Uses</dt><dd>Nothing beyond OpenSing’s own parts</dd></div><div><dt>Needs</dt><dd>OpenSing 0.2.7 or newer</dd></div><div><dt>Kind</dt><dd>An example to use, copy or change</dd></div></dl>
+        <p class="go"><b>To add it:</b> open <b>Add-ons</b> in OpenSing, find Banana key and press <b>Add</b>. <a href="https://github.com/a-streetcoder/OpenSing/tree/main/addons/banana-key">See its code</a></p>
+        <div class="here"></div></div>
+      <template><div class="ad"><h4>Kev, Peel Me Maybe</h4><div class="keys"><i class="btn">−3</i><i class="btn on">−2</i><i class="btn">−1</i><i class="btn">0</i><i class="btn">+1</i><i class="btn">+2</i><i class="btn">+3</i></div><p>The words stay in time, and the guide voice moves too.</p></div></template>
+    </details>
+    <details class="ad-on" name="add-on" id="banana-bouncer">
+      <summary><h3>Banana bouncer</h3><p>No song twice in an hour, and you decide on second helpings.</p></summary>
+      <div class="body"><p>A party rule at the door of the queue: a song already waiting, or sung in the last hour, is turned away with a friendly word, and a guest's second song while others have none goes to you to decide.</p>
+        <dl><div><dt>Uses</dt><dd>The party’s controls</dd></div><div><dt>Needs</dt><dd>OpenSing 0.2.7 or newer</dd></div><div><dt>Kind</dt><dd>An example to use, copy or change</dd></div></dl>
+        <p class="go"><b>To add it:</b> open <b>Add-ons</b> in OpenSing, find Banana bouncer and press <b>Add</b>. <a href="https://github.com/a-streetcoder/OpenSing/tree/main/addons/banana-bouncer">See its code</a></p>
+        <div class="here"></div></div>
+      <template><div class="ad"><h4>At the door</h4><div class="row"><p><b>Peel Me Maybe</b><span>Bea asks for it</span></p><i class="btn">Sung already</i></div><div class="row"><p><b>Livin’ on a Pear</b><span>Kev asks for a second</span></p><i class="btn on">You decide</i></div></div></template>
+    </details>
+  </section>
+  <section class="group ember" id="sound" aria-labelledby="h-sound">
+    <header><h2 id="h-sound">Microphones and sound</h2><p>For voices played through the computer.</p></header>
+    <details class="ad-on" name="add-on" id="banana-tune">
+      <summary><h3>Banana tune</h3><p>Pulls a wobbly voice toward the right note.</p></summary>
+      <div class="body"><p>A voice effect that ripens wobbly notes: it pulls each singer's pitch toward the guide voice's note at that moment, or toward the nearest note when the guide is quiet. Its slider, on every microphone in the Sound tab, sets how hard it pulls.</p>
+        <dl><div><dt>Uses</dt><dd>The microphones</dd></div><div><dt>Needs</dt><dd>OpenSing 0.2.7 or newer</dd></div><div><dt>Kind</dt><dd>An example to use, copy or change</dd></div></dl>
+        <p class="go"><b>To add it:</b> open <b>Add-ons</b> in OpenSing, find Banana tune and press <b>Add</b>. <a href="https://github.com/a-streetcoder/OpenSing/tree/main/addons/banana-tune">See its code</a></p>
+        <div class="here"></div></div>
+      <template><div class="ad"><h4>Mic 1</h4><div class="sl"><p><span>Reverb</span><b>30%</b></p><i style="--p:30%"></i></div><div class="sl"><p><span>Banana tune</span><b>65%</b></p><i style="--p:65%"></i></div></div></template>
+    </details>
+    <details class="ad-on" name="add-on" id="banana-pitch">
+      <summary><h3>Banana pitch</h3><p>A score at the end: how close each singer was.</p></summary>
+      <div class="body"><p>Listens to the bunch while they sing and checks how ripe each note is against the guide voice, then shows a score on the TV at the end of the song: Pitch: Ann 82, Ben 74. Switch it on under Listeners in the Sound tab.</p>
+        <dl><div><dt>Uses</dt><dd>The microphones</dd></div><div><dt>Needs</dt><dd>OpenSing 0.2.7 or newer</dd></div><div><dt>Kind</dt><dd>An example to use, copy or change</dd></div></dl>
+        <p class="go"><b>To add it:</b> open <b>Add-ons</b> in OpenSing, find Banana pitch and press <b>Add</b>. <a href="https://github.com/a-streetcoder/OpenSing/tree/main/addons/banana-pitch">See its code</a></p>
+        <div class="here"></div></div>
+      <template><div class="tv berry"><p class="say"><b>Pitch: Ann 82, Ben 74</b><span>measured against the guide voice</span></p><b class="logo">OpenSing</b></div></template>
+    </details>
+    <details class="ad-on" name="add-on" id="tremolo">
+      <summary><h3>Tremolo</h3><p>A voice that wobbles in loudness, on purpose.</p></summary>
+      <div class="body"><p>A voice effect: the voice wobbles in loudness. It adds a slider to every microphone, a preset, and a setting for how fast.</p>
+        <dl><div><dt>Uses</dt><dd>The microphones</dd></div><div><dt>Needs</dt><dd>Any OpenSing with add-ons</dd></div><div><dt>Kind</dt><dd>Ready for a party</dd></div></dl>
+        <p class="go"><b>To add it:</b> open <b>Add-ons</b> in OpenSing, find Tremolo and press <b>Add</b>. <a href="https://github.com/a-streetcoder/OpenSing/tree/main/addons/tremolo">See its code</a></p>
+        <div class="here"></div></div>
+      <template><div class="ad"><h4>Mic 1</h4><div class="sl"><p><span>Tremolo</span><b>50%</b></p><i style="--p:50%"></i></div><div class="sl"><p><span>Wobbles a second</span><b>6</b></p><i style="--p:33%"></i></div></div></template>
+    </details>
+    <details class="ad-on" name="add-on" id="banana-limiter">
+      <summary><h3>Banana limiter</h3><p>When everyone sings at once, the speakers don’t crackle.</p></summary>
+      <div class="body"><p>A limiter for everyone: when the whole bunch sings at once, the loudest moments are held under a ceiling, so the speakers don't crackle.</p>
+        <dl><div><dt>Uses</dt><dd>The microphones</dd></div><div><dt>Needs</dt><dd>OpenSing 0.2.6 or newer</dd></div><div><dt>Kind</dt><dd>An example to use, copy or change</dd></div></dl>
+        <p class="go"><b>To add it:</b> open <b>Add-ons</b> in OpenSing, find Banana limiter and press <b>Add</b>. <a href="https://github.com/a-streetcoder/OpenSing/tree/main/addons/banana-limiter">See its code</a></p>
+        <div class="here"></div></div>
+      <template><div class="ad"><h4>Whole mix</h4><div class="sl"><p><span>Banana limiter</span><b>100%</b></p><i style="--p:100%"></i></div></div></template>
+    </details>
+    <details class="ad-on" name="add-on" id="banana-room">
+      <summary><h3>Banana room</h3><p>Plays the party on another pair of speakers too.</p></summary>
+      <div class="body"><p>Another room: sends the whole bunch, the song as the TV plays it and the singers, to another of this computer's speakers, so the party ripens next door too. Choose the speakers on its card, then switch it on under Outputs in the Sound tab, where it has its own volumes and timing.</p>
+        <dl><div><dt>Uses</dt><dd>The microphones</dd></div><div><dt>Needs</dt><dd>OpenSing 0.2.7 or newer</dd></div><div><dt>Kind</dt><dd>An example to use, copy or change</dd></div></dl>
+        <p class="go"><b>To add it:</b> open <b>Add-ons</b> in OpenSing, find Banana room and press <b>Add</b>. <a href="https://github.com/a-streetcoder/OpenSing/tree/main/addons/banana-room">See its code</a></p>
+        <div class="here"></div></div>
+      <template><div class="ad"><h4>Outputs</h4><div class="sw"><span>Another room</span><i></i></div><div class="sl"><p><span>Song</span><b>100%</b></p><i style="--p:100%"></i></div><div class="sl"><p><span>Voices</span><b>100%</b></p><i style="--p:100%"></i></div></div></template>
+    </details>
+    <details class="ad-on" name="add-on" id="banana-pack">
+      <summary><h3>Banana pack</h3><p>Three microphone presets and a song list that fills itself.</p></summary>
+      <div class="body"><p>No code, only bananas: three banana presets for the microphones, and a banana song list that fills itself from the songs you already have.</p>
+        <dl><div><dt>Uses</dt><dd>Nothing: it has no code</dd></div><div><dt>Needs</dt><dd>Any OpenSing with add-ons</dd></div><div><dt>Kind</dt><dd>An example to use, copy or change</dd></div></dl>
+        <p class="go"><b>To add it:</b> open <b>Add-ons</b> in OpenSing, find Banana pack and press <b>Add</b>. <a href="https://github.com/a-streetcoder/OpenSing/tree/main/addons/banana-pack">See its code</a></p>
+        <div class="here"></div></div>
+      <template><div class="ad"><h4>Banana pack</h4><p class="now">Bananas</p><div class="seg"><i class="btn on">Ripe</i><i class="btn">Green</i><i class="btn">Banana phone</i></div><p>One song list, three sounds for the microphones.</p></div></template>
+    </details>
+    <details class="ad-on" name="add-on" id="banana-desk">
+      <summary><h3>Banana desk</h3><p>The right settings for a Focusrite Scarlett 2i2.</p></summary>
+      <div class="body"><p>No code: the layout of a Focusrite Scarlett 2i2, for the voice mix. Its two front inputs are the microphones, the voices go out of outputs 1 and 2, and it opens with a low delay at 48 kHz. It knows the card by the name Scarlett 2i2, as a Mac shows it; on Windows the card is called Focusrite USB, so the usual settings are used there instead. On a Mac, make the Scarlett the system's sound output: the voices go to that device.</p>
+        <dl><div><dt>Uses</dt><dd>Nothing: it has no code</dd></div><div><dt>Needs</dt><dd>OpenSing 0.2.6 or newer</dd></div><div><dt>Kind</dt><dd>An example to use, copy or change</dd></div></dl>
+        <p class="go"><b>To add it:</b> open <b>Add-ons</b> in OpenSing, find Banana desk and press <b>Add</b>. <a href="https://github.com/a-streetcoder/OpenSing/tree/main/addons/banana-desk">See its code</a></p>
+        <div class="here"></div></div>
+      <template><div class="ad"><h4>Scarlett 2i2</h4><p class="file">Mic 1: front input 1</p><p class="file">Mic 2: front input 2</p><p class="file on">Voices: outputs 1 and 2</p></div></template>
+    </details>
+    <details class="ad-on" name="add-on" id="banana-mic">
+      <summary><h3>Banana mic</h3><p>A pretend microphone, for trying effects without one.</p></summary>
+      <div class="body"><p>A pretend microphone that sings a short tune, for trying the voice mix and its effects without a microphone. Choose Banana mic (pretend) in the Sound tab and turn the microphones on: the tune plays through this computer's usual speakers, with the effects you set.</p>
+        <dl><div><dt>Uses</dt><dd>The microphones</dd></div><div><dt>Needs</dt><dd>OpenSing 0.2.6 or newer</dd></div><div><dt>Kind</dt><dd>An example to use, copy or change</dd></div></dl>
+        <p class="go"><b>To add it:</b> open <b>Add-ons</b> in OpenSing, find Banana mic and press <b>Add</b>. <a href="https://github.com/a-streetcoder/OpenSing/tree/main/addons/banana-mic">See its code</a></p>
+        <div class="here"></div></div>
+      <template><div class="ad"><h4>Microphones</h4><p class="field">Banana mic (pretend)</p><div class="eq"><i style="--d:0s"></i><i style="--d:0.3s"></i><i style="--d:0.6s"></i><i style="--d:0.9s"></i><i style="--d:0.2s"></i><i style="--d:0.5s"></i><i style="--d:0.8s"></i><i style="--d:0.1s"></i><i style="--d:0.4s"></i><i style="--d:0.7s"></i><i style="--d:0s"></i><i style="--d:0.3s"></i><i style="--d:0.6s"></i><i style="--d:0.9s"></i></div></div></template>
+    </details>
+  </section>
+  <section class="group night" id="making" aria-labelledby="h-making">
+    <header><h2 id="h-making">Making songs</h2><p>How a song from your folder becomes karaoke.</p></header>
+    <details class="ad-on" name="add-on" id="modal-maker">
+      <summary><h3>Modal</h3><p>Makes songs on a rented graphics card, for a few cents each.</p></summary>
+      <div class="body"><p>Makes songs on Modal's graphics cards instead of this computer: faster, for a few cents a song, on your own Modal account.</p>
+        <dl><div><dt>Uses</dt><dd>The internet and its own passwords in the keychain</dd></div><div><dt>Needs</dt><dd>Any OpenSing with add-ons</dd></div><div><dt>Kind</dt><dd>Ready for a party</dd></div></dl>
+        <p class="go"><b>To add it:</b> open <b>Add-ons</b> in OpenSing, find Modal and press <b>Add</b>. <a href="https://github.com/a-streetcoder/OpenSing/tree/main/addons/modal-maker">See its code</a></p>
+        <div class="here"></div></div>
+      <template><div class="ad"><h4>Peel Me Maybe</h4><div class="steps"><p>Sent to Modal</p><p>Vocals out</p><p>Every word timed</p></div><p>On your own Modal account.</p></div></template>
+    </details>
+    <details class="ad-on" name="add-on" id="lrc-songs">
+      <summary><h3>Songs with their own words</h3><p>Uses the .lrc words you already have.</p></summary>
+      <div class="body"><p>Songs with .lrc files of words: they become a kind of song OpenSing plays, give their words to songs being made, and can be written for the songs OpenSing times.</p>
+        <dl><div><dt>Uses</dt><dd>Nothing beyond OpenSing’s own parts</dd></div><div><dt>Needs</dt><dd>Any OpenSing with add-ons</dd></div><div><dt>Kind</dt><dd>Ready for a party</dd></div></dl>
+        <p class="go"><b>To add it:</b> open <b>Add-ons</b> in OpenSing, find Songs with their own words and press <b>Add</b>. <a href="https://github.com/a-streetcoder/OpenSing/tree/main/addons/lrc-songs">See its code</a></p>
+        <div class="here"></div></div>
+      <template><div class="ad"><h4>Your folder</h4><p class="file">Short Banana.mp3</p><p class="file on">Short Banana.lrc</p><p>The words come from the file, already timed.</p></div></template>
+    </details>
+    <details class="ad-on" name="add-on" id="banana-words">
+      <summary><h3>Banana words</h3><p>Reads the words from a text file next to the song.</p></summary>
+      <div class="body"><p>Songs with their words next to them: an audio file and a .txt file of the same name, one line of the song per line. OpenSing takes the singer out and times those words, instead of looking the words up.</p>
+        <dl><div><dt>Uses</dt><dd>Nothing beyond OpenSing’s own parts</dd></div><div><dt>Needs</dt><dd>OpenSing 0.2.6 or newer</dd></div><div><dt>Kind</dt><dd>An example to use, copy or change</dd></div></dl>
+        <p class="go"><b>To add it:</b> open <b>Add-ons</b> in OpenSing, find Banana words and press <b>Add</b>. <a href="https://github.com/a-streetcoder/OpenSing/tree/main/addons/banana-words">See its code</a></p>
+        <div class="here"></div></div>
+      <template><div class="ad"><h4>Your folder</h4><p class="file">Short Banana.mp3</p><p class="file on">Short Banana.txt</p><p>One line of the song per line. OpenSing does the timing.</p></div></template>
+    </details>
+    <details class="ad-on" name="add-on" id="banana-credits">
+      <summary><h3>Banana credits</h3><p>Sorts out “feat.” and TITLES IN CAPITALS.</p></summary>
+      <div class="body"><p>Tidies a song's credits before it is made: a featured singer (&quot;A feat. B&quot;, or &quot;(feat. B)&quot; in the title) becomes one of its singers, so a duet is known for one, and a TITLE IN CAPITALS gets small letters. A switch for each on its card, and one more, off to start with, that also splits &quot;A &amp; B&quot;, &quot;A x B&quot; and &quot;A, B and C&quot; (bands such as Mumford &amp; Sons too).</p>
+        <dl><div><dt>Uses</dt><dd>Nothing beyond OpenSing’s own parts</dd></div><div><dt>Needs</dt><dd>OpenSing 0.2.7 or newer</dd></div><div><dt>Kind</dt><dd>An example to use, copy or change</dd></div></dl>
+        <p class="go"><b>To add it:</b> open <b>Add-ons</b> in OpenSing, find Banana credits and press <b>Add</b>. <a href="https://github.com/a-streetcoder/OpenSing/tree/main/addons/banana-credits">See its code</a></p>
+        <div class="here"></div></div>
+      <template><div class="ad"><h4>Credits</h4><p class="was">PEEL ME MAYBE (FEAT. KEV)</p><p class="now">Peel Me Maybe</p><p>Singers: Ann, Kev</p></div></template>
+    </details>
+    <details class="ad-on" name="add-on" id="banana-smoothie">
+      <summary><h3>Banana smoothie</h3><p>Quietens the music that leaks into the voices.</p></summary>
+      <div class="body"><p>A gentle clean-up of a song's separated tracks before they are kept: the music that bleeds into the voices is turned down where nobody sings, and every track fades in and out in a moment, so nothing starts or stops with a click. A switch for each on its card and a slider for how strong.</p>
+        <dl><div><dt>Uses</dt><dd>Nothing beyond OpenSing’s own parts</dd></div><div><dt>Needs</dt><dd>OpenSing 0.2.7 or newer</dd></div><div><dt>Kind</dt><dd>An example to use, copy or change</dd></div></dl>
+        <p class="go"><b>To add it:</b> open <b>Add-ons</b> in OpenSing, find Banana smoothie and press <b>Add</b>. <a href="https://github.com/a-streetcoder/OpenSing/tree/main/addons/banana-smoothie">See its code</a></p>
+        <div class="here"></div></div>
+      <template><div class="ad"><h4>Clean-up</h4><div class="sw"><span>Quieter where nobody sings</span><i class="on"></i></div><div class="sw"><span>Fade in and out</span><i class="on"></i></div><div class="sl"><p><span>How strong</span><b>50%</b></p><i style="--p:50%"></i></div></div></template>
+    </details>
+    <details class="ad-on" name="add-on" id="banana-split">
+      <summary><h3>Banana split</h3><p>Takes the voice out in a second. Fast and rough.</p></summary>
+      <div class="body"><p>Separates the voices in a second, the old way: whatever sits in the middle of the stereo is the voice. Rough, no download, for a computer without a graphics card in a hurry. Its music track is made of the two speakers' difference, so on a single speaker the music can vanish.</p>
+        <dl><div><dt>Uses</dt><dd>Nothing beyond OpenSing’s own parts</dd></div><div><dt>Needs</dt><dd>Any OpenSing with add-ons</dd></div><div><dt>Kind</dt><dd>An example to use, copy or change</dd></div></dl>
+        <p class="go"><b>To add it:</b> open <b>Add-ons</b> in OpenSing, find Banana split and press <b>Add</b>. <a href="https://github.com/a-streetcoder/OpenSing/tree/main/addons/banana-split">See its code</a></p>
+        <div class="here"></div></div>
+      <template><div class="ad"><h4>Peel Me Maybe</h4><div class="steps"><p>No download</p><p>One second</p><p>Rough, but singing</p></div><p>For a computer without a graphics card, in a hurry.</p></div></template>
+    </details>
+  </section>
+  <section class="group amber" id="songs" aria-labelledby="h-songs">
+    <header><h2 id="h-songs">Your saved songs</h2><p>Keeping them tidy, and sharing them.</p></header>
+    <details class="ad-on" name="add-on" id="banana-crate">
+      <summary><h3>Banana crate</h3><p>Swap finished songs through a shared folder.</p></summary>
+      <div class="body"><p>A crate of finished songs in a folder you pick: Put in crate on a saved song packs it in, and Add a song finds and browses the crate. Point two computers at one shared folder to swap bananas.</p>
+        <dl><div><dt>Uses</dt><dd>Your saved songs</dd></div><div><dt>Needs</dt><dd>OpenSing 0.2.7 or newer</dd></div><div><dt>Kind</dt><dd>An example to use, copy or change</dd></div></dl>
+        <p class="go"><b>To add it:</b> open <b>Add-ons</b> in OpenSing, find Banana crate and press <b>Add</b>. <a href="https://github.com/a-streetcoder/OpenSing/tree/main/addons/banana-crate">See its code</a></p>
+        <div class="here"></div></div>
+      <template><div class="ad"><h4>Saved songs</h4><div class="row"><p><b>Livin’ on a Pear</b><span>3:08</span></p><i class="btn on">Put in crate</i></div><div class="row"><p><b>Peel Me Maybe</b><span>5:06</span></p><i class="btn">Put in crate</i></div></div></template>
+    </details>
+    <details class="ad-on" name="add-on" id="banana-peel">
+      <summary><h3>Banana peel</h3><p>Peels “(Official Video)” off a title.</p></summary>
+      <div class="body"><p>A Peel button on each saved song, for the host: it peels the skin off a title, such as (Official Video), [Karaoke Version], (Lyrics) or HD, and a trailing - Topic off the artist.</p>
+        <dl><div><dt>Uses</dt><dd>Your saved songs</dd></div><div><dt>Needs</dt><dd>OpenSing 0.2.7 or newer</dd></div><div><dt>Kind</dt><dd>An example to use, copy or change</dd></div></dl>
+        <p class="go"><b>To add it:</b> open <b>Add-ons</b> in OpenSing, find Banana peel and press <b>Add</b>. <a href="https://github.com/a-streetcoder/OpenSing/tree/main/addons/banana-peel">See its code</a></p>
+        <div class="here"></div></div>
+      <template><div class="ad"><h4>Saved songs</h4><p class="was">Livin’ on a Pear (Official Video) HD</p><p class="now">Livin’ on a Pear</p><i class="btn on">Peel</i></div></template>
+    </details>
+    <details class="ad-on" name="add-on" id="banana-twins">
+      <summary><h3>Banana twins</h3><p>Finds songs you saved twice.</p></summary>
+      <div class="body"><p>Finds songs saved twice, from the Live tab: two bananas from the same bunch. An example of an add-on with a library of its own (xxhash), installed for it.</p>
+        <dl><div><dt>Uses</dt><dd>Your saved songs</dd></div><div><dt>Needs</dt><dd>OpenSing 0.2.8 or newer</dd></div><div><dt>Kind</dt><dd>An example to use, copy or change</dd></div></dl>
+        <p class="go"><b>To add it:</b> open <b>Add-ons</b> in OpenSing, find Banana twins and press <b>Add</b>. <a href="https://github.com/a-streetcoder/OpenSing/tree/main/addons/banana-twins">See its code</a></p>
+        <div class="here"></div></div>
+      <template><div class="ad"><h4>Banana twins</h4><div class="row"><p><b>Peel Me Maybe</b><span>saved twice</span></p></div><i class="btn on">Find twins</i></div></template>
+    </details>
+    <details class="ad-on" name="add-on" id="banana-folders">
+      <summary><h3>Banana folders</h3><p>Counts the music files in a folder, and finds your words in their names.</p></summary>
+      <div class="body"><p>A folder and a list on one card. Pick a folder and list a few words; on Save its card counts the bananas in the folder (the music files) and says which of your words are in their names.</p>
+        <dl><div><dt>Uses</dt><dd>Nothing beyond OpenSing’s own parts</dd></div><div><dt>Needs</dt><dd>OpenSing 0.2.6 or newer</dd></div><div><dt>Kind</dt><dd>An example to use, copy or change</dd></div></dl>
+        <p class="go"><b>To add it:</b> open <b>Add-ons</b> in OpenSing, find Banana folders and press <b>Add</b>. <a href="https://github.com/a-streetcoder/OpenSing/tree/main/addons/banana-folders">See its code</a></p>
+        <div class="here"></div></div>
+      <template><div class="ad"><h4>Banana folders</h4><p class="file">Music / Party</p><p>Its card counts the bananas in the folder.</p></div></template>
+    </details>
+  </section>
+  <section class="group mint" id="languages" aria-labelledby="h-languages">
+    <header><h2 id="h-languages">Languages</h2><p>For the TV, guests’ phones and your own controls. English is built in.</p></header>
+    <ul class="langs">
+      <li><button type="button" id="language-brazilian-portuguese" lang="pt-BR" data-t="[&quot;Seu nome&quot;,&quot;Sua cor&quot;,&quot;Código que está na TV&quot;,&quot;Entrar na festa&quot;]"><b>Português (Brasil)</b><span lang="en">Brazilian Portuguese</span></button></li>
+      <li><button type="button" id="language-burmese" lang="my" data-t="[&quot;သင့်နာမည်&quot;,&quot;သင့်အရောင်&quot;,&quot;TV ပေါ်က ကုဒ်&quot;,&quot;ပါတီထဲ ဝင်မယ်&quot;]"><b>မြန်မာ</b><span lang="en">Burmese</span></button></li>
+      <li><button type="button" id="language-dutch" lang="nl" data-t="[&quot;Je naam&quot;,&quot;Je kleur&quot;,&quot;Code op de tv&quot;,&quot;Doe mee&quot;]"><b>Nederlands</b><span lang="en">Dutch</span></button></li>
+      <li><button type="button" id="language-filipino" lang="fil" data-t="[&quot;Pangalan mo&quot;,&quot;Kulay mo&quot;,&quot;Code mula sa TV&quot;,&quot;Sumali sa party&quot;]"><b>Filipino</b><span lang="en">Filipino</span></button></li>
+      <li><button type="button" id="language-finnish" lang="fi" data-t="[&quot;Nimesi&quot;,&quot;Värisi&quot;,&quot;Koodi TV:stä&quot;,&quot;Liity bileisiin&quot;]"><b>Suomi</b><span lang="en">Finnish</span></button></li>
+      <li><button type="button" id="language-french" lang="fr" data-t="[&quot;Ton nom&quot;,&quot;Ta couleur&quot;,&quot;Code affiché sur la TV&quot;,&quot;Rejoindre la soirée&quot;]"><b>Français</b><span lang="en">French</span></button></li>
+      <li><button type="button" id="language-german" lang="de" data-t="[&quot;Dein Name&quot;,&quot;Deine Farbe&quot;,&quot;Code vom Fernseher&quot;,&quot;Mitmachen&quot;]"><b>Deutsch</b><span lang="en">German</span></button></li>
+      <li><button type="button" id="language-hindi" lang="hi" data-t="[&quot;आपका नाम&quot;,&quot;आपका रंग&quot;,&quot;टीवी पर दिख रहा कोड&quot;,&quot;पार्टी में शामिल हों&quot;]"><b>हिन्दी</b><span lang="en">Hindi</span></button></li>
+      <li><button type="button" id="language-indonesian" lang="id" data-t="[&quot;Namamu&quot;,&quot;Warnamu&quot;,&quot;Kode dari TV&quot;,&quot;Gabung ke pesta&quot;]"><b>Bahasa Indonesia</b><span lang="en">Indonesian</span></button></li>
+      <li><button type="button" id="language-italian" lang="it" data-t="[&quot;Il tuo nome&quot;,&quot;Il tuo colore&quot;,&quot;Codice sulla TV&quot;,&quot;Partecipa alla festa&quot;]"><b>Italiano</b><span lang="en">Italian</span></button></li>
+      <li><button type="button" id="language-japanese" lang="ja" data-t="[&quot;名前&quot;,&quot;あなたの色&quot;,&quot;テレビのコード&quot;,&quot;パーティーに参加&quot;]"><b>日本語</b><span lang="en">Japanese</span></button></li>
+      <li><button type="button" id="language-khmer" lang="km" data-t="[&quot;ឈ្មោះរបស់អ្នក&quot;,&quot;ពណ៌របស់អ្នក&quot;,&quot;កូដពីទូរទស្សន៍&quot;,&quot;ចូលរួមច្រៀង&quot;]"><b>ខ្មែរ</b><span lang="en">Khmer</span></button></li>
+      <li><button type="button" id="language-korean" lang="ko" data-t="[&quot;이름&quot;,&quot;내 색&quot;,&quot;TV에 나온 코드&quot;,&quot;파티 참여하기&quot;]"><b>한국어</b><span lang="en">Korean</span></button></li>
+      <li><button type="button" id="language-malay" lang="ms" data-t="[&quot;Nama anda&quot;,&quot;Warna anda&quot;,&quot;Kod di TV&quot;,&quot;Sertai sesi&quot;]"><b>Bahasa Melayu</b><span lang="en">Malay</span></button></li>
+      <li><button type="button" id="language-mongolian" lang="mn" data-t="[&quot;Таны нэр&quot;,&quot;Таны өнгө&quot;,&quot;Зурагт дээрх код&quot;,&quot;Үдэшлэгт нэгдэх&quot;]"><b>Монгол</b><span lang="en">Mongolian</span></button></li>
+      <li><button type="button" id="language-polish" lang="pl" data-t="[&quot;Twoje imię&quot;,&quot;Twój kolor&quot;,&quot;Kod z telewizora&quot;,&quot;Dołącz do imprezy&quot;]"><b>Polski</b><span lang="en">Polish</span></button></li>
+      <li><button type="button" id="language-russian" lang="ru" data-t="[&quot;Ваше имя&quot;,&quot;Ваш цвет&quot;,&quot;Код с телевизора&quot;,&quot;Присоединиться&quot;]"><b>Русский</b><span lang="en">Russian</span></button></li>
+      <li><button type="button" id="language-simplified-chinese" lang="zh-Hans" data-t="[&quot;你的名字&quot;,&quot;你的颜色&quot;,&quot;电视上的加入码&quot;,&quot;加入派对&quot;]"><b>简体中文</b><span lang="en">Simplified Chinese</span></button></li>
+      <li><button type="button" id="language-spanish" lang="es" data-t="[&quot;Tu nombre&quot;,&quot;Tu color&quot;,&quot;Código de la TV&quot;,&quot;Unirme a la fiesta&quot;]"><b>Español</b><span lang="en">Spanish</span></button></li>
+      <li><button type="button" id="language-thai" lang="th" data-t="[&quot;ชื่อของคุณ&quot;,&quot;สีของคุณ&quot;,&quot;รหัสบนทีวี&quot;,&quot;เข้าร่วมปาร์ตี้&quot;]"><b>ไทย</b><span lang="en">Thai</span></button></li>
+      <li><button type="button" id="language-traditional-chinese" lang="zh-Hant" data-t="[&quot;你的名字&quot;,&quot;你的顏色&quot;,&quot;電視上的代碼&quot;,&quot;加入派對&quot;]"><b>繁體中文</b><span lang="en">Traditional Chinese</span></button></li>
+      <li><button type="button" id="language-turkish" lang="tr" data-t="[&quot;Adın&quot;,&quot;Rengin&quot;,&quot;TV’deki kod&quot;,&quot;Partiye katıl&quot;]"><b>Türkçe</b><span lang="en">Turkish</span></button></li>
+      <li><button type="button" id="language-vietnamese" lang="vi" data-t="[&quot;Tên của bạn&quot;,&quot;Màu của bạn&quot;,&quot;Mã trên TV&quot;,&quot;Vào tiệc&quot;]"><b>Tiếng Việt</b><span lang="en">Vietnamese</span></button></li>
+      <li><button type="button" id="banana-language" lang="en-x-banana" data-t="[&quot;Your banana name&quot;,&quot;Your ripeness&quot;,&quot;Code from the banana screen&quot;,&quot;Join the bunch&quot;]"><b>Banana 🍌</b><span lang="en">For the bunch</span></button></li>
+    </ul>
+    <p class="small">An AI translated 23 of them and no native speaker has checked them yet, so the app marks them Beta. If something sounds wrong, press <strong>Suggest a fix</strong> in the app.</p>
+  </section>
+  </div>
+
+  <aside class="show" aria-hidden="true"><div class="screen"></div><p></p></aside>
+</div>
+
+<section class="own wrap" aria-labelledby="own">
+  <div><h2 id="own">Not here yet? Write it.</h2>
+    <p>Anyone can make an add-on, and an AI can do the typing: point yours at our guide and say what the party needs. The examples here are yours to copy.</p></div>
+  <a class="do" href="https://github.com/a-streetcoder/OpenSing/blob/main/docs/addons-for-assistants.md">Open the guide for AIs</a>
+</section>
+</main>
+
+<footer class="wrap">
+  <a class="box" href="/">OpenSing</a>
+  <span class="made">Made with 🍌 while bored</span>
+  <a href="https://github.com/a-streetcoder/OpenSing">Source on GitHub</a>
+  <a href="https://github.com/a-streetcoder/OpenSing/blob/main/docs/addons.md">How add-ons work</a>
+</footer>
+
+<script>
+  const $ = (q, el = document) => el.querySelector(q), $$ = (q, el = document) => [...el.querySelectorAll(q)];
+  const screen = $('.screen'), caption = $('.show > p'), small = matchMedia('(max-width: 820px)');
+  const entries = $$('.ad-on'), langs = $$('.langs button');
+  let shown;
+
+  // The screen shows what is picked: beside the list, or on a phone inside the open entry.
+  function show(el) {
+    shown = el;
+    const lang = el.matches('button');
+    for (const b of langs) b.setAttribute('aria-pressed', b === el);
+    if (lang) {
+      const [name, colour, code, join] = JSON.parse(el.dataset.t);
+      const make = (tag, text, cls) => Object.assign(document.createElement(tag), { textContent: text, className: cls ?? '' });
+      const phone = make('div', '', 'ph teal'), dots = make('div', '', 'dots');
+      phone.lang = el.lang;
+      for (const c of ['#ff8a65', '#32c6d2', '#f5b82e', '#7dcf5c', '#f28cc0', '#8fb2ff']) { const i = make('i', ''); i.style.setProperty('--c', c); dots.append(i); }
+      phone.append(make('b', 'OpenSing', 'logo'), make('label', name), make('p', 'Nonna', 'field'), make('label', colour), dots, make('label', code), make('p', 'K7QPMX', 'field'), make('i', join, 'btn on'));
+      screen.replaceChildren(phone);
+    } else screen.replaceChildren($('template', el).content.cloneNode(true));
+    screen.style.setProperty('--sh', getComputedStyle(el).getPropertyValue('--acc'));
+    caption.textContent = lang ? `Joining a party in ${$('span', el).textContent === 'For the bunch' ? 'banana' : $('span', el).textContent}.` : `${$('h3', el).textContent}: ${$('summary p', el).textContent}`;
+    place();
+  }
+  function place() {
+    if (!small.matches) $('.show').prepend(screen);
+    else if (shown.matches('button')) $('.langs').after(screen);
+    else $('.here', shown).append(screen);
+  }
+  small.addEventListener('change', place);
+  for (const d of entries) d.addEventListener('toggle', () => { if (d.open && shown !== d) { show(d); history.replaceState(null, '', `#${d.id}`); } });
+  for (const b of langs) b.addEventListener('click', () => { for (const d of entries) d.open = false; show(b); });
+
+  // A link to one add-on opens it.
+  const asked = document.getElementById(decodeURIComponent(location.hash.slice(1)));
+  if (asked?.matches('.ad-on')) { show(asked); asked.open = true; asked.scrollIntoView(); }
+  else if (asked?.matches('.langs button')) { show(asked); asked.scrollIntoView({ block: 'center' }); }
+  else if (small.matches) show(entries[0]); else { show(entries[0]); entries[0].open = true; }
+
+  // Search: every word must be somewhere in the entry.
+  const text = new Map([...entries, ...langs].map((el) => [el, `${el.id} ${el.textContent}`.toLowerCase()]));
+  $('#q').addEventListener('input', (e) => {
+    const said = e.target.value.trim(), want = said.toLowerCase().split(/\s+/).filter(Boolean);
+    const hit = (el) => want.every((w) => text.get(el).includes(w));
+    let first;
+    for (const el of text.keys()) { const on = hit(el); (el.matches('button') ? el.parentElement : el).hidden = !on; if (on) first ??= el; }
+    for (const g of $$('.group')) g.hidden = !$$('.ad-on, .langs li', g).some((x) => !x.hidden);
+    $('#none').hidden = !!first;
+    if (!first) $('#none').innerHTML = '<b>Nobody has made that yet.</b> Try another word, or <a href="#own">write it yourself</a>.';
+    if (want.length && first && !hit(shown)) { for (const d of entries) d.open = false; show(first); }
+  });
+
+  // The index follows the page.
+  const links = new Map($$('.rail a').map((a) => [a.hash.slice(1), a]));
+  const mark = () => {
+    const now = $$('.group').filter((g) => !g.hidden && g.getBoundingClientRect().top < innerHeight * .35).at(-1) ?? $('.group:not([hidden])');
+    for (const [id, a] of links) a.toggleAttribute('aria-current', id === now?.id);
+    const a = links.get(now?.id), rail = $('.rail');
+    if (a && rail.scrollWidth > rail.clientWidth) rail.scrollLeft = a.offsetLeft - 20;
+  };
+  addEventListener('scroll', mark, { passive: true });
+  mark();
+</script>
+</body>
+</html>
