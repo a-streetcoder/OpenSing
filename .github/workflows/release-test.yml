@@ -61,7 +61,7 @@ jobs:
           if (-not (Test-Path $app)) { throw 'OpenSing.exe is not installed' }
           "APP=$app" >> $env:GITHUB_ENV
 
-      - name: First start, with the whole download
+      - name: First start, until the party is open
         run: |
           (Start-Process $env:APP -ArgumentList '--local', '--remote-debugging-port=9333' -PassThru).Id > app.pid
           ${{ env.DRIVE }} wait 8787 ${{ env.FIRST_START }}
@@ -73,6 +73,16 @@ jobs:
           for ($i = 0; $i -lt 36 -and -not (Select-String -Path $log -Pattern 'Connected to the party' -Quiet); $i++) { Start-Sleep 5 }
           if (-not (Select-String -Path $log -Pattern 'Connected to the party' -Quiet)) { throw 'The helper did not join the party' }
           Select-String -Path $log -Pattern 'Graphics card|Connected to the party' | ForEach-Object { $_.Line }
+
+      # Since 0.2.8 the party opens first (#168), and what makes songs comes while it is open.
+      - name: What makes songs arrives in the background
+        run: |
+          $log = "$env:LOCALAPPDATA\OpenSing\helper\.tmp\app.log"
+          for ($i = 0; $i -lt $env:FIRST_START / 5 -and -not ($end = Select-String -Path $log -Pattern 'firstrun\.py: exit \d+'); $i++) { Start-Sleep 5 }
+          if (-not $end) { throw 'What makes songs did not finish downloading' }
+          $end[-1].Line
+          if ($end[-1].Line -notmatch 'exit 0$') { throw 'What makes songs did not install' }
+          ${{ env.DRIVE }} works 8787
           taskkill /PID (Get-Content app.pid) /T /F
 
       # No song is made here: without a graphics card one takes hours (14 minutes for each of 7 pieces of a 30 second
@@ -216,7 +226,7 @@ jobs:
           # The "downloaded from the internet, open it?" question needs a person; the verdict above is the test.
           xattr -dr com.apple.quarantine "$APP"
 
-      - name: First start, with the whole download
+      - name: First start, until the party is open
         run: |
           open -a "$APP" --args --local --remote-debugging-port=9333
           $DRIVE wait 8787 $FIRST_START
@@ -228,6 +238,15 @@ jobs:
           for i in $(seq 1 36); do grep -q "Connected to the party" "$LOG" && break; sleep 5; done
           grep -E "Graphics card|Connected to the party" "$LOG"
           grep -q "Connected to the party" "$LOG"
+
+      # Since 0.2.8 the party opens first (#168), and what makes songs comes while it is open.
+      - name: What makes songs arrives in the background
+        run: |
+          LOG="$HOME/Library/Application Support/OpenSing/helper/.tmp/app.log"
+          for i in $(seq 1 $((FIRST_START / 5))); do grep -qE 'firstrun\.py: exit [0-9]+' "$LOG" && break; sleep 5; done
+          grep -E 'firstrun\.py: exit [0-9]+' "$LOG" | tail -1
+          grep -E 'firstrun\.py: exit [0-9]+' "$LOG" | tail -1 | grep -q 'exit 0$'
+          $DRIVE works 8787
           # -o, the oldest: the server and Wrangler run on the same program, as Node, started after the app.
           kill "$(pgrep -fo "$APP/Contents/MacOS/OpenSing")"; sleep 8
 
