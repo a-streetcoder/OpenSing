@@ -1,4 +1,24 @@
 {
+  "0.2.8": {
+    "lines": [
+      "OpenSing speaks more languages: add one of 23 language packs on the Add-ons page for admin, the TV and guests' phones. An AI translated them, so they are marked Beta.",
+      "Something sounds wrong in your language? Press Suggest a fix, pick the words and send better ones.",
+      "The first start is quicker: the party opens at once, and what makes songs downloads in the background.",
+      "RTX 50 series graphics cards make songs on the card, and Settings says when a card can't be used.",
+      "All your saved songs are listed and searched, not just the first 2,000.",
+      "A song you drop into the music folder is found straight away.",
+      "Karaoke videos are bigger on the TV, and Full screen no longer covers the singer's name.",
+      "Update now shows the download as it goes, and says why if an update fails.",
+      "You're told when a song's words weren't found, and when a song couldn't be made.",
+      "Duets: Who sings each line sits above both voices, and a change shows on the TV at once.",
+      "Add-ons say what they use before you install them, are held to it, and each runs on its own, so one that stops doesn't take the others with it.",
+      "Add-ons can now bring their own pages and games, fill in a guest's usual, open a card with a PIN and rest while nobody uses them.",
+      "Smaller fixes: admin shows how many phones are connected, notices no longer cover each other, and Put back returns a song only once."
+    ],
+    "thanks": [
+      "bousborne, for the 2,000-song limit, tidier clean-up on a Mac, karaoke discs with mixed capitals, and fixes to Put back and request forms."
+    ]
+  },
   "0.2.7": {
     "lines": [
       "Three ways to make songs: Standard (the new default), Fast (beta, about twice as quick) and High quality. Choose in Settings, or for one song with Make again.",
