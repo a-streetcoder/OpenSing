@@ -104,6 +104,16 @@ main{padding-bottom:3em}
 #looks button:hover{box-shadow:3px 3px var(--paper)}
 #looks button:focus-visible{outline:3px solid white;outline-offset:3px}
 #looks:not([hidden]) + #usage{font-size:1em;color:var(--paper)}
+#posers{margin:1.8em 0}
+#posers .friend img{aspect-ratio:1.1}
+#worn{margin-bottom:1.8em}
+#viewer img[src*="/library/"]{padding:14px;margin-bottom:14px}
+#wear{margin-bottom:.8em;font-size:1em;gap:8px}
+.poses{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:1.4em 1.1em;margin:1.2em 0 2.4em}
+.poses .picture{background:var(--pale)}
+.poses img{height:clamp(170px,17vw,270px);object-fit:contain;padding:7% 5%}
+.poses figcaption{display:flex;justify-content:space-between;gap:.2em .8em;flex-wrap:wrap;margin-top:.7em;font-weight:700}
+.poses figcaption a{color:var(--mint)}
 #usage,.hint{font-size:.94em;color:#c8dfd5}
 .set{grid-template-columns:minmax(0,1fr) minmax(0,1.53fr);margin-bottom:2em}
 .plan{background:#fff7e9;border:var(--line);box-shadow:5px 5px #000}
@@ -137,6 +147,7 @@ footer .wrap{padding:0}
 .swatches{grid-template-columns:repeat(3,1fr)}
 }
 @media(max-width:850px){
+.poses{grid-template-columns:repeat(3,minmax(0,1fr))}
 .split,.set,.builder{grid-template-columns:100%;gap:1.8em}
 .people{grid-template-columns:repeat(3,minmax(0,1fr))}
 .friend img{aspect-ratio:1.45}
@@ -152,7 +163,7 @@ nav{font-size:.95em;width:100%;justify-content:space-between}
 .top{margin:1.3em 0 1em}
 #kinds{margin-top:1.4em;font-size:.88em}
 .tools button{padding:.42em .62em}
-.gallery,.swatches{grid-template-columns:repeat(2,minmax(0,1fr))}
+.gallery,.swatches,.poses{grid-template-columns:repeat(2,minmax(0,1fr))}
 .scenes,#fields{grid-template-columns:1fr}
 #viewer .bar{font-size:14px}
 #viewer strong{width:100%}
@@ -160,7 +171,7 @@ nav{font-size:.95em;width:100%;justify-content:space-between}
 </style></head>
 <body>
 <header><div class="bar wrap"><a class="logo" href="/">OpenSing</a>
-<nav aria-label="Guide"><a href="#cast">Cast</a><a href="#flat">The flat</a><a href="#concept">Art direction</a><a href="assets/">Assets</a></nav>
+<nav aria-label="Guide"><a href="#cast">Cast</a><a href="#poses">Poses</a><a href="#flat">The flat</a><a href="#concept">Art direction</a><a href="assets/">Assets</a></nav>
 </div></header>
 <main class="wrap">
 <section id="cast-panel">
@@ -182,6 +193,16 @@ nav{font-size:.95em;width:100%;justify-content:space-between}
 <div class="rule"><div class="eyebrow">Signature pose</div><h3 id="signature"></h3><p id="gesture"></p>
 <div class="eyebrow">Movement</div><p id="walk"></p></div></article>
 </div></div>
+</section>
+<section id="poses-panel" hidden>
+<div class="top"><h1>Pose library</h1></div>
+<p class="intro">Nine singers, three outfits each and 15 poses in every outfit. Pick a singer and an outfit, then save the pose you need.</p>
+<div id="posers" class="people" role="group" aria-label="Select a singer"></div>
+<div id="wear" class="tools" role="group" aria-label="Select an outfit"></div>
+<p id="worn" class="hint" aria-live="polite"></p>
+<h2>Poses everyone does</h2><div id="everyone" class="poses"></div>
+<h2 id="ownTitle"></h2><div id="own" class="poses"></div>
+<p class="hint">Each picture is a PNG with a transparent background, about 300 pixels high. That suits posts, stickers and small spots. For a big banner, the pose needs drawing again at full size.</p>
 </section>
 <section id="flat-panel" hidden>
 <div class="top"><h1>Jo &amp; Priya’s flat</h1><div class="links"><a href="floor-plan.svg" download>Save plan</a><a id="saveRoom" download>Save background</a></div></div>
@@ -322,13 +343,14 @@ function showOutfit(){
  text('usage',look.description);
 }
 const two=i=>String(i).padStart(2,'0');
-for(const p of cast){
- const t=style.themes.find(g=>g.name===p.theme);
+const themeOf=p=>style.themes.find(g=>g.name===p.theme);
+for(const [box,pick] of [['roster',()=>{choose();remember(castLink());if(innerWidth<=1100)$('detail').scrollIntoView()}],['posers',()=>{showPoses();if(innerWidth<=1100)$('wear').scrollIntoView()}]])for(const p of cast){
+ const t=themeOf(p);
  const b=document.createElement('button');
  b.className='friend';b.dataset.who=p.id;b.style.cssText='--pale:'+t.pale+';--deep:'+t.deep;
  b.innerHTML='<img alt="" src="'+p.art.poses+'"><span class="name">'+p.name+'</span>';
- b.onclick=()=>{star=p;choose();remember(castLink());if(innerWidth<=1100)$('detail').scrollIntoView()};
- $('roster').append(b);
+ b.onclick=()=>{star=p;pick()};
+ $(box).append(b);
 }
 for(const [key,s] of Object.entries(sheets)){
  const b=document.createElement('button');b.textContent=s.name;b.dataset.kind=key;
@@ -379,6 +401,26 @@ function showRoom(){
  text('bearing','Camera '+two(r.number)+'  /  Looking '+({N:'north',E:'east',W:'west',S:'south'})[r.face]);
  text('roomName',r.name);text('fixed',r.lock);text('idea',r.idea);
 }
+const POSES={"every":["Shy","Excited","Scream","Mic solo","Banana solo","Groove","Applause","Strut","Mic handoff","Bowing"],"own":{"bea":["End credits","Garden serenade","Big finale","Glass slipper","Opening night"],"dave":["Imaginary camera","Two words","Emergency round","Sinking ship","Sounds like"],"dot":["Cut-off","Missed entrance","Theatre cue","Neighbour patrol","Slipper stomp"],"jo":["Studio flamingo","Cable trouble","Field recording","Museum hush","Sound check"],"kev":["Human mixing desk","In the pocket","Ink check","Bass face","Harmonies"],"len":["Spill-proof bow","Last bus","Tickets please","Kettle duet","Sleepwalker"],"milo":["Uphill sprint","Double shot","Deep cut","Latte art","Puncture"],"priya":["Banana handoff","Radio surgeon","Last screw","Jo’s cue","Repair café"],"rosa":["Balcony note","Tape measure","Pin drop","Curtain call","Encore"]}};
+function showPoses(){
+ const p=star,look=outfit(p),t=themeOf(p);
+ mark('.friend','who',p.id);
+ $('poses-panel').style.setProperty('--accent',t.c);$('poses-panel').style.setProperty('--pale',t.pale);
+ $('wear').replaceChildren(...p.outfits.map(o=>{
+  const b=document.createElement('button');b.textContent=o.name;b.setAttribute('aria-pressed',String(o===look));
+  b.onclick=()=>{selections.set(p.id,o.id);showPoses();$('wear').querySelector('[aria-pressed=true]').focus()};
+  return b;
+ }));
+ text('worn',look.description);text('ownTitle','Only '+p.name);
+ const tiles=(names,from)=>names.map((name,i)=>{
+  const file='library/'+p.id+'/'+look.id+'-'+two(from+i)+'.png',label=p.name+' • '+look.name+' • '+name;
+  const save=(p.name+' '+look.name+' '+name).normalize('NFD').replace(/[^\w\s-]/g,'').toLowerCase().replace(/\s+/g,'-')+'.png';
+  return `<figure><a class="picture" href="${file}" data-view="${label}" data-save="${save}"><img loading="lazy" src="${file}" alt="${label}"></a>
+   <figcaption>${name}<a href="${file}" download="${save}" aria-label="Save ${label}">Save</a></figcaption></figure>`;
+ }).join('');
+ $('everyone').innerHTML=tiles(POSES.every,1);$('own').innerHTML=tiles(POSES.own[p.id],11);
+ remember('poses/'+p.id+'/'+look.id);
+}
 function remember(hash){
  try{history.replaceState(null,'','#'+hash)}catch{}
 }
@@ -410,12 +452,13 @@ document.addEventListener('click',e=>{
  if(!a||e.metaKey||e.ctrlKey||e.shiftKey||e.altKey||!viewer.showModal)return;
  e.preventDefault();text('caption',a.dataset.view);$('art').alt=a.dataset.view;
  $('original').href=$('download').href=$('art').src=a.href;
+ $('download').download=a.dataset.save||'';
  viewer.showModal();
 });
 function route(){
  if(viewer.open)viewer.close();
  const [which,id,key,look]=location.hash.slice(1).split('/');
- const page=['cast','flat','concept'].includes(which)?which:'cast';
+ const page=['cast','poses','flat','concept'].includes(which)?which:'cast';
  for(const section of document.querySelectorAll('main>section'))section.hidden=section.id!==page+'-panel';
  for(const a of document.querySelectorAll('nav a'))a.hash==='#'+page?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current');
  if(page==='cast'){
@@ -423,6 +466,11 @@ function route(){
   if(Object.hasOwn(sheets,key))kind=key;
   if(kind==='wardrobe'&&star.outfits.some(o=>o.id===look))selections.set(star.id,look);
   choose();
+ }
+ if(page==='poses'){
+  star=person(id)||star;
+  if(star.outfits.some(o=>o.id===key))selections.set(star.id,key);
+  showPoses();
  }
  if(page==='flat'){room=plates.find(r=>r.id===id)||room;showRoom()}
  window.scrollTo(0,0);
