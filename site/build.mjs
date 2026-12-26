@@ -83,7 +83,11 @@ if (lost.length) { console.error(lost.join('\n')); process.exit(1); }
 // --- The words of a language: { key: text }. From the site's own file, and from the app's pack what the add-ons do and use.
 const upper = (t, code) => t && t[0].toLocaleUpperCase(code) + t.slice(1);
 // "Needs OpenSing 0.2.7. " starts what an add-on does; its page has that in a line of its own.
-const does = (t) => t.replace(/^[^.。।]*OpenSing[^.。।]*\d+\.\d+\.\d+(?:[^.。।\s]*[.。।]|[^.。।]*[.。।])\s*/u, '');
+const does = (t) => {
+  const rest = t.replace(/^[^.。।។။]*OpenSing[^.。।។။]*\d+\.\d+\.\d+(?:(?: ขึ้นไป)?\s(?=[฀-๿])|[^.。।។။\s]*[.。।។။]|[^.。।។။]*[.。।។။])\s*/u, ''); // Thai has no full stop
+  if (/^.{0,40}OpenSing.{0,10}\d+\.\d+\.\d+/u.test(rest)) throw new Error(`"Needs OpenSing" is still in: ${rest.slice(0, 80)}`);
+  return rest;
+};
 const doesKey = Object.fromEntries(market.map((a) => [a.name, Object.keys(app).find((k) => k.startsWith('market.') && app[k].text === a.description)]));
 function wordsFor(code, own, theirs) {
   const say = (k) => theirs[k]?.text ?? app[k].text, list = new Intl.ListFormat(code), names = new Intl.DisplayNames(code, { type: 'language' });
@@ -205,7 +209,7 @@ ${shelf('languages', 'site.addons.languages', `<ul class="langs">
   const text = new Map(items.map((li) => [li, (li.dataset.text + ' ' + all('h3, h3 + p, .langs span', li).map((x) => x.textContent).join(' ')).toLowerCase()]));
   let group = '';
   function sift() {
-    const want = q.value.toLowerCase().split(/[\\s,]+/).filter(Boolean);
+    const want = q.value.toLowerCase().split(/[\\s,、，၊]+/).filter(Boolean);
     for (const li of items) li.hidden = (group && li.dataset.group !== group) || !want.every((w) => text.get(li).includes(w));
     for (const s of all('.shelf')) s.hidden = !all('[data-group]', s).some((li) => !li.hidden);
     document.getElementById('none').hidden = items.some((li) => !li.hidden);

@@ -73,6 +73,26 @@ A pack's `addon.json` has the same keys, under `language`. A key that isn't ther
 A pack changes sentences and nothing else: OpenSing's name, logo, colours and layout aren't texts, and a sentence with
 "OpenSing" in it is shown in English if the translation leaves the name out.
 
+## The website
+
+The words of opensing.app are in `site/i18n`: `en.json` in the same form as the app's, and a file for each language with
+only `code`, `name` and `texts`. They aren't in the packs, so a new sentence on the website is no update for a host. What
+the add-ons do and use is taken from the packs.
+
+```
+npm run translate -- it --site                           writes translate-site-it.json (the first time, all of it)
+npm run translate -- it translate-site-it.json --site    puts it in site/i18n/it.json
+node site/build.mjs                                      puts the English in the pages, and the rest where the Worker reads it
+```
+
+- In a page of the site an element says its key: `data-i18n="site.home.pitch"`. What is inside it is written by the build.
+  Its attributes are `data-i18n-aria`, `data-i18n-placeholder` and `data-i18n-content`, its values `data-v`.
+- A text can have `<b>`, `<em>` and `<a>`: a translation needs the same ones. Where the links go is in the page (`data-a`).
+- No plurals there: only `{values}`.
+- Each language has its own address, such as `opensing.app/it/`. Who comes to one without a language gets the one they chose
+  in the menu, else their browser's, else, when that is only English as it comes from the factory, their country's
+  (`site/words.mjs`).
+
 ## Who sees which language
 
 A guest's phone uses its own language if the host has its pack, or the one chosen where they enter their name. The TV

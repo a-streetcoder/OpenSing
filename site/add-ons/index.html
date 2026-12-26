@@ -20,7 +20,7 @@
 <header class="top wrap">
   <a class="box" href="/" data-i18n-aria="site.nav.home" aria-label="OpenSing home">OpenSing</a>
   <nav class="bar"><a class="tab" href="/add-ons/" aria-current="page" data-i18n="site.nav.addons">Add-ons</a>
-    <select class="dropdown" id="language" data-i18n-aria="site.nav.language" aria-label="Language"><option value="en">English</option><option value="it">Italiano</option></select>
+    <select class="dropdown" id="language" data-i18n-aria="site.nav.language" aria-label="Language"><option value="en">English</option><option value="pt-BR">Português (Brasil)</option><option value="my">မြန်မာ</option><option value="nl">Nederlands</option><option value="fil">Filipino</option><option value="fi">Suomi</option><option value="fr">Français</option><option value="de">Deutsch</option><option value="hi">हिन्दी</option><option value="id">Bahasa Indonesia</option><option value="it">Italiano</option><option value="ja">日本語</option><option value="km">ខ្មែរ</option><option value="ko">한국어</option><option value="ms">Bahasa Melayu</option><option value="mn">Монгол</option><option value="pl">Polski</option><option value="ru">Русский</option><option value="zh-Hans">简体中文</option><option value="es">Español</option><option value="th">ไทย</option><option value="zh-Hant">繁體中文</option><option value="tr">Türkçe</option><option value="vi">Tiếng Việt</option></select>
     <a class="quiet get" href="/#pitch" data-i18n="site.nav.get">Get OpenSing</a></nav>
 </header>
 <main>
@@ -127,7 +127,7 @@
   const text = new Map(items.map((li) => [li, (li.dataset.text + ' ' + all('h3, h3 + p, .langs span', li).map((x) => x.textContent).join(' ')).toLowerCase()]));
   let group = '';
   function sift() {
-    const want = q.value.toLowerCase().split(/[\s,]+/).filter(Boolean);
+    const want = q.value.toLowerCase().split(/[\s,、，၊]+/).filter(Boolean);
     for (const li of items) li.hidden = (group && li.dataset.group !== group) || !want.every((w) => text.get(li).includes(w));
     for (const s of all('.shelf')) s.hidden = !all('[data-group]', s).some((li) => !li.hidden);
     document.getElementById('none').hidden = items.some((li) => !li.hidden);
