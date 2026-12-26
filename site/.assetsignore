@@ -3,4 +3,3 @@ wrangler.jsonc
 .wrangler
 worker.js
 add-ons.mjs
-add-ons.template.html
